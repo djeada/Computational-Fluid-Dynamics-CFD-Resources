@@ -1,14 +1,12 @@
 # Coplanar Force Resultant
 
-This script reduces a coplanar system of forces and a couple acting on a plate to an equivalent force–couple system at a point and then to a single resultant force on its line of action. Three forces of 400 N, 300 N and 250 N and a 400 N·m couple act on a 4 m × 2 m plate; the script computes the resultant force, its moment about the corner $O$, the perpendicular distance from $O$ to the line of action, and where that line crosses the plate.
+Reduces systems of forces to a single force and finds where it acts: three forces and a couple on a plate, four column loads on a slab, and the water pressure on a gate. The gate is also summed face by face, as a flow solver would do it, to show how the error of the moment falls with the number of faces.
 
 ## Overview
 
-- Builds the force vectors from magnitudes and directions in `FORCES` and sums them into the resultant $\mathbf{R}$.
-- Sums the moments of the forces about $O$ with $M_O = xF_y - yF_x$ and adds the applied couple `COUPLE`.
-- Finds the line of action of the single resultant, the foot of the perpendicular from $O$ and the moment arm $d = |M_O|/|\mathbf{R}|$.
-- Draws three panels: the applied loads, the force–couple system at $O$, and the single resultant on its line of action.
-- Prints the resultant, its direction, $M_O$, $d$ and the two points where the line of action crosses the top and bottom edges of the plate.
+- Sums plane forces and their moments about a corner, and moves the resultant sideways until the couple disappears.
+- Locates the resultant of parallel loads and computes the linear soil pressure under a rigid slab loaded off centre.
+- Sums pressure times area over $n$ equal faces of a gate and compares force and moment with the exact values.
 
 ## Mathematical Background
 
@@ -27,34 +25,37 @@ $$
 
 This is the equation of the line of action. Its distance from $O$ is $d = |M_O|/|\mathbf{R}|$. If $\mathbf{R} = \mathbf{0}$ the system reduces to a pure couple and has no line of action.
 
+Parallel forces act at $\bar{x} = \sum F_ix_i/\sum F_i$. Under a rigid slab of length $L$ and area $A$, a load $N$ at the eccentricity $e \le L/6$ causes the pressure $`(N/A)(1 + 12ex/L^2)`$. For a linear pressure the sum over $n$ faces gives the exact force, and a moment about the foot of the gate that is too large by $50/n^2$ percent.
+
 ## Implementation
 
-- `force_vectors(forces)` converts `(magnitude, angle, point)` triples into arrays of vectors and points.
-- `moment_2d(point, force, about)` returns $x F_y - y F_x$ relative to `about`.
-- `resultant(vectors, points, couple, about)` returns $\mathbf{R}$ and $M$ about `about`.
-- `line_of_action(total, moment, about)` returns the foot of the perpendicular from `about` and the unit direction of $\mathbf{R}$; it raises `ValueError` for a zero resultant.
-- `axis_intercept(total, moment, y)` returns the $x$ where the line of action crosses height $y$.
-- `make_figure` draws the plate with `draw_plate`, forces with `draw_force` and couples with `draw_couple`. `ARROW_SCALE` sets the drawn length per newton.
+- `force_vectors(forces)` converts `(magnitude, angle, point)` triples into arrays of vectors and points; `moment_2d` and `resultant` sum the moments.
+- `line_of_action(total, moment)` returns the foot of the perpendicular from the reference point and the direction; it raises `ValueError` for a zero resultant.
+- `axis_intercept(total, moment, y)` returns where the line crosses height `y`; it raises `ValueError` for a horizontal resultant.
+- `slab_resultant(loads)` and `base_pressure(x, total, eccentricity)` treat the slab; the latter refuses loads outside the middle third, where the slab would lift.
+- `gate_faces(n)` returns the force on each face and its height above the bottom.
 
 ## Usage
 
 ```bash
-python main.py                          # print the results and show the figure
-python main.py --no-show --output .     # save fundamentals_force_resultant.png
+python main.py                          # print the results and show the figures
+python main.py --no-show --output .     # save the figures in the current directory
 ```
 
 | Flag | Meaning |
 | --- | --- |
 | `--no-show` | Do not open a plot window |
-| `--output DIR` | Create `DIR` and save the figure as a PNG |
+| `--output DIR` | Create `DIR` and save the figures as PNGs |
 
 ## Output
 
-The script prints $\mathbf{R} = (-100.0, -659.8)$ N, $|\mathbf{R}| = 667.3$ N directed $-98.6^\circ$ from $+x$, $M_O = -624.5$ N·m (624.5 N·m clockwise) and $d = 0.936$ m. The line of action crosses $y = 0$ at $x = 0.947$ m and $y = 2$ m at $x = 1.250$ m.
+![Forces on a plate, force and couple at a corner, and the single resultant](fundamentals_force_resultant.png)
 
-![Coplanar force system, force-couple system at O and single resultant](fundamentals_force_resultant.png)
+![Column loads on a slab and the soil pressure below it](slab_resultant.png)
 
-Panel (a) shows the applied loads, panel (b) the same system replaced by $\mathbf{R}$ acting at $O$ together with the couple $M_O$, and panel (c) the single force $\mathbf{R}$ moved sideways until its own moment about $O$ equals $M_O$. All three are equivalent for the equilibrium of the plate; they differ in the internal forces they cause.
+![Pressure on a gate and the error of the moment against the number of faces](pressure_resultant.png)
+
+The plate has $\mathbf{R} = (-100.0, -659.8)$ N, of size 667.3 N, and $M_O = -624.5$ N·m, so the single force passes 0.936 m from $O$ and crosses the edges at 0.947 and 1.250 m. The slab carries 100 kN at $(1.6, 1.5)$ m, with 13.3 and 3.3 kPa at its ends. The gate carries 88.29 kN at 1 m above the bottom; three faces overestimate the moment by 5.6%, six by 1.4%.
 
 ## Related Notes
 

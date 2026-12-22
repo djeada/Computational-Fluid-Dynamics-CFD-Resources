@@ -1,219 +1,173 @@
 # Neural Operators
 
-A neural operator learns the map from an input function to the solution function of a family of PDEs: from a forcing, an initial condition, a boundary condition or a coefficient field to the resulting flow. Once trained on solutions produced by a classical solver, it returns the solution for a new input in one forward pass, typically milliseconds instead of minutes or hours. Its parameters are not tied to one grid, so the same trained model can be evaluated on different discretizations.
+An ordinary network maps a few numbers to a few numbers. But the question in fluid mechanics is often of another kind: here is the velocity at time zero, *all of it*; what will it be at time $T$? Here is the shape of a heat source; what is the temperature? The input is a function and so is the output.
 
-This note covers the problem setting, the universal approximation result behind it, the two most widely used architectures (DeepONet and the Fourier neural operator), and their cost and limitations for CFD. It assumes the [neural network](../fundamentals/neural_networks.md) basics and contrasts neural operators with [physics-informed neural networks](pinns.md) and with the grid- or parameter-based surrogates of [Neural-Network Surrogates](intro.md).
+A map from functions to functions is called an *operator*. A flow solver is one. A *neural operator* tries to learn it from examples that a solver has produced, and then gives the answer for a new input directly.
 
-## Problem Statement
+Of course one can store both functions on a grid and train an ordinary network on the lists of values. Such a network is tied to its grid. Trained on 64 points, it cannot even read an input on 128. A neural operator learns something that belongs to the functions and not to the grid. In one simple case we can see by hand how this is possible.
 
-Let $D \subset \mathbb{R}^d$ be the spatial domain, $\mathcal{A}$ a space of input functions $a: D \to \mathbb{R}^{d_a}$ and $\mathcal{U}$ a space of solutions $u: D \to \mathbb{R}^{d_u}$. A PDE with a unique solution for each input defines the solution operator
+## An Operator with One Number per Wave
 
-$$
-\mathcal{G}: \mathcal{A} \to \mathcal{U},
-\qquad u = \mathcal{G}(a)
-$$
-
-Examples: $a$ is the permeability field and $u$ the pressure in Darcy flow; $a$ is the initial vorticity and $u$ the vorticity at time $T$; $a$ is the forcing $f$ and $u$ the velocity. The data are $N$ input–output pairs $`\{(a_i, u_i)\}_{i=1}^{N}`$ with $`a_i`$ drawn from a probability measure $`\mu`$ on $`\mathcal{A}`$ and $`u_i = \mathcal{G}(a_i)`$, each known only at the nodes of some discretization $`D_i = \{\mathbf{x}_1, \dots, \mathbf{x}_{n_i}\} \subset D`$, which may differ between samples. The goal is a parameterised operator $`\mathcal{G}_{\boldsymbol\theta}`$ minimising the expected relative error
-
-```math
-\min_{\boldsymbol\theta} \; \mathbb{E}_{a \sim \mu} \left[ \frac{\lVert \mathcal{G}_{\boldsymbol\theta}(a) - \mathcal{G}(a) \rVert_{L^2(D)}}{\lVert \mathcal{G}(a) \rVert_{L^2(D)}} \right]
-\approx
-\frac{1}{N} \sum_{i=1}^{N} \frac{\lVert \mathcal{G}_{\boldsymbol\theta}(a_i) - u_i \rVert_2}{\lVert u_i \rVert_2}
-```
-
-where the discrete norms are taken over the nodes of $D_i$.
-
-The setting differs from the neighbouring methods:
-
-| Method | What is learned | Input | Output |
-| --- | --- | --- | --- |
-| PINN | One solution $u(\mathbf{x})$ for one fixed input $a$ | Coordinates $\mathbf{x}$ | $u(\mathbf{x})$ |
-| Parametric surrogate | Map $\mathbf{p} \mapsto \mathbf{y}$ between finite-dimensional vectors | Design parameters or a field on a fixed grid | Coefficients, scalars or a field on a fixed grid |
-| Neural operator | Map $a \mapsto u$ between function spaces | A function, sampled on any grid | A function, evaluated on any grid |
-
-What makes it hard: the input and output are infinite-dimensional, every training pair costs a full simulation, and the error must be controlled for inputs not seen in training, including inputs sampled on unseen grids.
-
-## Universal Approximation for Operators
-
-Chen and Chen (1995) proved that a two-network structure can approximate any continuous nonlinear operator. Let $V$ be a compact set of continuous functions on a compact set $K_1$, $\mathcal{G}$ a continuous operator from $V$ to continuous functions on a compact set $K_2$, and $\sigma$ a continuous non-polynomial activation. Then for every $\epsilon > 0$ there exist integers $p$, $n$, $m$, sensor points $`\mathbf{x}_1, \dots, \mathbf{x}_m \in K_1`$ and real constants $`c_i^k`$, $`\xi_{ij}^k`$, $\theta_i^k$, $\zeta_k$ and vectors $\mathbf{w}_k$ such that
-
-```math
-\left| \mathcal{G}(a)(\mathbf{y}) - \sum_{k=1}^{p} \underbrace{\sum_{i=1}^{n} c_i^k \, \sigma\!\left( \sum_{j=1}^{m} \xi_{ij}^k a(\mathbf{x}_j) + \theta_i^k \right)}_{\text{depends on } a} \; \underbrace{\sigma\!\left( \mathbf{w}_k \cdot \mathbf{y} + \zeta_k \right)}_{\text{depends on } \mathbf{y}} \right| < \epsilon
-```
-
-for all $a \in V$ and $\mathbf{y} \in K_2$. Two facts follow. A finite number of point values $a(\mathbf{x}_j)$ suffices to identify the input to accuracy $\epsilon$, and the output can be written as a sum of products of a coefficient that depends on the input and a basis function that depends on the query point. The theorem says nothing about how many sensors, terms or samples are needed, or whether training finds the approximation.
-
-## DeepONet
-
-The deep operator network of Lu et al. (2021) replaces the shallow networks of the theorem by deep ones. A branch network $`\mathbf{b}_{\boldsymbol\theta}: \mathbb{R}^m \to \mathbb{R}^p`$ takes the input function at $`m`$ fixed sensors, and a trunk network $`\mathbf{t}_{\boldsymbol\theta}: \mathbb{R}^d \to \mathbb{R}^p`$ takes the query point $\mathbf{y}$:
+Consider the equation
 
 $$
-\mathcal{G}_{\boldsymbol\theta}(a)(\mathbf{y}) = \sum_{k=1}^{p}
-b_k\left(a(\mathbf{x}_1), \dots, a(\mathbf{x}_m)\right) t_k(\mathbf{y}) + b_0
+-\nu u'' + u = f
 $$
 
-with a trainable bias $b_0$. The trunk outputs $t_k$ act as a learned basis for the solutions, and the branch outputs $b_k$ are the coefficients of that basis for a given input, the same structure as a [POD](../../numerical/pod/pod_intro.md) expansion. The POD-DeepONet variant of Lu et al. (2022) uses POD modes of the training solutions as a fixed trunk.
+on an interval of length 1 with periodic ends. A given $f$ is smoothed by diffusion into $u$. If $f$ is a wave, $\sin(2\pi kx)$, then $u$ is the same wave with a smaller amplitude. Inserting it gives the factor
 
-Properties that matter in practice:
+$$
+m(k) = \frac{1}{1 + \nu(2\pi k)^2}
+$$
 
-- The output can be queried at any point $\mathbf{y}$, and training pairs can have their outputs at different points.
-- The input must be sampled at the same $m$ sensors for every sample, so the input discretization is fixed.
-- The output is a linear combination of $p$ fixed functions, so solutions whose shape changes strongly with the input (moving shocks, travelling fronts) need a large $p$.
-- Training costs one evaluation of the trunk per query point; for $N$ samples with $n$ output points the loss has $Nn$ terms.
+Any $f$ is a sum of such waves. So the whole operator consists of one number per wave: take $f$ apart, multiply each wave by its $m(k)$, and add them up again.
 
-## Neural Operator Layers
+**Example.** On four points let $f = (1, 2, 1, 0)$. This is $1 + \sin(2\pi x)$, the constant wave with amplitude 1 and the first wave with amplitude 1. With $\nu = 0.01$ we have $m(0) = 1$ and $m(1) = 0.717$. So $u = 1 + 0.717\sin(2\pi x)$, or $(1, 1.717, 1, 0.283)$ on the four points.
 
-Kovachki et al. (2023) define a neural operator as a composition of layers that act on functions. An input $a$ is lifted pointwise to $d_v$ channels, $v_0(\mathbf{x}) = P(a(\mathbf{x}))$, passed through $T$ layers
+Now suppose that we do not know the equation but have seen this pair $f$, $u$. Taking both apart and dividing gives back the numbers $1$ and $0.717$. We have learned the operator for the first two waves from one example. And we can use it on eight points, or on a thousand, because $0.717$ belongs to the wave and not to a grid point. At $x = \frac{1}{8}$ the answer is $1 + 0.717 \times 0.707 = 1.507$, though no data point was ever there.
 
-```math
-v_{t+1}(\mathbf{x}) = \sigma\left( W_t\, v_t(\mathbf{x}) + \int_D \kappa_t(\mathbf{x}, \mathbf{y})\, v_t(\mathbf{y}) \, d\mathbf{y} + \mathbf{b}_t(\mathbf{x}) \right), \qquad t = 0, \dots, T-1,
-```
+With several noisy pairs, the number for each wave is found by least squares. The figure does this with 200 pairs on 64 points.
 
-and projected pointwise to the output, $u(\mathbf{x}) = Q(v_T(\mathbf{x}))$. Here $P$, $Q$ are small pointwise networks, $W_t \in \mathbb{R}^{d_v \times d_v}$ is a local linear map, $\kappa_t$ is a learned matrix-valued kernel and $\sigma$ is a pointwise nonlinearity. Every operation is defined on functions; a discretization enters only when the integral is approximated by a quadrature over the available nodes. This is what makes the architecture discretization invariant: with a convergent quadrature, the model converges to one operator as the grid is refined, and the same parameters can be used on any grid.
+![Learned factors for each wave, a prediction on a finer grid, and errors for different numbers of waves and grids](../../../scripts/algorithms/fourier_neural_operator_1d/fourier_neural_operator_1d.png)
 
-A direct quadrature of the integral costs $O(n^2)$ for $n$ nodes. The architectures differ in how they make it cheaper:
+On the left, the learned factors lie on the exact curve. In the middle, they are applied to a new $f$ on a finer grid. On the right, look at how the curves run: they are flat. The error is the same on 128 and on 2048 points. It depends on the number $K$ of waves that were kept, from $8.5 \times 10^{-2}$ for $K = 4$ to $3.4 \times 10^{-4}$ for $K = 31$.
 
-| Variant | Kernel integral | Cost per layer | Geometry |
-| --- | --- | --- | --- |
-| Graph neural operator (GNO) | Kernel network $\kappa_{\boldsymbol\theta}(\mathbf{x}, \mathbf{y}, a(\mathbf{x}), a(\mathbf{y}))$, integral restricted to a ball and evaluated by message passing on a graph | $O(n \bar k)$ for $\bar k$ neighbours | Unstructured meshes and point clouds |
-| Low-rank neural operator | $\kappa(\mathbf{x}, \mathbf{y}) = \sum_{j=1}^{r} \phi_j(\mathbf{x}) \psi_j(\mathbf{y})$ | $O(n r)$ | Any |
-| Fourier neural operator (FNO) | Translation-invariant kernel $\kappa(\mathbf{x} - \mathbf{y})$, applied as a product in Fourier space | $O(n \log n)$ | Uniform grids on boxes |
-| Geo-FNO, other extensions | FNO on a learned or prescribed map from the physical domain to a box | $O(n \log n)$ plus the map | Deformed and irregular domains |
+This is what the often quoted *resolution invariance* means, and also what it does not mean. A finer grid does no harm, and it brings no new information either. The waves beyond $K$ were not learned, and no grid will show them.
 
-The graph form is close to the [graph neural networks](graph_neural_networks.md) used on CFD meshes.
+## Making It Nonlinear
 
-## Fourier Neural Operator
+The equation above is linear, and the flow equations are not. Take Burgers' equation, the simplest model of a flow that steepens:
 
-### Spectral Convolution
+$$
+u_t + uu_x = \nu u_{xx}
+$$
 
-If the kernel depends only on $\mathbf{x} - \mathbf{y}$, the integral is a convolution, and the convolution theorem turns it into a product of Fourier transforms. Li et al. (2021) parameterise the kernel directly by its Fourier coefficients and keep only the lowest modes. For a function $v$ with $d_v$ channels on a periodic box,
+Start with a single wave, $u = \sin(\kappa x)$. The nonlinear term is $uu_x = \kappa\sin(\kappa x)\cos(\kappa x) = \frac{\kappa}{2}\sin(2\kappa x)$, a wave of *half the length*. A layer that multiplies each wave by a number can never do this. What is not in the input will not be in the output.
+
+The *Fourier neural operator* (Li et al., 2021) therefore puts an activation behind the multiplication and stacks several such layers. The function first gets several channels $\mathbf{v}(x)$ by multiplying it with a few learned numbers. Each layer then computes
 
 ```math
-\left(\mathcal{K} v\right)(\mathbf{x}) = \mathcal{F}^{-1}\left[ R \cdot \mathcal{F} v \right](\mathbf{x}),
-\qquad
-\left(R \cdot \mathcal{F} v\right)_{\mathbf{k}, l} = \sum_{j=1}^{d_v} R_{\mathbf{k}, l j} \left(\mathcal{F} v\right)_{\mathbf{k}, j} \quad \text{for } |k_i| \le k_{\max},
+\mathbf{v} \leftarrow
+\sigma\Big(\mathcal{F}^{-1}\big[R_k\,\mathcal{F}\mathbf{v}\big] + W\mathbf{v} +
+\mathbf{b}\Big)
 ```
 
-and zero for higher wavenumbers $\mathbf{k}$. Here $\mathcal{F}$ is the Fourier transform, computed with the FFT on a uniform grid, and $R \in \mathbb{C}^{n_k \times d_v \times d_v}$ holds one complex $d_v \times d_v$ matrix for each of the $n_k$ retained modes. A full FNO layer is
+Here $\mathcal{F}$ is the Fourier transform. For each wave $k \le K$ there is a small complex matrix $R_k$ that mixes the channels, and the higher waves are dropped. The second term with the matrix $W$ acts at each point by itself and keeps the fine detail that the first has thrown away. The activation $\sigma$, applied at each point, produces new waves, as $uu_x$ does. At the end the channels are combined into the output.
+
+All learned numbers belong to waves or to channels. None belongs to a grid point.
+
+With the fast Fourier transform a layer costs about $n\log n$ operations for $n$ points, and every point influences every other in a single layer. A [graph network](graph_neural_networks.md) needs many layers for that. In return, the transform wants a regular grid on a box and a periodic function. Walls, boundary layers and car bodies have to be mapped onto a box or embedded in one.
+
+### Does It Work?
+
+We train such a network, with three layers, 12 channels and 16 waves, on 400 solutions of Burgers' equation with $\nu = 0.01$ on a unit interval. The inputs are random sums of the first four waves. The output is the state at time $0.3$. By then many of the waves have steepened into fronts.
+
+![The steepest of 100 new cases as computed by a solver, a linear layer and a neural operator, and errors against the amplitude of the input](../../../scripts/algorithms/fourier_neural_operator_1d/fno_burgers.png)
+
+The left panel shows the steepest of a hundred new cases. The linear layer (red) gives a smooth wave in roughly the right place. The neural operator (orange) finds the front, with a small overshoot at the top. Its mean relative error over all hundred cases is $`3.2\%`$, against $`53\%`$ for the linear layer. On 128 and 256 points it is again $`3.2\%`$, without new training.
+
+The right panel changes the question. The inputs have the same form as in training but a different amplitude. For waves twice as strong, the error of the network rises to $`15\%`$, for three times as strong to $`29\%`$. Stronger waves steepen earlier, and the network has not seen this. It gives no sign that anything is wrong.
+
+Then there is the blue line. It is the ordinary solver on the same 64 points, and its error stays below $`2\%`$ throughout.
+
+### The Coarse Solver Is a Tough Opponent
+
+Li et al. (2021) report that their network was up to three orders of magnitude faster than the solver. Such numbers are quoted often, and one should always ask: faster than which solver? The fair opponent is not the accurate solver that made the training data. It is one that is just as inaccurate as the network.
+
+In our example, the solver on 32 points has an error of $`3.0\%`$, about the same as the network. For a hundred cases both take between 5 and 10 milliseconds on our computer, so there is hardly an advantage. And the solver needs no training data, holds for any amplitude and viscosity, and conserves the mean of $u$ to rounding error, while the network misses it by up to $0.009$.
+
+One should not conclude too much from a problem in one dimension that is solved in a hundred time steps. In three dimensions, a solver that has to be stable and to resolve a wall takes many more steps, and the network needs one. There the gain can be large. But the comparison should be made in this way: same error, same hardware, training data included.
+
+## A Sum of Fixed Shapes
+
+The second well-known design, the *DeepONet* of Lu et al. (2021), separates two questions. *How much of each shape?* depends on the input function $a$, given by its values at $m$ fixed points. *What are the shapes?* depends on the position $y$ of the output. There is one network for each:
 
 ```math
-v_{t+1}(\mathbf{x}) = \sigma\left(W_t v_t(\mathbf{x}) + \mathcal{F}^{-1}\left[R_t \cdot
-\mathcal{F} v_t \right](\mathbf{x}) \right)
+u(y) = \sum_{k=1}^pb_k\big(a(x_1), \dots, a(x_m)\big)\, t_k(y)
 ```
 
-The spectral term is global and smooth, the pointwise term $W_t v_t$ carries information at all wavenumbers and handles non-periodic content, and the nonlinearity $\sigma$ generates higher modes from the retained ones, so the output is not limited to $k_{\max}$ modes. Non-periodic domains are handled by zero-padding the input before the FFT.
+The idea rests on a theorem of Chen and Chen (1995), who proved that sums of this form can approximate any continuous operator. The output can be evaluated at any point, and no regular grid is needed.
 
-### Complexity
+Written like this, it looks familiar. The $t_k$ are basis functions and the $b_k$ their coefficients, as in [POD](../../numerical/pod/pod_intro.md). One may in fact use POD modes as the $t_k$ (Lu et al., 2022). The shapes are fixed once the training is over, and only their amounts depend on the input.
 
-On a grid of $n$ points the FFT of $d_v$ channels costs $O(d_v n \log n)$, the mode multiplication $O(n_k d_v^2)$ and the pointwise map $O(n d_v^2)$. The number of parameters, $n_k d_v^2$ complex numbers plus $W_t$, is independent of $n$.
+This has a consequence that no training can remove. Suppose that the solutions are fronts at different positions. How many fixed shapes are needed to build them all?
 
-### Discretization Invariance and Zero-Shot Super-Resolution
+![Best possible error of a sum of fixed functions for moving fronts of three widths](../../../scripts/algorithms/fourier_neural_operator_1d/fno_fixed_basis.png)
 
-The weights $R_{\mathbf{k}}$ belong to wavenumbers, not to grid points. A model trained on a $64 \times 64$ grid can be applied to the FFT of a $256 \times 256$ input, as long as the grid resolves the retained modes; Li et al. called this zero-shot super-resolution and demonstrated it on the 2D Navier–Stokes equations. Two caveats apply. The prediction on a finer grid cannot contain physics that the training data at the coarse resolution did not contain, so the extra resolution mainly smooths the output. And invariance holds exactly only for the spectral part; the pointwise maps are evaluated at more points but are not changed.
+The figure gives the best possible answer, computed from the singular values of 500 fronts. For a broad front, 4 functions bring the error to $`1\%`$. For a front four times sharper it takes 12, and for one another four times sharper 35. A shock that moves is the worst case for any sum of fixed shapes. The same fact limits [reduced-order models](../../numerical/rom/rom.md). The Fourier operator is not bound by it, because its nonlinearity acts on the function itself.
 
-### A Linear Example
+## Training Data
 
-For $-\nu u'' + u = f$ on the periodic unit interval, the solution operator is a convolution with Fourier multiplier $m(k) = 1/(1 + \nu (2\pi k)^2)$. A single spectral convolution with one channel, no $W$ and no $\sigma$, $\hat u_k = R_k \hat f_k$, can represent it exactly up to the truncation $K$. The example script fits $R_k$ by least squares from 200 noisy pairs on a 64-point grid with $\nu = 0.01$, then applies the layer to an unseen forcing that contains modes up to $k = 48$, on grids of 128 to 2048 points.
+The examples come from a solver, and producing them is most of the cost. How many are needed? For Burgers' equation we trained once more on 50 cases instead of 400, with the same number of steps. The error was $`8.6\%`$ instead of $`3.2\%`$. This improvement took eight times the data. The solver gets from $`15\%`$ to $`3\%`$ by going from 16 to 32 points.
 
-![Learned Fourier multiplier, unseen forcing, prediction and zero-shot error versus grid size](../../../scripts/algorithms/fourier_neural_operator_1d/fourier_neural_operator_1d.png)
+More important than the number is the choice of inputs. The network learns the operator for the kind of functions it is shown. Our examples contain four waves of a certain strength. Whether it also holds for eight waves, or for a step, has to be tested, and the result is usually bad. If the purpose is a design study, the training inputs should look like designs.
 
-The learned weights lie on the exact symbol (top left), with imaginary parts below $10^{-4}$. With $K = 16$ the relative $L^2$ error on the unseen forcing is $1.5 \times 10^{-3}$ on every evaluation grid (bottom right). The error is set by the discarded modes ($8.5 \times 10^{-2}$ for $K = 4$, $3.4 \times 10^{-4}$ for $K = 31$), not by the grid. A dense $64 \times 64$ matrix fitted to the same data could only be applied on the 64-point grid.
+An operator can also be trained for a short time step and applied repeatedly. Then errors build up as in any time stepping, without the stability analysis that a scheme has ([Step after Step](graph_neural_networks.md#step-after-step)).
 
-## Data Generation and Training
+## When to Use Which
 
-The training set is produced by a classical solver, which is where most of the cost lies.
+If the input can be described by a few numbers, there is no need for an operator. Kriging or a small network on these numbers is simpler ([Neural-Network Surrogates](intro.md)). If only one problem has to be solved, a solver does it. A [PINN](pinns.md) solves one problem at a time as well, but without examples.
 
-1. Choose a distribution $\mu$ of inputs that covers the intended use. Gaussian random fields with covariance $(-\Delta + \tau^2 I)^{-\alpha}$ are common for coefficients and initial conditions; $\alpha$ and $\tau$ set the smoothness and the length scale. Inputs outside the support of $\mu$ will not be predicted reliably.
-2. Solve the PDE for each sample on a grid fine enough for the solution to be converged, then store input and output at the training resolution. The FNO benchmarks of Li et al. used 1000 to 10 000 training pairs per problem.
-3. Normalise inputs and outputs (for example pointwise mean and standard deviation over the training set).
-4. Minimise the relative $L^2$ loss of the problem statement with Adam and a decaying learning rate. The relative form gives each sample the same weight regardless of its amplitude.
-5. Test on held-out samples from $\mu$, and separately on inputs from a shifted distribution, at the training resolution and at others.
-
-For time-dependent problems the operator is often learned as a one-step map $u(t) \mapsto u(t + \Delta t)$ and applied autoregressively. Errors then accumulate, and long rollouts can drift or become unstable, as with any learned time stepper. Physics-informed neural operators (PINO, Li et al. 2024) add a PDE residual on the predicted fields to the data loss, which reduces the amount of data needed and can be used to fine-tune a trained model for a specific input.
-
-## Comparison of Approaches
-
-|  | PINN | DeepONet | FNO | CNN surrogate |
-| --- | --- | --- | --- | --- |
-| Learns | One solution | Operator $a \mapsto u$ | Operator $a \mapsto u$ | Map between fixed-grid arrays |
-| Training data | None or sparse measurements | Many solver pairs | Many solver pairs | Many solver pairs |
-| Needs the PDE | Yes (residual) | No (optional) | No (optional, PINO) | No |
-| Input discretization | Not applicable | Fixed sensors | Any uniform grid that resolves $k_{\max}$ | Fixed grid |
-| Output discretization | Any point | Any point | Uniform grid; any resolution | Fixed grid |
-| Cost of a new input | Retrain (minutes to hours) | One forward pass | One forward pass | One forward pass |
-| Geometry | Any (meshless) | Any for outputs | Boxes, or a map to a box | Boxes, or interpolation to a grid |
-| Typical failure | Optimisation (stiffness, layers) | Too few basis functions for moving features | Non-periodic or irregular domains, high-frequency output | Grid lock-in, poor generalisation |
-
-## Limitations
-
-- Every training pair is a full simulation, so the operator pays off only when it is evaluated many more times than the number of training solves, as in optimisation, uncertainty quantification or real-time control.
-- Accuracy is that of interpolation within $\mu$. For inputs outside the training distribution (higher Reynolds number, new geometry class) the error is unbounded and is not signalled by the model.
-- The FNO assumes a uniform grid on a box and, through the FFT, periodicity; padding, geometric maps or graph-based kernels are needed otherwise, and resolving thin boundary layers on a uniform grid is expensive.
-- Mode truncation limits the frequencies that the linear part can represent; sharp features are produced only through the nonlinearities and are often smeared.
-- Typical errors of $10^{-3}$ to $10^{-2}$ in relative $L^2$ norm are adequate for design screening but much larger than the discretization error of the solver that produced the data, and conservation laws are not satisfied exactly.
-- Autoregressive rollouts accumulate error, and for chaotic flows only statistics, not trajectories, can be predicted beyond a few Lyapunov times.
-
-## Key Takeaways
-
-- A neural operator approximates the solution operator $\mathcal{G}: a \mapsto u$ of a PDE family from solver data, so one trained model answers many queries.
-- DeepONet writes the output as branch coefficients times trunk basis functions, following the Chen and Chen (1995) approximation theorem; it fixes the input sensors but allows any output point.
-- The FNO applies a learned, truncated Fourier multiplier per layer at $O(n \log n)$ cost, with parameters independent of the grid, which allows evaluation at resolutions not used in training.
-- Data generation dominates the cost, and accuracy holds only within the training distribution.
-- For a linear translation-invariant PDE a single spectral layer recovers the exact multiplier; the nonlinear layers are what extend this to nonlinear flows.
+An operator makes sense when the input is really a function, such as an inflow profile, a terrain, or an initial state, when the answer is needed for thousands of such inputs, and when an error of a few percent is acceptable. Weather forecasting is of this kind: the same box, a regular grid, decades of data, a new input every few hours.
 
 ## Related Scripts
 
-- [Fourier Neural Operator Layer in 1D](../../../scripts/algorithms/fourier_neural_operator_1d/): This script learns the solution operator $G: f \mapsto u$ of the periodic problem $-\nu u'' + u = f$ from 200 random forcing–solution pairs with a single spectral convolution, the linear part of a Fourier neural operator (FNO) layer, fitted by least squares.
+- [Fourier Neural Operator in 1D](../../../scripts/algorithms/fourier_neural_operator_1d/): the linear layer fitted by least squares, the nonlinear operator for Burgers' equation with hand-written gradients, and the limit of fixed shapes.
 
 ## Exercises
 
-1. For $-\nu u'' + u = f$ on the periodic unit interval with $\nu = 0.01$, compute the multiplier $m(k)$ for $k = 1$, 4 and 16. What fraction of the amplitude of mode 16 of the forcing survives in $u$, and what does this imply for the accuracy with which $R_{16}$ can be learned from noisy data?
+**Exercise 1.** For $\nu = 0.01$, compute the factor $m(k)$ for $k = 1$, 4 and 16. The data for $u$ contain noise of the same strength in all waves. For which waves will the factor be learned worst, and how much does it matter?
 
-<details><summary>Answer</summary>
+<details>
+<summary>Answer</summary>
 
-```math
-m(1) = \frac{1}{1 + 0.01 (2\pi)^2} = 0.717, \qquad m(4) = \frac{1}{1 + 0.01 (8\pi)^2} = 0.137, \qquad m(16) = \frac{1}{1 + 0.01 (32\pi)^2} = 0.0098
-```
+$m(1) = 0.717$, $m(4) = 0.137$ and $m(16) = 0.0098$.
 
-Less than 1 % of mode 16 survives. With measurement noise of fixed size in $u$, the signal-to-noise ratio of mode 16 is about 100 times lower than that of mode 0, so its weight is learned less accurately: in the example script the relative weight error grows from $10^{-4}$ for $K = 4$ to $7 \times 10^{-3}$ for $K = 16$ and $10^{-1}$ for $K = 31$. Those modes contribute little to $u$, so the prediction error still falls as $K$ grows.
-
-</details>
-
-2. A 1D FNO layer has $d_v = 32$ channels and keeps 16 Fourier modes. How many real parameters do the spectral weights $R$ and the pointwise map $W$ (with bias) have? For a grid of $n = 4096$ points, by what factor is the FFT-based convolution cheaper than a direct quadrature of the kernel integral, counting $n \log_2 n$ against $n^2$ operations per channel?
-
-<details><summary>Answer</summary>
-
-$R$ has $`16 \times 32 \times 32 = 16\,384`$ complex entries, that is $`32\,768`$ real parameters. $W$ has $32 \times 32 = 1024$ weights plus 32 biases, 1056 parameters. Neither number depends on $n$. The cost ratio is $n^2 / (n \log_2 n) = 4096/12 = 341$.
+Of wave 16 less than $`1\%`$ survives, and it drowns in the noise first. The script finds a largest relative error of the factors of $10^{-4}$ for $K = 4$, $7 \times 10^{-3}$ for $K = 16$ and $0.1$ for $K = 31$. It matters little, because these waves contribute little to $u$. The total error still falls when they are included.
 
 </details>
 
-3. A linear surrogate $\mathbf{u} = A \mathbf{f}$ with a dense $64 \times 64$ matrix $A$ is fitted by least squares to noise-free pairs of the periodic problem in exercise 1, sampled on 64 points, with at least 64 linearly independent forcings. Show that $A$ is circulant and find its eigenvalues. Compare its parameter count with the spectral layer for $K = 16$, and explain why only one of them can be applied on a 128-point grid.
+**Exercise 2.** A Fourier layer has 32 channels and keeps 16 waves. How many real numbers are in the matrices $R_k$, and how many in $W$ and $\mathbf{b}$? How does this change if the grid is refined from 64 to 4096 points?
 
-<details><summary>Answer</summary>
+<details>
+<summary>Answer</summary>
 
-With 64 independent forcings the fit is exact, so $A$ equals the discrete solution operator. On the periodic grid, applying the operator to a shifted forcing gives the shifted solution, so $A$ commutes with the cyclic shift and is circulant. A circulant matrix is diagonalised by the discrete Fourier transform, with eigenvalues equal to the multiplier on the grid's wavenumbers: $\lambda_k = m(k)$ for $|k| \le 32$. $A$ has $64^2 = 4096$ parameters, while the spectral layer has $R_0$ (real) and 16 complex weights, 33 real parameters. The spectral layer's weights belong to wavenumbers, so it applies to the FFT of a forcing on any grid with more than $2K$ points. $A$ is indexed by grid points and has no defined action on a 128-point vector; it would have to be interpolated or refitted.
+$R$ has $`16 \times 32 \times 32 = 16\,384`$ complex or $`32\,768`$ real numbers, $W$ and $\mathbf{b}$ together 1056. Nothing changes with the grid.
 
-</details>
-
-4. In the example script the forcing coefficients for $k \ge 1$ are complex Gaussian with $\mathbb{E}|\hat f_k|^2 = 2 s_k^2$, where $s_k = (1 + (k/8)^2)^{-1}$, and the test forcing has modes up to $k = 48$. Ignoring errors in the learned weights, estimate the expected relative $L^2$ error caused by truncation at $K = 16$ and $K = 31$, and compare with the values the script prints for its single test forcing ($1.5 \times 10^{-3}$ and $3.4 \times 10^{-4}$).
-
-<details><summary>Answer</summary>
-
-By Parseval, the relative error of discarding modes $k > K$ is
-
-```math
-e_K \approx \left( \frac{\sum_{k=K+1}^{48} s_k^2\, m(k)^2}{\tfrac{1}{4} s_0^2 m(0)^2 + \sum_{k=1}^{48} s_k^2\, m(k)^2} \right)^{1/2}
-```
-
-where the mode $k = 0$ term has weight 1/4 relative to the others because $\hat f_0$ is real (variance $s_0^2$ instead of $2 s_k^2$) and appears once rather than as a conjugate pair. Evaluating the sums gives $e_{16} = 2.9 \times 10^{-3}$ and $e_{31} = 3.3 \times 10^{-4}$. The second matches the printed value; the first differs by a factor of two because a single random forcing has random mode energies, and the energy of the modes $17 \le k \le 48$ in this sample happens to be below its expectation.
+The work grows, though. The transform of one channel takes about $n\log_2n$ operations, $384$ for 64 points and $`49\,152`$ for 4096. A direct summation over all pairs of points would take $n^2$, which is 341 times more at 4096 points.
 
 </details>
 
-5. Show that a DeepONet can represent the operator of exercise 1, truncated to $|k| \le K$, exactly. How many basis functions $p$ and sensors $m$ are needed, and what are the branch and trunk functions?
+**Exercise 3.** Fit a full $64 \times 64$ matrix $A$ to pairs $f$, $u$ on 64 points instead. Why must $A$ have the same entries along each diagonal? How many independent numbers does it contain, compared with its $4096$ entries, and why can it not be used on 128 points?
 
-<details><summary>Answer</summary>
+<details>
+<summary>Answer</summary>
 
-Take the trunk functions $t_1(y) = 1$, $t_{2k}(y) = \cos(2\pi k y)$, $t_{2k+1}(y) = \sin(2\pi k y)$ for $k = 1, \dots, K$, so $p = 2K + 1$. With $m = 2K + 1$ (or more) equally spaced sensors, the discrete Fourier transform of the sensor values gives the cosine and sine coefficients $\alpha_k$, $\beta_k$ of a forcing band-limited to $K$ exactly, by the sampling theorem; these are linear functions of the sensor values. The branch outputs $b_1 = m(0) \alpha_0$, $b_{2k} = m(k) \alpha_k$, $b_{2k+1} = m(k) \beta_k$ are then linear in the sensor values, so a branch network with linear activations represents them exactly, and $\sum_k b_k t_k(y) = \mathcal{G}(f)(y)$ for every $y$. For a forcing with modes above $K$, aliasing at the sensors corrupts the coefficients, which is the DeepONet analogue of the FNO's need for a grid that resolves the retained modes.
+If $f$ is shifted by one point, $u$ is shifted by one point. So the entry $A_{ij}$ depends only on $i - j$, and one row determines the matrix: 64 numbers, and because of the symmetry $m(k) = m(-k)$ only 33. The unconstrained fit does not know this and needs at least 64 examples to find out.
+
+Its rows and columns are grid points. A list of 128 values does not fit.
+
+</details>
+
+**Exercise 4.** Show that a DeepONet can represent the smoothing operator exactly, if $f$ contains only waves up to $K$. How many shapes $p$ does it need?
+
+<details>
+<summary>Answer</summary>
+
+Take as shapes $1$, $\cos(2\pi ky)$ and $\sin(2\pi ky)$ for $k = 1, \dots, K$, so $p = 2K + 1$. The amount of each shape is the amplitude of that wave in $f$ times $m(k)$. The amplitudes follow from the values of $f$ at $2K + 1$ equally spaced points by the discrete Fourier transform, which is linear.
+
+The operator is easy for fixed shapes because diffusion does not move anything. If the equation were $u_t + cu_x = 0$ with a speed $c$ that depends on the input, the amounts would become nonlinear functions of the input, but the same $2K + 1$ waves would still do for smooth functions. Sharp fronts need a large $K$.
+
+</details>
+
+**Exercise 5.** In Burgers' equation, multiply the initial state by 2. By which factor does the strength of the newly created wave $\sin(2\kappa x)$ grow in the first moments? Which property of the linear layer makes it fail here even if it had a factor for this wave?
+
+<details>
+<summary>Answer</summary>
+
+It is created at the rate $\frac{\kappa}{2}A^2$ for an input of amplitude $A$, so it grows by a factor of 4.
+
+A linear layer doubles its output when the input is doubled. It can be right for one amplitude at most. This is why its error in the figure grows with the amplitude, and why a nonlinear network also has to be shown the amplitudes it will meet.
 
 </details>
 

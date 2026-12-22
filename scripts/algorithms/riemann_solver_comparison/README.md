@@ -7,6 +7,7 @@ This script compares five Riemann solvers inside the same first-order Godunov fi
 - Solves two shock-tube problems on $0 \le x \le 1$ with the diaphragm at $x_0 = 0.5$ and $\gamma = 1.4$: Sod, $(\rho, u, p) = (1, 0, 1)$ and $(0.125, 0, 0.1)$ to $t = 0.2$; and Toro's test 3, $(1, 0, 1000)$ and $(1, 0, 0.01)$ to $t = 0.012$.
 - Uses the first-order Godunov scheme with zero-gradient ends and an adaptive time step at CFL 0.9 (0.2 for the first five steps, while the cell speeds underestimate the speed of the waves leaving the initial jump).
 - Computes the face fluxes with the exact Riemann solver (Newton iteration for $p^*$, vectorised over all faces), Rusanov, HLL and HLLC with Davis wave-speed estimates, and Roe with Harten's entropy fix.
+- Draws the exact, HLLC and Roe fluxes in one colour, because their curves nearly coincide.
 - Plots density on 100 cells for both problems, zooms on the Sod rarefaction and contact and on the shocked shell of test 3, and shows the velocity of test 3.
 - Computes the L1 density error against the exact solution on 50 to 1600 cells and fits the observed order.
 - Prints the exact star states and the errors.
@@ -59,12 +60,13 @@ The error is $`\lVert \rho - \rho_{\mathrm{exact}}\rVert_1 = \frac{1}{N}\sum_i |
 
 - `conservative`, `primitive`, `physical_flux` and `sound_speed` are the gas-state helpers.
 - `pressure_function`, `star_state`, `sample_riemann` and `exact_solution` implement the exact solver; `exact_flux` turns it into the Godunov flux.
+- `initial_state` averages the initial data over each cell, also when the diaphragm cuts through one.
 - `davis_speeds`, `rusanov_flux`, `hll_flux`, `hllc_flux` and `roe_flux` (with `ROE_ENTROPY_FIX`) are the approximate fluxes, all vectorised over the faces; `FLUXES` maps names to them.
 - `godunov_step(U, flux, dt, dx, boundary)` performs one update with `"transmissive"` or `"periodic"` ghost cells; `solve(problem, solver, n_cells)` runs to the end time and raises an error if the pressure turns non-positive.
 - `l1_density_error` and `observed_rate` give the error and the fitted slope; `solution_figure` and `convergence_figure` draw the two figures.
 - `PROBLEMS`, `N_CELLS`, `N_REFINEMENT`, `CFL` and `START_CFL` are module constants.
 
-The tests in `tests/test_compressible_pv_numerics.py` check the star states against Toro's tables, consistency and upwinding of every flux, exact preservation of a stationary contact by the exact, HLLC and Roe fluxes, conservation to round-off in a periodic box, and the decrease of the L1 error with refinement.
+The tests in `tests/test_compressible_pv_numerics.py` check the star states against Toro's tables, consistency and upwinding of every flux, exact cell averages of the initial data, exact preservation of a stationary contact by the exact, HLLC and Roe fluxes, conservation to round-off in a periodic box, and the decrease of the L1 error with refinement.
 
 ## Usage
 
@@ -73,13 +75,13 @@ python main.py                      # show both figures
 python main.py --no-show --output . # save the two PNGs
 ```
 
-The run takes about 5 s.
+The run takes about 6 s.
 
 ## Output
 
 ![Density of Sod's problem and Toro's test 3 with five first-order Riemann solvers](riemann_solver_comparison.png)
 
-On 100 cells the five solvers produce nearly the same rarefaction (top middle), with Rusanov slightly more rounded. They differ at the contact (top right): the exact solver, Roe and HLLC give the same profile, HLL spreads the jump further because its single intermediate state cannot hold a density jump, and Rusanov spreads it furthest. In test 3 (bottom row) the shocked shell between the contact and the shock is only 0.047 wide at $t = 0.012$, less than five cells, so no first-order solver reaches its density of 6: the peak is about 4.4 for the exact, Roe, HLLC and HLL fluxes and 3.7 for Rusanov. In the velocity panel every solver overshoots the plateau velocity $u^* = 19.6$ by 1 to 3 % just behind the rarefaction, and Rusanov again gives the most rounded profile.
+On 100 cells the five solvers produce nearly the same rarefaction (top middle), with Rusanov slightly more rounded. They differ at the contact (top right): the exact solver, Roe and HLLC (blue) give the same profile, HLL spreads the jump further because its single intermediate state cannot hold a density jump, and Rusanov spreads it furthest. In test 3 (bottom row) the shocked shell between the contact and the shock is only 0.047 wide at $t = 0.012$, less than five cells, so no first-order solver reaches its density of 6: the peak is about 4.4 for the exact, Roe, HLLC and HLL fluxes and 3.7 for Rusanov. In the velocity panel every solver overshoots the plateau velocity $u^* = 19.6$ by 1 to 3 % just behind the rarefaction, and Rusanov again gives the most rounded profile.
 
 ![L1 density error against the number of cells](riemann_solver_convergence.png)
 

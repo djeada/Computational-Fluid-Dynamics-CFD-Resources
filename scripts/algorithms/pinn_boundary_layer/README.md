@@ -1,6 +1,6 @@
 # PINN for a 1D Boundary Layer
 
-This script trains a physics-informed neural network (PINN) on the steady advection–diffusion problem $\varepsilon u'' - u' = 0$, $u(0) = 0$, $u(1) = 1$, whose solution has a boundary layer of width about $\varepsilon$ at $x = 1$. It uses plain NumPy and SciPy: the network's derivatives with respect to $x$ and the Jacobian of the loss residuals with respect to the weights are written out by hand, and Levenberg–Marquardt minimises the loss. Comparing three values of $\varepsilon$ shows that a thinner layer makes the training problem harder, and that a PINN can reach its lowest loss on a completely wrong solution.
+This script trains a physics-informed neural network (PINN) on the steady advection–diffusion problem $\varepsilon u'' - u' = 0$, $u(0) = 0$, $u(1) = 1$, whose solution has a boundary layer of width about $\varepsilon$ at $x = 1$. It uses plain NumPy and SciPy: the network's derivatives with respect to $x$ and the Jacobian of the loss residuals with respect to the weights are written out by hand, and Levenberg–Marquardt minimises the loss. Three values of $\varepsilon$ show that a PINN can reach its lowest loss on a completely wrong solution. The same code is compared with central differences, solves the Blasius equation, and finds an unknown $\varepsilon$ from noisy data.
 
 ## Overview
 
@@ -8,7 +8,11 @@ This script trains a physics-informed neural network (PINN) on the steady advect
 - Places 50 uniformly spaced collocation points in $[0, 1]$ and imposes the boundary conditions as a soft penalty.
 - Trains one network for each $`\varepsilon \in \{0.1, 0.02, 0.01\}`$ with `scipy.optimize.least_squares(method="lm")` and the analytic Jacobian, from the same random initialisation (seed 0), for at most 1000 residual evaluations.
 - Evaluates the PINN, its PDE residual and its error against the exact solution on a dense grid of 4001 points.
-- Prints the final loss, maximum error and maximum dense-grid residual for each $\varepsilon$, and draws a $2 \times 3$ figure.
+- Prints the final loss, maximum error and maximum dense-grid residual for each $\varepsilon$, and draws a $2 \times 2$ figure.
+- Compares central differences with five random starts of the network on 35 to 400 points for $\varepsilon = 0.01$.
+- Tries three remedies on about 50 points: crowding them at the layer, adding points where the residual peaks, and lowering $\varepsilon$ in steps.
+- Solves $f''' + \frac{1}{2}ff'' = 0$ on $0 \le \eta \le 8$ and compares with a direct integration from the wall.
+- Estimates $\varepsilon = 0.05$ from 20 noisy data sets with a network, with differences of the data, and with a least-squares fit of a finite-difference solver.
 
 ## Mathematical Background
 
@@ -64,9 +68,13 @@ Levenberg–Marquardt then updates $\boldsymbol\theta \leftarrow \boldsymbol\the
 - `hidden_layer`, `network(theta, x)` and `network_jacobians(theta, x)` return the activations, $(u, u', u'')$ and their parameter Jacobians, all in closed form.
 - `residual_vector` and `residual_jacobian` stack the PDE and boundary residuals and their Jacobian; the squared norm of `residual_vector` is $\mathcal{L}$.
 - `initial_parameters(rng)` draws $w_j \sim \mathcal{N}(0, 5^2)$ and sets $b_j = -w_j c_j$ with $c_j$ uniform in $[0, 1]$, so that every tanh starts with its transition inside the domain.
+- `finite_differences(eps, n)` is the classical solver, and `compare_with_differences` runs both.
+- `clustered_points`, `train_adaptively`, `train_by_continuation` and `compare_remedies` test the remedies.
+- `blasius_residual`, `blasius_jacobian` and `train_blasius` treat the Blasius equation; `blasius_reference` solves it by one integration and a rescaling.
+- `inverse_residual`, `inverse_jacobian` and `eps_from_network` train $\ln\varepsilon$ along with the weights; `eps_from_differences` and `eps_from_solver` are the alternatives, and `inverse_study` runs all three.
 - `train_pinn(eps)` calls `least_squares` and records the running minimum of the loss at every residual evaluation.
 - `EPSILONS`, `N_HIDDEN`, `N_COLLOCATION`, `BC_WEIGHT` and `MAX_EVALUATIONS` set the experiment.
-- [`tests/test_neural_operator_pinn_ml.py`](../../../tests/test_neural_operator_pinn_ml.py) checks the input derivatives and the parameter Jacobian against finite differences, the accuracy at $\varepsilon = 0.1$, and the detection of the failed run by its dense-grid residual.
+- [`tests/test_neural_operator_pinn_ml.py`](../../../tests/test_neural_operator_pinn_ml.py) checks the input derivatives and the parameter Jacobian against finite differences, the accuracy at $\varepsilon = 0.1$, and the detection of the failed run by its dense-grid residual. [`tests/test_pinns_note.py`](../../../tests/test_pinns_note.py) checks the Jacobians of the other two problems.
 
 ## Usage
 
@@ -75,13 +83,11 @@ python main.py                          # show the figure
 python main.py --no-show --output .     # save the figure as a PNG in the current directory
 ```
 
-The three trainings take about one second in total.
+The run takes about 20 seconds.
 
 ## Output
 
-![PINN solutions, residuals, errors and loss histories for three values of epsilon](pinn_boundary_layer.png)
-
-The script prints:
+![Trained networks, residuals and loss histories for three layer thicknesses](pinn_boundary_layer.png)
 
 | $\varepsilon$ | final loss | max error | max dense-grid residual |
 | --- | --- | --- | --- |
@@ -89,9 +95,33 @@ The script prints:
 | 0.02 | $7.5 \times 10^{-8}$ | $5.4 \times 10^{-4}$ | $0.22$ |
 | 0.01 | $2.5 \times 10^{-11}$ | $1.0$ | $412$ |
 
-The top row compares the PINN with the exact solution; the ticks mark the 50 collocation points. At $\varepsilon = 0.1$ the layer spans several points and the PINN is accurate to $10^{-6}$. At $\varepsilon = 0.02$ it is still correct but the error rises near $x = 1$, where only five collocation points lie inside the layer ($u > 0.01$ for $x > 0.908$). At $\varepsilon = 0.01$ the network converges to $u \approx 1$ with a jump between $x = 0$ and the first interior collocation point: a constant satisfies the PDE exactly, so the residual is zero at every collocation point and the jump satisfies $u(0) = 0$. This wrong solution has the lowest training loss of the three (bottom right). The dense-grid residual (bottom left) exposes it, with a peak of about 400 between the first two points, which is why a PINN's residual should always be checked away from the training points. Calling `train_pinn(0.01, n_collocation=200)` removes the failure (maximum error $1.5 \times 10^{-5}$), because a jump can no longer hide between two points without being seen by the loss; residual-adaptive resampling achieves the same with fewer points.
+At $\varepsilon = 0.01$ the network converges to $u \approx 1$ with a jump between $x = 0$ and the first interior point. A constant satisfies the equation, so the residual is zero at every collocation point, and the wrong solution has the lowest loss of the three. Only the residual between the points exposes it.
+
+`pinn_versus_differences.png` repeats this case with more points. The error of the differences falls with second order. The network is either much better or entirely wrong, depending on its random start.
+
+![Errors of central differences and of the network against the number of points](pinn_versus_differences.png)
+
+The remedies, for five random starts each:
+
+| Training on about 50 points | Starts with an error below 0.01 |
+| --- | --- |
+| Equal spacing | 1 |
+| Points crowded at the layer | 0 |
+| Ten points added at the residual peaks, five times | 1 |
+| $\varepsilon$ lowered from 0.1 to 0.01 in steps | 5 |
+
+Crowding the points does not help, because the jump moves into the gaps that have become wider.
+
+`pinn_blasius.png` compares the network with direct integration for the flat plate. It gives $f''(0) = 0.332061$, the reference is 0.332057.
+
+![Blasius profiles from the network and by direct integration, and their difference](pinn_blasius.png)
+
+`pinn_inverse.png` shows the estimates of $\varepsilon = 0.05$. Differences of the noisy data give $0.022 \pm 0.004$, the network $0.0501 \pm 0.0007$, and the solver in a least-squares fit $0.0500 \pm 0.0006$.
+
+![Noisy data with the fitted network, and estimates of the diffusivity by three methods](pinn_inverse.png)
 
 ## Related Notes
 
 - [Physics-Informed Neural Networks](../../../notes/machine_learning/neural_networks/pinns.md)
 - [Neural Networks](../../../notes/machine_learning/fundamentals/neural_networks.md)
+- [Boundary Layers](../../../notes/fluid_mechanics/viscous_flow/boundary_layers.md)

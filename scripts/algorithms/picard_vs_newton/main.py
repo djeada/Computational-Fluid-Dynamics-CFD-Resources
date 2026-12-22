@@ -6,8 +6,8 @@ is discretised conservatively with central differences on N cells, and the
 nonlinear algebraic system R(u) = 0 is solved by Picard iteration (lagging the
 convecting velocity, with and without under-relaxation), by Newton's method,
 by Newton's method with a backtracking line search, and by pseudo-transient
-continuation. The figure compares the solutions with the exact one and the
-convergence histories, which are linear for Picard and quadratic for Newton.
+continuation. A one-unknown example, phi^2 + 3 phi - 3 = 0, shows the same linear and
+quadratic convergence in numbers that can be checked by hand.
 """
 
 import sys
@@ -21,6 +21,7 @@ from scipy.optimize import brentq
 # Allow execution with `python main.py` from any working directory.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from _common import create_parser, finish_figures  # noqa: E402
+from _plotting import C, use_note_style  # noqa: E402
 
 VISCOSITY = 0.02  # nu (m^2/s, with u in m/s and x in m); layer thickness ~ 2 nu
 N_CELLS = (
@@ -34,6 +35,27 @@ HARD_GUESS_AMPLITUDE = -2.0  # u0 = 1 - x + a sin(pi x): reversed flow inside th
 PSEUDO_TIME_STEP = 0.2  # initial pseudo-time step of pseudo-transient continuation (s)
 ARMIJO = 1e-4  # sufficient-decrease constant of the line search
 MIN_STEP = 1.0 / 1024  # smallest line-search step before the search is declared failed
+
+
+SCALAR_ROOT = (np.sqrt(21.0) - 3.0) / 2.0  # root of phi^2 + 3 phi - 3 = 0
+
+
+def scalar_newton(phi):
+    """One Newton step for phi^2 + 3 phi - 3 = 0: linearise the square about phi."""
+    return (3.0 + phi**2) / (3.0 + 2.0 * phi)
+
+
+def scalar_picard(phi):
+    """One Picard step: lag one factor of the square, phi_old * phi + 3 phi = 3."""
+    return 3.0 / (3.0 + phi)
+
+
+def scalar_iterates(step, start, n):
+    """The start value followed by n iterates of a scalar map."""
+    values = [start]
+    for _ in range(n):
+        values.append(step(values[-1]))
+    return np.array(values)
 
 
 def grid(n=N_CELLS):
@@ -187,110 +209,100 @@ def run():
     return x, h, results, hard
 
 
-def make_figure(x, results, hard):
-    fig, axes = plt.subplots(2, 2, figsize=(13, 10))
-    colors = plt.get_cmap("tab10").colors
-    u_newton = results["Newton"][0]
-
-    ax = axes[0, 0]
-    xf = np.linspace(0, 1, 801)
-    x_coarse, _ = grid(N_CELLS // 2)
-    u_coarse = newton(linear_guess(x_coarse), 1.0 / (N_CELLS // 2))[0]
-    inset = ax.inset_axes([0.08, 0.1, 0.45, 0.55])
-    for target in (ax, inset):
-        target.plot(xf, exact_solution(xf), "k-", linewidth=1.5, label="exact")
-        target.plot(
-            x,
-            u_newton,
-            "o",
-            color=colors[0],
-            markersize=5,
-            label=f"discrete, N = {N_CELLS}",
-        )
-        target.plot(
-            x_coarse,
-            u_coarse,
-            "s",
-            color=colors[1],
-            markersize=5,
-            fillstyle="none",
-            label=f"discrete, N = {N_CELLS // 2}",
-        )
-    inset.set_xlim(0.85, 1.0)
-    inset.set_ylim(-0.05, 1.05)
-    inset.set_title("layer at x = 1", fontsize=10)
-    inset.tick_params(labelsize=9)
-    inset.grid(True, linestyle="--", linewidth=0.5, alpha=0.6)
-    ax.add_patch(plt.Rectangle((0.85, -0.05), 0.15, 1.1, fill=False, edgecolor="0.4"))
-    ax.set_xlabel("$x$ [m]", fontsize=11)
-    ax.set_ylabel("$u$ [m/s]", fontsize=11)
-    ax.set_ylim(-0.1, 1.15)
-    ax.set_title(
-        rf"(a) Steady Burgers, $\nu$ = {VISCOSITY}: converged solutions",
-        fontsize=12,
+def plot_scalar():
+    """Tangents that walk to the root, and the errors of both iterations."""
+    fig, (left, right) = plt.subplots(1, 2, figsize=(11, 4.6))
+    phi = np.linspace(0, 3.2, 200)
+    left.plot(phi, phi**2 + 3 * phi - 3, color=C.blue)
+    left.axhline(0, color=C.gray, lw=1)
+    values = scalar_iterates(scalar_newton, 3.0, 3)
+    for k, (old, new) in enumerate(zip(values[:-1], values[1:])):
+        height = old**2 + 3 * old - 3
+        left.plot([old, old], [0, height], ":", color=C.gray, lw=1.2)
+        left.plot([old, new], [height, 0], color=C.orange, lw=1.6)
+        left.plot(old, height, "o", color=C.orange)
+        if k < 2:
+            left.text(old + 0.04, -1.6, f"$\\varphi^{k}$ = {old:.3g}", color=C.gray)
+    left.plot(SCALAR_ROOT, 0, "o", color=C.ink, ms=7)
+    left.text(0.02, 2.2, "root 0.791", color=C.ink)
+    left.set(
+        xlabel=r"$\varphi$",
+        ylabel=r"$\varphi^2 + 3\varphi - 3$",
+        title="Newton follows the tangent",
+        xlim=(-0.1, 3.7),
     )
-    ax.grid(True, linestyle="--", linewidth=0.5, alpha=0.6)
-    ax.legend(fontsize=10, loc="center", bbox_to_anchor=(0.71, 0.45))
-
-    ax = axes[0, 1]
-    for (name, (_, _, hist)), color in zip(results.items(), colors):
-        ax.semilogy(
-            hist, "o-", color=color, markersize=3, label=f"{name} ({len(hist) - 1} it.)"
-        )
-    ax.axhline(TOLERANCE, color="gray", linestyle="--", linewidth=1)
-    ax.set_xlim(-1, 80)
-    ax.set_ylim(1e-14, 1e7)
-    ax.set_xlabel("Iteration $k$ [-]", fontsize=11)
-    ax.set_ylabel(r"Residual norm $\|R(u^k)\|_2$ [-]", fontsize=11)
-    ax.set_title("(b) Residual history from the linear guess", fontsize=12)
-    ax.grid(True, which="both", linestyle="--", linewidth=0.5, alpha=0.6)
-    ax.legend(fontsize=10, loc="upper right")
-
-    ax = axes[1, 0]
-    for (name, (_, iterates, _)), color in zip(results.items(), colors):
-        e = error_sequence(iterates, u_newton)
-        keep = e > 1e-13
-        e = e[keep]
-        ax.loglog(e[:-1], e[1:], "o-", color=color, markersize=4, label=name)
-    ee = np.logspace(-12, 0, 20)
-    ax.loglog(ee, ee, "k:", linewidth=1, label="$e_{k+1} = e_k$")
-    ax.loglog(ee, ee**2, "k--", linewidth=1, label="$e_{k+1} = e_k^2$ (slope 2)")
-    ax.set_xlim(1e-12, 3)
-    ax.set_ylim(1e-14, 3)
-    ax.set_xlabel(r"Error $e_k = \|u^k - u_h\|_\infty$ [m/s]", fontsize=11)
-    ax.set_ylabel(r"Next error $e_{k+1}$ [m/s]", fontsize=11)
-    ax.set_title("(c) Linear against quadratic convergence", fontsize=12)
-    ax.grid(True, which="both", linestyle="--", linewidth=0.5, alpha=0.6)
-    ax.legend(fontsize=10, loc="lower right")
-
-    ax = axes[1, 1]
-    styles = {"Newton + backtracking": dict(marker="s", markersize=7, linewidth=2.5)}
-    for (name, (_, _, hist)), color in zip(hard.items(), colors[3:]):
-        style = styles.get(name, dict(marker="o", markersize=3, linewidth=1.5))
-        ax.semilogy(
-            hist, color=color, label=name, zorder=3 if name in styles else 2, **style
-        )
-        if hist[-1] > TOLERANCE and hist[-1] < 1e12:
-            ax.annotate(
-                "line search fails",
-                (len(hist) - 1, hist[-1]),
-                xytext=(8, 2e3),
-                fontsize=10,
-                arrowprops=dict(arrowstyle="->", color=color),
-                color=color,
-            )
-    ax.axhline(TOLERANCE, color="gray", linestyle="--", linewidth=1)
-    ax.set_xlim(-1, 70)
-    ax.set_ylim(1e-12, 1e13)
-    ax.set_xlabel("Iteration $k$ [-]", fontsize=11)
-    ax.set_ylabel(r"Residual norm $\|R(u^k)\|_2$ [-]", fontsize=11)
-    ax.set_title(
-        rf"(d) Hard guess $u^0 = 1 - x {HARD_GUESS_AMPLITUDE:+g}\,\sin(\pi x)$",
-        fontsize=12,
+    for step, name, color, marker in (
+        (scalar_picard, "Picard", C.orange, "o"),
+        (scalar_newton, "Newton", C.blue, "s"),
+    ):
+        n = 3 if name == "Newton" else 10
+        error = np.abs(scalar_iterates(step, 1.0, n) - SCALAR_ROOT)
+        right.semilogy(error, marker + "-", color=color, label=name)
+    right.set(
+        xlabel="iteration",
+        ylabel="error",
+        title="A straight line against a plunge",
+        ylim=(1e-12, 1),
     )
-    ax.grid(True, which="both", linestyle="--", linewidth=0.5, alpha=0.6)
-    ax.legend(fontsize=10, loc="upper right")
+    right.legend(loc="lower right")
+    fig.tight_layout()
+    return fig
 
+
+def plot_linear_guess(x, results):
+    """How Newton builds the layer, and the residuals of the three iterations."""
+    fig, (left, right) = plt.subplots(1, 2, figsize=(11.5, 4.7))
+    u_newton, iterates, _ = results["Newton"]
+    left.plot(x, iterates[0], "--", color=C.gray, lw=1.3, label="guess")
+    left.plot(x, iterates[1], color=C.orange, label="1 step")
+    left.plot(x, iterates[3], color=C.aqua, label="3 steps")
+    left.plot(x, u_newton, color=C.blue, label="converged")
+    fine = np.linspace(0, 1, 801)
+    left.plot(fine, exact_solution(fine), ":", color=C.ink, lw=1.3, label="exact")
+    left.set(xlabel="x [m]", ylabel="u [m/s]", title="Newton builds a thin layer")
+    left.legend(fontsize=10, loc="lower left")
+    for (name, (_, _, history)), color in zip(
+        results.items(), (C.red, C.orange, C.blue)
+    ):
+        right.semilogy(history, "o-", color=color, ms=3, lw=1.5, label=name)
+    right.axhline(TOLERANCE, color=C.gray, ls="--", lw=1)
+    right.text(40, 2 * TOLERANCE, "converged below this line", color=C.gray, size=10)
+    right.set(
+        xlabel="iteration k",
+        ylabel=r"residual norm $\Vert R\Vert_2$",
+        title="7 iterations, 28 iterations, never",
+        xlim=(-1, 80),
+        ylim=(1e-14, 1e5),
+    )
+    right.legend(fontsize=10, loc="upper right")
+    fig.tight_layout()
+    return fig
+
+
+def plot_hard_guess(x, hard):
+    """A start from which Newton's own step is worse than useless."""
+    fig, (left, right) = plt.subplots(1, 2, figsize=(11.5, 4.7))
+    newton_iterates = hard["Newton, full steps"][1]
+    ptc_iterates = hard["Pseudo-transient Newton"][1]
+    left.plot(x, newton_iterates[0], "--", color=C.gray, lw=1.3, label="guess")
+    left.plot(x, newton_iterates[1], color=C.red, label="full Newton, 1 step")
+    left.plot(x, ptc_iterates[1], color=C.aqua, label="pseudo-transient, 1 step")
+    left.plot(x, ptc_iterates[-1], color=C.blue, label="converged")
+    left.set(xlabel="x [m]", ylabel="u [m/s]", title="The first step decides")
+    left.legend(fontsize=10, loc="upper right")
+    markers = ("o", "s", "^", "D")
+    colors = (C.red, C.violet, C.aqua, C.orange)
+    for (name, (_, _, history)), color, marker in zip(hard.items(), colors, markers):
+        right.semilogy(history, marker + "-", color=color, ms=4, lw=1.5, label=name)
+    right.axhline(TOLERANCE, color=C.gray, ls="--", lw=1)
+    right.set(
+        xlabel="iteration k",
+        ylabel=r"residual norm $\Vert R\Vert_2$",
+        title="Two failures and two rescues",
+        xlim=(-1, 40),
+        ylim=(1e-15, 1e17),
+    )
+    right.legend(fontsize=10, loc="upper right")
     fig.tight_layout()
     return fig
 
@@ -298,6 +310,11 @@ def make_figure(x, results, hard):
 def main(argv=None):
     parser = create_parser(__doc__)
     args = parser.parse_args(argv)
+    use_note_style()
+
+    for name, step in (("Newton", scalar_newton), ("Picard", scalar_picard)):
+        values = scalar_iterates(step, 1.0, 3 if name == "Newton" else 6)
+        print(f"scalar {name}:", " ".join(f"{v:.7f}" for v in values))
 
     x, _, results, hard = run()
     exact = exact_solution(x)
@@ -320,10 +337,15 @@ def main(argv=None):
     e_newton = error_sequence(results["Newton"][1], u_ref)
     print("  Newton errors:", " ".join(f"{v:.1e}" for v in e_newton[:-1]))
 
-    fig = make_figure(x, results, hard)
-    finish_figures(
-        {"picard_vs_newton.png": fig}, output=args.output, show=not args.no_show
-    )
+    jump = np.max(np.abs(hard["Newton, full steps"][1][1]))
+    print(f"  first full Newton step from the hard guess: max |u| = {jump:.1f}")
+
+    figures = {
+        "scalar_linearization.png": plot_scalar(),
+        "picard_vs_newton.png": plot_linear_guess(x, results),
+        "newton_globalization.png": plot_hard_guess(x, hard),
+    }
+    finish_figures(figures, output=args.output, show=not args.no_show)
 
 
 if __name__ == "__main__":

@@ -9,7 +9,8 @@ This script grows a kriging surrogate of a two-dimensional test function from an
 - Each sequential run starts from an 8-point maximin Latin hypercube (best of 20 random ones by minimum distance) and stops at 40 points. New points are chosen on a $31 \times 31$ candidate grid.
 - The max-MSE criterion picks $\arg\max \hat{s}^2(x)$. The cross-validation criterion picks $`\arg\max e(x)\,\hat{s}(x)`$, where $e(x)$ is the mean change of the prediction at $x$ when one sample is left out.
 - The reference is an independent maximin Latin hypercube for each size from 8 to 40.
-- The error is the RMS error on a $50 \times 50$ test grid divided by the standard deviation of $y$ on that grid, averaged over 5 initial designs.
+- The error is the RMS error on a $50 \times 50$ test grid divided by the standard deviation of $y$ on that grid, averaged over 20 initial designs. The study takes about 30 s.
+- A one-dimensional example follows the first three steps of the cross-validation criterion.
 
 ## Mathematical Background
 
@@ -42,28 +43,33 @@ uses the data: $\hat{y}_{-i}$ is the model refitted without sample $i$ (here wit
 - `OrdinaryKriging(x, y, theta=None, theta_start=None)` fits the model. `fit_theta` runs L-BFGS-B in $\log_{10}\theta$ from several starts (from the previous $\theta$ and one fixed start during a sequential run), and `predict(x_new, return_mse=True)` returns $\hat{y}$ and $\hat{s}^2$.
 - `loo_error_indicator` and `infill_score` implement the two criteria.
 - `adaptive_run` and `one_shot_run` produce the error histories, and `run_study` loops over `N_SEEDS` initial designs.
+- `infill_steps(n_steps)` runs the one-dimensional example and `plot_steps` draws it.
 - `N_INITIAL`, `N_FINAL`, `N_SEEDS`, `N_CANDIDATES_1D` and `N_TEST_1D` set the study size.
 
 ## Usage
 
 ```bash
-python main.py                          # show the figure
-python main.py --no-show --output .     # save the figure as a PNG in the current directory
+python main.py                          # show the figures
+python main.py --no-show --output .     # save the figures as PNGs in the current directory
 ```
 
 ## Output
 
 ![Final 40-point designs of max-MSE, LOO-CV and one-shot maximin LHS sampling, and the surrogate error against the number of samples](adaptive_sampling_kriging.png)
 
-The max-MSE design (top left) puts 25 of its 32 added points on the edges of the square, where the kriging variance is largest because each boundary point has neighbours on one side only, and has only two points within 0.15 of the peak centre. The cross-validation design (top middle) puts 6 points within that radius and most of the others in the ring around the peak and in the right half of the square, where leaving out a sample changes the prediction most. The designs shown are those of the first initial design. The bottom panel gives the mean normalized error:
+The max-MSE design (top left) puts 25 of its 32 added points on the edges of the square, where the kriging variance is large because a boundary point has neighbours on one side only, and one point within 0.2 of the peak centre. The cross-validation design (top middle) puts 13 points there. The designs shown are those of the first initial design. The bottom panel gives the mean normalized error, with a band of one standard error:
 
 | $N$ | 8 | 16 | 24 | 32 | 40 |
 | --- | --- | --- | --- | --- | --- |
-| max MSE | 0.859 | 0.845 | 0.791 | 0.646 | 0.672 |
-| LOO-CV $\times \hat{s}$ | 0.859 | 0.654 | 0.596 | 0.446 | 0.343 |
-| one-shot maximin LHS | 1.091 | 0.685 | 0.538 | 0.477 | 0.437 |
+| max MSE | 0.948 | 0.883 | 0.755 | 0.710 | 0.702 |
+| LOO-CV $\times \hat{s}$ | 0.948 | 0.700 | 0.567 | 0.434 | 0.345 |
+| one-shot maximin LHS | 0.925 | 0.636 | 0.621 | 0.503 | 0.429 |
 
-The two sequential runs share their initial designs, so they start from the same error. For this function, exploration alone is no better than a one-shot design of the same size, and the data-driven criterion ends with about 20% less error than the one-shot design. The errors are still large in absolute terms because a stationary Gaussian process with one length scale per direction has to describe both the narrow peak and the smooth background.
+At 40 samples the cross-validation criterion beats the one-shot design in 15 of 20 runs, with 20% less error on average, and the max-MSE criterion in 2 of 20. At 16 samples the one-shot design is ahead of both. The errors are still large in absolute terms because a stationary Gaussian process with one length scale per direction has to describe both the narrow peak and the smooth background.
+
+![Three infill steps in one dimension with the model and the criterion](infill_steps.png)
+
+The one-dimensional example starts from five samples of the Forrester function. The first fit has far too short a correlation length, and the criterion places the next sample at 0.975, beside an existing one. The fit then recovers, and the following samples go to 0.655 and 0.3775.
 
 ## Related Notes
 

@@ -1,29 +1,12 @@
 # Lattice Boltzmann Method
 
-The lattice Boltzmann method simulates incompressible and weakly compressible flow by evolving particle distribution functions on a uniform lattice instead of discretising the Navier–Stokes equations. These notes start from the kinetic theory that justifies it, derive the lattice Boltzmann equation from the Boltzmann equation, describe the algorithm with its boundary conditions and collision models, and end with unit conversion, parameter choice, a complete NumPy implementation and performance. Read them in order; each note assumes the previous ones.
+Nine numbers per node, mixed and passed to the neighbours, behave like a viscous fluid. These notes explain why, starting from the molecules of a gas, and end with a working program and an honest account of its errors.
 
-## Table of Contents
+1. [Introduction to the Lattice Boltzmann Method](intro.md): what the method does, which equations it solves, and when it is a good choice.
+2. [From Newton to Navier–Stokes](from_newton_to_nse.md): how the motion of molecules is reduced to a distribution function, and that to density, velocity and pressure.
+3. [The Boltzmann Equation](boltzmann_equation.md): why collisions lead to a bell curve, and how a sheared gas gets its viscosity.
+4. [From Boltzmann to Lattice Boltzmann](from_boltzmann_to_lattice_boltzmann.md): where the nine velocities, their weights and the number $c_s^2 = 1/3$ come from.
+5. [The Lattice Boltzmann Algorithm](lattice_boltzmann_algorithm.md): steps by hand, walls, inlets, forces, and collision rules that survive small viscosity.
+6. [The Lattice Boltzmann Method in Practice](practical_lbm.md): unit conversion, choice of parameters, a complete cavity program tested against a benchmark, and cost.
 
-### 1. [Introduction to the Lattice Boltzmann Method](./intro.md)
-
-Why a mesoscopic method works for continuum flows, the Knudsen number and the micro, meso and macro levels of description, the weakly compressible equations that LBM solves, and a comparison with finite-volume Navier–Stokes solvers.
-
-### 2. [From Newton to Navier–Stokes](./from_newton_to_nse.md)
-
-The hierarchy from molecular dynamics through the Liouville and Boltzmann equations to continuum equations, the distribution function, and the moments that define density, momentum, energy, stress and heat flux.
-
-### 3. [The Boltzmann Equation](./boltzmann_equation.md)
-
-The collision operator, collision invariants and conservation laws, the H-theorem and the Maxwell–Boltzmann equilibrium, the BGK model, and the Chapman–Enskog expansion leading to $\nu = c_s^2(\tau - \Delta t/2)$ in lattice form.
-
-### 4. [From Boltzmann to Lattice Boltzmann](./from_boltzmann_to_lattice_boltzmann.md)
-
-Hermite expansion and Gauss–Hermite quadrature in velocity space, the D1Q3, D2Q9, D3Q15, D3Q19 and D3Q27 lattices, the second-order equilibrium, and integration along characteristics with the trapezoidal variable change.
-
-### 5. [The Lattice Boltzmann Algorithm](./lattice_boltzmann_algorithm.md)
-
-The collide–stream algorithm, bounce-back, moving-wall, Zou–He and outflow boundaries, Guo forcing, stability limits, and the MRT and TRT collision operators.
-
-### 6. [The Lattice Boltzmann Method in Practice](./practical_lbm.md)
-
-Conversion between physical and lattice units with worked examples, choosing $\tau$ and the Mach number, a lid-driven cavity in NumPy, memory and throughput, and whether LBM is meshless.
+To write or run a program, read 1, 5 and 6. Notes 2 to 4 contain the theory and build on each other.

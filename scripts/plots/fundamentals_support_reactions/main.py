@@ -18,6 +18,7 @@ from matplotlib.path import Path as MplPath
 # Allow execution with `python main.py` from any working directory.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from _common import create_parser, finish_figures  # noqa: E402
+from _plotting import C, use_note_style  # noqa: E402
 
 # (key, name, reactions, what the support prevents)
 SUPPORTS = (
@@ -36,9 +37,9 @@ SUPPORTS = (
     ("fixed", "Fixed support", ("A_x", "A_y", "M_A"), "two forces and a couple"),
 )
 
-BODY_COLOR = "0.80"
-GROUND_COLOR = "0.35"
-REACTION_COLOR = "tab:red"
+BODY_COLOR = C.light
+GROUND_COLOR = C.gray
+REACTION_COLOR = C.orange
 OFFSET = 6.0  # x offset of the free-body sketch within a cell (drawing units)
 
 
@@ -148,9 +149,9 @@ def pin_symbol(ax, x, y):
 
 
 def draw_cable(ax):
-    x, y = 3.0, 1.2
+    x, y = 3.0, 0.7
     beam(ax, x, y)
-    top = np.array([x + 1.0, 3.3])
+    top = np.array([x + 1.0, 2.8])
     ax.plot([x - 0.15, top[0]], [y + 0.45, top[1]], color="0.2", linewidth=1.5)
     ground(ax, top[0] - 0.6, top[0] + 0.6, top[1], below=False)
     beam(ax, x + OFFSET, y, alpha=0.6)
@@ -282,27 +283,22 @@ DRAWERS = {
 
 
 def make_figure():
-    fig, axes = plt.subplots(4, 2, figsize=(12.5, 13.5))
-    for ax, (key, name, reactions, meaning) in zip(axes.flat, SUPPORTS):
+    fig, axes = plt.subplots(4, 2, figsize=(11.5, 11.5))
+    for ax, (key, name, reactions, meaning) in zip(axes.flat, SUPPORTS, strict=True):
         DRAWERS[key](ax)
         arrow(ax, (4.4, 2.0), (5.4, 2.0), color="0.45")
         n = len(reactions)
-        ax.set_title(
-            f"{name}: {n} unknown{'s' if n > 1 else ''}\n{meaning}", fontsize=12
-        )
-        ax.set(xlim=(0, 10.5), ylim=(-0.2, 3.8), aspect="equal")
+        ax.set_title(f"{name}: {n} unknown{'s' if n > 1 else ''}")
+        ax.text(0.3, 3.75, meaning, color=C.gray, size=11, va="top")
+        ax.set(xlim=(0, 10.5), ylim=(-0.2, 3.9), aspect="equal")
         ax.axis("off")
-    fig.suptitle(
-        "Supports (left of each arrow) and the reactions they exert on the body (right)",
-        fontsize=14,
-    )
     fig.tight_layout()
     return fig
 
 
 def main(argv=None):
-    parser = create_parser(__doc__)
-    args = parser.parse_args(argv)
+    args = create_parser(__doc__).parse_args(argv)
+    use_note_style()
     for key, name, reactions, _ in SUPPORTS:
         print(f"{name:30s} {unknown_count(key)} unknown(s): {', '.join(reactions)}")
     finish_figures(

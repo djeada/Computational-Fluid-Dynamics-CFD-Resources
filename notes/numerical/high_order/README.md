@@ -1,9 +1,7 @@
 # High-Order Methods
 
-High-order methods reach a given accuracy on smooth problems with far fewer unknowns than second-order schemes. These notes cover spectral methods (Fourier and Chebyshev collocation, aliasing and de-aliasing), the spectral element method, and discontinuous Galerkin methods with numerical fluxes and limiters.
+For smooth solutions, more accuracy per point is worth far more than more points.
 
-## Table of Contents
+1. [High-Order Methods: Spectral and Discontinuous Galerkin](intro.md): why the error of spectral methods falls faster than any power, what kinks and aliasing do to them, and how discontinuous Galerkin methods bring high order to general meshes.
 
-### 1. [High-Order Methods: Spectral and Discontinuous Galerkin](./intro.md)
-
-Algebraic against exponential convergence, FFT differentiation, aliasing and the 3/2 rule, the Gibbs phenomenon, Chebyshev collocation for non-periodic problems, spectral elements, and the discontinuous Galerkin method for linear advection with h- and p-refinement and limiting.
+It helps to have read [Systematic Finite-Difference Discretization](../fdm/discretization.md) and [Finite Element Method](../fem/intro.md).

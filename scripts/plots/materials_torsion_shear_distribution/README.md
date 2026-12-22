@@ -1,14 +1,13 @@
 # Torsional Shear Stress Distribution
 
-This script plots torsional shear stress in solid, hollow, rectangular and thin-walled closed sections. A solid shaft of 60 mm diameter and a hollow shaft of 70 mm outer and 50 mm inner diameter carry the same torque, which shows the linear stress profile and why hollow shafts save material. The torsion coefficients of a solid rectangle are computed from Saint-Venant's series solution, and a thin-walled rectangular tube with walls of different thickness illustrates the constant shear flow of the Bredt–Batho formula.
+This script plots torsional shear stress in solid, hollow, rectangular and thin-walled closed sections. A solid shaft of 60 mm diameter and a tube of 70 mm outer and 50 mm inner diameter carry the same torque, which shows why hollow shafts save material. The stress in a solid rectangle is computed from Saint-Venant's series, and a thin ring is compared with the same ring slit open.
 
 ## Overview
 
-- Colours the solid and hollow cross-sections by $\tau = T\rho/J$ under $T = 3$ kN m, with arrows showing the direction of the shear stress (`TORQUE_SHAFT`, `D_SOLID`, `D_OUTER`, `D_INNER`).
-- Plots $\tau$ against radius for both shafts and labels the peak stress and the area of each.
-- Evaluates the rectangle coefficients $\alpha(a/b)$ and $\beta(a/b)$ from 60 odd terms of the series for $1 \le a/b \le 10$, marking the values at $a/b = 1, 2, 4, 10$.
-- Computes the shear flow, wall stresses and twist rate of a $100 \times 50$ mm (median line) tube with walls of 3, 3, 5 and 2 mm under 1 kN m, with $G = 80$ GPa (`TUBE_WIDTH`, `TUBE_HEIGHT`, `TUBE_WALLS`, `TORQUE_TUBE`, `SHEAR_MODULUS`), and draws the walls twice their true thickness, coloured by stress.
-- Prints the polar moments, peak stresses, a table of $\alpha$ and $\beta$, and the tube results.
+- Colours the solid and hollow cross-sections by $\tau = T\rho/J$ under $T = 3$ kN m and plots $\tau$ against the radius (`TORQUE_SHAFT`, `D_SOLID`, `D_OUTER`, `D_INNER`).
+- Evaluates the stress field of a 50 by 25 mm rectangle under 500 N m, with the lines along which the stress runs and profiles toward both sides.
+- Compares a closed ring of 50 mm radius and 2 mm wall with a slit one under 1 kN m, and plots both ratios against $r/t$.
+- Prints the polar moments and peak stresses, the rectangle coefficients $\alpha$ and $\beta$ for seven aspect ratios, and the shear flow, wall stresses and twist rate of a 100 by 50 mm tube (median line) with walls of 3, 3, 5 and 2 mm.
 
 ## Mathematical Background
 
@@ -40,21 +39,23 @@ q = \frac{T}{2A_m},
 ## Implementation
 
 - `polar_moment(d_outer, d_inner)` and `shaft_shear(torque, rho, d_outer, d_inner)` implement the circular-shaft formulas.
-- `rectangle_coefficients(aspect, terms)` evaluates the two series, writing $1/\cosh$ in a form that does not overflow.
+- `rectangle_coefficients(aspect, terms)` evaluates the two series, writing $1/\cosh$ in a form that does not overflow. The aspect ratio is long side over short side; values below 1 raise a `ValueError`.
+- `rectangle_stress(width, height, y, z, terms)` returns the stress function and both shear stresses for $`G\,d\phi/dx = 1`$.
 - `tube_properties(torque, width, height, walls, shear_modulus)` returns the shear flow, a dictionary of wall stresses and the twist rate.
-- `draw_sections(ax)` draws the coloured cross-sections; `make_figure()` lays out the four panels.
+- `ring_closed_and_slit(torque, radius, thickness)` returns the peak stress and the torsion constant of the closed and of the slit ring.
+- `make_figure()`, `plot_rectangle()` and `plot_open_closed()` draw the figures.
 
 ## Usage
 
 ```bash
-python main.py                          # open the figure window
-python main.py --no-show --output .     # save materials_torsion_shear_distribution.png
+python main.py                          # open the figure windows
+python main.py --no-show --output .     # save the figures as PNG files
 ```
 
 | Flag | Meaning |
 | --- | --- |
 | `--no-show` | Do not open a plot window |
-| `--output DIR` | Create `DIR` and save the figure as a PNG |
+| `--output DIR` | Create `DIR` and save the figures as PNG files |
 
 ## Output
 
@@ -71,11 +72,20 @@ a/b =  4.0: alpha = 0.2817, beta = 0.2808
 a/b =  6.0: alpha = 0.2984, beta = 0.2983
 a/b = 10.0: alpha = 0.3123, beta = 0.3123
 tube: q = 100000 N/m, tau (MPa): top 33.3, bottom 33.3, left 20.0, right 50.0, twist rate = 1.271e-02 rad/m
+ring: closed 31.8 MPa, slit 2387 MPa, stiffness ratio 1875
 ```
 
-![Torsional shear stress distribution](materials_torsion_shear_distribution.png)
+![Shear stress in a solid shaft and a tube](materials_torsion_shear_distribution.png)
 
-The hollow shaft (top) has a 15% lower peak stress than the solid one while using a third less material; the dotted line shows that the material it omits would have carried less than 43 MPa. The rectangle coefficients (lower left) start at 0.208 and 0.141 for a square and approach $1/3$ for a thin strip. In the tube (lower right) the same shear flow of 100 N/mm gives 50 MPa in the 2 mm wall and 20 MPa in the 5 mm wall.
+The tube has a 15% lower peak stress than the solid shaft and a third less material.
+
+![Shear stress in a rectangular bar](materials_torsion_rectangle.png)
+
+The stress is zero in the corners and largest, 65 MPa, at the middle of the long sides. At the middle of the short sides it is 52 MPa.
+
+![Closed and slit ring](materials_torsion_open_closed.png)
+
+In the closed ring the stress circulates and has the radius as its lever arm. In the slit ring it turns back inside the wall. The slit ring is 1875 times softer and stressed 75 times more.
 
 ## Related Notes
 

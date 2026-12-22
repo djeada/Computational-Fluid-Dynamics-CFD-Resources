@@ -3,8 +3,8 @@
 Each family u(x; mu), mu in [0, 1], is sampled at 400 parameter values on 2000
 points in x in [0, 1] m: a diffusing pulse whose width changes with mu (smooth
 parameter dependence, as in diffusion-dominated problems), a pulse of fixed
-width that translates with mu, and a translating step (a shock). The figure
-plots example members, the normalized singular values of each snapshot matrix
+width that translates with mu, and a translating step (a shock). The figures
+plot example members, the normalized singular values of each snapshot matrix
 and the worst-case relative error of projecting the samples onto the best
 N-dimensional POD subspace, which is an estimate of the Kolmogorov n-width of
 the sampled set. The first family decays exponentially, the second only after
@@ -21,6 +21,7 @@ import numpy as np
 # Allow execution with `python main.py` from any working directory.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from _common import create_parser, finish_figures  # noqa: E402
+from _plotting import C, use_note_style  # noqa: E402
 
 N_X = 2000  # grid points in x (m)
 N_MU = 400  # parameter samples
@@ -29,6 +30,7 @@ SHIFT_START, SHIFT_TRAVEL = 0.2, 0.6  # position x0(mu) = 0.2 + 0.6 mu (m)
 PULSE_WIDTH = 0.05  # width of the translating pulse (m)
 VARIANCE_MIN, VARIANCE_RANGE = 0.002, 0.05  # variance of the diffusing pulse (m^2)
 EXAMPLE_MU = (0.0, 0.25, 0.5, 0.75, 1.0)
+SHOWN_MODES = 3  # basis size of the fits drawn over the members
 
 
 def diffusing_pulse(x, mu):
@@ -75,16 +77,67 @@ def projection_errors(snapshots, n_max):
     return singular_values, residual.max(axis=1)
 
 
+def plot_families(x):
+    """Members of each family and its best three-mode fit of one of them."""
+    mus = np.linspace(0.0, 1.0, N_MU)
+    index = N_MU // 2
+    fig, axes = plt.subplots(1, 3, figsize=(14, 4.4), sharey=True, layout="constrained")
+    for ax, (name, family) in zip(axes, FAMILIES.items(), strict=True):
+        for mu in EXAMPLE_MU:
+            ax.plot(x, family(x, mu), color=C.light, lw=2.5)
+        data = snapshot_matrix(family, x, mus)
+        modes = np.linalg.svd(data, full_matrices=False)[0][:, :SHOWN_MODES]
+        ax.plot(x, data[:, index], color=C.blue, label=r"solution, $\mu = 0.5$")
+        ax.plot(
+            x,
+            modes @ (modes.T @ data[:, index]),
+            "--",
+            color=C.red,
+            label=f"best fit, {SHOWN_MODES} modes",
+        )
+        ax.set(xlabel="$x$  [m]", title=name.capitalize(), ylim=(-0.45, 1.75))
+    axes[0].set_ylabel("$u$")
+    axes[0].legend(loc="upper left")
+    return fig
+
+
+def plot_decay(results):
+    n = np.arange(1, N_MAX + 1)
+    fig, (left, right) = plt.subplots(1, 2, figsize=(13, 5), layout="constrained")
+    for color, (name, (sigma, worst)) in zip(
+        (C.blue, C.orange, C.red), results.items(), strict=True
+    ):
+        left.semilogy(n, sigma[:N_MAX] / sigma[0], color=color, label=name)
+        right.loglog(n, worst, color=color, label=name)
+    left.set(
+        ylim=(1e-12, 5),
+        xlabel="index $k$",
+        ylabel=r"$\sigma_k / \sigma_1$",
+        title="Singular values tell the families apart",
+    )
+    left.legend(loc="upper right")
+    reference = results["translating step"][1][9] * np.sqrt(10.0 / n)
+    right.loglog(n, reference, ":", color=C.gray, label=r"slope $N^{-1/2}$")
+    right.set(
+        ylim=(1e-10, 5),
+        xlabel="number of modes $N$",
+        ylabel="worst relative error of the best fit",
+        title="A moving step barely improves with $N$",
+    )
+    right.legend(loc="lower left")
+    return fig
+
+
 def main(argv=None):
     parser = create_parser(__doc__)
     args = parser.parse_args(argv)
+    use_note_style()
     x = np.linspace(0.0, 1.0, N_X)
     mus = np.linspace(0.0, 1.0, N_MU)
     results = {
         name: projection_errors(snapshot_matrix(f, x, mus), N_MAX)
         for name, f in FAMILIES.items()
     }
-    n = np.arange(1, N_MAX + 1)
     for name, (sigma, worst) in results.items():
         print(
             f"{name:18s}  sigma_10/sigma_1 = {sigma[9] / sigma[0]:.2e}  "
@@ -92,45 +145,13 @@ def main(argv=None):
             f"N = 100: {worst[99]:.2e}"
         )
 
-    fig = plt.figure(figsize=(13, 8), constrained_layout=True)
-    grid = fig.add_gridspec(2, 6)
-    colors = plt.cm.viridis(np.linspace(0.0, 0.9, len(EXAMPLE_MU)))
-    for k, (name, family) in enumerate(FAMILIES.items()):
-        ax = fig.add_subplot(grid[0, 2 * k : 2 * k + 2])
-        for mu, color in zip(EXAMPLE_MU, colors, strict=True):
-            ax.plot(x, family(x, mu), color=color, label=rf"$\mu$ = {mu}")
-        ax.set(xlabel="x [m]", ylabel="u [-]", title=f"({'abc'[k]}) {name}")
-        if k == 0:
-            ax.legend(fontsize=9, loc="upper right")
-
-    line_colors = dict(zip(FAMILIES, plt.cm.tab10.colors[:3], strict=True))
-    ax = fig.add_subplot(grid[1, :3])
-    for name, (sigma, _) in results.items():
-        ax.semilogy(n, sigma[:N_MAX] / sigma[0], color=line_colors[name], label=name)
-    ax.set(
-        ylim=(1e-12, 2),
-        xlabel="index k [-]",
-        ylabel=r"$\sigma_k / \sigma_1$ [-]",
-        title="(d) Singular values of the snapshot matrix",
-    )
-    ax.grid(True, which="both", alpha=0.3)
-    ax.legend(fontsize=10)
-
-    ax = fig.add_subplot(grid[1, 3:])
-    for name, (_, worst) in results.items():
-        ax.loglog(n, worst, color=line_colors[name], label=name)
-    reference = results["translating step"][1][9] * np.sqrt(10.0 / n)
-    ax.loglog(n, reference, "k:", label=r"slope $N^{-1/2}$")
-    ax.set(
-        ylim=(1e-10, 2),
-        xlabel="subspace dimension N [-]",
-        ylabel=r"$\max_\mu \|u - P_N u\| / \|u\|$ [-]",
-        title="(e) Worst-case projection error (n-width estimate)",
-    )
-    ax.grid(True, which="both", alpha=0.3)
-    ax.legend(fontsize=10, loc="lower left")
     finish_figures(
-        {"rom_n_width_decay.png": fig}, output=args.output, show=not args.no_show
+        {
+            "solution_families.png": plot_families(x),
+            "rom_n_width_decay.png": plot_decay(results),
+        },
+        output=args.output,
+        show=not args.no_show,
     )
 
 

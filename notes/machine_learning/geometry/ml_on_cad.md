@@ -1,254 +1,211 @@
 # Machine Learning on CAD Geometry
 
-A CFD surrogate is only as useful as its description of the geometry. Before a network can predict drag for a new car or airfoil, the shape has to be turned into numbers, and if the network is used to propose shapes, those numbers have to be turned back into a closed, meshable surface. This note covers the representations used for that purpose, from classical parametric models to learned latent spaces and networks that operate directly on CAD boundary representations, and the validity checks a generated shape must pass before it can be meshed.
+Two airfoils lie on the table. What is the airfoil halfway between them? For numbers the question is trivial: halfway between 2 and 4 is 3. For shapes it is not even clear what the question means.
 
-## Problem Statement
+A learning method needs an answer. It compares shapes, averages them, and moves from one to the next in small steps, and all of this it can only do with lists of numbers. So before anything is learned, somebody has to decide how a shape becomes a list. This decision determines what the method can learn, which new shapes it can propose, and whether those can be built. This note is about making it well. How the lists are then used to predict a flow is described in [Neural-Network Surrogates](../neural_networks/intro.md).
 
-Let $`\mathcal{S} = \{S_1, \dots, S_N\}`$ be a collection of solid shapes (CAD models, surface meshes or scans) and, optionally, $y_i$ a simulated quantity for each, such as $C_d$. Two related tasks arise.
+## Halfway between Two Airfoils
 
-The representation task is to find an encoder $E$ and a decoder $D$ with a low-dimensional code $\mathbf{z} = E(S) \in \mathbb{R}^{d}$ such that the decoded shape is close to the original,
+![Mean of two thin airfoils formed from their parameters, their coordinates and their distance fields](../../../scripts/plots/surrogate_input_representations/shape_averages.png)
 
-```math
-\min_{E, D} \; \frac{1}{N}\sum_{i=1}^{N} d\big(S_i, D(E(S_i))\big) + \mathcal{R}(E, D)
-```
+The gray lines are the sections NACA 0006 and NACA 6406. Both are $`6\%`$ thick. The first is symmetric and the second is strongly curved. We take the mean in three ways.
 
-where $d$ is a shape distance (for example the Chamfer distance between sampled surface points) and $\mathcal{R}$ a regulariser. A good code also makes the downstream map $\mathbf{z} \mapsto y$ smooth enough to be learned from few CFD runs.
+*Of the parameters* (top). Thickness $`6\%`$ and $`6\%`$ gives $`6\%`$, camber 0 and 6 gives 3. The mean is NACA 3406, a proper airfoil.
 
-The generation task is to produce new codes $\mathbf{z}$ (by sampling, interpolation or optimisation of a predicted $y$) whose decoded shapes $D(\mathbf{z})$ are valid: watertight, free of self-intersections, within packaging constraints, and smooth enough for boundary-layer meshing.
+*Of the coordinates* (middle). Points with the same number along the outline are averaged. The result is nearly the same. It works because the outlines were numbered in the same way. Had we started one of them at the nose and the other at the tail, the mean would have been a useless tangle.
 
-Several things make this hard. Shapes are not vectors: they have different numbers of faces, different topology and no natural point-to-point correspondence. The choice of $d$ decides which errors are penalised, and a small Chamfer distance does not guarantee a valid surface. CAD datasets with matching CFD results are small, typically $10^2$ to $10^4$ designs. Finally, the downstream solver needs an exact, closed geometry, while most learned decoders produce approximate point sets or implicit fields.
+*Of the distance fields* (bottom). Each airfoil is described by the distance $\phi$ from every point in the plane to its surface, negative inside. This description needs no numbering at all. But the mean of the two fields has its interior only in the front part. The rear two thirds of the airfoil are gone.
 
-## Shape Representations
-
-| Representation | Stored data | Strengths | Weaknesses for CFD | Typical networks |
-| --- | --- | --- | --- | --- |
-| Boundary representation (B-rep, STEP/IGES) | Trimmed NURBS faces, edges, vertices and their adjacency | Exact geometry, native to CAD, features (fillets, holes) explicit | Irregular graph of faces, variable size, hard to generate validly | UV-Net, BRepNet |
-| Parametric model (NURBS, CST, FFD) | A fixed vector of control points or coefficients | Fixed length, smooth, always valid within bounds | Covers only the family it was built for | Any regressor, PCA |
-| Triangle surface mesh (STL) | Vertices and triangles | Universal exchange format, close to what the mesher needs | Connectivity differs between shapes, faceting | Graph networks, MeshCNN |
-| Point cloud | Unordered surface points, optionally normals | Easy to sample from any format | No connectivity, no inside or outside | PointNet, point transformers |
-| Voxel grid | Occupancy on an $n^3$ grid | Regular, works with 3D CNNs | Memory grows as $n^3$, staircase surfaces | 3D CNN |
-| Signed distance function (SDF) | $\phi(\mathbf{x})$ on a grid or as a network | Closed surface by construction, smooth, resolution-free | Needs surface extraction, sharp edges are rounded | DeepSDF, occupancy networks |
-
-### Parametric Curves and Surfaces
-
-CAD systems represent faces as non-uniform rational B-spline (NURBS) surfaces. A NURBS curve of degree $p$ with control points $`\mathbf{P}_i`$, weights $`w_i`$ and B-spline basis functions $`N_{i,p}(u)`$ on a knot vector is
-
-```math
-\mathbf{C}(u) = \frac{\sum_{i=0}^{n} N_{i,p}(u)\, w_i \mathbf{P}_i}{\sum_{i=0}^{n} N_{i,p}(u)\, w_i}
-```
-
-and a surface uses the tensor product $N_{i,p}(u)N_{j,q}(v)$. The control points of a fixed-topology model form a fixed-length vector, which is the simplest possible ML input. A B-rep adds topology: which faces bound the solid, which edges they share, and how each face is trimmed in its $(u, v)$ parameter domain.
-
-### Signed Distance Functions
-
-A signed distance function returns the distance to the surface $\partial\Omega$ with a sign that marks inside and outside,
-
-```math
-\phi(\mathbf{x}) = \begin{cases} -\mathrm{dist}(\mathbf{x}, \partial\Omega), & \mathbf{x} \in \Omega, \\ +\mathrm{dist}(\mathbf{x}, \partial\Omega), & \mathbf{x} \notin \Omega, \end{cases} \qquad |\nabla\phi| = 1 \text{ almost everywhere}
-```
-
-The surface is the zero level set $\phi = 0$. Any continuous field has a closed zero level set, which is why implicit representations are attractive for generation. The surface is recovered as a triangle mesh with marching cubes on a sampled grid (Lorensen and Cline, 1987). SDFs on a grid are also common inputs for CNN surrogates of flow fields, because the distance to the wall is a physically meaningful feature everywhere in the domain.
-
-## Parametric Shape Models
-
-Parametric models describe a family of shapes by a few numbers. They are the standard input for CFD surrogates because every parameter vector maps to a valid shape and the parameters have engineering meaning.
-
-### Class-Shape Transformation
-
-The class-shape transformation (CST) of Kulfan (2008) writes an airfoil surface as a class function times a shape function, with $\psi = x/c$:
-
-```math
-\frac{y(\psi)}{c} = C(\psi)\, S(\psi) + \psi\, \frac{\Delta z_{TE}}{c},
-\qquad C(\psi) = \psi^{N_1}(1 - \psi)^{N_2},
-\qquad S(\psi) = \sum_{i=0}^{n} A_i \binom{n}{i}\psi^i(1 - \psi)^{n-i}
-```
-
-The exponents $N_1 = 0.5$, $N_2 = 1$ give a round nose and a sharp trailing edge. The shape function is a Bernstein polynomial whose coefficients $A_i$ are the design variables, with $A_0$ fixing the leading-edge radius ($R_{LE}/c = A_0^2/2$) and $A_n$ the trailing-edge angle. A few coefficients per surface (Bernstein orders of about 4 to 8) reproduce most practical airfoils closely.
-
-### Free-Form Deformation
-
-Free-form deformation (FFD), introduced by Sederberg and Parry (1986), embeds the geometry in a lattice of control points $\mathbf{P}_{ijk}$ and moves every embedded point with the lattice. A point with local lattice coordinates $(s, t, u) \in [0, 1]^3$ is mapped to
-
-```math
-\mathbf{X}(s, t, u) = \sum_{i=0}^{l}\sum_{j=0}^{m}\sum_{k=0}^{n} B_i^{l}(s)\,
-B_j^{m}(t)\, B_k^{n}(u)\, \mathbf{P}_{ijk}
-```
-
-with Bernstein polynomials $B_i^{l}(s) = \binom{l}{i}s^i(1-s)^{l-i}$. With the undeformed lattice the map is the identity. The displacement of every surface point is linear in the control-point displacements, so FFD gives a smooth, mesh-independent parameterisation in which the design variables are a selection of control-point moves. Large moves can fold the lattice; the deformation stays locally invertible only while the Jacobian determinant of $\mathbf{X}(s, t, u)$ stays positive. FFD and the related radial-basis-function morphing are the standard tools for automotive design studies; see [Deformation Parameters](../automotive_aerodynamics/deformation_parameters.md).
-
-### Linear Shape Spaces by PCA
-
-If all shapes are sampled at corresponding points, each becomes a vector $\mathbf{s}_i \in \mathbb{R}^{3n}$ and principal component analysis gives a data-driven parameterisation:
+We can see why by hand. Take two plates of half thickness $t$ at a distance $d$ from each other. At a point between their centres, at the distance $s$ from the first, the two fields are $s - t$ and $(d - s) - t$. Their mean is
 
 $$
-\mathbf{s} \approx \bar{\mathbf{s}} + \sum_{k=1}^{K} a_k \boldsymbol\phi_k,
-\qquad a_k = \boldsymbol\phi_k^T(\mathbf{s} - \bar{\mathbf{s}})
+\bar\phi = \frac{d - 2t}{2}
 $$
 
-where $\bar{\mathbf{s}}$ is the mean shape and $\boldsymbol\phi_k$ are the leading left singular vectors of the centred data matrix, with variances $\lambda_k = \sigma_k^2/(N-1)$. This is the same computation as [proper orthogonal decomposition](../../numerical/pod/pod_intro.md) applied to coordinates instead of flow fields. Two conditions matter. The shapes must be in correspondence (the $j$-th entry of every vector refers to the same material point), which morphing a common baseline mesh provides automatically and which otherwise requires a common parameterisation or registration. They must also be aligned, usually by removing translation, rotation and, if appropriate, scale with a Procrustes fit, so that the modes describe shape changes rather than rigid motions.
+and this does not depend on $s$. If the plates overlap, $d < 2t$, the whole space between the centres is inside. If there is a gap, all of it is outside, and there is no body left. The airfoils above are $0.06$ thick, so the body ends where their centre lines are $0.06$ apart, near $x = 0.36$.
 
-![PCA of 200 random NACA 4-digit airfoils](../../../scripts/algorithms/airfoil_shape_pca/airfoil_shape_pca.png)
+Nothing here depends on machine learning, and that is the point. A network that works with distance fields has to learn to avoid what the simple average does. A model that works with parameters gets it right without learning.
 
-The figure shows PCA of 200 NACA 4-digit airfoils with random camber, camber position and thickness. Three modes hold 99.9% of the variance. The first is almost pure thickness, because the thickness distribution is linear in $t$, and the next two describe the amount and position of camber. The reconstruction error of 100 unseen airfoils falls from $1.5 \times 10^{-2}c$ with the mean shape to $4.4 \times 10^{-4}c$ with three modes. A family generated by three physical parameters is thus captured by three linear modes, which is typical when the parameters enter the geometry almost linearly. Strongly nonlinear families, such as shapes with moving features or changing topology, need many more linear modes, which is the motivation for nonlinear autoencoders.
+## Descriptions with Few Numbers
 
-## Learned Representations
+### Formulas
 
-### Autoencoders and Variational Autoencoders
-
-An autoencoder replaces the linear maps of PCA by neural networks $E_{\boldsymbol\theta}$ and $D_{\boldsymbol\theta}$ trained to minimise a reconstruction loss. For point clouds the usual loss is the Chamfer distance between the input set $S_1$ and the decoded set $S_2$,
+The best list is a short one in which every entry means something. The *class-shape transformation* of Kulfan (2008) describes each side of an airfoil as
 
 ```math
-d_{\mathrm{CD}}(S_1, S_2) = \frac{1}{|S_1|}\sum_{\mathbf{x} \in S_1} \min_{\mathbf{y} \in S_2} \|\mathbf{x} - \mathbf{y}\|^2 + \frac{1}{|S_2|}\sum_{\mathbf{y} \in S_2} \min_{\mathbf{x} \in S_1} \|\mathbf{y} - \mathbf{x}\|^2 .
+\frac{y}{c} = \sqrt\psi\,(1 - \psi)\, S(\psi),
+\qquad \psi = \frac{x}{c}
 ```
 
-The first term penalises missing geometry, the second spurious geometry. Neither says anything about whether the decoded points describe a closed surface.
+The root makes a round nose and the factor $1 - \psi$ closes the trailing edge. The function $S$ is a polynomial whose coefficients are the design variables.
 
-A variational autoencoder (Kingma and Welling, 2014) makes the encoder output a Gaussian $`q(\mathbf{z} \mid S) = \mathcal{N}(\boldsymbol\mu, \mathrm{diag}\,\boldsymbol\sigma^2)`$ and adds a Kullback-Leibler term that pulls it towards the prior $\mathcal{N}(\mathbf{0}, I)$:
+**Example.** The simplest choice is a constant, $S = A$. The thickness is largest where the derivative of $\sqrt\psi(1 - \psi)$ vanishes, which gives $1 - \psi = 2\psi$, or $\psi = \frac{1}{3}$. There the factor is $0.385$. A section with $`12\%`$ thickness has a half-thickness of $0.06$, so $A = 0.156$. The nose radius is $A^2/2 = 0.012$ chords.
 
-$$
-\mathcal{L} = \mathbb{E}_{q}\left[d\big(S, D(\mathbf{z})\big)\right] + \beta
-\sum_{j=1}^{d} \frac{1}{2}\left(\mu_j^2 + \sigma_j^2 - 1 - \ln\sigma_j^2\right)
-$$
+One number has fixed everything at once: thickness, its position, and the nose. A designer wants to choose them separately, so $S$ gets more coefficients, typically five to nine for each side.
 
-The KL term keeps the latent space compact and continuous, so that points between two encoded shapes decode to plausible shapes and new shapes can be sampled from the prior. The weight $\beta$ trades reconstruction accuracy against that regularity. For design optimisation the latent code then plays the role of the design vector, but unlike CAD parameters its directions have no direct engineering meaning, and constraints such as a fixed wheelbase have to be imposed by penalty or by conditioning the decoder.
+### Deforming a Block
 
-### Implicit Neural Representations
-
-DeepSDF (Park et al., 2019) represents a family of shapes by one network $f_{\boldsymbol\theta}(\mathbf{z}_i, \mathbf{x}) \approx \phi_i(\mathbf{x})$ that takes a latent code and a query point and returns the signed distance. It is trained as an auto-decoder: there is no encoder, and the codes $\mathbf{z}_i$ are optimised together with $\boldsymbol\theta$,
+For a car there is no formula. One takes an existing car and deforms it. In *free-form deformation* (Sederberg and Parry, 1986) the body is embedded in a block of rubber, a lattice of control points $\mathbf{P}_{ijk}$. If the control points move, everything inside moves smoothly with them:
 
 ```math
-\min_{\boldsymbol\theta, \{\mathbf{z}_i\}} \sum_{i=1}^{N}\sum_{j} \left|
-\mathrm{clamp}\big(f_{\boldsymbol\theta}(\mathbf{z}_i, \mathbf{x}_j), \delta\big) -
-\mathrm{clamp}\big(\phi_i(\mathbf{x}_j), \delta\big) \right| +
-\frac{1}{\sigma^2}\sum_{i=1}^{N}\|\mathbf{z}_i\|^2
+\mathbf{X}(s, t, u) = \sum_{i,j,k}B_i(s)\, B_j(t)\, B_k(u)\,\mathbf{P}_{ijk}
 ```
 
-where $\mathrm{clamp}(\phi, \delta) = \min(\delta, \max(-\delta, \phi))$ concentrates the fit near the surface and the last term is a Gaussian prior on the codes. A new shape is encoded by optimising $\mathbf{z}$ alone against its sampled distances. Occupancy networks are the same idea with an inside/outside probability instead of a distance. Because the output is a continuous field, the extracted zero level set is always closed, which addresses the watertightness problem of point-cloud decoders. The trade-offs are rounded sharp edges, the cost of marching cubes, and fields that can still contain small spurious components away from the main body.
+where $s, t, u$ are the coordinates of a point in the block and the $B_i$ are Bernstein polynomials. The displacement of a surface point is a linear function of the moves of the control points. The mesh can be moved along, so that no new one is needed. If neighbouring control points pass each other, the rubber folds over itself and the shape becomes invalid. See [Deformation Parameters](../automotive_aerodynamics/deformation_parameters.md).
 
-### Networks on Points and Meshes
+### Letting the Data Choose
 
-PointNet (Qi et al., 2017) applies the same small network to every point and aggregates with a symmetric function (a max over points), which makes the output independent of point order. It and its successors are used to encode car surfaces for drag prediction. Graph neural networks operate on the vertices and edges of the surface mesh and can predict fields such as $C_p$ on the same mesh; they are covered in [Graph Neural Networks](../neural_networks/graph_neural_networks.md).
-
-### Learning Directly on B-reps
-
-B-reps carry information that is lost when a model is tessellated: which faces are planes, cylinders or freeform patches, where edges are sharp, and how faces are connected. Two architectures from 2021 learn directly from it. UV-Net (Jayaraman et al., 2021) samples each face on a regular grid in its $(u, v)$ parameter domain (points, normals and a trimming mask) and each edge along its curve parameter, encodes these grids with small CNNs, and passes messages over the face-adjacency graph with a graph network. BRepNet (Lambourne et al., 2021) defines convolutions on oriented coedges, the half-edges of the B-rep topology, so that the kernel follows the faces and edges around each entity in a fixed topological pattern. Both are used for classification and face segmentation (for example, recognising machining features), not yet for flow prediction, but they show that the CAD structure itself can be the input.
-
-Generating B-reps is harder because the output must satisfy topological consistency. DeepCAD (Wu et al., 2021) avoids generating the B-rep directly: it represents a model as the sequence of sketch and extrude commands that builds it, learns a transformer autoencoder on such sequences, and lets a CAD kernel execute the decoded sequence to produce an exact solid. The approach is restricted to the operations in its command vocabulary (lines, arcs, circles, extrusions) and therefore to prismatic parts, but its output is a proper parametric CAD model.
-
-### Text and Sketch to CAD
-
-Language and vision models can now emit CAD command sequences or scripts for programmatic CAD tools from a text prompt or a hand sketch. In practice the results are simple prismatic parts, and a substantial share of generated programs fail to execute or produce a different part than intended, so each output still has to be checked. Freeform aerodynamic surfaces such as car bodies or wings are far from what these methods produce reliably. For CFD the practical value today lies in setting up parametric templates and in retrieving similar models from a library, not in creating simulation-ready aerodynamic geometry from a description.
-
-## From Generated Geometry to a Simulation-Ready Model
-
-A mesher needs a closed, consistently oriented, non-self-intersecting surface with features larger than the target cell size. A shape that looks right on screen can fail any of these. The following checks are cheap and should run automatically on every generated or morphed shape before meshing.
-
-| Check | Test on a triangle mesh | Typical fix |
-| --- | --- | --- |
-| Watertight | Every edge is shared by exactly two triangles | Hole filling, re-extraction from an SDF |
-| Manifold | Every vertex has a single fan of triangles around it | Splitting non-manifold vertices, remeshing |
-| Consistent orientation | Adjacent triangles traverse their common edge in opposite directions; signed volume is positive | Flipping inconsistent faces |
-| Topology | Euler characteristic $\chi = V - E + F = 2 - 2g$ matches the expected genus $g$ | Removing small handles or spurious components |
-| No self-intersections | No pair of non-adjacent triangles intersects | Limiting morph amplitude, smoothing |
-| Feature size | Minimum gap and wall thickness exceed a few target cell sizes | Constraining the design space |
-| Smoothness | Normals vary smoothly except at intended sharp edges | Smoothing the decoder output, remeshing |
-
-The signed volume of a closed triangle mesh follows from the divergence theorem,
+If many shapes with corresponding points exist, the directions in which they vary can be computed. Write all coordinates of a shape as one long vector $\mathbf{s}$. Principal component analysis finds the mean $\bar{\mathbf{s}}$ and the few directions $\boldsymbol\phi_k$ that describe the differences best:
 
 $$
-V = \frac{1}{6}\sum_{\text{triangles}} \mathbf{v}_1 \cdot
+\mathbf{s} \approx \bar{\mathbf{s}} + \sum_{k=1}^Ka_k\boldsymbol\phi_k
+$$
+
+This is [POD](../../numerical/pod/pod_intro.md) with shapes in place of flow fields. The coefficients $a_k$ are the short list.
+
+![Principal components of 200 NACA airfoils: share of variance, mean shape, first three modes and error for unseen airfoils](../../../scripts/algorithms/airfoil_shape_pca/airfoil_shape_pca.png)
+
+Two hundred NACA sections with random camber, camber position and thickness were used. The first mode makes the section thicker or thinner, the second bends it, the third moves the camber forward and back. Three modes contain $`99.89\%`$ of the variance. For 100 new sections the mean error is $4.4 \times 10^{-4}$ chords with three modes and $1.2 \times 10^{-4}$ with four.
+
+The method has found the three parameters that we put in. A fourth mode is needed for accuracy, because the position of the camber enters the shape nonlinearly, and a straight direction can follow a curved family only for a short way.
+
+Two conditions are easily overlooked. The points must correspond, as with the coordinate average above. And all shapes must have the same position and size, or the first modes describe how carelessly the files were exported.
+
+## Descriptions for Any Shape
+
+If shapes come from many sources, no common list of points exists.
+
+An *autoencoder* is a network with a bottleneck. It reduces a shape to a short code $\mathbf{z}$ and tries to restore the shape from it. With linear layers it does the same as principal components. With nonlinear ones it can follow curved families with fewer numbers. The *variational* form (Kingma and Welling, 2014) blurs the codes during training, so that the regions between known shapes are used too and codes halfway between two shapes give something sensible.
+
+A network can also represent the distance field itself: it receives a point $\mathbf{x}$ and a code $\mathbf{z}$ and returns $\phi$. This is the idea of DeepSDF (Park et al., 2019). The surface is where $\phi = 0$. It has no holes, provided the field is continuous and the body does not touch the edge of the box. That is worth much, since a collection of points has no inside. On the other hand, sharp edges become round, and small detached blobs may appear.
+
+Finally, a network can work on the CAD model as the engineer built it, a list of faces, edges and their connections. UV-Net (Jayaraman et al., 2021) and BRepNet (Lambourne et al., 2021) were developed for this, mainly to recognize features such as holes and fillets. DeepCAD (Wu et al., 2021) goes the other way and generates the sequence of sketches and extrusions that makes up a part. The result is a real CAD model, but only of parts that can be made with these operations. A car body cannot.
+
+The price of all these methods is that the code means nothing to a human. No entry of $\mathbf{z}$ is "roof height". If the wheelbase must stay fixed, this has to be demanded in some other way.
+
+## Close in Shape, Far in Flow
+
+An autoencoder is trained to restore shapes with a small error. What is a small error?
+
+A common measure is the *Chamfer distance*. For two sets of points, take for each point the distance to the nearest point of the other set, square it, average, and add the results of both directions.
+
+**Example.** The true points are $(0, 0)$ and $(1, 0)$. The restored ones are $(0, 0.1)$, $(1, 0)$ and $(2, 0)$. From the true points to the restored ones, the squared distances are $0.01$ and $0$, with the mean $0.005$. In the other direction they are $0.01$, $0$ and $1$, with the mean $0.337$. The sum is $0.342$. The first direction alone would have missed the extra point entirely.
+
+This measures the geometry. Does it measure what matters for the flow?
+
+![Pressure on an airfoil with a broad bulge and with short ripples of the same root-mean-square size](../../../scripts/plots/surrogate_input_representations/shape_error_and_pressure.png)
+
+Two wrong copies of a NACA 2412 section are compared. In one, the upper side has a single broad bulge. In the other it has short ripples. Both are off by the same root-mean-square distance, one thousandth of the chord. That is one millimetre on a wing of one metre. By any geometric measure the copies are equally good.
+
+The pressure, computed with a panel method, disagrees. For the bulge the curves cannot be told apart. The error in $C_p$ is $0.009$. For the ripples it is $0.17$, and single peaks are off by $0.75$.
+
+An estimate explains it. A wavy wall with amplitude $a$ and wavelength $\lambda$ changes the pressure in a uniform flow by up to
+
+```math
+\Delta C_p = 2\, \frac{2\pi a}{\lambda}
+```
+
+What counts is the slope of the wave, not its height. A ripple twelve times shorter is twelve times worse. In a real flow each of these pressure rises may trigger transition or separation, which the panel method does not even know about.
+
+Interestingly, the lift says the opposite. It changes by $0.009$ for the bulge and only by $0.003$ for the ripples, because their effects cancel. So neither the distance between shapes nor a single force is a sufficient test. A decoder should be judged by the slopes and curvatures of its shapes, and in the end by the flow around them.
+
+## Can It Be Meshed?
+
+A generated shape that looks perfect on the screen may be impossible to mesh. Some checks are cheap and should run automatically.
+
+*Is it closed?* In a triangulated closed surface each edge belongs to exactly two triangles. For such a surface with $V$ vertices, $E$ edges and $F$ triangles,
+
+$$
+V - E + F = 2 - 2g
+$$
+
+where $g$ is the number of handles, 0 for a ball and 1 for a ring.
+
+*Does it have an inside?* The volume follows from the triangles alone:
+
+$$
+\mathcal{V} = \frac{1}{6}\sum_{\text{triangles}}\mathbf{v}_1 \cdot
 (\mathbf{v}_2 \times \mathbf{v}_3)
 $$
 
-where $\mathbf{v}_1, \mathbf{v}_2, \mathbf{v}_3$ are the vertices of each triangle in its stored order. A negative value means the normals point inwards, and a value that changes when the origin is moved means the mesh is not closed.
+where the vertices of each triangle are ordered counter-clockwise as seen from outside.
 
-The route from a representation to a solver-ready surface differs by type. Parametric models and DeepCAD-style command sequences produce exact CAD through a geometry kernel. Implicit fields go through marching cubes, then remeshing and feature recovery. Point clouds need surface reconstruction, for example Poisson reconstruction, which is the least robust route. Mesh-based decoders that deform a template mesh inherit its topology and correspondence, which is why morphing a baseline remains the most common choice in industrial aerodynamic studies.
+**Example.** A tetrahedron has the corners $(0, 0, 0)$, $(1, 0, 0)$, $(0, 1, 0)$ and $(0, 0, 1)$. It has $V = 4$, $E = 6$ and $F = 4$, and $4 - 6 + 4 = 2$: closed, without handles. In the sum, the three faces that touch the origin give zero. The slanted one gives $\mathbf{e}_1 \cdot (\mathbf{e}_2 \times \mathbf{e}_3) = 1$. So $\mathcal{V} = \frac{1}{6}$, which is right.
 
-## Choosing a Representation
+Now remove the slanted face. The sum is $0$. Move the open body up by 1, and the sum becomes $-\frac{1}{6}$. A volume that changes when the body is moved is a sure sign of a hole. If instead the sum is negative and does not change, the surface is closed but turned inside out.
 
-| Situation | Recommended representation |
-| --- | --- |
-| Design study around one baseline with a few engineering parameters | Morphing parameters (FFD, RBF) as the input vector |
-| Many variants of one family, shapes available as corresponding meshes | PCA of coordinates, then a regressor on the coefficients |
-| Heterogeneous shapes from different sources, prediction of a scalar | Point cloud or graph network on sampled surfaces |
-| Prediction of surface fields such as $C_p$ | Graph network on the surface mesh |
-| Shape generation that must stay watertight | Implicit (SDF) decoder, or deformation of a template mesh |
-| Learning from CAD features (holes, fillets, face types) | B-rep networks (UV-Net, BRepNet) |
+*Does it cut through itself?* Test whether triangles that are not neighbours intersect. This is the most expensive check, and the one that large deformations fail most often.
 
-## Key Takeaways
+*Is it thick enough?* A gap or a wall thinner than a few cells will be closed, or blocked, or meshed badly.
 
-- The representation decides what an ML model can learn and what it can generate; fixed-length parametric vectors are the simplest and are always valid within their bounds.
-- CST and FFD give smooth, low-dimensional, engineering-meaningful parameterisations; PCA of corresponding shapes gives a data-driven one that is optimal among linear models.
-- Autoencoders and VAEs extend PCA to nonlinear shape families, at the cost of latent directions without physical meaning.
-- Implicit representations such as DeepSDF produce closed surfaces by construction, which point-cloud decoders do not.
-- B-rep networks and command-sequence models work with the CAD structure itself, but current methods are limited to classification, segmentation and simple prismatic parts.
-- Every generated shape must pass automatic validity checks (watertight, manifold, oriented, no self-intersections, sufficient feature size) before meshing.
+These tests say whether a shape can be simulated. They do not say whether it can be built, or whether it is a car.
+
+## What to Choose
+
+If all designs are variations of one body, deform that body and use the deformation parameters as inputs. This covers most of industrial practice, and all shapes have the same mesh topology. If there are many corresponding shapes and no parameters, use principal components. Nonlinear codes are worth the trouble only if principal components need too many modes. This can be checked in a minute. Graphs and point clouds are for collections of unrelated shapes, and they need far more data.
+
+Always try the shortest list first. With 200 simulations, a model with 5 inputs has a chance. One with 500 has none, however good the network.
 
 ## Related Scripts
 
-- [Airfoil Shape PCA](../../../scripts/algorithms/airfoil_shape_pca/): builds a linear shape space for NACA 4-digit airfoils by principal component analysis (PCA) of their surface coordinates and shows how few modes are needed to describe the family.
-- [Surrogate Input Representations](../../../scripts/plots/surrogate_input_representations/): draws one NACA 2412 airfoil in the four forms a neural-network surrogate can take as input: a parameter vector, a signed distance field on a Cartesian grid, a surface point cloud, and a mesh graph.
+- [Surrogate Input Representations](../../../scripts/plots/surrogate_input_representations/): four descriptions of an airfoil, the three averages, and two errors of equal size with their pressure.
+- [Airfoil Shape PCA](../../../scripts/algorithms/airfoil_shape_pca/): principal components of a family of airfoils.
+- [Vehicle Profile Morphing](../../../scripts/algorithms/vehicle_profile_morphing/): morphs the side profile of a car by free-form deformation, checks six design parameters for redundancy, carries a surrounding mesh along with radial basis functions, and thins out the profile.
 
 ## Exercises
 
-**Exercise 1.** A generated 2D shape is sampled as $`S_2 = \{(0, 0.1), (1, 0), (2, 0)\}`$ and the reference as $`S_1 = \{(0, 0), (1, 0)\}`$. Compute the Chamfer distance $d_{\mathrm{CD}}(S_1, S_2)$ defined above and its two one-sided terms. Which term detects the spurious point?
+**Exercise 1.** Where do the centre lines of NACA 0006 and NACA 6406 lie $0.06$ apart, if one neglects the thickness distribution? The camber line in front of $x = 0.4$ is $y_c = \frac{0.06}{0.16}(0.8x - x^2)$. Why does the body in the figure end earlier?
 
 <details>
 <summary>Answer</summary>
 
-From $S_1$ to $S_2$: $(0, 0)$ is nearest to $(0, 0.1)$ with squared distance 0.01, and $(1, 0)$ matches exactly. The mean is 0.005.
+The camber reaches $0.06$ only at its maximum, $x = 0.4$.
 
-From $S_2$ to $S_1$: $(0, 0.1)$ gives 0.01, $(1, 0)$ gives 0, and $(2, 0)$ is nearest to $(1, 0)$ with squared distance 1. The mean is $1.01/3 \approx 0.337$.
-
-The total is $d_{\mathrm{CD}} \approx 0.342$. The second term penalises the extra point. The first term alone (0.005) would rate the shape as nearly perfect, which is why one-sided distances are not used as reconstruction losses.
+The body ends where the camber equals the local thickness, which has its maximum of $0.06$ at $x = 0.3$ and is slightly smaller behind it. The two curves cross at about $x = 0.36$. Behind it the camber exceeds the thickness everywhere, and there is a gap.
 
 </details>
 
-**Exercise 2.** Two decoded car surfaces are closed triangle meshes in which every edge is shared by exactly two triangles. Mesh A has $F = 20{,}000$ triangles and $V = 10{,}002$ vertices; mesh B has $F = 20{,}000$ and $V = 10{,}000$. Find the number of edges and the genus of each. Which one should be rejected before meshing a car body?
+**Exercise 2.** Two decoded car bodies have $`20\,000`$ triangles each, and every edge belongs to two triangles. The first has $`10\,002`$ vertices, the second $`10\,000`$. What is wrong with the second?
 
 <details>
 <summary>Answer</summary>
 
-Each triangle has three edges and each edge belongs to two triangles, so $E = 3F/2 = 30{,}000$ for both meshes.
+Each triangle has three edges and each edge is shared by two, so $`E = 30\,000`$. The first body gives $`10\,002 - 30\,000 + 20\,000 = 2`$ and $g = 0$. The second gives $0$ and $g = 1$.
 
-Mesh A: $\chi = V - E + F = 10{,}002 - 30{,}000 + 20{,}000 = 2$, so $g = 0$, a sphere-like closed surface, as expected for a car body without through-holes.
-
-Mesh B: $\chi = 0$, so $g = 1$. The surface has a handle, for example a thin tunnel the decoder has opened through the body or two parts fused at one spot. Unless the design really has a through-flow duct, mesh B should be rejected or repaired. The test costs one count of vertices and faces.
+It has a handle, a tunnel through the body or two parts that have grown together. Unless a duct was intended, it should be rejected.
 
 </details>
 
-**Exercise 3.** A symmetric CST airfoil uses $N_1 = 0.5$, $N_2 = 1$, zero trailing-edge thickness and a constant shape function $S(\psi) = A_0$ on each surface. Find the chordwise position of maximum thickness and the value of $A_0$ that gives a thickness of 12% of chord. What leading-edge radius results?
+**Exercise 3.** A surface has waves with an amplitude of 0.1 mm and a wavelength of 20 mm. Estimate $\Delta C_p$. What amplitude would be allowed for a wavelength of 200 mm with the same effect?
 
 <details>
 <summary>Answer</summary>
 
-The half-thickness is $`y/c = A_0\,\psi^{1/2}(1 - \psi)`$. Setting the derivative to zero, $\tfrac{1}{2}\psi^{-1/2}(1 - \psi) - \psi^{1/2} = 0$, gives $1 - \psi = 2\psi$, so $\psi = 1/3$.
+$\Delta C_p = 4\pi \times 0.1/20 = 0.063$. For a wave ten times longer the amplitude may be ten times larger, 1 mm.
 
-At $\psi = 1/3$ the class function is $(1/3)^{1/2}(2/3) \approx 0.385$. A 12% thick airfoil has half-thickness 0.06, so $A_0 = 0.06/0.385 \approx 0.156$.
-
-The leading-edge radius is $R_{LE}/c = A_0^2/2 \approx 0.0122$. A single coefficient fixes thickness, its position and nose radius together, which is why practical CST models use several Bernstein coefficients per surface.
+The tolerance on a surface should therefore depend on the wavelength. The root-mean-square distance used in training treats both alike.
 
 </details>
 
-**Exercise 4.** In the airfoil PCA figure the cumulative explained variance is 0.531 for one mode, 0.970 for two, 0.99894 for three and 0.99992 for four. How many modes are needed to explain 99.9% of the variance? Explain why one mode suffices for all thickness variation in this family, and why camber needs more than one.
+**Exercise 4.** Why does a single mode suffice for any change of thickness in the NACA family, but not for a change of the camber position $p$?
 
 <details>
 <summary>Answer</summary>
 
-Three modes give 0.99894, just below 0.999, so four modes are needed for 99.9%.
+The thickness distribution is $t$ times a fixed function. Changing $t$ moves the shape vector along one straight line.
 
-The shape vector is $`[y_c + y_t; \; y_c - y_t]`$ and $`y_t(x) = t\,g(x)`$ with a fixed function $g$. Every change in $t$ therefore moves the vector along the single direction $[g; -g]$, so thickness spans exactly one dimension. The camber line is $m$ times a function that depends nonlinearly on $p$: changing the position of maximum camber changes the shape of the camber line, not just its amplitude, and a nonlinear one-parameter family of curves needs several linear modes to be represented accurately.
+The camber line depends on $p$ through $1/p^2$ and through the place where its two pieces meet. As $p$ varies, the shape vector moves along a curve. A curve needs several straight directions, the more, the longer the piece is.
 
 </details>
 
-**Exercise 5.** A VAE encoder returns $\mu = 0.5$ and $\sigma = 0.8$ in each of 32 latent dimensions for one shape. Compute the KL term per dimension and in total. What happens to interpolation between shapes if $\beta$ is set much too small?
+**Exercise 5.** A variational autoencoder adds to its loss, for each entry of the code with mean $\mu$ and standard deviation $\sigma$, the penalty $\frac{1}{2}(\mu^2 + \sigma^2 - 1 - \ln\sigma^2)$. Where is it smallest? Evaluate it for $\mu = 0.5$, $\sigma = 0.8$. What happens if the penalty is given a very small weight?
 
 <details>
 <summary>Answer</summary>
 
-Per dimension, $\tfrac{1}{2}(0.25 + 0.64 - 1 - \ln 0.64) = \tfrac{1}{2}(-0.11 + 0.446) \approx 0.168$ nats, so $32 \times 0.168 \approx 5.38$ nats in total.
+It is zero for $\mu = 0$ and $\sigma = 1$ and positive otherwise. For the given values it is $\frac{1}{2}(0.25 + 0.64 - 1 + 0.446) = 0.168$.
 
-With a very small $\beta$ the model behaves like a plain autoencoder. The encoder places shapes in isolated regions of latent space with tiny variances, and points between two encoded shapes decode to geometry the decoder never learned, often with holes or spurious fragments. Smooth interpolation and sampling from the prior are what the KL term buys.
+Without the penalty the network chooses tiny $\sigma$ and spreads the codes far apart. Known shapes are restored perfectly, and the space between them is never visited in training. A code halfway between two shapes may then give anything.
 
 </details>
 

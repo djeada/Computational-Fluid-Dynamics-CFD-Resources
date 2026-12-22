@@ -7,7 +7,7 @@ This script plots a mock experimental profile and a mock CFD scale-resolving sim
 - Generates a mock "experimental" profile from an exponentially damped sine wave on 50 points over 0 to 6 m.
 - Adds seeded Gaussian noise to that profile to produce a mock "CFD SRS" profile.
 - Prints the RMS difference between the two profiles.
-- Plots the experimental data as black markers joined by a line and the CFD result as a cyan line, with axis labels, a legend and a dashed grid.
+- Plots the mock experiment as circles and the mock CFD result as a line, with their difference and a band of two prescribed standard deviations below.
 
 ## Mathematical Background
 
@@ -19,7 +19,7 @@ $$
 \frac{|\overline{\mathbf{U}}|}{U_0} = \frac{\sqrt{\overline{u}^2 + \overline{v}^2 + \overline{w}^2}}{U_0}
 $$
 
-The script does not compute this from velocity components. It prescribes the profile directly.
+This is the magnitude of the mean velocity. It is not the mean of the speed $\overline{|\mathbf{u}|}$, which is larger in a turbulent flow; a comparison must use the same definition on both sides. The script does not compute either from velocity components. It prescribes the profile directly.
 
 ### Mock experimental profile
 
@@ -44,7 +44,7 @@ $$
 ## Implementation
 
 - `generate_data(n_points, x_max, noise_std, seed)` builds the coordinate array and both profiles. The constants `N_POINTS = 50`, `X_MAX = 6.0` m, `DECAY_RATE = 0.2`, `OFFSET = 0.75`, `NOISE_STD = 0.05` and `SEED = 0` set the shape and noise.
-- `plot_profiles(x, exp, cfd)` draws both curves on one set of axes and returns the figure.
+- `plot_profiles(x, exp, cfd)` draws both curves and their difference and returns the figure.
 - `main(argv)` parses the command-line flags, prints the RMS difference, and saves and/or shows the figure.
 
 ## Usage
@@ -61,9 +61,9 @@ python main.py --no-show --output . # save mean_velocity_magnitude.png without o
 
 ## Output
 
-The figure shows $|U|/U_0$ against relative distance along the line. The black experimental curve rises to about 1.5, falls to about 0.35 and recovers. The noisy cyan CFD curve follows it closely, with an RMS difference of about 0.05.
+![Layout of a validation plot with two synthetic profiles and their difference](mean_velocity_magnitude.png)
 
-![mean_velocity_magnitude_plot](https://github.com/djeada/Computational-Fluid-Dynamics-CFD-Resources/assets/37275728/786494a3-21c4-4141-bafd-0f40da8db897)
+The mock experiment rises to about 1.5, falls to about 0.35 and recovers. The rms difference is 0.046, close to the prescribed 0.05. The differences scatter around zero because they were generated as independent noise. The errors of a real simulation look different: they are smooth along the line and have a sign, for example where a separated region is predicted too long, and such a pattern says more than the rms value.
 
 ## Related Notes
 

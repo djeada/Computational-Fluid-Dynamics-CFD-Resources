@@ -9,7 +9,8 @@ giving g eps t^3 / 6, and white accelerometer noise gives a random-walk
 error with standard deviation N sqrt(t^3 / 3). With Schuler feedback the
 bias errors become an 84.4-minute oscillation. A flight profile flown with a
 MEMS-grade IMU then shows unaided drift against an error-state Kalman filter
-that fuses 1 Hz GNSS position fixes, including a GNSS outage.
+that fuses 1 Hz GNSS position fixes, including a GNSS outage, and against the
+same filter with its sensor-bias states removed, which is confident and wrong.
 """
 
 import sys
@@ -21,6 +22,7 @@ import numpy as np
 # Allow execution with `python main.py` from any working directory.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from _common import create_parser, finish_figures  # noqa: E402
+from _plotting import C, use_note_style  # noqa: E402
 
 GRAVITY = 9.81  # g (m/s^2), flat-Earth constant gravity
 EARTH_RADIUS = 6.371e6  # R (m), used only for the Schuler loop
@@ -180,12 +182,13 @@ def error_state_model(force_n, pitch):
     return f
 
 
-def run_flight(seed=SEED, aided=True, outage=GNSS_OUTAGE):
+def run_flight(seed=SEED, aided=True, outage=GNSS_OUTAGE, bias_states=True):
     """Fly the profile with a noisy MEMS IMU; optionally fuse GNSS with a Kalman filter.
 
     Returns a dictionary with time, truth, INS estimate, GNSS fixes and, when
     aided, the position standard deviations, bias estimates and the minimum
-    covariance eigenvalue seen during the run.
+    covariance eigenvalue seen during the run. With `bias_states=False` the filter
+    is told that the sensors have no bias, although they do.
     """
     rng = np.random.default_rng(seed)
     dt = IMU_DT
@@ -235,6 +238,9 @@ def run_flight(seed=SEED, aided=True, outage=GNSS_OUTAGE):
         )
         * dt
     )
+    if not bias_states:
+        p[5:, 5:] = 0.0
+        q[5:, 5:] = 0.0
     h = np.zeros((2, 8))
     h[:, 0:2] = np.eye(2)
     r = np.diag(GNSS_SIGMA**2)
@@ -291,165 +297,100 @@ def make_error_growth_figure():
     _, err_gyro = stationary_error(gyro_bias=NAV_GYRO_BIAS)
     _, sch_accel = stationary_error(accel_bias=NAV_ACCEL_BIAS, schuler=True)
     _, sch_gyro = stationary_error(gyro_bias=NAV_GYRO_BIAS, schuler=True)
-    lin_accel, lin_gyro = schuler_error(t, NAV_ACCEL_BIAS, NAV_GYRO_BIAS)
     t_rw, rms, rw_theory = random_walk_study()
 
-    fig, axes = plt.subplots(1, 3, figsize=(15, 4.6))
-    colors = plt.get_cmap("tab10").colors
+    fig, axes = plt.subplots(1, 3, figsize=(15, 4.7))
     ax = axes[0]
-    ax.loglog(
-        t[1:],
-        np.abs(err_accel[1:]),
-        color=colors[0],
-        lw=2.5,
-        label=r"accelerometer bias, simulated",
-    )
-    ax.loglog(
-        t[1:],
-        0.5 * NAV_ACCEL_BIAS * t[1:] ** 2,
-        "k--",
-        lw=1,
-        label=r"$\frac{1}{2} b t^2$",
-    )
-    ax.loglog(
-        t[1:],
-        np.abs(err_gyro[1:]),
-        color=colors[1],
-        lw=2.5,
-        label="gyro bias, simulated",
-    )
-    ax.loglog(
-        t[1:],
-        GRAVITY * NAV_GYRO_BIAS * t[1:] ** 3 / 6.0,
-        "k:",
-        lw=1.2,
-        label=r"$\frac{1}{6} g \varepsilon t^3$",
-    )
-    ax.set_xlabel("time (s)")
-    ax.set_ylabel("along-track position error (m)")
-    ax.set_title("(a) Flat-Earth error growth, stationary")
-    ax.set_ylim(1e-4, 1e5)
-    ax.legend(fontsize=9, loc="upper left")
-    ax.grid(True, which="both", alpha=0.3)
+    cubic = GRAVITY * NAV_GYRO_BIAS * t[1:] ** 3 / 6.0
+    ax.loglog(t[1:], np.abs(err_accel[1:]), color=C.blue)
+    ax.loglog(t[1:], np.abs(err_gyro[1:]), color=C.orange)
+    ax.loglog(t[1:], 0.5 * NAV_ACCEL_BIAS * t[1:] ** 2, ":", color=C.ink)
+    ax.loglog(t[1:], cubic, ":", color=C.ink)
+    ax.text(1.5, 2.0, "accelerometer\nbias, $bt^2/2$", color=C.blue)
+    ax.text(150, 0.02, r"gyro bias, $g\varepsilon t^3/6$", color=C.orange)
+    ax.set(xlim=(1, 7200), ylim=(1e-4, 1e5))
+    ax.set(xlabel="time [s]", ylabel="position error [m]")
+    ax.set_title("A stationary system drifts away")
 
     ax = axes[1]
     minutes = t / 60.0
-    ax.plot(
-        minutes,
-        np.abs(err_accel) / 1e3,
-        color=colors[0],
-        lw=1.2,
-        ls="--",
-        label="accel. bias, flat Earth",
-    )
-    ax.plot(
-        minutes,
-        np.abs(sch_accel) / 1e3,
-        color=colors[0],
-        lw=2.5,
-        label="accel. bias, Schuler loop",
-    )
-    ax.plot(
-        minutes,
-        np.abs(err_gyro) / 1e3,
-        color=colors[1],
-        lw=1.2,
-        ls="--",
-        label="gyro bias, flat Earth",
-    )
-    ax.plot(
-        minutes,
-        np.abs(sch_gyro) / 1e3,
-        color=colors[1],
-        lw=2.5,
-        label="gyro bias, Schuler loop",
-    )
-    ax.plot(minutes, lin_accel / 1e3, "k:", lw=1)
-    ax.plot(minutes, lin_gyro / 1e3, "k:", lw=1, label="linearized Schuler solution")
-    ax.axvline(SCHULER_PERIOD / 60.0, color="0.5", lw=1)
-    ax.text(SCHULER_PERIOD / 60.0 + 1, 4.4, r"$T_s = 84.4$ min", fontsize=10)
-    ax.set_ylim(0, 5)
-    ax.set_xlim(0, minutes[-1])
-    ax.set_xlabel("time (min)")
-    ax.set_ylabel("along-track position error (km)")
-    ax.set_title("(b) Schuler loop bounds the bias errors")
-    ax.legend(fontsize=9, loc="upper left")
-    ax.grid(True, alpha=0.3)
+    ax.plot(minutes, np.abs(err_accel) / 1e3, ":", color=C.blue, lw=1.5)
+    ax.plot(minutes, np.abs(err_gyro) / 1e3, ":", color=C.orange, lw=1.5)
+    ax.plot(minutes, np.abs(sch_accel) / 1e3, color=C.blue, label="accelerometer bias")
+    ax.plot(minutes, np.abs(sch_gyro) / 1e3, color=C.orange, label="gyro bias")
+    ax.axvline(SCHULER_PERIOD / 60.0, color=C.gray, lw=1)
+    ax.text(SCHULER_PERIOD / 60.0 + 1, 3.0, "84.4 min", color=C.gray)
+    ax.set(xlim=(0, minutes[-1]), ylim=(0, 5))
+    ax.set(xlabel="time [min]", ylabel="position error [km]")
+    ax.set_title("The round Earth tames it (dots: flat)")
+    ax.legend(loc="upper left")
 
     ax = axes[2]
-    ax.loglog(
-        t_rw[1:], rms[1:], color=colors[2], lw=2.5, label=f"RMS of {NOISE_RUNS} runs"
-    )
-    ax.loglog(t_rw[1:], rw_theory[1:], "k--", lw=1, label=r"$N\sqrt{t^3/3}$")
-    ax.set_xlabel("time (s)")
-    ax.set_ylabel("RMS position error (m)")
-    ax.set_title("(c) Velocity random walk, N = 0.05 m/s/$\\sqrt{h}$")
-    ax.legend(fontsize=9, loc="upper left")
-    ax.grid(True, which="both", alpha=0.3)
+    ax.loglog(t_rw[1:], rms[1:], color=C.blue, label=f"rms of {NOISE_RUNS} runs")
+    ax.loglog(t_rw[1:], rw_theory[1:], ":", color=C.ink, label=r"$N\sqrt{t^3/3}$")
+    ax.set(xlabel="time [s]", ylabel="position error [m]")
+    ax.set_title("Pure noise drifts as well")
+    ax.legend(loc="upper left")
     fig.tight_layout()
     return fig
 
 
 def make_fusion_figure(free, aided):
-    colors = plt.get_cmap("tab10").colors
-    fig, axes = plt.subplots(1, 3, figsize=(15, 4.6))
+    fig, axes = plt.subplots(1, 3, figsize=(15, 4.7))
     t = aided["t"]
     ax = axes[0]
-    truth = aided["truth"]["pos"] / 1e3
-    ax.plot(truth[:, 0], truth[:, 1], color="k", lw=2.5, label="truth")
-    ax.plot(
-        free["pos"][:, 0] / 1e3,
-        free["pos"][:, 1] / 1e3,
-        color=colors[3],
-        lw=1.5,
-        label="INS only",
-    )
-    ax.plot(
-        aided["pos"][:, 0] / 1e3,
-        aided["pos"][:, 1] / 1e3,
-        color=colors[0],
-        lw=1.5,
-        ls="--",
-        label="INS/GNSS",
-    )
-    ax.set_xlabel("along-track distance x (km)")
-    ax.set_ylabel("altitude z (km)")
-    ax.set_title("(a) Trajectories, MEMS IMU")
-    ax.legend(fontsize=9, loc="lower left")
-    ax.grid(True, alpha=0.3)
+    for pos, style, name in (
+        (aided["truth"]["pos"], dict(color=C.gray, lw=5, alpha=0.4), "truth"),
+        (free["pos"], dict(color=C.red), "inertial only"),
+        (aided["pos"], dict(color=C.blue, lw=1.5), "with satellites"),
+    ):
+        ax.plot(pos[:, 0] / 1e3, pos[:, 1] / 1e3, label=name, **style)
+    ax.set(xlabel="distance flown [km]", ylabel="altitude [km]")
+    ax.set_title("A cheap sensor on a ten-minute flight")
+    ax.legend(loc="lower left")
 
     ax = axes[1]
-    err_free = np.linalg.norm(free["pos"] - free["truth"]["pos"], axis=1)
-    err_aided = np.linalg.norm(aided["pos"] - truth * 1e3, axis=1)
+    ax.axvspan(*GNSS_OUTAGE, color=C.light, alpha=0.6, lw=0)
+    error = {
+        name: np.linalg.norm(run["pos"] - run["truth"]["pos"], axis=1)
+        for name, run in (("free", free), ("aided", aided))
+    }
     sigma3 = 3.0 * np.linalg.norm(aided["sigma"], axis=1)
-    ax.semilogy(t, err_free, color=colors[3], lw=2, label="INS only")
-    ax.semilogy(t, err_aided, color=colors[0], lw=1.2, label="INS/GNSS")
-    ax.semilogy(t, sigma3, color="k", lw=1, ls="--", label=r"filter $3\sigma$")
-    ax.axvspan(*GNSS_OUTAGE, color="0.85", label="GNSS outage")
-    ax.set_ylim(0.1, 1e5)
-    ax.set_xlabel("time (s)")
-    ax.set_ylabel("position error (m)")
-    ax.set_title("(b) Position error")
-    ax.legend(fontsize=9, loc="upper left", ncol=2)
-    ax.grid(True, which="both", alpha=0.3)
+    ax.semilogy(t, error["free"], color=C.red)
+    ax.semilogy(t, error["aided"], color=C.blue, lw=1.2)
+    ax.semilogy(t, sigma3, "--", color=C.ink, lw=1.5)
+    ax.text(150, 2500, "inertial only", color=C.red, ha="right")
+    ax.text(300, 0.13, "with satellites", color=C.blue)
+    ax.text(300, 17, r"filter's own $3\sigma$", ha="right")
+    ax.text(390, 3e4, "no\nsatellites", color=C.gray, ha="center", va="center")
+    ax.set(ylim=(0.1, 1e5), xlabel="time [s]", ylabel="position error [m]")
+    ax.set_title("Fixes hold the drift")
 
     ax = axes[2]
-    ax.plot(
-        t,
-        aided["bias"][:, 2] / DEG_PER_HOUR,
-        color=colors[1],
-        lw=2,
-        label="estimated gyro bias",
-    )
-    ax.axhline(
-        MEMS_GYRO_BIAS / DEG_PER_HOUR, color="k", ls="--", lw=1, label="true gyro bias"
-    )
-    ax.set_xlabel("time (s)")
-    ax.set_ylabel("gyro bias (deg/h)")
-    ax.set_title("(c) Gyro bias estimate")
-    ax.axvspan(*GNSS_OUTAGE, color="0.85")
-    ax.legend(fontsize=9, loc="lower right")
-    ax.grid(True, alpha=0.3)
+    ax.axvspan(*GNSS_OUTAGE, color=C.light, alpha=0.6, lw=0)
+    ax.axhline(MEMS_GYRO_BIAS / DEG_PER_HOUR, color=C.gray, ls=":")
+    ax.plot(t, aided["bias"][:, 2] / DEG_PER_HOUR, color=C.blue)
+    ax.text(600, 6.5, "dotted: true bias", color=C.gray, ha="right")
+    ax.set(xlabel="time [s]", ylabel="estimated gyro bias [deg/h]")
+    ax.set_title("The filter calibrates the gyro")
+    fig.tight_layout()
+    return fig
+
+
+def make_overconfident_figure(aided, naive):
+    """Along-track error against the filter's own band, with and without biases."""
+    fig, axes = plt.subplots(1, 2, figsize=(12, 4.6), sharey=True)
+    cases = ((aided, C.blue, "Biases estimated"), (naive, C.red, "Biases ignored"))
+    for ax, (run, color, title) in zip(axes, cases, strict=True):
+        t = run["t"]
+        band = 3.0 * run["sigma"][:, 0]
+        ax.axvspan(*GNSS_OUTAGE, color=C.light, alpha=0.6, lw=0)
+        ax.fill_between(t, -band, band, color=C.gray, alpha=0.3, lw=0)
+        ax.plot(t, run["pos"][:, 0] - run["truth"]["pos"][:, 0], color=color)
+        ax.set(xlabel="time [s]", ylim=(-80, 80))
+        ax.set_title(title)
+    axes[0].set_ylabel("along-track error [m]")
+    axes[0].text(10, -72, r"gray band: the filter's own $3\sigma$", color=C.gray)
     fig.tight_layout()
     return fig
 
@@ -457,6 +398,7 @@ def make_fusion_figure(free, aided):
 def main(argv=None):
     parser = create_parser(__doc__)
     args = parser.parse_args(argv)
+    use_note_style()
 
     t, err_accel = stationary_error(accel_bias=NAV_ACCEL_BIAS)
     _, err_gyro = stationary_error(gyro_bias=NAV_GYRO_BIAS)
@@ -496,10 +438,20 @@ def main(argv=None):
     )
     print(f"  smallest covariance eigenvalue after an update: {aided['min_eig']:.2e}")
 
+    naive = run_flight(aided=True, bias_states=False)
+    err_naive = np.abs(naive["pos"][:, 0] - naive["truth"]["pos"][:, 0])
+    band = 3.0 * naive["sigma"][:, 0]
+    print(
+        f"  biases ignored: max along-track error {err_naive[out].max():.0f} m in the "
+        f"outage, claimed 3 sigma there {band[out].max():.0f} m, error outside the "
+        f"band {np.mean(err_naive[with_fix] > band[with_fix]):.0%} of the time with fixes"
+    )
+
     finish_figures(
         {
             "ins_error_growth.png": make_error_growth_figure(),
             "ins_gnss_fusion.png": make_fusion_figure(free, aided),
+            "ins_overconfident_filter.png": make_overconfident_figure(aided, naive),
         },
         output=args.output,
         show=not args.no_show,

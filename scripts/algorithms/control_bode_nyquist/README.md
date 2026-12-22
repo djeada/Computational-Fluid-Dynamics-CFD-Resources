@@ -10,6 +10,8 @@ This script computes the Bode magnitude and phase with straight-line asymptotes,
 - Finds, separately, where the Nyquist curve crosses the negative real axis and the unit circle by locating sign changes on a dense frequency grid, as a check on the Bode values.
 - Counts the clockwise encirclements of $-1$ along the full Nyquist contour, including the large semicircle and the indentation around the integrator, at the nominal gain and at 1.2 times the gain margin.
 - Computes $\lvert S\rvert$ and $\lvert T\rvert$ and simulates the closed-loop level response to a 1 m set-point step with an RK4 integrator and a delay buffer.
+- Computes the gain of a feedback amplifier against the gain of the amplifier inside, and the level of the tank after a step in the draw-off with P and PI control.
+- Designs a lead and a lag network for the servo $4/[s(s + 2)]$ with $K_c = 10$ and a phase margin of $45^\circ$, and compares the step responses.
 
 ## Mathematical Background
 
@@ -28,13 +30,15 @@ Without delay, $\arctan(2\omega) + \arctan(0.5\omega) = 90^\circ$ gives $\omega_
 - `nyquist_real_axis_crossing(delay)` and `nyquist_unit_circle_crossing(delay)` locate the Nyquist crossings independently of `bode_margins`.
 - `clockwise_encirclements(delay, k)` builds the Nyquist contour and returns $N$.
 - `sensitivities(omega, delay)` returns $\lvert S\rvert$ and $\lvert T\rvert$; `simulate_step(delay)` integrates the level, pump-flow and sensor states with RK4 and a buffer of past pump flows.
-- `make_bode_nyquist_figure(cases)` and `make_sensitivity_figure(cases)` draw the two figures. The physical constants (`TANK_AREA`, `PUMP_GAIN`, `PUMP_TIME_CONSTANT`, `SENSOR_TIME_CONSTANT`, `CONTROLLER_GAIN`, `DELAY`) are at the top of the file.
+- `closed_loop_gain(gain, feedback)` is $A/(1 + AH)$; `simulate_draw_off(ti)` integrates the level loop with a PI controller.
+- `lead_design()` and `lag_design()` return the network and the compensated loop; `servo_margin(num, den)` its crossover and phase margin.
+- One `plot_` or `make_` function draws each figure. The physical constants are at the top of the file.
 
 ## Usage
 
 ```bash
 python main.py                          # print the margins and show both figures
-python main.py --no-show --output .     # save control_bode_nyquist.png and control_sensitivity.png
+python main.py --no-show --output .     # save the figures in the current directory
 ```
 
 | Flag | Meaning |
@@ -56,13 +60,37 @@ python main.py --no-show --output .     # save control_bode_nyquist.png and cont
 | Peak sensitivity $M_s$ | 1.854 | 4.129 |
 | Step overshoot | 28.8% | 64.8% |
 
-![Bode magnitude and phase with asymptotes and margins, and Nyquist plot](control_bode_nyquist.png)
+The servo designs give:
 
-Panels (a) and (b) show the Bode plot with the dotted asymptotes and the margins marked by arrows at the crossover frequencies; the magnitude curves of the two loops coincide. Panel (c) shows the Nyquist plots for positive (solid) and negative (dotted) frequency, the unit circle, the crossings of the negative real axis at $-1/GM$, and the lines from the origin to the unit-circle crossings, whose angle from the negative real axis is the phase margin.
+|  | Crossover (rad/s) | Phase margin | Overshoot | Settling time (s) |
+| --- | --- | --- | --- | --- |
+| gain only | 6.17 | $18.0^\circ$ | 60% | 3.66 |
+| lead ($\alpha = 0.227$, $T = 0.232$ s) | 9.05 | $51.5^\circ$ | 21% | 0.62 |
+| lag ($\beta = 9.13$, $T = 5.96$ s) | 1.68 | $44.8^\circ$ | 27% | 7.08 |
 
-![Sensitivity functions and closed-loop step responses](control_sensitivity.png)
+![Two sines sent through the opened loop](frequency_response_sines.png)
 
-Panel (a) shows $\lvert S\rvert$ and $\lvert T\rvert$ with the sensitivity peaks marked, and panel (b) the closed-loop level responses to a 1 m set-point step.
+A slow wave comes back larger, a fast one smaller and shifted by more than half a period.
+
+![Bode plot and Nyquist plot with the margins](control_bode_nyquist.png)
+
+The delay changes the phase and not the magnitude. The squares and dots on the Nyquist curves mark the phase and gain margins.
+
+![Sensitivity and step response of the level](control_sensitivity.png)
+
+Near the crossover the feedback amplifies disturbances, with the delay up to four times.
+
+![Gain of an amplifier with feedback](amplifier_feedback.png)
+
+With feedback the gain hardly depends on the amplifier as long as it has gain to spare.
+
+![Level and pump flow after a step in the draw-off](tank_draw_off.png)
+
+Proportional control leaves 10 mm of error, integral action none.
+
+![Phase and step responses of the servo with lead and lag networks](lead_lag_design.png)
+
+The lead moves the crossover up and lifts the phase, the lag moves the crossover down.
 
 ## Related Notes
 

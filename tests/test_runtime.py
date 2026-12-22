@@ -76,7 +76,7 @@ class RunnerTests(unittest.TestCase):
             self.assertEqual(error.exception.code, 2)
 
     def test_discovery_uses_repository_relative_names(self):
-        self.assertEqual(len(run_scripts.discover([])), 170)
+        self.assertEqual(len(run_scripts.discover([])), 203)
         matches = run_scripts.discover(["algorithms/snapshot_pod"])
         self.assertEqual(len(matches), 1)
         self.assertEqual(matches[0].parent.name, "snapshot_pod")

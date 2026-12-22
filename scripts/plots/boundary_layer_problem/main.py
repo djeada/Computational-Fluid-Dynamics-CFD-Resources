@@ -15,6 +15,7 @@ import numpy as np
 # Allow execution with `python main.py` from any working directory.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from _common import create_parser, finish_figures  # noqa: E402
+from _plotting import C, use_note_style  # noqa: E402
 
 U_INF = 1.0  # free-stream velocity (m/s)
 DELTA = 0.05  # boundary layer thickness (m)
@@ -33,7 +34,9 @@ def generate_data(num_points=NUM_POINTS, noise_std=NOISE_STD, seed=SEED):
     """Return Y and the velocity components U0 (noisy), U1 and U2 (zero)."""
     rng = np.random.default_rng(seed)
     y = np.linspace(0, 2 * DELTA, num_points)
-    u0 = velocity_profile(y) + rng.normal(0, noise_std, num_points)
+    noise = rng.normal(0, noise_std, num_points)
+    noise[0] = 0.0  # the fluid sticks to the wall, so u = 0 there without scatter
+    u0 = velocity_profile(y) + noise
     u1 = np.zeros(num_points)  # no flow in the y direction
     u2 = np.zeros(num_points)  # no flow in the z direction
     return y, u0, u1, u2
@@ -47,25 +50,32 @@ def save_csv(path, y, u0, u1, u2):
 
 
 def plot_u0(y, u0):
-    fig, ax = plt.subplots()
-    ax.plot(y, u0, "*")
-    ax.set_xlabel("Y [m]")
-    ax.set_ylabel("U0 [m/s]")
-    ax.set_title("U0 versus Y")
-    ax.grid()
+    """Synthetic samples of the streamwise velocity and the curve behind them."""
+    fig, ax = plt.subplots(figsize=(8, 4.6))
+    ax.plot(y, u0, "o", ms=4, color=C.orange, label="synthetic samples")
+    ax.plot(y, velocity_profile(y), color=C.blue, label="underlying profile", zorder=1)
+    ax.axvline(DELTA, color=C.gray, lw=1, ls="--")
+    ax.text(DELTA - 0.001, 0.05, r"edge, $y = \delta$", color=C.gray, ha="right")
+    ax.set(
+        xlabel="wall distance Y [m]",
+        ylabel="U0 [m/s]",
+        title="Synthetic data: square-root profile plus noise",
+    )
+    ax.legend(loc="lower right")
     return fig
 
 
 def plot_all_components(y, u0, u1, u2):
-    fig, ax = plt.subplots()
-    ax.plot(y, u0, "*", label="U0")
-    ax.plot(y, u1, "-", label="U1")
-    ax.plot(y, u2, ".", label="U2")
-    ax.set_xlabel("Y [m]")
-    ax.set_ylabel("U [m/s]")
-    ax.set_title("U versus Y")
-    ax.legend(loc="center left", bbox_to_anchor=(0.6, 0.5), numpoints=2)
-    ax.grid()
+    fig, ax = plt.subplots(figsize=(8, 4.6))
+    ax.plot(y, u0, "o", ms=4, color=C.orange, label="U0, along the wall")
+    ax.plot(y, u1, "-", color=C.blue, label="U1, away from the wall")
+    ax.plot(y[::4], u2[::4], ".", color=C.aqua, label="U2, sideways")
+    ax.set(
+        xlabel="wall distance Y [m]",
+        ylabel="velocity [m/s]",
+        title="Synthetic data: only one component is not zero",
+    )
+    ax.legend(loc="center right")
     return fig
 
 
@@ -76,6 +86,7 @@ def parse_args(argv=None):
 
 def main(argv=None):
     args = parse_args(argv)
+    use_note_style()
 
     y, u0, u1, u2 = generate_data()
 

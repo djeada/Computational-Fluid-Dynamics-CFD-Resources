@@ -1,6 +1,6 @@
 # Journal Bearing Reynolds Equation
 
-This script solves the Reynolds equation of a hydrodynamic journal bearing by finite differences and reproduces the classical load-capacity results: the closed-form full-Sommerfeld solution of the long bearing, the effect of film rupture under the Reynolds cavitation condition, and the Raimondi–Boyd design table for a bearing with $L/D = 1$. Cavitation is posed as a linear complementarity problem, $p \ge 0$ with the Reynolds equation holding wherever $p > 0$, and solved by a primal-dual active-set method. The figure shows pressure against angle for several eccentricity ratios, the Sommerfeld number against eccentricity ratio for each model and the 2D pressure field of the finite bearing.
+This script solves the Reynolds equation of a hydrodynamic journal bearing by finite differences and reproduces the classical load-capacity results: the closed-form full-Sommerfeld solution of the long bearing, the effect of film rupture under the Reynolds cavitation condition, and the Raimondi–Boyd design table for a bearing with $L/D = 1$. Cavitation is posed as a linear complementarity problem, $p \ge 0$ with the Reynolds equation holding wherever $p > 0$, and solved by a primal-dual active-set method. The script also computes the state of a worked example, the friction, and the life of rolling bearings.
 
 ## Overview
 
@@ -10,6 +10,9 @@ This script solves the Reynolds equation of a hydrodynamic journal bearing by fi
 - Solves the long bearing and the $L/D = 1$ bearing with the Reynolds condition by the active-set method, starting from the unconstrained solution.
 - Integrates the pressure for the load components, the Sommerfeld number and the attitude angle at ten eccentricity ratios from 0.1 to 0.97.
 - Plots the short-bearing (Ocvirk) formula and the Raimondi–Boyd table for $L/D = 1$ alongside.
+- Finds the eccentricity of a bearing of 80 mm × 80 mm under 10 kN and draws its film pressure to scale.
+- Computes the friction coefficient against $\mu N/P$ and compares it with Petroff's law.
+- Plots the load–life rule of rolling bearings and a Weibull survival curve.
 
 ## Mathematical Background
 
@@ -76,22 +79,25 @@ and the attitude angle $\phi$ is the angle between the load line and the line of
 - `sommerfeld_pressure`, `sommerfeld_number_full` and `sommerfeld_number_short` are the closed forms.
 - `load_components` and `sommerfeld_and_attitude` integrate the pressure.
 - `RAIMONDI_BOYD_LD1` holds the published values for $L/D = 1$ (Raimondi and Boyd 1958).
+- `eccentricity(sommerfeld)` inverts $S(\varepsilon)$; `example_bearing()` returns the state of the example.
+- `friction_variable(eps)` integrates the shear stress on the journal, as if the ruptured film were still full.
+- `rating_life`, `survival` and `reliability_factor` treat rolling bearings with ISO 281 exponents and a Weibull slope of 1.5.
 
 ## Usage
 
 ```bash
-python main.py                          # print the table and show the figure
-python main.py --no-show --output .     # save bearings_journal_reynolds.png in the current directory
+python main.py                          # print the table and show the figures
+python main.py --no-show --output .     # save the figures in the current directory
 ```
 
 | Flag | Meaning |
 | --- | --- |
 | `--no-show` | Do not open a plot window |
-| `--output DIR` | Create `DIR` and save the figure as a PNG |
+| `--output DIR` | Create `DIR` and save the figures as PNG files |
 
 ## Output
 
-Without cavitation the finite-difference pressure is within $1.1\times10^{-4}$ of the closed form at $\varepsilon = 0.2$ and within $1.1\times10^{-3}$ at $\varepsilon = 0.8$, relative to the peak pressure; the error falls at second order with the grid. With cavitation the $L/D = 1$ results match the Raimondi–Boyd table to three figures:
+Without cavitation the finite-difference pressure is within $1.1\times10^{-4}$ of the closed form at $\varepsilon = 0.2$ and within $1.1\times10^{-3}$ at $\varepsilon = 0.8$, relative to the peak pressure; the error falls at second order with the grid. With cavitation the $L/D = 1$ results match the Raimondi–Boyd table within 1.5%:
 
 | $\varepsilon$ | $S$ computed | $S$ Raimondi–Boyd | $\phi$ computed | $\phi$ Raimondi–Boyd | $S$ short bearing |
 | --- | --- | --- | --- | --- | --- |
@@ -103,9 +109,23 @@ Without cavitation the finite-difference pressure is within $1.1\times10^{-4}$ o
 | 0.9 | 0.0188 | 0.0188 | 26.5° | 26.5° | 0.0033 |
 | 0.97 | 0.0048 | 0.00474 | 15.5° | 15.5° | 0.0003 |
 
-![Journal bearing pressure and load capacity](bearings_journal_reynolds.png)
+The example runs at $S = 0.142$, $\varepsilon = 0.560$ and an attitude angle of 53.1°, with a film of 26.4 µm, a peak pressure of 3.64 MPa, a friction coefficient of 0.0054 and 272 W of loss.
 
-Panel (a) shows the antisymmetric full-Sommerfeld pressure, with the finite-difference points on the closed form. Panel (b) shows the pressure once negative values are excluded: the long-bearing film ruptures at $\theta = 242^\circ$ for $\varepsilon = 0.2$ and at $200^\circ$ for $\varepsilon = 0.8$, past the minimum film thickness at $180^\circ$, and the mid-plane pressure of the $L/D = 1$ bearing is well below the long-bearing value because the oil also escapes axially. Panel (c) is the design chart: for a given $S$ the finite bearing runs at a larger eccentricity than either long-bearing model predicts, and the short-bearing formula is only a rough guide at $L/D = 1$. Panel (d) shows the pressure field of the finite bearing, falling to zero at both ends and at the rupture line.
+![Film pressure for three models, and Sommerfeld number against eccentricity](bearings_journal_reynolds.png)
+
+The film with rupture ends shortly behind the narrowest place. In the right panel the crosses are the Raimondi–Boyd values.
+
+![Film pressure around the journal and on its unrolled surface](journal_film.png)
+
+The clearance is drawn about a hundred times too large.
+
+![Friction coefficient against the bearing characteristic](journal_friction.png)
+
+The blue curve is computed. The dotted part, where the surfaces touch, is a sketch.
+
+![Rating life against load, and survival of identical bearings](bearing_life.png)
+
+Half the load gives eight times the life of a ball bearing.
 
 ## Related Notes
 

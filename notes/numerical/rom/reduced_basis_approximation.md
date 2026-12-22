@@ -1,178 +1,149 @@
 # Reduced Basis Approximation
 
-The reduced basis (RB) method builds a reduced-order model of a parametrized PDE from a few truth solutions, solves a Galerkin problem of size $N$ in their span, and certifies every online answer with a computable bound on its error. For linear, affinely parametrized, coercive problems the whole procedure runs online at a cost independent of the truth dimension. This note covers the solution manifold, the construction of the reduced space by POD or by a weak greedy algorithm, the offline–online decomposition, residual-based error and output bounds, and the convergence that makes the method work. It builds on [Parametrized Variational Problems](parameterized_variational_problems.md) and [Truth Discretization](discretization_techniques.md); the general context is in [Reduced-Order Modeling](rom.md).
+Suppose a reduced model tells you that the hottest point of a component is at 78 degrees. The limit is 80. Is the design safe? That depends on whether the model is wrong by one degree or by five, and the only way to find out seems to be the expensive simulation the model was meant to replace.
 
-## Problem Statement
+The reduced basis method answers the question without that simulation. For problems like heat conduction it delivers with every result a number that the error cannot exceed. The number is cheap, because it needs only the residual, the amount by which the reduced solution fails to satisfy the equations. And since it is cheap, it can be evaluated at thousands of parameter values, find the one where the model is worst, and tell us where to compute the next expensive solution. This note develops both uses. It assumes the ideas of [Parametrized Variational Problems](parameterized_variational_problems.md) and calls the underlying finite element solution the truth, as in [Truth Discretization](discretization_techniques.md).
 
-The truth model is the affinely parametrized linear system
+## A Cooled Rod with One Basis Vector
 
-```math
-A_h(\mu)\,\mathbf{u}_h(\mu) = \mathbf{f}_h(\mu), \qquad A_h(\mu) = \sum_{q=1}^{Q_a}\theta_q^a(\mu)A_q, \qquad \mathbf{f}_h(\mu) = \sum_{q=1}^{Q_f}\theta_q^f(\mu)\mathbf{f}_q, \qquad \mu \in \mathcal{P}
-```
-
-with $\mathbf{u}_h \in \mathbb{R}^{N_h}$, coercive with constant $\alpha_h(\mu)$ in the norm $`\lVert \mathbf{v} \rVert_X = \sqrt{\mathbf{v}^TX\mathbf{v}}`$ of the inner-product matrix $X$, and an output $s_h(\mu) = \boldsymbol{\ell}^T\mathbf{u}_h(\mu)$. The task is to find a reduced space $V_N = \mathrm{span}(Z) \subset \mathbb{R}^{N_h}$, $Z \in \mathbb{R}^{N_h \times N}$, a reduced solution $\mathbf{u}_N(\mu) \in V_N$ and an error bound $\Delta_N(\mu)$ with
+A rod is heated evenly and loses heat along its length at a rate proportional to its temperature, with a coefficient $\mu$. With three inner points and all constants scaled to one, the truth is
 
 ```math
-\lVert \mathbf{u}_h(\mu) - \mathbf{u}_N(\mu) \rVert_X \le \Delta_N(\mu) \quad \text{for every } \mu \in \mathcal{P},
-\qquad
-\max_{\mu \in \Xi_{\mathrm{train}}} \Delta_N(\mu) \le \varepsilon_{\mathrm{tol}}
+A(\mu)\,\mathbf{u} = \mathbf{f}, \qquad A(\mu) = A_1 + \mu I = \begin{pmatrix} 2 + \mu & -1 & 0 \\ -1 & 2 + \mu & -1 \\ 0 & -1 & 2 + \mu \end{pmatrix}, \qquad \mathbf{f} = \begin{pmatrix} 1 \\ 1 \\ 1 \end{pmatrix}
 ```
 
-over a training set $`\Xi_{\mathrm{train}} \subset \mathcal{P}`$, where computing $\mathbf{u}_N(\mu)$ and $\Delta_N(\mu)$ costs a number of operations that depends on $N$ and $Q$ but not on $N_h$. The difficulties are to choose $V_N$ from a finite sample with few truth solves, to bound the error rigorously without knowing $\mathbf{u}_h$, which requires a lower bound of the coercivity constant, and to evaluate that bound accurately when it becomes small.
+We take a crude basis with a single vector, the constant temperature $\mathbf{z} = (1, 1, 1)/\sqrt{3}$.
 
-## Solution Manifold
-
-The set of all truth solutions,
+Offline we compute $\mathbf{z}^TA_1\mathbf{z} = 2/3$, $\mathbf{z}^T\mathbf{z} = 1$ and $\mathbf{z}^T\mathbf{f} = \sqrt{3}$. Online, for any $\mu$, the reduced equation is $`(2/3 + \mu)\,u_r = \sqrt{3}`$. For $\mu = 1$ it gives $u_r = 1.039$ and
 
 ```math
-\mathcal{M}_h = \{\mathbf{u}_h(\mu) : \mu \in \mathcal{P}\} \subset \mathbb{R}^{N_h}
+\mathbf{u}_N = (0.6,\ 0.6,\ 0.6), \qquad \text{while the truth is } \ \mathbf{u} = (0.571,\ 0.714,\ 0.571)
 ```
 
-is the image of the $p$-dimensional parameter set under the solution map, a curved $p$-dimensional manifold in a space of dimension $N_h$. A linear reduced space can approximate it well only if it lies close to a low-dimensional subspace, which the Kolmogorov $n$-width $d_N(\mathcal{M}_h)$ measures: it is the smallest worst-case error achievable by any $N$-dimensional subspace ([Reduced-Order Modeling](rom.md)). When the solution depends smoothly (analytically) on $\mu$, as for diffusion problems with coefficients bounded away from zero, $d_N$ decays exponentially and a few tens of basis functions reach engineering accuracy. When the solution has features that move with $\mu$, it decays slowly and the RB method in its linear form is not the right tool.
-
-Error bounds are taken with respect to the truth $\mathbf{u}_h$, not the exact solution. The truth error must be made negligible separately by the choice of mesh ([Truth Discretization](discretization_techniques.md)).
-
-## Reduced Galerkin Problem
-
-Given an $X$-orthonormal basis $Z$ ($Z^TXZ = I$), the reduced solution is $\mathbf{u}_N(\mu) = Z\mathbf{u}_r(\mu)$ with
+The error has the length 0.121. Now pretend we do not know the truth. Insert $\mathbf{u}_N$ into the equation and see what is left:
 
 ```math
-A_N(\mu)\,\mathbf{u}_r(\mu) = \mathbf{f}_N(\mu),
-\qquad A_N(\mu) = \sum_q\theta_q^a(\mu)\, Z^TA_qZ,
-\qquad \mathbf{f}_N(\mu) = \sum_q\theta_q^f(\mu)\, Z^T\mathbf{f}_q
+\mathbf{r} = \mathbf{f} - A\mathbf{u}_N = \begin{pmatrix} 1 \\ 1 \\ 1 \end{pmatrix} - \begin{pmatrix} 1.2 \\ 0.6 \\ 1.2 \end{pmatrix} = \begin{pmatrix} -0.2 \\ 0.4 \\ -0.2 \end{pmatrix}, \qquad \lVert \mathbf{r} \rVert = 0.490
 ```
 
-Céa's lemma holds in the reduced space with the truth constants, $`\lVert \mathbf{u}_h - \mathbf{u}_N \rVert_X \le (\gamma_h/\alpha_h)\min_{\mathbf{v} \in V_N}\lVert \mathbf{u}_h - \mathbf{v} \rVert_X`$, and for symmetric $A_h$ the reduced solution is the best approximation in the energy norm $`\lVert \cdot \rVert_{A_h(\mu)}`$ (Exercise 4). The basis must be orthonormalized: raw snapshots become nearly collinear as $N$ grows, and $A_N$ built from them is ill-conditioned, whereas with $X$-orthonormal $Z$ the condition number of $A_N$ is bounded by $\gamma_h/\alpha_h$.
-
-## Constructing the Reduced Space
-
-### POD
-
-Proper orthogonal decomposition computes truth solutions at all $N_{\mathrm{train}}$ training parameters and takes the leading $N$ left singular vectors of the snapshot matrix $`S = [\mathbf{u}_h(\mu_1), \dots, \mathbf{u}_h(\mu_{N_{\mathrm{train}}})]`$, computed in the $X$ inner product. The resulting space minimizes the mean squared projection error over the snapshots,
+The error satisfies $A\mathbf{e} = \mathbf{r}$. The matrix stretches every vector by at least its smallest eigenvalue, here $3 - \sqrt{2} = 1.586$, so $\mathbf{e}$ cannot be longer than
 
 ```math
-\frac{1}{N_{\mathrm{train}}}\sum_{j=1}^{N_{\mathrm{train}}}\left\lVert \mathbf{u}_h(\mu_j) - \Pi_N\mathbf{u}_h(\mu_j) \right\rVert_X^2 = \frac{1}{N_{\mathrm{train}}}\sum_{k > N}\sigma_k^2
+\lVert \mathbf{e} \rVert \le \frac{0.490}{1.586} = 0.309
 ```
 
-where $\Pi_N$ is the $X$-orthogonal projection and $\sigma_k$ are the singular values ([POD Introduction](../pod/pod_intro.md), [POD and SVD](../pod/pod_vs_svd.md)). POD needs every training snapshot, so its offline cost is $N_{\mathrm{train}}$ truth solves. It is the natural choice for time-dependent problems, where each solve produces many snapshots anyway, and for one or two parameters.
+We have bounded the error, without computing it. The bound is 2.55 times too large. It could have been at most 2.78 times too large, the ratio of the largest to the smallest eigenvalue. The rest of this note does the same for real problems.
 
-### Weak Greedy Algorithm
+## The Reduced Problem
 
-The greedy algorithm (Veroy, Prud'homme, Rovas and Patera 2003) builds the space one truth solve at a time, always adding the solution at the parameter where the current reduced model is worst according to the error bound:
-
-1. Choose a training set $`\Xi_{\mathrm{train}}`$, a tolerance $\varepsilon_{\mathrm{tol}}$, a maximum size $N_{\max}$ and a first parameter $\mu^{(1)}$. Set $N = 1$.
-2. Solve the truth problem at $\mu^{(N)}$, orthonormalize $\mathbf{u}_h(\mu^{(N)})$ against the current basis in the $X$ product (twice, for numerical orthogonality), and append it to $Z$.
-3. Update the offline data: the reduced matrices $Z^TA_qZ$, $Z^T\mathbf{f}_q$ and the data of the error bound.
-4. Evaluate $\Delta_N(\mu)$, or the relative bound $`\Delta_N(\mu)/\lVert \mathbf{u}_N(\mu) \rVert_X`$, at every $`\mu \in \Xi_{\mathrm{train}}`$ by the online procedure.
-5. If $`\max_{\Xi_{\mathrm{train}}}\Delta_N < \varepsilon_{\mathrm{tol}}`$ or $N = N_{\max}$, stop. Otherwise set $`\mu^{(N+1)} = \arg\max_{\Xi_{\mathrm{train}}}\Delta_N(\mu)`$, increase $N$ and go to step 2.
-
-The algorithm is called weak because it maximizes the bound rather than the true error, which would need a truth solve at every training point (the strong greedy). Since $\Delta_N$ is within the effectivity factor of the true error, the weak greedy selects a parameter whose error is within that factor of the largest. It needs only $N$ truth solves, can use training sets of $10^3$ to $10^5$ points, and stops with a certificate on the training set. Binev et al. (2011) and Buffa et al. (2012) proved that it is rate-optimal: if $d_N$ decays exponentially or algebraically, so does the greedy error, with modified constants.
-
-|  | POD | Weak greedy |
-| --- | --- | --- |
-| Truth solves offline | $N_{\mathrm{train}}$ | $N$ |
-| Optimality | mean-square over the snapshots | worst case, up to the effectivity factor, rate-optimal |
-| Needs an error estimator | no | yes |
-| Typical use | time-dependent problems, few parameters | many parameters, steady problems; POD-greedy in time-dependent problems |
-
-For time-dependent problems the two are combined in the POD-greedy algorithm (Haasdonk and Ohlberger 2008): the greedy loop selects a parameter, and the new trajectory is compressed by POD after its projection onto the current space has been subtracted.
-
-## Offline–Online Decomposition
-
-With affine dependence every quantity needed online splits into parameter-independent pieces computed once and parameter-dependent coefficients evaluated at each query.
-
-| Stage | Computation | Cost |
-| --- | --- | --- |
-| Offline | $N$ truth solves; orthonormalization; $Z^TA_qZ$ and $Z^T\mathbf{f}_q$; Riesz representers $X^{-1}\mathbf{f}_q$ and $X^{-1}A_q\mathbf{z}_n$ and their inner products | depends on $N_h$ |
-| Online, solution | evaluate $\theta_q(\mu)$; assemble $A_N(\mu)$ and $\mathbf{f}_N(\mu)$; solve | $O(Q_aN^2 + N^3)$ |
-| Online, output | $s_N = \boldsymbol{\ell}_N^T\mathbf{u}_r$ with $\boldsymbol{\ell}_N = Z^T\boldsymbol{\ell}$ precomputed | $O(N)$ |
-| Online, error bound | dual norm of the residual from precomputed inner products; $\alpha_{\mathrm{LB}}(\mu)$ | $O((Q_f + Q_aN)^2)$ |
-
-The full field $Z\mathbf{u}_r$ is formed only when it is needed for visualization, at a cost of $O(N_hN)$.
-
-## A Posteriori Error Bounds
-
-### Error Equation
-
-The residual of the reduced solution is $\mathbf{r}(\mu) = \mathbf{f}_h(\mu) - A_h(\mu)\mathbf{u}_N(\mu)$, and the error $\mathbf{e} = \mathbf{u}_h - \mathbf{u}_N$ satisfies the error equation $A_h(\mu)\mathbf{e} = \mathbf{r}(\mu)$. The residual's dual norm is the $X$-norm of its Riesz representer $\hat{\mathbf{e}} = X^{-1}\mathbf{r}$,
+The truth is a system of size $N_h$ in which the parameter is separated from the matrices:
 
 ```math
-\lVert \mathbf{r} \rVert_{X'} = \sup_{\mathbf{v} \ne \mathbf{0}}\frac{\mathbf{v}^T\mathbf{r}}{\lVert \mathbf{v} \rVert_X} = \sqrt{\mathbf{r}^TX^{-1}\mathbf{r}} = \lVert \hat{\mathbf{e}} \rVert_X
+A(\mu)\,\mathbf{u}(\mu) = \mathbf{f}(\mu), \qquad A(\mu) = \sum_{q=1}^{Q_a}\theta_q(\mu)A_q, \qquad \mathbf{f}(\mu) = \sum_{q=1}^{Q_f}\theta_q^f(\mu)\mathbf{f}_q
 ```
 
-### Energy-Norm and Output Bounds
-
-Let $\alpha_{\mathrm{LB}}(\mu) \le \alpha_h(\mu)$ be a computable lower bound of the coercivity constant. Testing the error equation with $\mathbf{e}$ gives $`\alpha_h\lVert \mathbf{e} \rVert_X^2 \le \mathbf{e}^TA_h\mathbf{e} = \mathbf{e}^T\mathbf{r} \le \lVert \mathbf{r} \rVert_{X'}\lVert \mathbf{e} \rVert_X`$, so
-
-$$
-\lVert \mathbf{u}_h(\mu) - \mathbf{u}_N(\mu) \rVert_X \le
-\Delta_N(\mu) = \frac{\lVert \mathbf{r}(\mu) \rVert_{X'}}{\alpha_{\mathrm{LB}}(\mu)}
-$$
-
-The quality of the bound is measured by its effectivity $`\eta_N(\mu) = \Delta_N(\mu)/\lVert \mathbf{e} \rVert_X`$. The bound is rigorous, $\eta_N \ge 1$, and it is sharp up to the condition number: from $`\lVert \mathbf{r} \rVert_{X'} = \lVert A_h\mathbf{e} \rVert_{X'} \le \gamma_h\lVert \mathbf{e} \rVert_X`$,
-
-$$
-1 \le \eta_N(\mu) \le \frac{\gamma_h(\mu)}{\alpha_{\mathrm{LB}}(\mu)}
-$$
-
-independent of $N$. For a compliant output ($A_h$ symmetric, $\boldsymbol{\ell} = \mathbf{f}_h$), Galerkin orthogonality gives $s_h - s_N = \mathbf{f}_h^T\mathbf{e} = \mathbf{e}^TA_h\mathbf{e} \ge 0$, so the reduced output is a lower bound and
-
-$$
-0 \le s_h(\mu) - s_N(\mu) \le
-\Delta_N^s(\mu) = \frac{\lVert \mathbf{r}(\mu) \rVert_{X'}^2}{\alpha_{\mathrm{LB}}(\mu)}
-$$
-
-The output error converges like the square of the energy error. For a non-compliant output, a dual (adjoint) reduced problem for $\boldsymbol{\ell}$ is solved alongside the primal one; the output is corrected with the dual solution and the bound becomes the product of the primal and dual residual norms divided by $\alpha_{\mathrm{LB}}$, which keeps the squared convergence.
-
-### Coercivity Lower Bound
-
-If every $A_q$ is symmetric positive semi-definite, every $\theta_q(\mu) > 0$, and $X = \sum_q\theta_q(\bar{\mu})A_q$ is the energy matrix at a reference parameter $\bar{\mu}$, the problem is called parametrically coercive and
-
-$$
-\alpha_{\mathrm{LB}}(\mu) = \min_q \frac{\theta_q(\mu)}{\theta_q(\bar{\mu})}
-$$
-
-is a rigorous bound, free to evaluate (the thermal block is an example; see [Parametrized Variational Problems](parameterized_variational_problems.md)). In general, the successive constraint method (Huynh, Rozza, Sen and Patera 2007) computes $\alpha_{\mathrm{LB}}(\mu)$ online from a small linear program whose constraints come from generalized eigenvalue problems solved offline at selected parameters. A cheaper but non-rigorous alternative interpolates $\alpha_h(\mu)$ from offline eigenvalue computations.
-
-### Evaluating the Dual Norm Online
-
-By linearity the Riesz representer of the residual is
+Sizes are measured with the matrix $X$ of the inner product, $`\lVert \mathbf{v} \rVert_X^2 = \mathbf{v}^TX\mathbf{v}`$. The basis consists of truth solutions at $N$ chosen parameters, made orthonormal in that product and stored in the columns of $Z$. The reduced solution $\mathbf{u}_N = Z\mathbf{u}_r$ follows from the Galerkin system
 
 ```math
-X^{-1}\mathbf{r}(\mu) = \sum_{q=1}^{Q_f}\theta_q^f(\mu)\,X^{-1}\mathbf{f}_q - \sum_{q=1}^{Q_a}\sum_{n=1}^{N}\theta_q^a(\mu)\,(\mathbf{u}_r)_n\,X^{-1}A_q\mathbf{z}_n = W\mathbf{c}(\mu)
+\left(\sum_q\theta_q(\mu)\,Z^TA_qZ\right)\mathbf{u}_r = \sum_q\theta_q^f(\mu)\,Z^T\mathbf{f}_q
 ```
 
-The $Q_f + Q_aN$ columns of $W$ are computed offline with one solve with $X$ each; the coefficient vector $\mathbf{c}(\mu)$ is formed online. The textbook formula $`\lVert \mathbf{r} \rVert_{X'}^2 = \mathbf{c}^T(W^TXW)\mathbf{c}`$ uses a precomputed Gram matrix and costs $O((Q_f + Q_aN)^2)$ online, but it computes a small number as the difference of large ones: once $`\lVert \mathbf{r} \rVert_{X'}/\lVert \mathbf{f} \rVert_{X'}`$ falls to about $\sqrt{\varepsilon_{\mathrm{mach}}} \approx 10^{-8}$, round-off dominates and the bound stalls or becomes meaningless. Factoring $W = OR$ with $X$-orthonormal $O$ offline and evaluating $`\lVert \mathbf{r} \rVert_{X'} = \lVert R\mathbf{c}(\mu) \rVert_2`$ online costs the same and is accurate to machine precision (Casenave, Ern and Lelièvre 2014 discuss this and other remedies).
+Why use solutions as a basis? As $\mu$ varies over $p$ parameters, the solutions trace out a surface of only $p$ dimensions in the space of $N_h$ dimensions. If the surface is smooth, a few of its points span a flat space that passes close to all the others. For diffusion problems it is smooth, and the error falls exponentially with $N$. For moving fronts it is not ([n-width](rom.md#how-small-can-the-basis-be)).
 
-## Example: The Thermal Block
+The orthonormalization is not cosmetic. Solutions at neighboring parameters are almost parallel, and a matrix built from almost parallel vectors is almost singular. In an orthonormal basis the condition number of the reduced matrix is at most $\gamma/\alpha$, that of the original problem.
 
-The [thermal block script](../../../scripts/algorithms/reduced_basis_thermal_block/) applies the method to steady conduction in a unit square of $2 \times 2$ blocks with conductivities $(1, \mu_1, \mu_2, \mu_3)$, $\mu_i \in [0.1, 10]$, a unit flux on the bottom edge and $u = 0$ on the top edge, discretized by linear finite elements with $N_h = 4160$. The greedy runs on 1000 log-uniform training parameters with the min-theta bound $\alpha_{\mathrm{LB}} = \min(1, \mu_1, \mu_2, \mu_3)$ and the factored residual norm.
+By [Céa's lemma](discretization_techniques.md#how-far-from-the-best), the reduced solution is within the factor $\gamma/\alpha$ of the best combination of the basis vectors. For symmetric problems it is the best one in the energy norm (Exercise 3).
 
-![Thermal block: truth solution, greedy decay of bound and error, effectivity and online cost](../../../scripts/algorithms/reduced_basis_thermal_block/reduced_basis_thermal_block.png)
+## The Error Bound
 
-Panel (b) shows the exponential decay: the largest relative bound over the training set falls from 32 at $N = 1$ to $1.6 \times 10^{-7}$ at $N = 25$, and the largest true error over 50 test parameters from 0.91 to $1.0 \times 10^{-8}$. The same bound evaluated with the Gram-matrix formula (grey) stalls near $10^{-6}$. Panel (c) shows the effectivity between 1.10 and 39, inside the guaranteed range $[1, 100]$, with a median of 2 to 4; the output bound has effectivity at least 1.12. Panel (d) shows that a certified online query (reduced solve and bound) at $N = 25$ takes about 0.024 ms, roughly 250 times faster than a truth assembly and sparse solve in this small 2D problem; the ratio grows with $N_h$.
+The coercivity constant $\alpha(\mu)$ plays the role of the smallest eigenvalue. Multiply the error equation $A\mathbf{e} = \mathbf{r}$ by $\mathbf{e}^T$:
 
-## Practical Choices
+```math
+\alpha\lVert \mathbf{e} \rVert_X^2 \le \mathbf{e}^TA\mathbf{e} = \mathbf{e}^T\mathbf{r} \le \lVert \mathbf{e} \rVert_X\lVert \mathbf{r} \rVert_{X'}, \qquad \lVert \mathbf{r} \rVert_{X'} = \sqrt{\mathbf{r}^TX^{-1}\mathbf{r}}
+```
 
-- Sample the training set log-uniformly when parameters span orders of magnitude, and make it large enough that adding points no longer changes the selected parameters; the bound is certified only on the training set.
-- Use the relative bound $`\Delta_N/\lVert \mathbf{u}_N \rVert_X`$ in the greedy when solution magnitudes vary strongly across $\mathcal{P}$.
-- Start the greedy at the centre or a corner of $\mathcal{P}$; the choice has little influence after a few steps, and the greedy soon picks the corners, where the problem is hardest.
-- Stop on the tolerance, and set $N_{\max}$ so that the online cost stays acceptable; if the tolerance cannot be met with a moderate $N$, split $\mathcal{P}$ into subdomains with separate bases.
-- Check effectivities on a test set with truth solutions; effectivities below 1 indicate a bug or an invalid $\alpha_{\mathrm{LB}}$, and very large ones a poor coercivity bound.
+Divide by $\lVert \mathbf{e} \rVert_X$. If only a lower bound $\alpha_{\mathrm{LB}} \le \alpha$ is known, the inequality still holds:
 
-## Key Takeaways
+```math
+\lVert \mathbf{u}(\mu) - \mathbf{u}_N(\mu) \rVert_X \le \Delta_N(\mu) = \frac{\lVert \mathbf{r}(\mu) \rVert_{X'}}{\alpha_{\mathrm{LB}}(\mu)}
+```
 
-- The reduced basis method solves a Galerkin problem in the span of $N$ truth snapshots; for coercive problems it is quasi-optimal with the truth constants and, for symmetric ones, optimal in the energy norm.
-- The weak greedy algorithm needs one truth solve per basis function and selects the next parameter by maximizing a cheap rigorous bound; it converges at the rate of the Kolmogorov $n$-width.
-- With affine dependence, the reduced solution, output and error bound cost $O(QN^2 + N^3 + (QN)^2)$ online, independent of $N_h$.
-- The bound $`\Delta_N = \lVert \mathbf{r} \rVert_{X'}/\alpha_{\mathrm{LB}}`$ has effectivity between 1 and $\gamma/\alpha_{\mathrm{LB}}$; compliant outputs have error bounds $`\lVert \mathbf{r} \rVert_{X'}^2/\alpha_{\mathrm{LB}}`$ and converge quadratically.
-- Evaluate the residual norm from an orthonormalized factor rather than a Gram matrix, or the bound stalls at about $10^{-8}$ relative.
+The ratio of bound to error is called the effectivity $\eta$. It is at least 1, or the bound would be false. It is at most $\gamma/\alpha_{\mathrm{LB}}$, because the residual cannot exceed $\gamma\lVert \mathbf{e} \rVert_X$. This limit does not depend on $N$: the bound shrinks together with the error.
+
+Where does $\alpha_{\mathrm{LB}}$ come from? For materials with piecewise constant properties it is free. If $X$ belongs to a reference parameter $\bar{\mu}$, all $A_q$ are positive semi-definite and all factors positive, then
+
+```math
+\alpha_{\mathrm{LB}}(\mu) = \min_q\frac{\theta_q(\mu)}{\theta_q(\bar{\mu})}
+```
+
+For the [thermal block](parameterized_variational_problems.md#the-thermal-block) this is the smallest conductivity. In other cases one solves some eigenvalue problems offline and a small linear program online, the successive constraint method (Huynh et al. 2007).
+
+## An Output Is More Accurate Than Its Field
+
+Often only one number is wanted, $s = \boldsymbol{\ell}^T\mathbf{u}$. If $A$ is symmetric and the output uses the load itself, $\boldsymbol{\ell} = \mathbf{f}$, something pleasant happens. The error is perpendicular to the reduced space in the energy product, so
+
+```math
+s - s_N = \mathbf{f}^T\mathbf{e} = \mathbf{u}^TA\mathbf{e} = \mathbf{e}^TA\mathbf{e} \quad \Longrightarrow \quad 0 \le s - s_N \le \frac{\lVert \mathbf{r} \rVert_{X'}^2}{\alpha_{\mathrm{LB}}}
+```
+
+The output error is the *square* of the field error. A field that is right to 1% gives an output right to about 0.01%. The sign is known too: the reduced output is always too small. For other outputs one solves a second reduced problem, with $\boldsymbol{\ell}$ as its load, and uses it to correct the first. The error is then a product of two small numbers, one from each problem.
+
+## Letting the Bound Choose the Basis
+
+At which parameters should the expensive solutions be computed? A regular grid wastes most of them. The weak greedy algorithm (Veroy et al. 2003) asks the reduced model itself:
+
+1. Pick a large training set of parameters, a tolerance, and a first parameter.
+2. Compute the truth there, orthonormalize it against the basis, and add it.
+3. Evaluate the bound $\Delta_N(\mu)$, relative to the size of the solution, for every parameter of the training set.
+4. If the largest value is below the tolerance, stop. If not, go to the parameter where it occurs and repeat from step 2.
+
+Each round costs one truth solve and thousands of cheap bounds. The algorithm is called weak because it uses the bound instead of the true error. It still converges about as fast as the best possible basis: if the $n$-width falls exponentially, so does the greedy error (Binev et al. 2011, Buffa et al. 2012).
+
+[POD](../pod/pod_intro.md) is the alternative. It needs the truth at all training parameters and then compresses, minimizing the mean error, whereas the greedy method aims at the worst case. For a steady problem with several parameters the greedy method saves most of the solves. In a time-dependent problem every run delivers hundreds of snapshots anyway, and the two are combined: greedy in the parameters and POD in time (Haasdonk and Ohlberger 2008).
+
+## The Thermal Block
+
+The [script](../../../scripts/algorithms/reduced_basis_thermal_block/) applies all of this to a square of $2 \times 2$ blocks. One conductivity is fixed at 1 and three vary between 0.1 and 10. The truth has 4160 unknowns, the training set 1000 parameters, spread evenly on a logarithmic scale so that 0.1 to 1 is covered as densely as 1 to 10.
+
+![Temperature field of one thermal block, and the greedy decay of bound and error](../../../scripts/algorithms/reduced_basis_thermal_block/reduced_basis_thermal_block.png)
+
+On the right, the orange line is the largest relative bound over the training set and the blue one the largest true error over 50 other parameters. Both fall by about seven to eight orders of magnitude over 25 solutions: the bound from 32 to $1.6 \times 10^{-7}$, the error from 0.91 to $1.0 \times 10^{-8}$. The first few steps gain little, since the greedy method is still visiting the corners of the parameter range. After the starting point $(1, 1, 1)$ it picks $(9.3, 8.4, 0.1)$, then $(0.1, 6.7, 4.8)$, then $(6.5, 0.1, 9.2)$: always one or two blocks near an extreme.
+
+Does this choice pay? With 15 solutions the greedy basis has a worst test error of 0.028%. Fifteen parameters drawn at random give a median of 0.11% over seven draws. The gain here is a factor of about four; its other benefit is that the bound tells you when to stop.
+
+![Effectivity of the bound, and time per query](../../../scripts/algorithms/reduced_basis_thermal_block/thermal_block_bound_and_cost.png)
+
+The left panel shows the price of certainty. For a typical parameter the bound is two to four times the true error, and in the worst case 39 times. It never drops below 1 and never comes near the theoretical limit of 100. The right panel shows the cost: 5 ms for the finite element solve, 0.012 ms for the reduced solve with 25 unknowns, and about 0.03 ms with the bound. That is a factor of roughly 200, and it grows with the size of the mesh, since the reduced cost does not.
+
+## When the Bound Itself Is Computed Badly
+
+Look again at the dashed red line in the first figure. It is the same bound from the same basis, and it stops falling near $10^{-6}$. Someone who saw only this line would conclude that the method has converged and that more basis functions are useless.
+
+The formula is to blame. The residual depends linearly on known coefficients:
+
+```math
+X^{-1}\mathbf{r}(\mu) = W\mathbf{c}(\mu)
+```
+
+The columns of $W$ are $X^{-1}\mathbf{f}_q$ and $X^{-1}A_q\mathbf{z}_n$, computed offline, and $\mathbf{c}$ holds the factors $\theta_q^f$ and $`-\theta_q(\mathbf{u}_r)_n`$. The textbook recipe precomputes $`G = W^TXW`$ and evaluates $`\lVert \mathbf{r} \rVert_{X'}^2 = \mathbf{c}^TG\mathbf{c}`$. This is a sum of terms of order one that must cancel to give, say, $`10^{-18}`$. Computers carry 16 digits, so the sum cannot be trusted below $`10^{-16}`$, and its square root not below $`10^{-8}`$. Dividing by a small $`\alpha_{\mathrm{LB}}`$ raises that floor further.
+
+The remedy is not to square. Factor $W = OR$ offline, with $O$ orthonormal in the $X$ product and $R$ a small triangular matrix. Then $`\lVert \mathbf{r} \rVert_{X'} = \lVert R\mathbf{c} \rVert_2`$ costs the same online and is accurate down to $10^{-16}$. The orange line uses it. It is the same loss of digits that separates the [SVD from the snapshot matrix](../pod/pod_vs_svd.md#what-squaring-destroys). Casenave, Ern and Lelièvre (2014) discuss it in detail.
+
+## What the Certificate Does Not Say
+
+The bound is a theorem, but it is a theorem about three things that must be kept in mind.
+
+It measures the distance to the truth, not to reality or to the exact solution of the PDE. A model with a certified error of $10^{-7}$ on a mesh that is wrong by 15% is wrong by 15% ([mesh error](discretization_techniques.md#the-reduced-model-inherits-the-mesh-error)).
+
+It holds for every single query, but the greedy method has checked its tolerance only on the training set. Between the training points the bound may be larger. It will say so when asked.
+
+It needs coercivity, or at least an inf-sup constant that is not too small. For advection–diffusion at a Péclet number of 100, $\gamma/\alpha$ is 16, and at $10^5$ it is about 16,000, so the bound could be useless there. For unsteady nonlinear flow, the factor $1/\alpha$ turns into something that grows exponentially in time. There one falls back on testing, as with [POD-Galerkin models](pod_galerkin_projection.md).
 
 ## Related Scripts
 
 - [Certified Reduced Basis Method for a Thermal Block](../../../scripts/algorithms/reduced_basis_thermal_block/): builds a certified reduced basis model of steady heat conduction in a 2D thermal block with three parametrized conductivities, using a weak greedy algorithm driven by the residual-based error bound $`\lVert r(\mu) \rVert_{X'}/\alpha_{\mathrm{LB}}(\mu)`$.
+- [Parametrized Advection–Diffusion](../../../scripts/algorithms/parametrized_advection_diffusion/): solves a 1D advection–diffusion problem for a range of diffusivities with linear finite elements and shows how the stability constants, the oscillations of a coarse mesh and the mesh error limit a reduced basis model.
 - [Kolmogorov n-Width of Diffusing and Translating Solutions](../../../scripts/plots/rom_n_width_decay/): compares how fast linear subspaces can approximate three parametrized solution families, a diffusing pulse, a translating pulse and a translating step, by plotting the singular values of their snapshot matrices and the worst-case error of projecting the samples onto the best $N$-dimensional subspace.
-- [Proper Orthogonal Decomposition (POD)](../../../scripts/algorithms/pod/): performs Proper Orthogonal Decomposition on a synthetic spatio-temporal field by taking the singular value decomposition of the mean-subtracted snapshot matrix.
 
 ## Exercises
 
@@ -185,24 +156,7 @@ The squares are $100, 16, 2.25, 0.25, 0.04$, with total $118.54$. The cumulative
 
 </details>
 
-**Exercise 2.** Consider the affine truth problem $A(\mu)\mathbf{u} = \mathbf{f}$ with $A(\mu) = A_1 + \mu I$, where
-
-```math
-A_1 = \begin{pmatrix} 2 & -1 & 0 \\ -1 & 2 & -1 \\ 0 & -1 & 2 \end{pmatrix}, \qquad \mathbf{f} = (1, 1, 1)^T
-```
-
-and the one-vector basis $Z = (1, 1, 1)^T/\sqrt{3}$ (orthonormal in the Euclidean product). Precompute $Z^TA_1Z$, $Z^TZ$ and $\mathbf{f}_N = Z^T\mathbf{f}$. Find the reduced solution at $\mu = 1$ and compare it with the truth.
-
-<details>
-<summary>Answer</summary>
-
-$A_1Z = (1, 0, 1)^T/\sqrt{3}$, so $Z^TA_1Z = 2/3$. Also $Z^TZ = 1$ and $\mathbf{f}_N = \sqrt{3}$. Online, $A_N(\mu) = 2/3 + \mu$, so at $\mu = 1$ the coefficient is $\sqrt{3}/(5/3) \approx 1.0392$ and $\mathbf{u}_N = (0.6, 0.6, 0.6)$.
-
-The truth is $(A_1 + I)^{-1}\mathbf{f} = (4/7, 5/7, 4/7) \approx (0.5714, 0.7143, 0.5714)$. The error norm is $0.1212$, about 11% relative. A constant vector cannot represent the peak in the middle.
-
-</details>
-
-**Exercise 3.** Build a two-vector basis from the snapshots at $\mu = 0$ and $\mu = 10$ of Exercise 2, orthonormalize it, and solve the reduced problem at $\mu = 1$. Explain why the error is zero to machine precision.
+**Exercise 2.** Build a two-vector basis from the snapshots at $\mu = 0$ and $\mu = 10$ of the cooled rod, orthonormalize it, and solve the reduced problem at $\mu = 1$. Explain why the error is zero to machine precision.
 
 <details>
 <summary>Answer</summary>
@@ -213,7 +167,7 @@ $A(\mu)$ and $\mathbf{f}$ are unchanged by reversing the node order, so every tr
 
 </details>
 
-**Exercise 4.** Let $A(\mu)$ be symmetric positive definite and let $\mathbf{a}$ solve the Galerkin system $Z^TAZ\mathbf{a} = Z^T\mathbf{f}$. Prove that $Z\mathbf{a}$ minimizes the energy-norm error, $`\lVert \mathbf{u}_h - Z\mathbf{a} \rVert_A \le \lVert \mathbf{u}_h - Z\mathbf{b} \rVert_A`$ for all $\mathbf{b}$, where $`\lVert \mathbf{v} \rVert_A^2 = \mathbf{v}^TA\mathbf{v}`$.
+**Exercise 3.** Let $A(\mu)$ be symmetric positive definite and let $\mathbf{a}$ solve the Galerkin system $Z^TAZ\mathbf{a} = Z^T\mathbf{f}$. Prove that $Z\mathbf{a}$ minimizes the energy-norm error, $`\lVert \mathbf{u}_h - Z\mathbf{a} \rVert_A \le \lVert \mathbf{u}_h - Z\mathbf{b} \rVert_A`$ for all $\mathbf{b}$, where $`\lVert \mathbf{v} \rVert_A^2 = \mathbf{v}^TA\mathbf{v}`$.
 
 <details>
 <summary>Answer</summary>
@@ -224,16 +178,27 @@ Galerkin orthogonality: $Z^TA(\mathbf{u}_h - Z\mathbf{a}) = Z^T\mathbf{f} - Z^TA
 \lVert \mathbf{u}_h - Z\mathbf{b} \rVert_A^2 = \lVert \mathbf{u}_h - Z\mathbf{a} \rVert_A^2 + 2(\mathbf{a} - \mathbf{b})^TZ^TA(\mathbf{u}_h - Z\mathbf{a}) + \lVert Z(\mathbf{a} - \mathbf{b}) \rVert_A^2 = \lVert \mathbf{u}_h - Z\mathbf{a} \rVert_A^2 + \lVert Z(\mathbf{a} - \mathbf{b}) \rVert_A^2
 ```
 
-The last term is non-negative, which proves the claim. This is Céa's lemma with constant 1 in the energy norm, and it explains why the reduced solution in Exercise 3 is exact.
+The last term is non-negative, which proves the claim. This is Céa's lemma with constant 1 in the energy norm, and it explains why the reduced solution in Exercise 2 is exact.
 
 </details>
 
-**Exercise 5.** For $A = A_1 + I$ and $\mathbf{f}$ of Exercise 2, with $X = I$, evaluate the error bound $`\Delta = \lVert \mathbf{r} \rVert_2/\alpha`$ for the reduced solution $`\mathbf{u}_N = (0.6, 0.6, 0.6)`$ of Exercise 2, using the exact coercivity constant $`\alpha = \lambda_{\min}(A)`$. Compare with the true error and compute the effectivity and its upper limit $\gamma/\alpha$.
+**Exercise 4.** In the cooled rod at $\mu = 1$ take the total temperature $s = \mathbf{f}^T\mathbf{u}$ as output. Compute $s$, $s_N$, the error and its bound for the one-vector basis.
 
 <details>
 <summary>Answer</summary>
 
-$\mathbf{r} = \mathbf{f} - A\mathbf{u}_N = (1, 1, 1) - (1.2, 0.6, 1.2) = (-0.2, 0.4, -0.2)$, so $`\lVert \mathbf{r} \rVert_2 = \sqrt{0.24} \approx 0.490`$. The eigenvalues of $A_1$ are $2 - \sqrt{2}$, $2$ and $2 + \sqrt{2}$, so $\alpha = 3 - \sqrt{2} \approx 1.586$ and $\gamma = 3 + \sqrt{2} \approx 4.414$. The bound is $0.490/1.586 = 0.309$ and the true error $0.121$, an effectivity of 2.55, below $\gamma/\alpha = 2.78$. The bound needed only the residual of the reduced solution and $\alpha$, not a new truth solve.
+$s = 4/7 + 5/7 + 4/7 = 13/7 = 1.857$ and $s_N = 1.8$. The error is 0.057, or 3.1%, while the field error is 11%. The bound is $`\lVert \mathbf{r} \rVert^2/\alpha = 0.24/1.586 = 0.151`$, 2.65 times the error. The reduced output is smaller than the true one, as it must be.
+
+</details>
+
+**Exercise 5.** Someone uses $\alpha_{\mathrm{LB}} = 2$ for the cooled rod at $\mu = 1$, arguing that $A_1$ has the eigenvalue 1 or more. What is the bound, and is it safe? What about $\mu = 1$ with the correct but simple estimate $\alpha \ge \mu$?
+
+<details>
+<summary>Answer</summary>
+
+The bound would be $0.490/2 = 0.245$. It happens to exceed the error 0.121, but it is not a bound: the smallest eigenvalue of $A_1$ is $2 - \sqrt{2} = 0.586$, so $\alpha = 1.586 < 2$, and a residual along the corresponding eigenvector would give an error larger than claimed. An effectivity above 1 in one test does not prove a constant.
+
+The estimate $\alpha \ge \mu = 1$ is always valid, because $A_1$ is positive definite. It gives 0.490, safe and four times too large.
 
 </details>
 

@@ -1,21 +1,10 @@
 # Neural Networks for Flow Prediction
 
-Neural-network architectures that predict aerodynamic quantities and flow fields: surrogates on fixed inputs, graph networks on unstructured meshes, networks constrained by the governing equations, and operators that map between function spaces. The basics of networks and training are in [fundamentals](../fundamentals/README.md).
+Four ways to get a flow field out of a neural network. They differ in what the network is given, a table of numbers, a mesh, an equation or a whole function, and in how they fail.
 
-## Table of Contents
+1. [Neural-Network Surrogates for Aerodynamics](intro.md): how to describe a shape to a network, how to measure its error, and how many questions it must answer before it has paid for itself.
+2. [Graph Neural Networks for CFD](graph_neural_networks.md): working directly on the mesh, with messages that behave like fluxes, and why pressure is difficult.
+3. [Physics-Informed Neural Networks](pinns.md): solving the equation by training, where this loses to finite differences, and where it wins.
+4. [Neural Operators](neural_operators.md): learning the map from one function to another, on any grid but not for any input.
 
-### 1. [Neural-Network Surrogates for Aerodynamics](./intro.md)
-
-Neural-network surrogates that map geometry and flow conditions to force coefficients and fields, and how they compare with classical surrogates.
-
-### 2. [Graph Neural Networks](./graph_neural_networks.md)
-
-Representing a CFD mesh as a graph and predicting fields on it by message passing.
-
-### 3. [Physics-Informed Neural Networks](./pinns.md)
-
-Training a network on the residual of the governing equations and boundary conditions, with or without data.
-
-### 4. [Neural Operators](./neural_operators.md)
-
-DeepONet and the Fourier neural operator, which learn the solution operator of a parametric PDE rather than a single solution.
+Start with 1. The other three are independent of each other. All of them assume the [fundamentals](../fundamentals/README.md).

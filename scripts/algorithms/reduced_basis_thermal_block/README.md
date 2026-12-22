@@ -10,7 +10,7 @@ This script builds a certified reduced basis model of steady heat conduction in 
 - Assembles the affine operators $A_q$ once, so that $A(\mu) = \sum_q \theta_q(\mu) A_q$ with $\theta(\mu) = (1, \mu_1, \mu_2, \mu_3)$.
 - Runs the weak greedy algorithm on 1000 log-uniform training parameters, starting from $\mu = (1, 1, 1)$, for 25 basis functions.
 - After each greedy step, computes the true error at 50 test parameters from stored truth solutions, and the effectivities of the energy-norm bound and of the output bound.
-- Draws four panels: a truth solution, the greedy decay of the bound and the true error, the effectivity range and the online cost.
+- Draws two figures: a truth solution with the greedy decay of the bound and the true error, and the effectivity range with the online cost.
 
 ## Mathematical Background
 
@@ -60,22 +60,25 @@ The Riesz representer of the residual is $`X^{-1}r = X^{-1}\mathbf{f} - \sum_{q,
 - `coercivity_lower_bound(mu)` is the min-theta bound; `truth_solve` calls `scipy.sparse.linalg.spsolve`.
 - `ReducedBasis.add` orthonormalizes a snapshot and updates the offline data; `solve`, `residual_norm(mus, a, stable)` and `error_bound` are the vectorized online stage; `stable=False` uses the Gram-matrix formula.
 - `greedy(model, n_max, tolerance, seed)` runs the algorithm and records the bound, true error and effectivities; `time_queries` measures the truth and online costs.
+- `plot_greedy` and `plot_bound_and_cost` draw the figures.
 - `N_CELLS`, `BLOCKS`, `MU_RANGE`, `N_TRAIN`, `N_TEST`, `N_MAX` and `TOLERANCE` set the mesh, parameter box, sample sizes and stopping rule.
 
 ## Usage
 
 ```bash
-python main.py                          # print the greedy table and show the figure
-python main.py --no-show --output .     # save reduced_basis_thermal_block.png in the current directory
+python main.py                          # print the greedy table and show the figures
+python main.py --no-show --output .     # save the figures in the current directory
 ```
 
 ## Output
 
 ![Certified reduced basis for the thermal block](reduced_basis_thermal_block.png)
 
-Panel (b) shows the exponential decay that the reduced basis method relies on: the largest relative bound over the training set falls from 32 at $N = 1$ to $1.6 \times 10^{-7}$ at $N = 25$, and the largest true error over the test set from 0.91 to $1.0 \times 10^{-8}$. The greedy picks parameters near the corners of the box, such as $(9.26, 8.38, 0.101)$ and $(0.103, 6.69, 4.81)$, where the conductivity contrast is largest. The grey dashed curve is the same bound evaluated with the Gram-matrix formula; it stalls at about $1.1 \times 10^{-6}$ from $N = 23$ on, while the factored form keeps decreasing.
+The right panel shows the exponential decay that the reduced basis method relies on: the largest relative bound over the training set falls from 32 at $N = 1$ to $1.6 \times 10^{-7}$ at $N = 25$, and the largest true error over the test set from 0.91 to $1.0 \times 10^{-8}$. The greedy picks parameters near the corners of the box, such as $(9.26, 8.38, 0.101)$ and $(0.103, 6.69, 4.81)$, where the conductivity contrast is largest. The red dashed curve is the same bound evaluated with the Gram-matrix formula; it stalls at about $1.1 \times 10^{-6}$ from $N = 23$ on, while the factored form keeps decreasing.
 
-Panel (c) shows that the bound is rigorous: over all test parameters and all $N$ the effectivity lies between 1.10 and 39.1, below the worst case of 100, with a median of 2 to 4. The output bound has effectivity at least 1.12. Panel (d) shows the online cost: a truth assembly and sparse solve takes about 6 ms, a reduced solve 0.01 ms, and a certified query (solve plus bound) at $N = 25$ about 0.024 ms, a speed-up of about 250 times. The offline stage needs 25 truth solves and $25 \times 4$ solves with $X$ for the representers.
+![Effectivity of the bound and time per query](thermal_block_bound_and_cost.png)
+
+The left panel shows that the bound is rigorous: over all test parameters and all $N$ the effectivity lies between 1.10 and 39.1, below the worst case of 100, with a median of 2 to 4. The output bound has effectivity at least 1.12. The right panel shows the online cost: a truth assembly and sparse solve takes about 5 ms, a reduced solve 0.012 ms, and a certified query (solve plus bound) at $N = 25$ about 0.03 ms, a speed-up of roughly 200 times. The offline stage needs 25 truth solves and $25 \times 4$ solves with $X$ for the representers.
 
 ## Related Notes
 

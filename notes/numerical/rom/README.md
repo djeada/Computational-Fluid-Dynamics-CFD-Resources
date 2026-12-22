@@ -1,29 +1,12 @@
 # Reduced-Order Modeling
 
-These notes cover reduced-order models (ROMs) that replace a high-fidelity CFD model with millions of unknowns by a system of tens or hundreds of unknowns, for problems that must be solved many times or in real time. They start with an overview of the projection-based and data-driven families, then set up parametrized variational problems and their truth discretization, develop the certified reduced basis method, apply POD-Galerkin projection to the Navier–Stokes equations, and end with dynamic mode decomposition as a data-driven linear ROM. The POD machinery the notes rely on is in [`notes/numerical/pod/`](../pod/pod_intro.md), and the machine-learning alternatives are in [`notes/machine_learning/`](../../machine_learning/README.md).
+How can a flow model with millions of unknowns be replaced by one with ten or fifty, and when can the small model be trusted? These notes answer for models that keep the governing equations and project them onto a few patterns, and for one that is fitted to data alone. The patterns usually come from [proper orthogonal decomposition](../pod/README.md); learned alternatives are in the [machine-learning notes](../../machine_learning/README.md).
 
-## Table of Contents
+Start with the first note. It contains the ideas and the main limitation, the slow compression of moving fronts. Then choose a path. Notes 2 to 4 belong together and lead to models with guaranteed error bounds for steady linear problems. Notes 5 and 6 deal with unsteady flow and can be read directly after the first.
 
-### 1. [Reduced-Order Modeling](./rom.md)
-
-Problem statement, Galerkin and least-squares Petrov–Galerkin projection, data-driven ROMs, the offline–online split, Kolmogorov $n$-width, hyper-reduction with EIM and DEIM, error estimation, stability and closure, and a comparison of ROM families.
-
-### 2. [Parametrized Variational Problems](./parameterized_variational_problems.md)
-
-Hilbert spaces, parametrized bilinear and linear forms, coercivity, continuity and Lax–Milgram, inf-sup stability, affine parameter dependence, and the thermal block and advection–diffusion examples.
-
-### 3. [Truth Discretization](./discretization_techniques.md)
-
-The high-fidelity Galerkin discretization, its algebraic form and inner-product matrices, Galerkin orthogonality and Céa's lemma, finite element, spectral, DG and finite volume truth spaces, and the assumption that the truth error is negligible.
-
-### 4. [Reduced Basis Approximation](./reduced_basis_approximation.md)
-
-The solution manifold, reduced spaces by POD and weak greedy, offline–online decomposition, residual-based error and output bounds, coercivity lower bounds, stable evaluation of the dual norm, and a certified thermal block example.
-
-### 5. [POD-Galerkin Projection](./pod_galerkin_projection.md)
-
-The quadratic Galerkin system for incompressible Navier–Stokes, lifting functions, pressure treatment with supremizers or a pressure Poisson equation, finite volume implementation, instability and closure, and the cylinder wake mean-field model.
-
-### 6. [Dynamic Mode Decomposition as a Reduced-Order Model](./dmd.md)
-
-DMD as a fitted linear ROM in POD coordinates, its relation to Galerkin projection, Koopman and stability analysis, mode selection, optimized DMD and DMD with control, practical choices of rank, sampling and noise correction, and the comparison with POD and SPOD.
+1. [Reduced-Order Modeling](rom.md) explains projection on a three-unknown example, how the cost becomes independent of the mesh, and which problems can be compressed at all.
+2. [Parametrized Variational Problems](parameterized_variational_problems.md) describes families of solutions through two constants that measure how sensitive they are, for a layered wall and for advection with weak diffusion.
+3. [Truth Discretization](discretization_techniques.md) treats the finite element solution behind the reduced model and shows how its mesh error survives the reduction.
+4. [Reduced Basis Approximation](reduced_basis_approximation.md) bounds the error of each answer without knowing the true one and uses the bound to choose the basis.
+5. [POD-Galerkin Projection](pod_galerkin_projection.md) turns the Navier–Stokes equations into a few ordinary differential equations and traces their failures to missing dissipation, missing patterns or a frozen mean flow.
+6. [Dynamic Mode Decomposition as a Reduced-Order Model](dmd.md) fits a linear rule to snapshots, reads off growth rates and frequencies, and shows how noise and sampling distort them.

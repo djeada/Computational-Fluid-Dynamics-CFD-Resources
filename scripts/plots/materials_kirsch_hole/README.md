@@ -1,15 +1,14 @@
 # Kirsch Stress Field Around a Hole
 
-This script plots the closed-form Kirsch stress field around a circular hole in a plate under uniaxial tension and shows the stress concentration factor of 3 at the hole edge. An infinite linear elastic plate with a hole of radius $a$ carries a remote stress $\sigma_\infty$ along $x$. The figure shows the hoop stress around the hole, the decay of $\sigma_{xx}$ along the ligament $x = 0$, which illustrates Saint-Venant's principle, and the hoop stress on the hole edge as a function of angle.
+This script plots the closed-form Kirsch stress field around a circular hole in a plate under uniaxial tension and shows the stress concentration factor of 3 at the hole edge. An infinite linear elastic plate with a hole of radius $a$ carries a remote stress $\sigma_\infty$ along $x$. One figure draws the lines along which the plate is pulled, over a map of the stress; the other shows the decay of the stress beside the hole and its variation along the edge.
 
 ## Overview
 
-- Evaluates the Kirsch solution for $\sigma_{rr}$, $\sigma_{\theta\theta}$ and $\tau_{r\theta}$ on a $401 \times 401$ grid over $-4a \le x, y \le 4a$.
-- Converts the polar components to Cartesian ones where needed.
-- Plots $\sigma_{\theta\theta}/\sigma_\infty$ with a diverging colour map centred on zero and contour lines at 0, 1 and 2.
-- Plots $\sigma_{xx}/\sigma_\infty$ along $x = 0$ from the hole edge to $8a$, with values marked at $2a$, $3a$ and $5a$.
+- Evaluates the Kirsch solution for $\sigma_{rr}$, $\sigma_{\theta\theta}$ and $\tau_{r\theta}$ and converts it to Cartesian components.
+- Follows the direction of the larger principal stress from evenly spaced points on the left edge and draws these lines over $\sigma_{xx}/\sigma_\infty$.
+- Plots $\sigma_{xx}/\sigma_\infty$ along $x = 0$, with the values at $a$, $2a$, $3a$ and $5a$.
 - Plots the hoop stress on the edge, $1 - 2\cos 2\theta$, for $0 \le \theta \le 180^\circ$.
-- Prints the edge values at $0^\circ$ and $90^\circ$ and the ligament stress at four distances.
+- Prints the edge values at $0^\circ$ and $90^\circ$ and the stress beside the hole at four distances.
 
 ## Mathematical Background
 
@@ -35,22 +34,22 @@ whose integral from $a$ to $R$ tends to $\sigma_\infty R$: the ligament carries 
 
 ## Implementation
 
-- `kirsch_polar(r, theta, a, sigma)` returns $(\sigma_{rr}, \sigma_{\theta\theta}, \tau_{r\theta})$.
-- `kirsch_cartesian(x, y, a, sigma)` rotates them to $(\sigma_{xx}, \sigma_{yy}, \tau_{xy})$.
+- `kirsch_polar(r, theta, a, sigma)` returns $(\sigma_{rr}, \sigma_{\theta\theta}, \tau_{r\theta})$; `kirsch_cartesian(x, y, a, sigma)` rotates them to $(\sigma_{xx}, \sigma_{yy}, \tau_{xy})$.
 - `ligament_stress(r_over_a)` gives $\sigma_{xx}/\sigma_\infty$ on $x = 0$.
-- `make_figure()` draws the three panels. Constants `RADIUS`, `SIGMA_INF`, `EXTENT` and `GRID` set the scale and resolution; results depend only on $r/a$ and are proportional to $\sigma_\infty$.
+- `principal_direction(x, y)` returns the unit vector of the larger principal stress and `trace_trajectory(y0, step)` follows it across the plate.
+- `plot_trajectories()` and `make_figure()` draw the two figures. Results depend only on $r/a$ and are proportional to $\sigma_\infty$.
 
 ## Usage
 
 ```bash
-python main.py                          # open the figure window
-python main.py --no-show --output .     # save materials_kirsch_hole.png
+python main.py                          # open the figure windows
+python main.py --no-show --output .     # save the figures as PNG files
 ```
 
 | Flag | Meaning |
 | --- | --- |
 | `--no-show` | Do not open a plot window |
-| `--output DIR` | Create `DIR` and save the figure as a PNG |
+| `--output DIR` | Create `DIR` and save the figures as PNG files |
 
 ## Output
 
@@ -64,9 +63,13 @@ sigma_xx/sigma_inf on x = 0 at y = 3.0 a: 1.0741
 sigma_xx/sigma_inf on x = 0 at y = 5.0 a: 1.0224
 ```
 
-![Kirsch stress field](materials_kirsch_hole.png)
+![Lines of tension around the hole over the stress along the pull](materials_kirsch_trajectories.png)
 
-The left panel shows the two red lobes of high hoop stress above and below the hole and the two blue regions of compression on the load axis. The centre panel shows how quickly the disturbance decays: within two radii of the centre the stress is already within 22% of the remote value, and within five radii within about 2%. The right panel gives the stress concentration factor $K_t = 3$ at $\theta = 90^\circ$ and the zero crossings at $\theta = 30^\circ$ and $150^\circ$.
+The lines crowd together above and below the hole, where the stress rises to three times the remote value. In front of the hole and behind it the plate carries almost nothing. The lines show directions only; their spacing is not an exact measure of the stress.
+
+![Stress beside the hole and around its edge](materials_kirsch_hole.png)
+
+At two radii from the centre the stress is within 22% of the remote value, at five radii within about 2%. Along the edge it varies from $3\sigma_\infty$ at the sides to $-\sigma_\infty$ at the points facing the pull, with zeros at $30^\circ$ and $150^\circ$.
 
 ## Related Notes
 

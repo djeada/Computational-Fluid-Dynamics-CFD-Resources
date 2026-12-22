@@ -131,7 +131,7 @@ At the corner the exact solution has a singular expansion, and every scheme on a
 - `ForwardStepView` stacks the three `imshow` panels with `bone_r`, `turbo` and `magma` colour maps on fixed scales (`SCHLIEREN_SCALE`, `MACH_LIMITS`, `PRESSURE_LIMITS`).
 - Parameters are module constants: `GAMMA`, `INFLOW`, `STEP_X`, `STEP_HEIGHT`, `CELLS_PER_UNIT`, `CFL`, `END_TIME`, `N_FRAMES` and `STEPS_PER_FRAME`.
 
-The numerical tests in `tests/test_new_supersonic_forward_facing_step.py` run the same solver on Sod's shock tube (along $x$ and along $y$) against the exact Riemann solution, check that uniform supersonic flow and gas at rest around the step stay unchanged, that mass, momentum and energy are conserved in periodic and closed boxes, and that the pressure in the corner in front of the step matches the pitot pressure above.
+The numerical tests in `tests/test_supersonic_forward_facing_step.py` run the same solver on Sod's shock tube (along $x$ and along $y$) against the exact Riemann solution, check that uniform supersonic flow and gas at rest around the step stay unchanged, that mass, momentum and energy are conserved in periodic and closed boxes, and that the pressure in the corner in front of the step matches the pitot pressure above.
 
 ## Usage
 

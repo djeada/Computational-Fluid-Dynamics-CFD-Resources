@@ -12,11 +12,13 @@ This script compares first-order and second-order ways of imposing Neumann and R
 
 ## Mathematical Background
 
-The exact solution is $\theta = A\cosh(mx) + B\sinh(mx)$ with $B = -q/m$ and
+The exact solution is
 
 ```math
-A = -B\, \frac{m\cosh m + \mathrm{Bi}\sinh m}{m\sinh m + \mathrm{Bi}\cosh m}
+\theta(x) = q\,\frac{\cosh m(1 - x) + \dfrac{\mathrm{Bi}}{m}\sinh m(1 - x)}{m\sinh m + \mathrm{Bi}\cosh m}
 ```
+
+The code divides the hyperbolic functions by $e^m$ so that a long fin does not overflow, and uses the straight line $`q\,[1 + \mathrm{Bi}(1 - x)]/\mathrm{Bi}`$ for $m = 0$.
 
 ### Finite Differences
 
@@ -35,7 +37,7 @@ Integrating over cell $P$ of width $h$ gives $F_w - F_e - m^2\theta_P h = 0$ wit
 
 ```math
 \theta_b = \tfrac{1}{2}(\theta_P + \theta_G), \qquad -\frac{\theta_G - \theta_P}{h} = \mathrm{Bi}\,\theta_b
-\quad\Longrightarrow\quad F_b = \frac{\theta_P}{1/\mathrm{Bi} + h/2}
+\quad\Longrightarrow\quad F_b = \frac{\mathrm{Bi}\,\theta_P}{1 + \mathrm{Bi}\,h/2}
 ```
 
 the two thermal resistances in series.
@@ -65,7 +67,7 @@ The exact tip temperature is $\theta(1) = 0.234667$. On $N = 512$ the maximum er
 
 ![Boundary stencils, solutions and convergence](ghost_cell_boundary_conditions.png)
 
-Panel (a) shows the ghost node beyond the boundary node in FD and the ghost cell beyond the boundary face in FV. Panel (b) shows that on four intervals the one-sided FD solution is shifted upwards everywhere, because the error made at the boundary propagates through the whole domain. Panel (c) shows the slopes.
+The sketch shows the ghost node beyond the boundary node in FD and the ghost cell beyond the boundary face in FV. On four intervals the one-sided FD solution is shifted upwards everywhere, because the error made at the boundary propagates through the whole domain. In the error plot the two shortcuts have slope 1 and the ghost treatments slope 2.
 
 ## Related Notes
 

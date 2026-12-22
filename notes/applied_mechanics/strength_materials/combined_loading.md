@@ -1,207 +1,136 @@
 # Combined Loading
 
-Real members rarely carry one kind of load. A column carries its axial load off-centre, a drive shaft transmits torque while gear forces bend it, a pressurized pipe also hangs under its own weight, and an offshore riser feels internal pressure, tension and wave-induced bending at once. This note combines the stresses of the elementary cases (axial load, bending, torsion and internal pressure) by superposition, finds the critical point and its principal stresses, and judges that stress state against the yield and fracture criteria for ductile and brittle materials. The single-load stresses come from [Axial Loading](./axial_loading.md), [Torsion](./torsion.md) and [Bending of Beams](./beam_bending.md); the transformation to principal stresses and Mohr's circle are in [Stress and Strain](./stress_strain.md).
+A steel shaft of 50 mm diameter carries a gear. The gear twists it with 0.8 kN m, and the tooth force also bends it with 1.2 kN m. [Bending](./beam_bending.md) alone produces 98 MPa and [torsion](./torsion.md) alone 33 MPa. The steel yields at 250 MPa in a tensile test. How far is the shaft from yielding?
 
-## Problem Statement
+Neither 98 nor 33 answers the question, and their sum does not either, since one is a normal stress and the other a shear stress. Two steps are needed. First find *where* the various loads act on the same spot and what the complete state of stress is there. Then find a rule that compares such a state with the single number from the tensile test. This note does both, and visits on the way a column that is loaded off its centre and a pressurized tank.
 
-A member of known geometry and material carries several loads at once: an axial force $N$, bending moments $M_y$ and $M_z$, a torque $T$, shear forces, and possibly an internal pressure $p$. Given the internal forces at a cross-section (from free-body diagrams and the diagrams of [Shear Force and Bending Moment Diagrams](./shear_moment.md)) and the material's yield strength $\sigma_Y$, or its ultimate strengths $S_{ut}$ and $S_{uc}$ in tension and compression, find:
+## Adding Stresses
 
-- the stress components $\sigma_x$, $\tau_{xy}$, $\tau_{xz}$ at the critical points of the section;
-- the principal stresses $\sigma_1 \ge \sigma_2 \ge \sigma_3$ there;
-- the safety factor $n$ against yielding or fracture, or the member size that gives a required $n$.
-
-The material is linear elastic, deformations are small, and each load acting alone produces the stresses of elementary theory. Under these conditions stresses superpose:
-
-```math
-\sigma_x = \frac{N}{A} - \frac{M_z\,y}{I_z} + \frac{M_y\,z}{I_y},
-\qquad \tau = \frac{T\rho}{J} + \frac{VQ}{It}
-```
-
-where $y$ and $z$ are measured from the centroid along the principal axes of the section, $M_y$ and $M_z$ are moment vectors along those axes by the right-hand rule ($M_z > 0$ is sagging for $y$ upward), and $\rho$ is the radius in a circular shaft. Failure is predicted by comparing an equivalent stress built from the principal stresses with a strength measured in a uniaxial test.
-
-## Superposition and the Critical Point
-
-Superposition requires that each load case is linear in its load and that the loads do not change the geometry on which the others act. It fails for slender columns, where an axial load multiplies the bending deflection (see [Buckling of Columns](./buckling.md#eccentric-loading-and-the-secant-formula)), and after yielding. The procedure for a member under combined loads is:
-
-1. Find the internal forces $N$, $V_y$, $V_z$, $T$, $M_y$, $M_z$ at the section of interest.
-2. Write the stress from each internal force separately and locate where each is largest: bending at the extreme fibres, torsion on the outer surface, transverse shear at the neutral axis.
-3. Choose candidate critical points where the large contributions coincide, and add the stress components at each.
-4. Find the principal stresses at each candidate point, with Mohr's circle or the transformation formulas.
-5. Apply the failure criterion appropriate to the material and compute the safety factor.
-
-## Eccentric Axial Load
-
-A compressive load $P$ applied at the point $(e_y, e_z)$ of the section is statically equivalent to a centric load $P$ plus bending moments $P e_y$ and $P e_z$. With compressive stress negative, the normal stress is
-
-```math
-\sigma_x = -\frac{P}{A}\left(1 + \frac{e_y\,y}{r_z^2} + \frac{e_z\,z}{r_y^2}\right), \qquad r_z^2 = \frac{I_z}{A}, \quad r_y^2 = \frac{I_y}{A}
-```
-
-where $r_y$ and $r_z$ are the radii of gyration. The neutral axis is the line on which the bracket vanishes. It does not pass through the centroid, and it moves toward the centroid as the eccentricity grows.
-
-### Kern of a Section
-
-The kern (core) is the region of load positions for which the whole section stays in compression. This matters for materials with little tensile strength, such as masonry, unreinforced concrete and soil under a footing. For a rectangle $b \times h$ (with $h$ along $y$), the tensile corner $(y, z) = (-h/2, -b/2)$ stays in compression if
-
-```math
-\frac{|e_y|}{h/6} + \frac{|e_z|}{b/6} \le 1
-```
-
-so the kern is a rhombus with vertices at $e_y = \pm h/6$ on one axis and $e_z = \pm b/6$ on the other. On each axis alone this is the middle-third rule; a load with both eccentricities below one sixth of the side can still lie outside the rhombus. For a solid circle of diameter $d$ the kern is a concentric circle of diameter $d/4$.
-
-### Example: Eccentrically Loaded Column
-
-A short $300 \times 300$ mm concrete column carries 500 kN at $e_y = 40$ mm. With $`A = 90\,000`$ mm² and $I = 6.75 \times 10^8$ mm⁴:
-
-```math
-\sigma = -\frac{500\,000}{90\,000} \pm \frac{500\,000 \times 40 \times 150}{6.75 \times 10^8} = -5.56 \pm 4.44 \ \mathrm{MPa}
-```
-
-The extreme stresses are $-1.11$ MPa and $-10.0$ MPa, both compressive, since $e_y = 40$ mm is inside the kern ($h/6 = 50$ mm). If the same load is placed at $e_y = 30$ mm and $e_z = 25$ mm, each eccentricity is inside its middle third but $30/50 + 25/50 = 1.1 > 1$: the corner stress is $-5.56 + 3.33 + 2.78 = +0.56$ MPa, in tension.
-
-## Bending and Torsion of Shafts
-
-A solid circular shaft of diameter $d$ carrying a bending moment $M$ and a torque $T$ is critical at the outer fibre on the tension side of the bending, where
+As long as the material is elastic and the deformations are small, the stresses from several loads may be calculated one at a time and added. At a point with the coordinates $y$ and $z$ from the centroid of a section with the normal force $N$, the bending moments $M_z$ and $M_y$, the torque $T$ and the shear force $V$,
 
 $$
-\sigma_x = \frac{32 M}{\pi d^3},
-\qquad \tau_{xy} = \frac{16 T}{\pi d^3}
+\sigma = \frac{N}{A} - \frac{M_zy}{I_z} + \frac{M_yz}{I_y},
+\qquad \tau = \frac{T\rho}{J}\ \text{ and }\ \frac{VQ}{It}
 $$
 
-The other normal stresses are zero, so the principal stresses are
+Two conditions are attached. Only stresses at the *same point* may be added. The largest bending stress is at the edge, the largest shear stress from $V$ at the neutral axis, and they never meet. And only equal components may be added, normal with normal in the same direction, shear with shear in the same plane. Principal stresses of the separate loads do not add, because they have different directions.
 
-```math
-\sigma_{1,2} = \frac{\sigma_x}{2} \pm \sqrt{\left(\frac{\sigma_x}{2}\right)^2 + \tau_{xy}^2}, \qquad \sigma_3 = 0
-```
+### The Shaft
 
-Because $\sigma_1$ and $\sigma_2$ have opposite signs, the maximum shear stress is the in-plane value, and the two common yield criteria of the next section reduce to
+![Bending stress, torsional stress and von Mises stress around the surface of the shaft](../../../scripts/plots/beams_failure_envelopes/beams_shaft_surface.png)
 
-```math
-\tau_{\max} = \frac{16}{\pi d^3}\sqrt{M^2 + T^2}, \qquad
-\sigma_{\mathrm{vM}} = \sqrt{\sigma_x^2 + 3\tau_{xy}^2} = \frac{16}{\pi d^3}\sqrt{4M^2 + 3T^2}
-```
+Go once around the surface of the shaft. The torsional stress, $\tau = 16T/(\pi d^3) = 32.6$ MPa, is the same everywhere. The bending stress $\sigma = 32M/(\pi d^3) = 97.8$ MPa is reached only at the most stretched fibre and, with the opposite sign, on the side across. These two points are the critical ones. (The violet curve will be explained below.)
 
-An axial force adds $4N/(\pi d^2)$ to $\sigma_x$ before the combination. A rotating shaft under a steady bending moment sees a fully reversed bending stress at every surface point once per revolution, so shafts are designed against [Fatigue](./fatigue.md), and the static check here is the first-cycle yield check.
+The stresses there are a pull along the axis together with a shear. [Mohr's circle](./stress_strain.md#mohrs-circle) has its centre at 48.9 MPa and the radius $\sqrt{48.9^2 + 32.6^2} = 58.8$ MPa. The principal stresses are $\sigma_1 = 107.7$ and $\sigma_2 = -9.9$ MPa. The largest shear stress is 58.8 MPa.
 
-### Example: Shaft Under Bending and Torsion
+## A Load Beside the Centre
 
-A solid steel shaft with $d = 50$ mm carries $M = 1.2$ kN m and $T = 0.8$ kN m:
+Press on a stack of books at its middle and all of them are compressed. Press near the edge and the opposite side opens. When does this begin?
 
-```math
-\sigma_x = \frac{32 \times 1.2 \times 10^6}{\pi \times 50^3} = 97.8 \ \mathrm{MPa}, \qquad
-\tau_{xy} = \frac{16 \times 0.8 \times 10^6}{\pi \times 50^3} = 32.6 \ \mathrm{MPa}
-```
-
-```math
-\tau_{\max} = \sqrt{48.9^2 + 32.6^2} = 58.8 \ \mathrm{MPa}, \qquad
-\sigma_{\mathrm{vM}} = \sqrt{97.8^2 + 3(32.6)^2} = 112.9 \ \mathrm{MPa}
-```
-
-The principal stresses are $\sigma_1 = 107.7$ MPa and $\sigma_2 = -9.9$ MPa (point A in the failure-envelope figure below).
-
-## Thin-Walled Pressure Vessels
-
-A vessel is thin-walled when its wall thickness $t$ is small compared with its radius $r$, conventionally $r/t \ge 10$. The membrane stresses are then nearly uniform through the wall and follow from free-body diagrams.
-
-For a closed cylinder under internal gauge pressure $p$, cutting a length $\ell$ along a diameter balances the pressure force $2pr\ell$ on the projected area against the hoop force $2\sigma_h t \ell$ in the two cut walls. Cutting across the axis balances $p\pi r^2$ on the end against $`\sigma_l\,2\pi r t`$ in the wall:
+A compressive force $P$ at the position $(e_y, e_z)$ is equivalent to the same force in the centroid plus the moments $Pe_y$ and $Pe_z$. With the radii of gyration $r_z^2 = I_z/A$ and $r_y^2 = I_y/A$ the stress is
 
 $$
-\sigma_h = \frac{p r}{t},
-\qquad \sigma_l = \frac{p r}{2t}
+\sigma = -\frac{P}{A}\left(1 + \frac{e_yy}{r_z^2} + \frac{e_zz}{r_y^2}\right)
 $$
 
-For a sphere, every diametral cut is the same and $\sigma_1 = \sigma_2 = pr/(2t)$, so a spherical vessel needs half the wall thickness of a cylinder of the same radius. In the cylinder, the hoop stress governs and longitudinal seams are the critical welds.
+A rectangle with depth $h$ along $y$ and width $b$ along $z$ has $r_z^2 = h^2/12$. If the load is shifted along $y$ only, the far edge $y = -h/2$ has zero stress when $1 - 6e_y/h = 0$, that is, at $e_y = h/6$. The load has to stay within the **middle third**. This rule is as old as the calculation of masonry arches, because mortar joints have hardly any tensile strength.
 
-The radial stress varies from $-p$ at the inner surface to zero at the outer surface, so it is a fraction $t/r$ of the hoop stress and is neglected in membrane theory. At the outer surface the principal stresses of a cylinder are $\sigma_h$, $\sigma_l$ and $0$, so the absolute maximum shear stress is $\sigma_h/2 = pr/(2t)$, not the in-plane value $(\sigma_h - \sigma_l)/2 = pr/(4t)$. Thick-walled vessels, with $r/t$ below about 10, need the Lamé solution, in which the hoop stress is largest at the bore.
-
-### Example: Cylinder with Pressure and Axial Load
-
-A cylindrical tank with $r = 400$ mm and $t = 8$ mm holds $p = 2$ MPa and is also pulled by an axial force $F = 300$ kN:
-
-```math
-\sigma_h = \frac{2 \times 400}{8} = 100 \ \mathrm{MPa}, \qquad
-\sigma_l = \frac{2 \times 400}{2 \times 8} + \frac{300\,000}{2\pi \times 400 \times 8} = 50 + 14.9 = 64.9 \ \mathrm{MPa}
-```
-
-Neither load produces shear on these planes, so $\sigma_h$ and $\sigma_l$ are principal stresses (point B in the figure). A torque $T$ on the same tank adds a shear $\tau = T/(2\pi r^2 t)$; for $T = 200$ kN m this is 24.9 MPa, and the principal stresses become 110.3 MPa and 39.7 MPa.
-
-## Failure Criteria
-
-A uniaxial tensile test gives one number, the yield strength $\sigma_Y$ or the ultimate strength $S_{ut}$. A failure criterion predicts failure under a multiaxial stress state from that number. Which criterion applies depends on how the material fails: ductile metals yield by shear slip, brittle materials fracture from the largest tensile stress acting on a flaw. All criteria are written in principal stresses so that they do not depend on the choice of axes. In plane stress one principal stress is zero, and it must be included: below, $\sigma_1$ and $\sigma_2$ are the two in-plane principal stresses in any order and $\sigma_3 = 0$.
-
-### Maximum Shear Stress (Tresca)
-
-Yield starts when the largest shear stress reaches its value in the tensile test at yield, $\sigma_Y/2$:
-
-```math
-\tau_{\max} = \frac{1}{2}\max\left(|\sigma_1 - \sigma_2|,\ |\sigma_1|,\ |\sigma_2|\right) = \frac{\sigma_Y}{2n}
-```
-
-In the $\sigma_1$–$`\sigma_2`$ plane the yield surface is a hexagon. Tresca predicts a shear yield strength $`\tau_Y = 0.5\,\sigma_Y`$.
-
-### Distortion Energy (von Mises)
-
-Yield starts when the strain energy of distortion (the part of the strain energy not associated with volume change) reaches its value at tensile yield. The equivalent stress is
-
-```math
-\sigma_{\mathrm{vM}} = \sqrt{\frac{(\sigma_1 - \sigma_2)^2 + (\sigma_2 - \sigma_3)^2 + (\sigma_3 - \sigma_1)^2}{2}} = \frac{\sigma_Y}{n}
-```
-
-which in plane stress is $\sqrt{\sigma_1^2 - \sigma_1\sigma_2 + \sigma_2^2}$, an ellipse in the $\sigma_1$–$`\sigma_2`$ plane that circumscribes the Tresca hexagon, and in terms of components $\sqrt{\sigma_x^2 - \sigma_x\sigma_y + \sigma_y^2 + 3\tau_{xy}^2}$. It is equivalent to a critical octahedral shear stress, predicts $`\tau_Y = \sigma_Y/\sqrt{3} = 0.577\,\sigma_Y`$, and fits tests on ductile metals better than Tresca. It is the equivalent stress reported by finite-element codes. Tresca is never less conservative, and the two differ by at most 15%, in pure shear.
-
-### Maximum Normal Stress (Rankine) for Brittle Materials
-
-Fracture occurs when a principal stress reaches the ultimate tensile strength $S_{ut}$ or the ultimate compressive strength $-S_{uc}$:
+For a shift in both directions the corner decides. It remains compressed if
 
 $$
--S_{uc} \le \sigma_1, \sigma_2 \le S_{ut}
+\frac{6|e_y|}{h} + \frac{6|e_z|}{b} \le 1
 $$
 
-The envelope is a rectangle. It is accurate when both principal stresses are tensile, but in the quadrant of mixed signs it overestimates the strength of brittle materials. The Coulomb–Mohr criterion replaces the rectangle there by the straight line
+This region of harmless load positions, the **kern**, is a rhombus. For a solid circle it is a circle with a quarter of the diameter.
+
+![Stress in a square column for a load inside and a load outside the kern](../../../scripts/plots/beams_failure_envelopes/beams_kern.png)
+
+The figure shows a concrete column of 300 by 300 mm under 500 kN. The average stress is $-5.56$ MPa. On the left the load (orange) is 40 mm from the centre. Bending adds $\pm500000\times40\times150/(6.75\times10^8) = \pm4.44$ MPa, and the stress ranges from $-10.0$ to $-1.1$ MPa. On the right the load stands at (30, 25) mm. Each distance is well inside the middle third of 50 mm, but together they give $0.6 + 0.5 = 1.1$, and the corner at the lower left is pulled with $-5.56 + 3.33 + 2.78 = +0.56$ MPa. Checking the two directions separately would have missed it.
+
+All this holds for a *short* column. In a slender one the load bends the column and thereby increases its own lever arm, which is no longer a case for simple addition. See [the secant formula](./buckling.md#eccentric-loading-and-the-secant-formula).
+
+## Thin-Walled Vessels
+
+A closed cylinder of radius $r$ and wall thickness $t$ contains gas at the pressure $p$ above that of the surroundings. Cut it lengthwise through the axis. On a length $\ell$ the gas pushes the halves apart with $p\times2r\ell$, and two strips of wall with the area $2t\ell$ hold them together. Cut it across, and the gas pushes with $p\pi r^2$ against a ring of area $2\pi rt$. So
+
+$$
+\sigma_h = \frac{pr}{t},
+\qquad \sigma_l = \frac{pr}{2t}
+$$
+
+The **hoop stress** is twice the longitudinal stress. This is why sausages burst lengthwise, and why longitudinal welds get more attention than circumferential ones. A sphere has $pr/(2t)$ in all directions and needs only half the wall.
+
+The formulas are averages through the wall and are used for $r/t \ge 10$. At $r/t = 10$, with $r$ the inner radius, the true stress at the inner surface is about 5% higher. Thicker walls need Lamé's solution.
+
+There is a trap in the third dimension. At the outer surface the principal stresses are $\sigma_h$, $\sigma_l$ and zero. The largest shear stress is therefore $\sigma_h/2$, not $(\sigma_h - \sigma_l)/2$.
+
+**A tank.** With $r = 400$ mm, $t = 8$ mm and $p = 2$ MPa the hoop stress is 100 MPa and the longitudinal stress 50 MPa. An axial force of 300 kN adds $300000/(2\pi\times400\times8) = 14.9$ MPa, so $\sigma_l = 64.9$ MPa. If the tank is also twisted by 200 kN m, a shear stress $T/(2\pi r^2t) = 24.9$ MPa appears, and the principal stresses become
 
 ```math
-\frac{\sigma_1}{S_{ut}} - \frac{\sigma_2}{S_{uc}} = \frac{1}{n}, \qquad \sigma_1 \ge 0 \ge \sigma_2
+\frac{100 + 64.9}{2} \pm \sqrt{\left(\frac{100 - 64.9}{2}\right)^2 + 24.9^2} = 82.5 \pm 30.4 = 112.9\ \text{and}\ 52.0\ \text{MPa}
 ```
 
-which agrees better with tests on cast iron. Budynas and Nisbett recommend Coulomb–Mohr or its modified form for brittle design.
+## When Does Metal Yield?
 
-### Comparing the Criteria
+Back to the question from the beginning. We know the principal stresses and need a rule for yielding.
 
-![Tresca and von Mises yield envelopes for a steel, and maximum-normal-stress and Coulomb-Mohr fracture envelopes for a grey cast iron, with load points and radial load lines](../../../scripts/plots/beams_failure_envelopes/beams_failure_envelopes.png)
+One observation leads to it. Even enormous pressure from all sides does not make a metal yield. Yielding is slip, and slip is driven by shear, that is, by *differences* between principal stresses. **Tresca** took the simplest measure, the largest shear stress. In a tensile test at yield it is $\sigma_Y/2$, so there is no yielding if
 
-Each load point is joined to the origin by a radial load line, along which all stresses grow in proportion; the safety factor of a criterion is the ratio of the distance to that criterion's envelope (the crosses) to the distance to the point. The three ductile points are the shaft and the tank of the examples above and a pure shear of 120 MPa:
+$$
+\max\left(|\sigma_1 - \sigma_2|, |\sigma_2 - \sigma_3|, |\sigma_3 - \sigma_1|\right) <
+\sigma_Y
+$$
 
-| Point | $\sigma_1$, $\sigma_2$ (MPa) | $n$ Tresca | $n$ von Mises |
-| --- | --- | --- | --- |
-| A, shaft | 107.7, $-9.9$ | 2.13 | 2.21 |
-| B, tank | 100.0, 64.9 | 2.50 | 2.84 |
-| C, pure shear | 120, $-120$ | 1.04 | 1.20 |
+**Von Mises** used all three differences, in a mean square:
 
-with $\sigma_Y = 250$ MPa. For point B, using only the in-plane shear $(\sigma_h - \sigma_l)/2 = 17.5$ MPa would give a Tresca safety factor of 7.1 instead of 2.5. For a grey cast iron with $S_{ut} = 214$ MPa and $S_{uc} = 752$ MPa, pure shear of 120 MPa has $n = 1.78$ by maximum normal stress but $n = 1.39$ by Coulomb–Mohr, and a state of 50 MPa tension with 400 MPa compression has 1.88 and 1.31. The maximum normal stress criterion is unsafe for brittle parts in torsion or in combined tension and compression.
+```math
+\sigma_{vM} = \sqrt{\frac{(\sigma_1 - \sigma_2)^2 + (\sigma_2 - \sigma_3)^2 + (\sigma_3 - \sigma_1)^2}{2}} < \sigma_Y
+```
 
-| Criterion | Material | Envelope | Shear strength predicted |
-| --- | --- | --- | --- |
-| Tresca | Ductile | Hexagon | $`0.5\,\sigma_Y`$ |
-| von Mises | Ductile | Ellipse | $`0.577\,\sigma_Y`$ |
-| Maximum normal stress | Brittle | Rectangle | $S_{ut}$ |
-| Coulomb–Mohr | Brittle | Irregular hexagon | $S_{ut}S_{uc}/(S_{ut} + S_{uc})$ |
+The factor $\frac12$ makes $\sigma_{vM} = \sigma$ in simple tension. The expression also has a physical meaning. The elastic energy of a body can be divided into a part that changes its volume and a part that changes its shape, and the second equals $(1 + \nu)\sigma_{vM}^2/(3E)$. In a plate, with $\sigma_3 = 0$, the formula becomes $\sqrt{\sigma_x^2 - \sigma_x\sigma_y + \sigma_y^2 + 3\tau_{xy}^2}$.
 
-## Common Mistakes
+For the shaft $\sigma_y = 0$, and
 
-- Adding stresses from different points of the section, for example the bending stress at the extreme fibre and the transverse shear stress at the neutral axis.
-- Omitting the zero principal stress in Tresca for plane stress when both in-plane principal stresses have the same sign.
-- Treating the kern of a rectangle as a rectangle; it is a rhombus.
-- Applying a ductile yield criterion to a brittle material, or the maximum normal stress criterion where the principal stresses have opposite signs.
-- Using thin-wall formulas when $r/t$ is below about 10.
-- Checking only static strength for a rotating shaft, which fails in [Fatigue](./fatigue.md).
+$$
+\sigma_{vM} = \sqrt{97.8^2 + 3\times32.6^2} = 113\ \text{MPa},
+\qquad n = \frac{250}{113} = 2.21
+$$
 
-## Key Takeaways
+Tresca compares $107.7 + 9.9 = 117.6$ MPa and gives 2.13. This is the answer to the opening question: all loads could be roughly doubled before the first fibre yields. The violet curve in the figure of the shaft shows the same quantity around the circumference. On the sides, where bending vanishes, it falls to 56 MPa.
 
-- In the linear elastic range, stresses from axial load, bending, torsion and pressure add; principal stresses do not.
-- A load outside the kern puts part of the section in tension; the kern of a rectangle is a rhombus with semi-diagonals $h/6$ and $b/6$.
-- For a solid shaft, $\tau_{\max} = 16\sqrt{M^2 + T^2}/(\pi d^3)$ and $\sigma_{\mathrm{vM}} = 16\sqrt{4M^2 + 3T^2}/(\pi d^3)$.
-- In a thin cylinder, $\sigma_h = pr/t$ is twice $\sigma_l = pr/(2t)$, and the absolute maximum shear stress is $pr/(2t)$.
-- Use von Mises or Tresca for ductile materials and Coulomb–Mohr for brittle ones; the safety factor is measured along the radial load line.
+For design, both rules can be written directly for a solid shaft:
+
+$$
+\tau_{\max} = \frac{16}{\pi d^3} \sqrt{M^2 + T^2},
+\qquad \sigma_{vM} = \frac{16}{\pi d^3} \sqrt{4M^2 + 3T^2}
+$$
+
+### The Picture
+
+![Yield envelopes of Tresca and von Mises for steel, and fracture envelopes for grey cast iron, with example states](../../../scripts/plots/beams_failure_envelopes/beams_failure_envelopes.png)
+
+Each state of plane stress is a point in the plane of $\sigma_1$ and $\sigma_2$. If all loads grow in proportion, the point moves outward on a ray from the origin. The factor of safety is the ratio of two lengths: from the origin to the envelope, and from the origin to the point.
+
+In the left panel Tresca's rule is a hexagon and von Mises' an ellipse around it. Point A is the shaft. Point B is the tank without torque. Its ray leaves through a flat side of the hexagon, and the factors are 2.50 and 2.84. Someone who used only the in-plane shear stress of 17.5 MPa here would claim 7.1. Point C is pure shear of 120 MPa, where the rules differ most, by 15%: 1.04 and 1.20. Tresca predicts yielding in shear at $\sigma_Y/2$, von Mises at $\sigma_Y/\sqrt3 = 0.577\sigma_Y$. Tests on ductile metals lie closer to von Mises, and finite element programs report it. Tresca is always on the safe side of it.
+
+## Brittle Materials
+
+Cast iron and concrete do not slip. They break from cracks that are pulled open, and they carry three to ten times more in compression than in tension. The right panel is for a grey iron with typical strengths of 214 MPa in tension and 752 MPa in compression.
+
+The simplest rule asks only whether a principal stress exceeds one of these strengths. That gives the blue rectangle. It works well if both stresses are tensile. But where tension meets compression, tests lie well inside it, since a compression at right angles helps the crack. The rule of **Coulomb and Mohr** cuts the corner by a straight line,
+
+$$
+\frac{\sigma_1}{S_{ut}} - \frac{\sigma_2}{S_{uc}} = \frac1n,
+\qquad \sigma_1 > 0 > \sigma_2
+$$
+
+where $S_{ut}$ and $S_{uc}$ are the strengths in tension and compression. For pure shear of 120 MPa (point E) the rectangle promises a factor of 1.78, Coulomb–Mohr 1.39. For 50 MPa tension with 400 MPa compression (F) it is 1.88 against 1.31. A cast part under torsion should therefore not be judged with the simple rule.
+
+## How Large Should the Factor Be?
+
+The factor of safety covers what the calculation does not know: loads that turn out higher, material that turns out weaker, approximations in the formulas. For a ductile part with well-known loads values around 1.5 to 2 are common; with uncertain loads, brittle materials or danger to people they are 3 or more. These are orders of magnitude. Machines, pressure vessels and buildings have codes that prescribe them, often as separate factors for loads and materials.
+
+A final warning about the shaft. It turns, so the stretched fibre is compressed half a turn later. The stress of 97.8 MPa alternates at every revolution, and after a million of them the steel may break although it never came near yielding. For rotating shafts the check in this note is only the first; the second is in [Fatigue](./fatigue.md).
 
 ## Related Scripts
 

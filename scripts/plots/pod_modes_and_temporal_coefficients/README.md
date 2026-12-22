@@ -51,7 +51,7 @@ The numerical wrappers use [the shared POD implementation](../../_numerics.py). 
 - Constants: `N_X, N_Y, N_T = 50, 30, 100`, `X_RANGE = (1700, 2000)` mm, `Y_RANGE = (0, 100)` mm, `T_END = 4.0` s, `STRUCTURES` (amplitude, x and y wavenumbers, time function), `NOISE_STD = 0.02`, `SEED = 42` and `N_MODES = 3`.
 - `generate_field(noise_std, seed)` returns `x`, `y`, `t` and the field with shape `(N_X, N_Y, N_T)`.
 - `pod(field, n_modes)` reshapes, removes the mean, runs `numpy.linalg.svd`, and returns the reshaped modes, the scaled temporal coefficients and the energy fractions.
-- `plot_modes(x, y, t, modes, time_coeffs, energy_fraction)` delegates the 3 × 2 layout to the shared `plot_pod_mode_pairs` helper, using `contourf` with 41 levels of the diverging `RdBu_r` colormap, centred on zero because the modes are signed.
+- `plot_modes(x, y, t, modes, time_coeffs, energy_fraction)` delegates the 3 × 2 layout to the shared `plot_pod_mode_pairs` helper, using `contourf` with 41 levels of the diverging `RdBu_r` colormap, centered on zero because the modes are signed.
 - `main(argv)` handles the flags.
 
 ## Usage
@@ -68,7 +68,7 @@ python main.py --no-show --output . # save pod_modes_and_temporal_coefficients.p
 
 ## Output
 
-- Mode 1 (about 69% TKE) is a single bump centred in the domain, oscillating with a 2 s period.
+- Mode 1 (about 69% TKE) is a single bump centered in the domain, oscillating with a 2 s period.
 - Mode 2 (about 25%) has two cells of opposite sign side by side in $x$, with a 1 s period.
 - Mode 3 (about 6%) has two cells stacked in $y$, oscillating three times as fast as mode 1.
 

@@ -1,155 +1,130 @@
 # Reading Airfoil Polars with Airfoil Tools
 
-Airfoil Tools (airfoiltools.com) is a free website that combines a large airfoil coordinate database with precomputed XFOIL polars, a comparison page and a few small calculators. It is a quick way to shortlist sections for a wing, a propeller, a model aircraft or a wind-turbine blade before running one's own XFOIL or CFD analyses. This note describes what the site provides, how to read the five polar plots it shows, where the numbers come from and where they stop being trustworthy. The airfoil geometry and aerodynamics behind the plots are in [Airfoil Design](airfoil_design.md).
+You are building a model glider with a wing chord of 20 cm, to fly at 10 m/s, and you need an airfoil. You could derive one. You could also open [airfoiltools.com](http://airfoiltools.com), where some 1600 sections are stored together with computed curves of their lift, drag and moment, and pick one before lunch.
 
-## Problem Statement
+The site is free, quick and very useful. It is also easy to misread. The section with the best numbers on the screen may be a poor choice for your wing, because the numbers belong to a different size of wing, or to no wing at all. This note walks through one selection and points at the traps along the way. What the shapes themselves do is explained in [Airfoil Design](airfoil_design.md).
 
-Given the operating conditions of a lifting surface (chord $c$, speed range $V$, air properties $\rho$ and $\mu$, hence the Reynolds number $Re = \rho Vc/\mu$), a design lift coefficient or range of lift coefficients, and constraints such as minimum thickness, pitching-moment limits and stall behaviour, select a section whose two-dimensional polar gives low drag (or high $c_l/c_d$) over the operating range and acceptable $c_{l,max}$ and $c_m$.
+## First the Reynolds Number
 
-The data used are steady, two-dimensional, incompressible ($M = 0$) section polars computed by XFOIL with free transition, at a few fixed Reynolds numbers. The result is a shortlist, to be confirmed by analyses at the actual $Re$ and $M$, by three-dimensional wing analysis and, for a new design, by wind-tunnel or flight tests.
+Before looking at any curve, we must know which curve to look at. The behaviour of a section depends on its [Reynolds number](reynolds_number.md), $Re = Vc/\nu$. With $\nu = 1.48\times10^{-5}$ m²/s for air at ordinary temperature,
 
-## What the Site Provides
+$$
+Re = \frac{10 \times 0.20}{1.48\times10^{-5}} = 1.35\times10^5
+$$
 
-| Tool | What it does |
-| --- | --- |
-| Airfoil database search | more than a thousand sections, most taken from the UIUC Airfoil Coordinates Database, searchable by name and filterable by thickness and camber |
-| Airfoil details page | coordinates (downloadable as a text file), a plot of the shape, maximum thickness and camber with their positions, and the XFOIL polars with a summary table of the maximum $c_l/c_d$ and the angle at which it occurs |
-| Lift/drag polars | the polar data behind the plots, one file per Reynolds number and transition setting |
-| Airfoil comparison | overlays the shapes and the polars of several sections from the database or from coordinates the user adds |
-| Airfoil plotter | prints the section at a chosen chord as a full-size or paginated template, or exports it as PDF or SVG |
-| NACA 4- and 5-digit generators | produce coordinates for any section of these families from its parameters |
-| Reynolds number calculator | $Re$ from speed, chord and air properties |
+The site offers ready-made curves for $Re$ = 50 000, 100 000, 200 000, 500 000 and 1 000 000. Our glider lies between the second and the third, so we shall have to look at both. A light aircraft at 5 million is beyond the last one, and an airliner at 30 million far beyond. For them the wind-tunnel data of Abbott and von Doenhoff, or one's own calculation, are the better source.
 
-![Airfoil Tools comparison page with NACA 0012-64 and Clark Y](https://github.com/user-attachments/assets/5d3a76f7-d64b-4ecc-a954-b6e773e7fb25)
+## Five Plots of One Section
 
-The comparison page above overlays a NACA 0012-64 (a 12% symmetric section with maximum thickness at 40% chord) and the Clark Y (11.7% thick, 3.4% camber, almost flat lower surface). Each database entry has an identifier ending in `-il`, the suffix for sections taken from the Illinois (UIUC) collection.
+On the site, the search page filters the sections by name, thickness and camber. Behind each name there is a page with the shape, its coordinates as a text file, and the polars. The name of the file ends in `-il` for sections that come from the collection of the University of Illinois.
 
-## Where the Numbers Come From
+Let us take NACA 2412 as an example. The solid lines below are the values published on the site for two Reynolds numbers. The dashed ones are a cruder estimate by the script of this repository.
 
-XFOIL (Drela, 1989) couples a linear-vorticity panel method for the inviscid flow with an integral boundary-layer formulation, iterated until the boundary layer and the inviscid flow agree. Transition is predicted with the $e^N$ method: the boundary layer becomes turbulent where the amplification of the most unstable Tollmien–Schlichting waves reaches $e^{N_{crit}}$. The polars on the site are computed for:
+![Drag polar, lift curve and lift-to-drag ratio of NACA 2412 at Reynolds numbers of 200 000 and one million](../../../../scripts/algorithms/airplane_thin_airfoil_and_polar/airplane_section_polars.png)
 
-- Reynolds numbers of 50 000, 100 000, 200 000, 500 000 and 1 000 000;
-- $N_{crit} = 9$, the standard value for an average wind tunnel, and $N_{crit} = 5$, which models a disturbed free stream or a rougher surface and moves transition forward;
-- $M = 0$ and free transition on both surfaces.
+The left plot is the **drag polar**, lift upward and drag to the right. Read it by choosing the lift you need and going across to the drag you must pay. At $c_l = 0.71$ (an angle of $4^\circ$) the section pays 0.0071 at a million, but 0.0114 at 200 000. A line from the origin that just touches the curve finds the best ratio of the two.
 
-The Reynolds numbers cover model aircraft, UAVs, small wind turbines and the outboard wings of sailplanes. A light aircraft ($Re \approx 3$–$`6 \times 10^6`$) or an airliner ($Re \approx 3 \times 10^7$) is beyond the highest polar, and its section data should come from wind-tunnel collections such as Abbott and von Doenhoff or from one's own XFOIL or RANS runs ([The Reynolds Number in Flight](reynolds_number.md)).
+The middle plot is the **lift curve**. In attached flow it rises by about 0.1 per degree. It crosses zero at about $-2^\circ$, bends, and has its maximum at the stall: 1.33 at $14.3^\circ$ for the lower Reynolds number, 1.58 at $16.5^\circ$ for the higher. Small kinks and bumps in such curves are usually signs of a laminar separation bubble.
 
-## Reading a Polar
+The right plot shows $c_l/c_d$. Its peak is the number everyone looks at: 67 at one Reynolds number and 101 at the other. Look at the width of the peak too. A glider flies slowly in rising air and fast between, and a broad hill serves it better than a sharp summit.
 
-![XFOIL polars of two sections at two Reynolds numbers from the comparison page](https://github.com/user-attachments/assets/79160ccf-b985-4421-810d-0827287dd801)
+Two more plots appear on the site. Drag against angle holds nothing new, but it shows clearly where the drag starts to climb. The **moment** about the quarter chord should be a nearly horizontal line, at about $-0.05$ for this section and at zero for a symmetric one. Where it suddenly bends, the flow has separated.
 
-The site shows five plots per set of polars. The image above shows them for the two sections of the comparison, each at a low and a high Reynolds number (four curves).
+## What the Numbers Are
 
-| Plot | What to read from it |
-| --- | --- |
-| $c_l$ against $c_d$ | the drag polar: the drag paid for each lift coefficient. The line from the origin tangent to the curve touches it at the maximum $c_l/c_d$. Laminar sections show a "drag bucket", a range of $c_l$ with low, nearly constant drag |
-| $c_l$ against $\alpha$ | the lift curve: slope close to 0.1 per degree in attached flow, the zero-lift angle (negative for cambered sections), $c_{l,max}$ and the stall angle. Kinks and plateaus at low $Re$ are laminar separation bubbles |
-| $c_l/c_d$ against $\alpha$ | section efficiency: the angle of best $c_l/c_d$ and how sharp the peak is. A broad peak keeps the efficiency over a range of flight speeds |
-| $c_d$ against $\alpha$ | where the drag rises towards stall; the width of the low-drag range |
-| $c_m$ against $\alpha$ | the pitching moment about the quarter chord: near zero for symmetric sections, negative and roughly constant for cambered ones in attached flow; a rapid change marks separation |
+Nobody measured these curves. They come from the program **XFOIL** (Drela, 1989), which couples a panel method for the outer flow with a calculation of the boundary layer and repeats both until they agree. It was run for incompressible flow, in two dimensions.
 
-Reading the low- and high-$`Re`$ curves together shows the effects described in [Airfoil Design](airfoil_design.md#reynolds-number-effects): at the lower Reynolds number the drag is higher, $c_l/c_d$ is much lower, the lift curve has kinks from separation bubbles and stall comes earlier.
+XFOIL also has to decide where the boundary layer turns turbulent. It follows the growth of small waves in the layer, and declares it turbulent when they have been amplified by a factor $e^{N}$, with $N$ called $N_{crit}$. The site has two settings. $N_{crit} = 9$ stands for a smooth wing in quiet air. $N_{crit} = 5$ stands for disturbed air, and serves as a stand-in for a surface that is not quite clean.
 
-## Limits of XFOIL Data
+![Best lift-to-drag ratio of NACA 2412 against Reynolds number for two transition settings, and the ratio left over for a finite wing](../../../../scripts/algorithms/airplane_thin_airfoil_and_polar/airplane_polar_to_wing.png)
 
-XFOIL agrees well with wind-tunnel measurements in attached flow at moderate Reynolds numbers, which is why it is the standard tool for section design. Its polars should still be read with the following limits in mind:
+In the left panel the two settings part company at high Reynolds numbers. At a million the smooth wing reaches 101 and the disturbed one 87, because early transition means more turbulent friction. At 50 000 the order is reversed, 32.5 against 34.6. There the laminar layer is about to separate, and turbulence helps it to hold on. This is the reason why model builders glue strips of zigzag tape on a wing.
 
-1. They are two-dimensional. A wing has induced drag $C_L^2/(\pi e AR)$ in addition to the section drag, often larger than it, so a section $c_l/c_d$ of 100 does not mean an aircraft $L/D$ of 100 (Exercise 2).
-2. Stall and post-stall values are unreliable. Integral boundary-layer methods handle massive separation poorly, and XFOIL usually overpredicts $c_{l,max}$; points past the stall may be missing where the iteration did not converge.
-3. Transition depends on $N_{crit}$. Comparing the $N_{crit} = 9$ and $N_{crit} = 5$ polars shows how sensitive a section is to turbulence and roughness; a laminar section whose low drag disappears at $N_{crit} = 5$ will lose it on a dirty wing.
-4. Below about $Re = 10^5$ the results depend strongly on the modelling of separation bubbles and should be checked against measurements such as the UIUC low-speed tests (Selig et al., 1995).
-5. The data are incompressible. Above about $M = 0.3$ compressibility raises the suction peaks and, at transonic speeds, causes shocks and drag divergence that XFOIL at $M = 0$ cannot show.
-6. Fixed Reynolds numbers. Real wings work at a continuum of $Re$ along the span and over the speed range, so interpolation between polars is needed, and it is least reliable at low $Re$ where the curves change quickly.
+So the comparison of the two settings is a test of character. If a section loses half its advantage between $N_{crit} = 9$ and 5, it will lose it to the first swarm of flies.
 
-## Selecting a Section
+## From the Section to the Wing
 
-1. Compute the Reynolds number range of the wing from its chord (root and tip) and its speed range, using the calculator or $Re = Vc/\nu$.
-2. Compute the design lift coefficients: $C_L = 2W/(\rho V^2S)$ at cruise, at climb and near the minimum speed.
-3. Shortlist sections in the database by thickness (structure, fuel, spar depth) and camber (design $c_l$).
-4. Compare the shortlisted polars at the nearest Reynolds numbers: drag at the cruise $c_l$, width of the low-drag range, $c_{l,max}$, stall character, $c_m$ (tail trim drag) and sensitivity to $N_{crit}$.
-5. Download the coordinates of the best candidates, run XFOIL or a 2D RANS analysis at the actual Reynolds and Mach numbers, and include the induced drag of the wing before judging the aircraft performance.
+The right panel shows the most common misreading. The gray line is the section at a million, with its proud 101 at $c_l = 0.75$. Put the same section on a real wing, and the induced drag must be added ([How Airplanes Fly](how_airplanes_work.md#what-the-air-gets-in-return)):
 
-### Commonly Used Sections
+```math
+C_D = c_d + \frac{C_L^2}{\pi e\,AR}
+```
 
-| Section | Character | Typical use |
+For a glider wing with an aspect ratio of 20 the best ratio is 48. For a wing with 7.5 it is 30, and fuselage and tail are still missing. The best lift coefficient has moved too, from 0.75 to 0.50 and 0.34. Whoever chooses a section by the height of its peak, and designs the wing to fly at that lift, ends up at the wrong place on every curve.
+
+What counts is the drag at the lift coefficients where the wing will really work. For the model glider, with a mass of 0.6 kg and a wing area of 0.36 m², that is
+
+$$
+C_L = \frac{2W}{\rho V^2S} = \frac{2 \times 5.89}{1.225 \times 10^2 \times 0.36} = 0.27
+$$
+
+at 10 m/s, and 0.74 at 6 m/s, where $Re$ is only 81 000. A good section has low drag at the first value and has not yet stalled at the second.
+
+## Making a Shortlist
+
+With the range of $Re$ and of $C_L$ in hand, the rest is orderly. Filter by thickness, for the spar has to fit in, and by camber, about 2 to 4% for a machine that spends its life at moderate lift. Lay four or five candidates over each other on the comparison page. Compare the drag at your own lift coefficients, then the behaviour near the stall, then the moment (the tail has to balance it, and pays drag for it), and finally the two values of $N_{crit}$. Some old acquaintances to start from:
+
+| Section | Character | Often used for |
 | --- | --- | --- |
-| NACA 0012 | symmetric, 12% thick | tail surfaces, aerobatic aircraft, rotor-blade studies, CFD validation |
-| NACA 2412 | 2% camber, 12% thick, gentle trailing-edge stall | general-aviation wings |
-| NACA 4412 | 4% camber, 12% thick, higher $c_{l,max}$ and nose-down moment | slow aircraft, wind-tunnel and CFD test case |
-| NACA 23012 | five-digit, forward camber, high $c_{l,max}$, small moment, sharper stall | light aircraft and older transports |
-| Clark Y | 11.7% thick, flat lower surface | historic aircraft, models (easy to build on a flat board) |
-| NACA $63_2$-415 and other six-series | shaped for extended laminar flow and a drag bucket | laminar-flow wings, wind-turbine blades |
-| Eppler, Selig, Wortmann families | designed for low Reynolds numbers | sailplanes, model aircraft, UAVs |
+| NACA 0012 | symmetric | tails, aerobatic aircraft, testing of CFD codes |
+| NACA 2412 | mild camber, gentle stall | light aircraft |
+| NACA 4412 | more camber, more lift and moment | slow aircraft, test case |
+| NACA 23012 | camber far forward, small moment, abrupt stall | light aircraft, older transports |
+| Clark Y | 11.7% thick with 3.4% camber, almost flat below | historic aircraft, models built on a flat board |
+| NACA $63_2$-415 | laminar over a long front part | smooth wings, wind turbines |
+| Eppler, Selig and Wortmann sections | made for low Reynolds numbers | models, sailplanes, small drones |
+
+The Clark Y is a nice example of size. Its best $c_l/c_d$ on the site is 30 at a Reynolds number of 50 000 and 115 at a million.
+
+## Where Not to Believe the Curves
+
+The numbers are best for attached flow at moderate Reynolds numbers, where XFOIL agrees with good wind-tunnel tests to within several percent. Confidence should fade in four directions.
+
+Near and beyond the stall the method is outside its assumptions, and it usually promises too much lift. Below about 100 000 everything hangs on the separation bubble, and it is wise to look for measurements such as those of Selig and his colleagues. Above a Mach number of about 0.3 the air is compressible, which these curves ignore. And a section is not a wing. Twist, taper, tips and joints are all missing.
+
+A shortlist from the site is therefore a beginning. The next step is to download the coordinates and run XFOIL, or a two-dimensional CFD calculation, at the exact Reynolds number.
 
 ## Related Scripts
 
-- [NACA 4-Digit Airfoil Profile](../../../../scripts/plots/airfoil_profile/): draws an annotated NACA 4-digit airfoil profile (NACA 4412 by default) from its four-digit designation, marking the chord line, the mean camber line, the maximum camber and thickness and the leading-edge radius, and compares it with sections of different camber and thickness.
-- [Thin-Airfoil Theory, Panel Method and Drag Polar](../../../../scripts/algorithms/airplane_thin_airfoil_and_polar/): computes the lift of a NACA 4-digit airfoil with thin-airfoil theory and with a Hess–Smith panel method, then turns the section result into a finite-wing lift curve, a parabolic drag polar and the power-required curve of a light aircraft.
-- [Reynolds Numbers of Flyers](../../../../scripts/plots/airplane_reynolds_number_scale/): computes the chord Reynolds number $Re_c = Vc/\nu$ of fourteen flyers, from a fruit fly to an airliner at cruise, and draws them on one logarithmic axis next to the flat-plate skin-friction laws for laminar, turbulent and transitional boundary layers.
+- [Thin-Airfoil Theory, Panel Method and Drag Polar](../../../../scripts/algorithms/airplane_thin_airfoil_and_polar/): makes both figures, and estimates polars for any four-digit section.
+- [NACA 4-Digit Airfoil Profile](../../../../scripts/plots/airfoil_profile/): draws the shapes behind the numbers.
+- [Reynolds Numbers of Flyers](../../../../scripts/plots/airplane_reynolds_number_scale/): helps to find the right column.
 
 ## Exercises
 
-**Exercise 1.** Which of the site's polars should you look at for (a) a full-size glider wing with a 0.9 m chord flying at 25 m/s, and (b) a model glider with a 0.2 m chord flying at 10 m/s? Use sea-level air: $\rho = 1.225$ kg/m³, $\mu = 1.81 \times 10^{-5}$ Pa s.
+**Exercise 1.** Which of the site's Reynolds numbers would you use for a full-size glider with a chord of 0.9 m at 25 m/s? In which direction will the real values differ from what you read? Use $\nu = 1.48\times10^{-5}$ m²/s.
 
 <details>
 <summary>Answer</summary>
 
-(a) $Re = 1.225 \times 25 \times 0.9/1.81 \times 10^{-5} = 1.52 \times 10^6$. Use the 1 000 000 polar, remembering that drag at the real Reynolds number will be somewhat lower and $c_{l,max}$ somewhat higher.
-
-(b) $Re = 1.225 \times 10 \times 0.2/1.81 \times 10^{-5} = 1.35 \times 10^5$. Look at both the 100 000 and 200 000 polars to bracket it. Section behaviour changes quickly with $Re$ in this range, so interpolation is less reliable.
+$Re = 25 \times 0.9/1.48\times10^{-5} = 1.52\times10^6$. The nearest is 1 000 000. At the real value the drag will be a little lower and the largest lift a little higher.
 
 </details>
 
-**Exercise 2.** A section polar shows $c_l = 0.8$ with $c_d = 0.008$, i.e. $c_l/c_d = 100$. The section is used on a wing with $AR = 20$ and $e = 0.9$. Estimate the wing's lift-to-drag ratio, ignoring fuselage and tail drag.
+**Exercise 2.** A section shows $c_l = 0.8$ with $c_d = 0.008$. It is used on a wing with $AR = 20$ and $e = 0.9$. Find the ratio of lift to drag of the wing. How much would a section with 10% less drag improve it?
 
 <details>
 <summary>Answer</summary>
 
-```math
-C_{D_i} = \frac{C_L^2}{\pi e AR} = \frac{0.64}{\pi \times 0.9 \times 20} = 0.0113
-```
-
-$C_D \approx 0.008 + 0.0113 = 0.0193$, so $L/D \approx 0.8/0.0193 = 41$.
-
-The induced drag is larger than the section drag even on this slender wing. Section $c_l/c_d$ ranks airfoils but greatly overstates the lift-to-drag ratio of the aircraft.
+$C_{Di} = 0.64/(\pi \times 0.9 \times 20) = 0.0113$, so $C_D = 0.0193$ and $L/D = 41$, not 100. With $c_d = 0.0072$ it becomes $0.8/0.0185 = 43$. Ten percent on the section is worth four on the wing at this lift.
 
 </details>
 
-**Exercise 3.** Decode the designations NACA 0012, 2412 and 4412. Then explain why the NACA 0012 is a poor choice for a supersonic aircraft even though it is symmetric.
+**Exercise 3.** From the values in the text, what is the best $c_l/c_d$ of NACA 2412 at $Re = 1.35\times10^5$? Interpolate on a logarithmic scale between 50 at 100 000 and 66.6 at 200 000, and say why the result is uncertain.
 
 <details>
 <summary>Answer</summary>
 
-- NACA 0012: no camber, 12% thick.
-- NACA 2412: 2% camber at 40% chord, 12% thick.
-- NACA 4412: 4% camber at 40% chord, 12% thick.
-
-At supersonic speed the wave drag of a thin section grows with the square of the thickness ratio, and a blunt, round leading edge produces a detached bow shock. Supersonic wings therefore use much thinner sections (a few percent thick) with sharp or small-radius leading edges. A 12% section with a round nose suits low-speed aerobatic aircraft, rotors and tail surfaces.
+$\ln 1.35/\ln 2 = 0.433$, so the estimate is $50 + 0.433 \times 16.6 = 57$. In this range the bubble shrinks quickly as the Reynolds number grows, and the curves need not follow a simple law between two of them. It would be better to run XFOIL once at the right value.
 
 </details>
 
-**Exercise 4.** Comparing the 50 000 and 1 000 000 polars of almost any section shows much lower $c_l/c_d$ at the lower Reynolds number. Explain the physical reason, and name two design responses for aircraft that must fly at low Reynolds numbers.
+**Exercise 4.** Why would NACA 0012 be a poor choice for a supersonic aircraft, although it is symmetric and well tested?
 
 <details>
 <summary>Answer</summary>
 
-At low Reynolds numbers the boundary layer stays laminar over much of the surface. A laminar boundary layer separates easily in the adverse pressure gradient behind the suction peak and often forms a laminar separation bubble, which thickens the wake, raises drag and makes the lift curve non-linear. Skin-friction coefficients are also higher at low $Re$ ($c_f \propto Re^{-1/2}$ for laminar flow).
-
-Design responses:
-
-- Use sections designed for low $Re$, thin and with carefully shaped pressure recovery (Eppler and Selig families).
-- Trip the boundary layer to turbulence ahead of the laminar separation point with turbulator tape or zig-zag strips.
-
-</details>
-
-**Exercise 5.** A sailplane has a best glide ratio $L/D = 40$. How far can it glide in still air from 1000 m? Does a heavier sailplane with the same $L/D$ glide farther?
-
-<details>
-<summary>Answer</summary>
-
-In a steady glide the glide ratio equals $L/D$, so the distance is $40 \times 1000$ m = 40 km.
-
-Weight does not change the maximum $L/D$, only the speed at which it occurs (which scales with $\sqrt{W}$), so a heavier sailplane glides the same distance but faster. That is why racing sailplanes carry water ballast on strong-thermal days.
+In supersonic flow a body makes [shock waves](../../../fluid_mechanics/compressible_flow/shock_waves.md), and the wave drag of a thin section grows with the square of its thickness. A 12% section has 9 times the wave drag of a 4% one. Its round nose also pushes a strong, detached shock ahead of it. Nothing on the site warns of this, because all its curves are for incompressible flow.
 
 </details>
 

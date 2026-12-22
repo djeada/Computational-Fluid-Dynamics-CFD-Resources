@@ -1,217 +1,167 @@
 # Aircraft Design and Manufacturing
 
-An aircraft is designed by narrowing a large space of possible configurations to one detailed definition that meets a set of requirements, can be certified, and can be built at an acceptable cost. This note follows that process from requirements through conceptual, preliminary and detailed design, with the sizing tools used in the early stages (weight-fraction sizing, the Breguet range equation and the constraint diagram), the role of CFD and wind-tunnel testing at each stage, certification and testing, and the materials and manufacturing methods of modern airframes. The aerodynamic background is in [How Airplanes Fly](how_airplanes_work.md) and [Airfoil Design](airfoil_design.md); stability is treated in [Airplane Stability and Control](airplane_stability.md).
+An airline would like an airplane that carries 150 passengers over 5000 km. How heavy will it be?
 
-## Problem Statement
+The question seems impossible to answer before the airplane is designed, and no design can start without the answer, because the wing, the engines and the landing gear all have to be sized for the weight. Engineers get out of this circle by guessing, computing the consequences, and correcting the guess. In a sense the whole development of an aircraft works like that. It starts with a few numbers on one page and goes round and round, each time with more detail, until there are drawings of a million parts and a machine that flies.
 
-Given a set of mission requirements (payload and number of passengers, design range, cruise Mach number and altitude, takeoff and landing field lengths, approach speed, climb gradient and ceiling) and the available technology (engine fuel consumption, achievable lift-to-drag ratio, structural materials), find
+This note follows that path. The first two steps, weight and wing, can be done here in full. The later ones are described more briefly: how the shape is tested, how strong it must be, and how it is made.
 
-- the configuration: wing, tail and engine arrangement;
-- the takeoff weight $W_0$ and its split into empty weight, fuel and payload;
-- the wing area $S$ and the installed thrust $T$, usually expressed as the wing loading $W/S$ and the thrust-to-weight ratio $T/W$;
-- the geometry, structure and systems in increasing detail, and a way of building and certifying them.
+## The First Number: Weight
 
-The early sizing assumes quasi-steady point-mass flight, a parabolic drag polar $C_D = C_{D0} + kC_L^2$ with $k = 1/(\pi e AR)$, and statistical correlations for the empty weight. Its governing relations are the weight balance, the Breguet range equation for the cruise fuel, and the force balances of each flight condition:
-
-```math
-W_0 = W_{crew} + W_{payload} + W_{fuel} + W_{empty},
-\qquad R = \frac{V}{c\,g}\, \frac{L}{D}\ln \frac{W_i}{W_f},
-\qquad \frac{T}{W} = \frac{q C_{D0}}{W/S} + k\, n^2\, \frac{W/S}{q} + \frac{1}{V}
-\frac{dh}{dt}
-```
-
-## The Design Process
-
-Design proceeds in phases of increasing detail and cost, and the freedom to change the design shrinks as the cost of a change grows:
-
-| Phase | Questions answered | Typical tools | Output |
-| --- | --- | --- | --- |
-| requirements | what the market or customer needs: payload, range, speed, airports, operating cost, entry-into-service date | market studies, airline consultation, competitor analysis | requirements document |
-| conceptual design | which configuration, how heavy, how big a wing and engine | weight-fraction sizing, constraint diagram, handbook drag estimates, trade studies | a sized baseline configuration and its expected performance |
-| preliminary design | can it be built as drawn; refined aerodynamics, structure, weights and systems | CFD on the full configuration, wind-tunnel tests, finite element models of the primary structure, loads analysis | frozen external shape (lofts), major structural layout, firm performance guarantees |
-| detailed design | every part, joint and system | CAD of all parts, detailed stress analysis, fatigue and damage-tolerance analysis, manufacturing planning | drawings and digital models released to manufacturing |
-| test and certification | does the real aircraft meet the requirements and the airworthiness rules | ground tests, flight tests | type certificate |
-
-Most of the life-cycle cost is committed in the conceptual and preliminary phases, although they consume only a small part of the engineering effort. This is why a lot of attention goes to getting the configuration and sizing right before the shape is frozen.
-
-## Weight Estimation
-
-The takeoff weight is the sum of the crew and payload, which the requirements fix, the fuel, and the empty weight. Writing the fuel and empty weights as fractions of $W_0$ gives
+The take-off weight consists of the payload with the crew, the fuel, and the empty airplane:
 
 $$
-W_0 = \frac{W_{crew} + W_{payload}}{1 - W_f/W_0 - W_e/W_0}
+W_0 = W_p + W_f + W_e \quad\Longrightarrow\quad W_0 = \frac{W_p}{1 - W_f/W_0 - W_e/W_0}
 $$
 
-The empty-weight fraction comes from statistics of existing aircraft. Raymer (2018) fits $`W_e/W_0 = A\,W_0^{C}`$, with $A = 1.02$ and $C = -0.06$ for jet transports when $W_0$ is in pounds. The fuel fraction is built from the weight ratios of the mission segments: warm-up and takeoff (about 0.970), climb (0.985), cruise from the Breguet equation, and landing (0.995), with about 6% added for reserves and trapped fuel. Because $W_e/W_0$ depends on $W_0$, the equation is solved by iteration.
+The second form looks like a trick, but it is useful. The payload is known, and the two *fractions* are much easier to guess than the weights. (As usual in this field, "weights" are given in kilograms.)
 
-For example, a 150-seat airliner with 15 500 kg of crew and payload, a 5000 km range at $V = 230$ m/s, $L/D = 17$ and $c = 1.6 \times 10^{-5}$ kg/(N s) has a cruise weight ratio $`\exp(-Rcg/(V\,L/D)) = 0.818`$, a mission weight ratio $0.970 \times 0.985 \times 0.818 \times 0.995 = 0.778$ and a fuel fraction $1.06 \times (1 - 0.778) = 0.236$. Iteration converges at $`W_0 \approx 59\,000`$ kg with $W_e/W_0 = 0.50$. Each kilogram of payload needs about 3.8 kg of takeoff weight, the growth factor $W_0/(W_{crew} + W_{payload})$, which is why a small increase in empty weight or fuel burn late in a programme has a large effect.
-
-Preliminary design replaces the single empty-weight fraction with component weights (wing, fuselage, tail, landing gear, engines, systems, furnishings), each from semi-empirical equations and then from the structural models, and tracks the centre of gravity of every loading condition.
-
-## The Breguet Range Equation
-
-In cruise, the distance flown is $`dR = V\,dt`$ and the fuel weight flow equals $`c\,g\,T`$, where $c$ is the thrust-specific fuel consumption in kg of fuel per newton of thrust per second. With $T = D = W/(L/D)$,
+**Fuel.** Let the engines burn $c$ kilograms of fuel per second for each newton of thrust. In cruise the thrust equals the drag, and the drag is the weight divided by $L/D$. The airplane gets lighter at the rate
 
 ```math
-\frac{dW}{dt} = -\frac{c\,g\,W}{L/D} \quad\Longrightarrow\quad R = \frac{V}{c\,g}\,
-\frac{L}{D}\,\ln \frac{W_i}{W_f}
+\frac{dW}{dt} = -\frac{c\,g\,W}{L/D}
 ```
 
-for constant $V$, $L/D$ and $c$, which corresponds to a slow cruise-climb. The units are consistent: $V$ in m/s, $c$ in kg/(N s) and $g$ in m/s² make $V/(cg)$ a length in metres. Modern high-bypass turbofans in cruise have $c$ between $1.5 \times 10^{-5}$ and $1.7 \times 10^{-5}$ kg/(N s), quoted in imperial units as 0.53–0.60 lb/(lbf h). For a propeller aircraft, with power-specific fuel consumption $c_P$ in kg/J and propeller efficiency $\eta_p$, the equation becomes $R = (\eta_p/(c_P g))(L/D)\ln(W_i/W_f)$.
+During $dt$ it flies $`V\,dt`$. Dividing the two and integrating from the initial weight $W_i$ to the final $W_f$ at constant speed and $L/D$ gives the **Breguet equation** for the range:
 
-The three factors separate the contributions of the disciplines: propulsion ($V/c$, which for a jet is proportional to overall engine efficiency), aerodynamics ($L/D$) and structures ($W_i/W_f$, the fuel that can be carried for a given empty weight).
+```math
+R = \frac{V}{c\,g}\,\frac{L}{D}\,\ln\frac{W_i}{W_f}
+```
 
-## The Constraint Diagram
+Three crafts meet in this line: the engine builders in $V/c$, the aerodynamicists in $L/D$, the structural engineers in the logarithm.
 
-Each performance requirement gives the thrust-to-weight ratio needed at each wing loading. Taking the drag polar above and dynamic pressure $q = \tfrac{1}{2}\rho V^2$, the standard constraint equations (Raymer 2018, ch. 5; Gudmundsson 2014, ch. 3) are:
+For our airliner take $V = 230$ m/s, $L/D = 17$ and $c = 1.6\times10^{-5}$ kg/(N s), typical values for modern jets. For 5000 km
 
-| Requirement | Required $T/W$ |
-| --- | --- |
-| level cruise or manoeuvre at load factor $n$ | $`\dfrac{q C_{D0}}{W/S} + k n^2\dfrac{W/S}{q}`$ |
-| sustained climb rate $V_V$ at speed $V$ | $`\dfrac{V_V}{V} + \dfrac{q C_{D0}}{W/S} + k\dfrac{W/S}{q}`$ |
-| takeoff ground run $S_G$ | $`\dfrac{V_{LOF}^2}{2gS_G} + \dfrac{q C_{D,TO}}{W/S} + \mu\left(1 - \dfrac{q C_{L,TO}}{W/S}\right)`$ at $q$ for $V_{LOF}/\sqrt{2}$ |
-| stall speed $V_s$ | none; it limits $`W/S \le \tfrac{1}{2}\rho V_s^2 C_{L\max}`$ |
+$$
+\frac{W_f}{W_i} = \exp\left(-\frac{5\times10^6 \times 1.6\times10^{-5} \times 9.81}{230 \times 17}\right) = 0.818
+$$
 
-The cruise and climb requirements are evaluated at the cruise weight and with the thrust available at altitude, then referred back to takeoff weight and sea-level static thrust: $T_{SL}/W_0 = (\beta/\alpha)(T/W)$ with weight fraction $\beta$ and thrust lapse $\alpha$. The lift-off speed in the takeoff constraint is a multiple of the stall speed, so the first term grows linearly with $W/S$.
+Take-off, climb and landing burn a little as well. Raymer's textbook suggests factors of 0.970, 0.985 and 0.995 for them. Together 0.778 of the weight is left at the end. With 6% for reserves the fuel fraction is $1.06 \times (1 - 0.778) = 0.236$.
 
-![Constraint diagram and Breguet range](../../../../scripts/plots/aircraft_design_constraint_diagram/aircraft_design_constraint_diagram.png)
+**Empty weight.** Here experience must help. When the empty fractions of existing jet transports are plotted against their weight, they fall close to $`W_e/W_0 = 1.02\,W_0^{-0.06}`$ with $W_0$ in pounds (Raymer). Larger airplanes are slightly better.
 
-Panel (a) shows the constraints for a light business jet. The cruise curve falls with wing loading at first, because a lightly loaded wing cruises at a low $C_L$ where zero-lift drag dominates, while the takeoff line rises. Every point in the shaded region above all thrust curves and left of the stall line meets the requirements; the lowest thrust is at the crossing of the takeoff and cruise curves, $W/S = 2327$ N/m² and $T/W = 0.221$. A designer then adds margin and checks the choice against the empty weight and fuel volume it implies. Panel (b) shows the Breguet range growing in proportion to $L/D$: at $L/D = 18$ and $W_i/W_f = 1.35$ the range is 7900 km.
+Now guess. For 50 000 kg the formula gives an empty fraction of 0.508. With a payload of 15 500 kg, $`W_0 = 15\,500/(1 - 0.236 - 0.508) = 60\,500`$ kg. That disagrees with the guess, so take it as the next one: 59 200, then 59 300, and there it stays. The airplane will weigh about 59.3 t, of which 29.8 t is structure, engines and systems, and 14.0 t fuel.
 
-## Role of CFD and Wind Tunnels
+![Guessed and resulting take-off weight for two ranges, and the take-off weight against range for three lift-to-drag ratios](../../../../scripts/plots/aircraft_design_constraint_diagram/aircraft_takeoff_weight.png)
 
-Aerodynamic tools are matched to the phase, trading fidelity against the number of cases that can be run.
+On the left the iteration is a picture. The answer lies where the curve crosses the diagonal. On the right you see how the weight reacts to the range. For 9000 km it is 100 t, for 12 000 km 171 t. More fuel needs a stronger wing and larger engines, which need more fuel. With $L/D = 15$ the curve ends shortly before 13 000 km. Beyond, there is no solution at any weight. The airplane cannot be built with this technology, however large we make it.
 
-| Phase | Computation | Experiment |
-| --- | --- | --- |
-| conceptual | handbook and component drag build-up, vortex-lattice and panel methods for lift distribution and stability derivatives, 2D airfoil codes | none, or reuse of data from earlier aircraft |
-| preliminary | RANS on the wing–body–nacelle–tail configuration for cruise drag, transonic wing design by inverse or adjoint optimization, high-lift studies | low-speed and high-speed tunnel tests of scaled models; pressure-plotting and force balances |
-| detailed | RANS for loads databases (thousands of Mach, angle-of-attack and control-deflection cases), hybrid RANS–LES for buffet and high-lift maximum lift, coupled aeroelastic analysis for flutter and static deformation | high-Reynolds-number tests in pressurized or cryogenic tunnels, flutter models, engine-inlet and icing tests |
-| flight test | correlation of the CFD and tunnel database with flight data | flight test with pressure belts, strain gauges and flow visualisation |
+The feedback works in small things too. Each additional kilogram of payload costs 3.4 kg at take-off. If the empty airplane turns out 5% heavier than hoped, the design weight grows not by 1.5 t but by 5.5 t. One point more in $L/D$ saves 1.8 t on every flight. This is why weight engineers fight for grams and aerodynamicists for tenths of a percent.
 
-Wind tunnels cannot match the flight Reynolds number on a small model: a 1:20 model at the same Mach number has a Reynolds number 20 times too low unless the gas is pressurized or cooled, and transition and separation behaviour change with it (see [The Reynolds Number in Flight](reynolds_number.md)). CFD can run at flight Reynolds number and gives the full field, but turbulence models are least reliable for the separated flows that set maximum lift and buffet onset. The two are therefore used together, and the CFD is validated against tunnel data before its results are trusted (see [Verification and Validation](../../../numerical/cfd/verification_and_validation.md) and [Turbulence Modeling in CFD](../../../numerical/cfd/turbulence_modeling.md)).
+## The Second Step: Wing and Engine
 
-## Structures and Loads
+How large should the wing be, and how strong the engines? Divide both by the weight, and we have two unknowns, the **wing loading** $W/S$ and the **thrust-to-weight ratio** $T/W$. Every requirement on the performance becomes a curve in the plane of these two.
 
-The structure is sized by a loads envelope: manoeuvre loads within the V–n diagram, gust loads, landing and ground loads, cabin pressurization, and loads from engine failure and control inputs. Transport aircraft are typically designed for limit manoeuvre load factors of +2.5 and −1.0. The structure must carry limit load without permanent deformation and ultimate load, 1.5 times limit, without failure for at least a few seconds. Fatigue and damage tolerance are as important as static strength for a pressurized fuselage flown for tens of thousands of cycles: the structure must keep its residual strength with a crack that inspections can find, which drives material choice, stress levels at fastener holes, and inspection intervals (see [Fatigue](../../strength_materials/fatigue.md)).
+In level flight the thrust must equal the drag. With the polar $C_D = C_{D0} + kC_L^2$ from [How Airplanes Fly](how_airplanes_work.md#the-bill-in-one-formula) and the dynamic pressure $q = \frac12\rho V^2$,
 
-## Certification and Testing
+```math
+\frac TW = \frac{q\,C_{D0}}{W/S} + \frac kq\, \frac WS
+```
 
-An aircraft type needs a type certificate from the authority of the state of design (the FAA in the United States, EASA in the European Union), followed by a production approval for the factory and an airworthiness certificate for each aircraft built. For each requirement of the airworthiness code, the applicant agrees a means of compliance with the authority: analysis, simulation, ground test or flight test, documented with safety assessments such as failure modes and effects analysis and fault-tree analysis of the systems.
+A climb at the rate $V_V$ adds $V_V/V$. A steady turn at the load factor $n$ multiplies the last term by $n^2$. For the take-off run of length $S_G$ the airplane has to be accelerated to the lift-off speed, which costs $V_{LOF}^2/(2gS_G)$ on average, plus drag and rolling friction. And the landing speed limits the wing loading directly, whatever the engine: $W/S \le \frac12\rho V_s^2C_{L,max}$. For cruise at height one must also allow for the thinner air, in which the engine gives less, and for the fuel already burned.
 
-Ground testing includes
+![Constraint diagram of a light business jet, and the Breguet range against the lift-to-drag ratio](../../../../scripts/plots/aircraft_design_constraint_diagram/aircraft_design_constraint_diagram.png)
 
-1. the static test of a complete airframe, loaded to limit and then to ultimate load, often finishing with the wing bent to failure;
-2. the full-scale fatigue test of a second airframe, cycled through a multiple of the design life to demonstrate damage tolerance and to set inspection intervals;
-3. systems integration rigs (the "iron bird" for flight controls and hydraulics), ground vibration tests that measure the structural modes for the flutter model, and component tests such as bird strike, lightning and fire.
+The left panel is for a light business jet that shall take off with a ground run of 900 m, climb at 12 m/s, cruise at 210 m/s at 11 km and stall at no more than 48 m/s. Above all curves and left of the red line every wish is granted. The least engine is needed at the lower corner, where take-off and cruise meet: $W/S = 2327$ N/m² and $T/W = 0.221$.
 
-Flight testing expands the envelope step by step: handling qualities and stall characteristics, flutter clearance with excitation at increasing speeds, performance (takeoff and landing distances, climb with one engine inoperative, fuel consumption), systems failures, and environmental tests in heat, cold and icing. Several test aircraft share the programme, which for a new airliner takes one to two years.
+A jet of 10 t would then have a wing of 42 m² and engines with 21.7 kN of thrust at take-off. Follow the curves to see who pushes in which direction. A smaller wing (to the right) cruises better but needs a long runway. A larger one takes off easily and drags its unused area through the cruise. The climb requirement does not matter here. It has 12% to spare, and relaxing it would gain nothing. That may be the most useful thing the diagram tells a designer: which demand is expensive.
 
-## Materials and Manufacturing
+The curves rest on assumed coefficients, so the corner is a starting point and not a result. A real design stays a little away from it.
 
-### Airframe Materials
+## Freezing the Shape
 
-| Material | Typical properties | Where used |
-| --- | --- | --- |
-| aluminium alloy 2024-T3 | $\rho$ = 2780 kg/m³, $E$ = 73 GPa, good fatigue and fracture toughness | fuselage skins, lower wing skins (tension-dominated) |
-| aluminium alloys 7075, 7050, 7150 | $\rho \approx$ 2800 kg/m³, higher static strength | upper wing skins and stringers (compression), spars, frames, machined parts |
-| aluminium–lithium alloys | 5–10% lower density and higher stiffness than conventional alloys | fuselage and wing parts of recent aircraft |
-| titanium Ti-6Al-4V | $\rho$ = 4430 kg/m³, $E$ = 114 GPa, keeps strength at high temperature, galvanically compatible with carbon fibre | engine pylons, highly loaded fittings, parts in contact with CFRP |
-| carbon-fibre reinforced polymer (CFRP) | $\rho \approx$ 1550–1600 kg/m³, quasi-isotropic laminates $E \approx$ 50–70 GPa, very good fatigue, no corrosion, low impact damage tolerance | wings, tails and fuselage of current wide-bodies (about half the structural weight of the Boeing 787 and Airbus A350) |
-| high-strength steel | $\rho$ = 7800 kg/m³, very high strength | landing gear, flap tracks |
+These first calculations are the **conceptual design**. A few dozen people compare configurations for some months. When one has won, **preliminary design** gives it a real shape and a real structure, with hundreds of people, and at its end the outer shape is frozen. **Detail design** then draws every bracket. The effort grows with each phase, while the freedom to change things shrinks. By the time most of the money is being spent, most of its fate has been decided.
 
-The choice weighs specific strength and stiffness against fatigue, damage tolerance, corrosion, repairability, cost and the manufacturing process.
+The tools follow the same line. At first there are handbook formulas and panel methods, which are fast enough to try a thousand wings. During preliminary design come computations of the whole airplane with the [Reynolds-averaged equations](../../../numerical/cfd/turbulence_modeling.md), and models in wind tunnels. Later the computer fills tables with loads for thousands of combinations of speed, angle and rudder position.
 
-### Manufacturing
+Tunnel and computer complement each other. A tunnel uses real air, but a model at 1:20 has a Reynolds number twenty times too small unless the gas is compressed or cooled ([The Reynolds Number in Flight](reynolds_number.md#the-model-in-the-wind-tunnel)). A computation has the right Reynolds number and shows the whole flow, but it relies on a turbulence model, which is least trustworthy exactly where the flow separates, at the largest lift and in buffet. So the computation is first [checked against the tunnel](../../../numerical/cfd/verification_and_validation.md) and then carried on to flight conditions.
 
-Metal parts are made by machining from plate, forgings or extrusions (large monolithic spars and ribs replace assemblies of many smaller parts, at the cost of a high ratio of material bought to material that flies), by stretch-forming and roll-forming sheet into skins and stringers, and by chemical milling of skin pockets. Composite parts are laid up from pre-impregnated tape or tow by automated tape laying or automated fibre placement on a mould, vacuum-bagged and cured in an autoclave under heat and pressure (around 180 °C and 6–7 bar for common aerospace epoxies), then trimmed, drilled and inspected ultrasonically for porosity and delaminations.
+## How Strong?
 
-Assembly proceeds from sub-assemblies (panels, ribs, spars) to major components (wing boxes, fuselage barrels or sections, tail surfaces) to final assembly, where the components are joined, systems are installed and tested, and the aircraft is painted. Joints are mostly mechanically fastened, with up to millions of rivets and bolts in a large airliner, because fasteners can be inspected and replaced; composite joints also use bonding. Jigs and laser tracking hold the positions of the parts, and gaps between composite parts are filled with shims to avoid preloading the structure. Each aircraft is ground-tested and flown before delivery.
+Ordinary loads do not size an airplane. Rare ones do: a sharp pull, a gust, a hard landing. The worst that is expected in service is called the **limit load**. For large transport airplanes the American rules (14 CFR 25.337) require a load factor of
 
-## Key Takeaways
+```math
+n = 2.1 + \frac{24\,000}{W + 10\,000}
+```
 
-- Design moves from requirements through conceptual, preliminary and detailed design; most cost is committed before the shape is frozen.
-- Takeoff weight follows from the payload and the fuel and empty-weight fractions, solved by iteration; each kilogram of payload brings several kilograms of takeoff weight.
-- The Breguet equation $R = (V/(cg))(L/D)\ln(W_i/W_f)$ ties range to engine efficiency, aerodynamic efficiency and structural efficiency.
-- The constraint diagram turns every performance requirement into a minimum $T/W$ or maximum $W/S$ and locates the design point.
-- CFD and wind tunnels are complementary: tunnels give trusted data at the wrong Reynolds number, CFD gives flight conditions and full fields with modelling uncertainty.
-- Certification demands analysis backed by static, fatigue and flight tests; material and process choices follow from fatigue, damage tolerance and manufacturing cost as much as from strength.
+with $W$ in pounds, but at least 2.5 and never more than 3.8. Our airliner weighs 131 000 lb and falls under the minimum, 2.5. So its wing must carry two and a half times the weight of the airplane without being bent for good. It must also carry 1.5 times this, the **ultimate load**, for three seconds without breaking. In the test of a complete airframe the wing tips of a large airliner rise by several metres before that point.
+
+Breaking once is not the only danger. A fuselage is inflated and emptied on each flight, tens of thousands of times, and small cracks grow in this rhythm ([Fatigue](../../strength_materials/fatigue.md)). The structure is therefore designed so that a crack is found by inspection long before it becomes dangerous, and a second airframe is loaded in a rig through several lifetimes to prove it.
+
+The authority, in the United States the FAA and in Europe EASA, compares all this with its rules, paragraph by paragraph. For each one the manufacturer shows compliance by analysis, ground test or flight test. The first airplanes then fly for a year or more: at the stall, at the highest speed with the wing deliberately shaken to look for flutter, with an engine stopped, in ice, heat and cold. At the end stands the type certificate.
+
+## What It Is Made Of
+
+A material for airplanes should be stiff and strong for its weight, but it also must forgive cracks, resist corrosion, and be affordable in the shape that is needed.
+
+| Material | $\rho$ (kg/m³) | $E$ (GPa) | $E/\rho$ (10⁶ m²/s²) | Used for |
+| --- | --- | --- | --- | --- |
+| aluminium 2024-T3 | 2780 | 73 | 26 | fuselage skin, lower wing skin; tolerates cracks well |
+| aluminium 7075-T6 | 2810 | 72 | 26 | upper wing skin, frames; stronger, less tolerant |
+| titanium Ti-6Al-4V | 4430 | 114 | 26 | hot or highly loaded fittings, neighbours of carbon fibre |
+| steel, high strength | 7800 | 205 | 26 | landing gear |
+| carbon fibre laminate, equal in all directions | 1600 | 50–70 | 31–44 | wings, tails, fuselages |
+
+The values are typical. Look at the fourth column. All the metals have the same stiffness per weight. A metal airplane does not get stiffer by changing the metal, only by changing the shape. Carbon fibre breaks this rule, and much more so when most of the fibres are laid in the direction of the load. It also hardly suffers from fatigue. In return it hides damage: a dropped tool can split layers inside while the surface looks sound. About half the structural weight of the Boeing 787 and of the Airbus A350 is composite.
+
+## Building It
+
+Metal parts begin as plate, forging or sheet. A long wing spar may be milled from one piece of plate, with nine tenths of the metal ending as chips. That sounds wasteful, but it replaces hundreds of small parts and the fasteners between them. Skins are stretched over forms, and stringers are rolled.
+
+Carbon fibre parts grow layer by layer. A machine lays tape soaked with resin on a mould, each layer in its own direction. The part is sealed in a bag, evacuated and baked in an **autoclave**, a pressurized oven, at around 180 °C for common resins. Then it is trimmed and scanned with ultrasound for bubbles and separated layers.
+
+Panels become wing boxes and fuselage sections, and these meet in final assembly. Most joints are still riveted or bolted, by the hundred thousand and more in a large airliner. Fasteners can be inspected and replaced, which is hard to say of glue. Laser instruments hold the big parts in position to a fraction of a millimetre, and where two composite parts do not quite meet, the gap is filled with a shim. Pulling it shut with bolts would leave a stress in the structure that nobody had calculated.
+
+Then the airplane is painted, tested on the ground and flown. Its weight is measured, too. After several years of work somebody finally learns whether the first number was right.
 
 ## Related Scripts
 
-- [Aircraft Design Constraint Diagram](../../../../scripts/plots/aircraft_design_constraint_diagram/): draws the constraint diagram of conceptual aircraft design, the thrust-to-weight ratio each performance requirement demands as a function of wing loading, and picks the design point with the lowest thrust inside the feasible region.
+- [Aircraft Design Constraint Diagram](../../../../scripts/plots/aircraft_design_constraint_diagram/): closes the weight balance, draws the constraint diagram and finds its corner.
 
 ## Exercises
 
-**Exercise 1.** In preliminary design, a 75 000 kg airliner is to cruise at 230 m/s at an altitude where $\rho = 0.38$ kg/m³, with a cruise lift coefficient of 0.5. Size the wing area from the lift equation. What else pushes the wing area up or down?
+**Exercise 1.** An airliner starts its cruise at 70 000 kg with 15 000 kg of fuel for the cruise. It flies at 230 m/s with $L/D = 18$ and $c = 1.6\times10^{-5}$ kg/(N s). How far does it get? Which fuel load would be needed for 6000 km?
 
 <details>
 <summary>Answer</summary>
 
-```math
-S = \frac{2mg}{\rho V^2 C_L} = \frac{2 \times 75\,000 \times 9.81}{0.38 \times 230^2 \times 0.5} = 146\ \mathrm{m^2}
-```
-
-Low-speed requirements usually decide the final size: the approach speed for the available $C_{L\max}$ with flaps, and the takeoff field length. Initial cruise altitude capability and fuel volume in the wing also play a part. A larger wing lowers these speeds but adds weight and friction drag in cruise.
+$V/(cg) = 1.465\times10^6$ m, so $R = 1.465\times10^6 \times 18 \times \ln(70/55) = 6360$ km. For 6000 km, $W_i/W_f = \exp(6/(1.465 \times 18)) = 1.255$, and the fuel is $`70\,000 \times (1 - 1/1.255) = 14\,200`$ kg.
 
 </details>
 
-**Exercise 2.** At $C_L = 0.5$ with $e = 0.8$, compare the induced drag coefficient for aspect ratios 9 and 11. Why do designers not simply choose a very high aspect ratio?
+**Exercise 2.** Show from the cruise equation that the least thrust is needed at $W/S = q\sqrt{C_{D0}/k}$. Evaluate it for $\rho = 0.38$ kg/m³, $V = 230$ m/s, $C_{D0} = 0.020$ and $k = 0.0442$. Why do airliners have a larger wing than this?
 
 <details>
 <summary>Answer</summary>
 
-```math
-C_{D_i}(AR = 9) = \frac{0.25}{\pi \times 0.8 \times 9} = 0.0111, \qquad
-C_{D_i}(AR = 11) = 0.0090
-```
-
-That is an 18% reduction. A longer, slenderer wing has a larger root bending moment and a thinner structural box, so it needs more structural weight, is more flexible (aeroelastic and flutter concerns) and holds less fuel. Airport gate span limits also apply, which is one reason for folding wingtips on some recent designs.
+At the minimum of $Ax + B/x$ the two terms are equal: $qC_{D0}/(W/S) = (k/q)(W/S)$. With $`q = 10\,050`$ Pa, $`W/S = 10\,050 \times 0.673 = 6760`$ N/m², and $T/W = 2\sqrt{kC_{D0}} = 0.0595$. This is flight at the best $L/D$, 16.8. Such a small wing would take off and land very fast. Take-off and landing decide, and the flaps can only partly make up for it.
 
 </details>
 
-**Exercise 3.** An airliner starts cruise at 70 000 kg with 15 000 kg of usable cruise fuel, flies at 230 m/s with $L/D = 18$, and its engines have $c = 1.6 \times 10^{-5}$ kg/(N s). (a) Find the Breguet range. (b) What fraction of the initial cruise weight must be fuel to fly 6000 km?
+**Exercise 3.** Compare the induced drag at $C_L = 0.5$ and $e = 0.8$ for aspect ratios 9 and 11. What speaks against 20?
 
 <details>
 <summary>Answer</summary>
 
-(a) $V/(cg) = 230/(1.6 \times 10^{-5} \times 9.81) = 1.465 \times 10^6$ m, so
-
-```math
-R = 1.465 \times 10^6 \times 18 \times \ln\frac{70\,000}{55\,000} = 6.36 \times 10^6\ \mathrm{m} = 6360\ \mathrm{km}
-```
-
-(b) $`W_i/W_f = \exp(Rcg/(V\,L/D)) = \exp(6 \times 10^6/(1.465 \times 10^6 \times 18)) = 1.255`$, so the fuel fraction is $1 - 1/1.255 = 0.203$ of the initial cruise weight.
+$C_{Di} = 0.25/(\pi \times 0.8 \times AR)$ is 0.0111 and 0.0090, 18% less. A longer wing carries its lift further out, so the bending moment at the root grows while the box that must carry it gets thinner. It becomes heavier and more flexible, holds less fuel, and no longer fits between two gates at the airport. Some recent airplanes fold their wing tips for this reason.
 
 </details>
 
-**Exercise 4.** For the cruise constraint $T/W = qC_{D0}/(W/S) + k(W/S)/q$, show that the required thrust is smallest at $W/S = q\sqrt{C_{D0}/k}$ and that $T/W$ is then $2\sqrt{kC_{D0}}$. Evaluate both for $\rho = 0.38$ kg/m³, $V = 230$ m/s, $C_{D0} = 0.020$, $AR = 9$ and $e = 0.8$, and interpret the result.
+**Exercise 4.** An aluminium part follows $`\sigma = 1000\,(2N)^{-0.1}`$ MPa, with the stress amplitude $\sigma$ and the number of cycles $N$. How many cycles does it survive at 250 MPa? What does a reduction of the stress by 10% bring?
 
 <details>
 <summary>Answer</summary>
 
-Setting $d(T/W)/d(W/S) = -qC_{D0}/(W/S)^2 + k/q = 0$ gives $(W/S)^2 = q^2C_{D0}/k$. Substituting back, both terms equal $\sqrt{kC_{D0}}$.
-
-With $`q = \tfrac{1}{2} \times 0.38 \times 230^2 = 10\,051`$ Pa and $k = 1/(\pi \times 0.8 \times 9) = 0.0442$:
-
-```math
-\frac{W}{S} = 10\,051\sqrt{\frac{0.020}{0.0442}} = 6760\ \mathrm{N/m^2}, \qquad \frac{T}{W} = 2\sqrt{0.0442 \times 0.020} = 0.0595
-```
-
-At this wing loading the cruise lift coefficient is $W/(qS) = \sqrt{C_{D0}/k} = 0.67$, where induced and zero-lift drag are equal and $L/D$ is at its maximum, $1/(2\sqrt{kC_{D0}}) = 16.8$. The low-speed constraints normally prevent such a high wing loading, so real airliners cruise slightly below $(L/D)_{max}$ or cruise higher to raise $C_L$.
+$2N = (1000/250)^{10} = 1.05\times10^6$, so $N = 5.2\times10^5$. At 225 MPa the life grows by $(1/0.9)^{10} = 2.9$ to $1.5\times10^6$ cycles. A tenth of the stress is worth two extra lives, which is why the edge of every rivet hole gets so much attention.
 
 </details>
 
-**Exercise 5.** A structural aluminium alloy follows Basquin's relation $S = \sigma_f'(2N_f)^b$ with $\sigma_f' = 1000$ MPa and $b = -0.1$. Find the cycles to failure at a stress amplitude of 250 MPa, and the factor by which life increases if a design change lowers the amplitude by 10%.
+**Exercise 5.** Find $W_0$ for the airliner by iteration if new engines reduce $c$ by 10%.
 
 <details>
 <summary>Answer</summary>
 
-```math
-2N_f = \left(\frac{250}{1000}\right)^{1/b} = 0.25^{-10} = 1.05 \times 10^6 \quad\Longrightarrow\quad N_f = 5.2 \times 10^5\ \mathrm{cycles}
-```
-
-At 225 MPa, $2N_f = 0.225^{-10} = 3.0 \times 10^6$, so $N_f = 1.5 \times 10^6$ cycles. The life grows by $(250/225)^{10} = 2.87$. Because $\lvert b \rvert$ is small, small stress reductions give large life gains, which is why fatigue-critical details such as fastener holes receive so much attention.
+The exponent falls from 0.2007 to 0.1806, the cruise ratio rises to 0.835, the mission ratio to 0.794 and the fuel fraction falls to 0.219. Starting at 59 300 kg with $W_e/W_0 = 0.503$: $`15\,500/0.278 = 55\,700`$ kg; the next step gives 56 100, and there it stays. The fuel falls from 14.0 to 12.3 t, by 12%, more than the engines alone would give.
 
 </details>
 
@@ -224,3 +174,4 @@ At 225 MPa, $2N_f = 0.225^{-10} = 3.0 \times 10^6$, so $N_f = 1.5 \times 10^6$ c
 - Megson, T. H. G., *Aircraft Structures for Engineering Students*, 6th ed., Butterworth-Heinemann, 2017.
 - Niu, M. C. Y., *Airframe Structural Design*, 2nd ed., Conmilit Press, 1999.
 - Dowling, N. E., *Mechanical Behavior of Materials*, 4th ed., Pearson, 2013.
+- U.S. Code of Federal Regulations, Title 14, Part 25, *Airworthiness Standards: Transport Category Airplanes*, §§ 25.305 and 25.337.

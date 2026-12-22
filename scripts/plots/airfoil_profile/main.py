@@ -15,6 +15,7 @@ import numpy as np
 # Allow execution with `python main.py` from any working directory.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from _common import create_parser, finish_figures  # noqa: E402
+from _plotting import C, use_note_style  # noqa: E402
 
 DEFAULT_CODE = "4412"  # 4 % camber at 40 % chord, 12 % thickness
 CHORD = 1.0  # chord length (unit length for simplicity)
@@ -25,6 +26,8 @@ def parse_naca4(code):
     """Return (m, p, t) as chord fractions from a 4-digit NACA code."""
     if len(code) != 4 or not code.isdigit():
         raise ValueError(f"expected a 4-digit NACA code, got {code!r}")
+    if code[0] != "0" and code[1] == "0":
+        raise ValueError(f"NACA {code}: camber needs a nonzero position digit")
     return int(code[0]) / 100, int(code[1]) / 10, int(code[2:]) / 100
 
 
@@ -83,7 +86,7 @@ def max_thickness_location(t, c=1.0, n=2001):
     return x[i], 2 * yt[i]
 
 
-def _dimension(ax, p0, p1, text, offset=(0, 0), colour="0.2", **kw):
+def _dimension(ax, p0, p1, text, offset=(0, 0), colour=C.ink, **kw):
     ax.annotate(
         "",
         xy=p1,
@@ -102,11 +105,11 @@ def plot_airfoil(code, c=1.0, n=500):
     )
 
     ax = axes[0]
-    ax.fill(np.r_[xu, xl[::-1]], np.r_[yu, yl[::-1]], color="0.88")
-    ax.plot(xu, yu, color="0.2", lw=1.5, label="Upper and lower surfaces")
-    ax.plot(xl, yl, color="0.2", lw=1.5)
-    ax.plot([0, c], [0, 0], color="tab:blue", lw=1.5, label="Chord line")
-    ax.plot(x, yc, "--", color="tab:red", lw=2, label="Mean camber line")
+    ax.fill(np.r_[xu, xl[::-1]], np.r_[yu, yl[::-1]], color="#ececec")
+    ax.plot(xu, yu, color=C.ink, lw=1.5, label="surfaces")
+    ax.plot(xl, yl, color=C.ink, lw=1.5)
+    ax.plot([0, c], [0, 0], color=C.blue, lw=1.5, label="chord line")
+    ax.plot(x, yc, "--", color=C.orange, lw=2, label="camber line")
 
     # Leading-edge circle, centred on the line through the nose with the
     # camber-line slope at x = 0.
@@ -114,15 +117,13 @@ def plot_airfoil(code, c=1.0, n=500):
     slope0 = 2 * m / p if p > 0 else 0.0
     centre = r * np.array([np.cos(np.arctan(slope0)), np.sin(np.arctan(slope0))])
     ax.add_patch(
-        plt.Circle(
-            centre, r, fill=False, ec="tab:green", lw=1.2, label="Leading-edge radius"
-        )
+        plt.Circle(centre, r, fill=False, ec=C.aqua, lw=1.2, label="nose circle")
     )
     ax.text(
         0.0,
         -0.075 * c,
-        f"LE radius\n{r / c * 100:.2f} % c",
-        color="tab:green",
+        f"nose radius\n{r / c * 100:.2f}% of $c$",
+        color=C.aqua,
         fontsize=10,
         ha="left",
     )
@@ -131,7 +132,7 @@ def plot_airfoil(code, c=1.0, n=500):
         ax,
         (0, -0.13 * c),
         (c, -0.13 * c),
-        f"chord c = {c:g}",
+        "chord $c$",
         offset=(0, -0.035 * c),
         ha="center",
     )
@@ -141,40 +142,39 @@ def plot_airfoil(code, c=1.0, n=500):
             ax,
             (p * c, 0),
             (p * c, ymax),
-            f"max camber {m * 100:g} % c\nat x = {p * 10:g}0 % c",
-            colour="tab:red",
+            f"camber {m * 100:g}% of $c$\nat {p * 100:g}%",
+            colour=C.orange,
             offset=(0.012 * c, -0.005 * c),
             ha="left",
             va="center",
         )
     xt, tmax = max_thickness_location(t, c)
     i = np.argmin(abs(x - xt))
-    _dimension(ax, (xu[i], yl[i] + 0.0), (xu[i], yu[i]), "", colour="0.3")
+    _dimension(ax, (xu[i], yl[i] + 0.0), (xu[i], yu[i]), "", colour=C.ink)
     ax.text(
         xt + 0.015 * c,
         yu[i] + 0.035 * c,
-        f"max thickness {t * 100:g} % c at x = {xt / c * 100:.0f} % c",
+        f"thickness {t * 100:g}% of $c$ at {xt / c * 100:.0f}%",
         fontsize=10,
-        color="0.3",
+        color=C.ink,
     )
-    ax.text(-0.03 * c, 0.03 * c, "LE", fontsize=11, ha="right")
-    ax.text(1.01 * c, 0.0, "TE", fontsize=11, ha="left", va="center")
-    ax.set_xlim(-0.08 * c, 1.08 * c)
+    ax.text(-0.03 * c, 0.04 * c, "leading\nedge", fontsize=10, ha="right")
+    ax.text(1.01 * c, 0.0, "trailing\nedge", fontsize=10, ha="left", va="center")
+    ax.set_xlim(-0.13 * c, 1.13 * c)
     ax.set_ylim(-0.21 * c, 0.2 * c)
     ax.set_aspect("equal")
-    ax.set_xlabel("x / c")
-    ax.set_ylabel("y / c")
-    ax.set_title(f"NACA {code}: geometry of a four-digit section")
-    ax.legend(loc="upper right", fontsize=9, ncol=2)
-    ax.grid(alpha=0.25)
+    ax.set_xlabel("$x/c$")
+    ax.set_ylabel("$y/c$")
+    ax.set_title(f"NACA {code}: two parabolas and a thickness")
+    ax.legend(loc="upper right", fontsize=10, ncol=2)
 
     ax = axes[1]
     for k, (other, colour) in enumerate(
         (
-            ("0012", "tab:blue"),
-            ("2412", "tab:orange"),
-            ("4412", "tab:green"),
-            ("4421", "tab:purple"),
+            ("0012", C.blue),
+            ("2412", C.orange),
+            ("4412", C.aqua),
+            ("4421", C.violet),
         )
     ):
         xo, yco, (xuo, yuo), (xlo, ylo) = naca4_geometry(other, c, n)
@@ -188,14 +188,11 @@ def plot_airfoil(code, c=1.0, n=500):
         ax.plot(xo, yco, ":", color=colour, lw=1.2)
     ax.set_aspect("equal")
     ax.set_xlim(-0.08 * c, 1.08 * c)
-    ax.set_xlabel("x / c")
-    ax.set_ylabel("y / c")
-    ax.set_title(
-        "Effect of camber (0012, 2412, 4412) and thickness (4412, 4421); dotted: camber lines"
-    )
+    ax.set_xlabel("$x/c$")
+    ax.set_ylabel("$y/c$")
+    ax.set_title("Camber bends the section, thickness swells it")
     ax.set_ylim(-0.09 * c, 0.17 * c)
-    ax.legend(loc="upper right", fontsize=9, ncol=2)
-    ax.grid(alpha=0.25)
+    ax.legend(loc="upper right", fontsize=10, ncol=2)
     fig.tight_layout()
     return fig
 
@@ -214,6 +211,7 @@ def parse_args(argv=None):
 def main(argv=None):
     args = parse_args(argv)
 
+    use_note_style()
     fig = plot_airfoil(args.naca, CHORD, N_POINTS)
 
     finish_figures(

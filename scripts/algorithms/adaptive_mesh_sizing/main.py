@@ -7,7 +7,9 @@ exact second derivative, and a ridge regression on two features (log10 Pe and
 the wall distance in layer units) learns the log density. For unseen Peclet
 numbers the predicted density is turned into a mesh by equidistribution, the
 linear finite-element problem is solved, and the L2 error is compared with
-uniform meshes and with meshes built from the exact optimal density.
+uniform meshes and with meshes built from the exact second derivative. The
+learned mesh is also compared with the classical loop of solving, estimating
+the curvature and remeshing.
 """
 
 import sys
@@ -21,6 +23,7 @@ from scipy.linalg import solve_banded
 # Allow execution with `python main.py` from any working directory.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from _common import create_parser, finish_figures  # noqa: E402
+from _plotting import C, use_note_style  # noqa: E402
 
 TRAIN_PECLET = [10, 20, 50, 100, 200, 500, 1000]  # Pe = U L / D of training cases
 TEST_PECLET = [30, 300, 3000]  # unseen cases (3000 lies outside the training range)
@@ -31,6 +34,11 @@ NODE_COUNTS = np.array([10, 14, 20, 28, 40, 57, 80, 113, 160, 226, 320])
 N_SHOW = 20  # number of elements in the solution panel
 N_FINE_UNIFORM = 4001  # uniform part of the fine reference grid
 N_FINE_LAYER = 3000  # extra points clustered geometrically in the layer
+LOOP_PECLET = (300, 3000)  # cases of the comparison with the classical loop
+N_LOOP = 40  # elements in that comparison
+N_SOLVES = 9  # flow solutions in that comparison
+ADAPTED = "adapted (exact $u''$)"
+LEARNED = "ML-predicted size field"
 
 
 def exact_solution(x, pe):
@@ -73,10 +81,14 @@ def equidistribute(x, rho, n_elements):
     return nodes
 
 
-def solve_fem(nodes, pe):
-    """Linear Galerkin FE for -eps u'' + u' = 0 with Dirichlet ends."""
-    eps = 1.0 / pe
+def solve_fem(nodes, pe, upwind=False):
+    """Linear Galerkin FE for -eps u'' + u' = 0 with Dirichlet ends.
+
+    upwind=True adds the diffusivity h/2 in each element, which turns the scheme into
+    first-order upwinding and removes the oscillations of coarse meshes.
+    """
     h = np.diff(nodes)
+    eps = 1.0 / pe + (0.5 * h if upwind else 0.0)
     n = nodes.size
     lower = np.zeros(n)  # A[i, i-1]
     diag = np.zeros(n)
@@ -103,11 +115,15 @@ def l2_error(nodes, u_h, pe):
     return np.sqrt(np.trapezoid(diff**2, x))
 
 
-def features(x, pe):
-    """Polynomial features of (log10 Pe, log10(1 + (1 - x) Pe))."""
+def features(x, pe, scaled=True):
+    """Polynomial features of (log10 Pe, log10(1 + (1 - x) Pe)).
+
+    scaled=False replaces the second input, the wall distance in units of the layer
+    thickness, by the plain position x.
+    """
     s = np.full_like(x, np.log10(pe))
-    xi = np.log10(1.0 + (1.0 - x) * pe)
-    base = [s / 3.0, xi / 3.0]  # roughly O(1) inputs
+    xi = np.log10(1.0 + (1.0 - x) * pe) / 3.0 if scaled else x
+    base = [s / 3.0, xi]  # roughly O(1) inputs
     columns = [np.ones_like(x)]
     for degree in range(1, POLY_DEGREE + 1):
         for combo in combinations_with_replacement(range(2), degree):
@@ -115,14 +131,14 @@ def features(x, pe):
     return np.column_stack(columns)
 
 
-def training_set(peclets, n_points=300):
+def training_set(peclets, n_points=300, scaled=True):
     """Feature rows and log10 density targets sampled on each training case."""
     rows, targets = [], []
     for pe in peclets:
         x = reference_grid(pe)
         rho = optimal_density(x, pe)
         pick = np.linspace(0, x.size - 1, n_points).astype(int)
-        rows.append(features(x[pick], pe))
+        rows.append(features(x[pick], pe, scaled))
         targets.append(np.log10(rho[pick]))
     return np.vstack(rows), np.concatenate(targets)
 
@@ -133,16 +149,32 @@ def fit_ridge(phi, y, ridge=RIDGE):
     return np.linalg.solve(gram, phi.T @ y)
 
 
-def predicted_density(x, pe, coef):
-    return normalised(x, 10.0 ** (features(x, pe) @ coef))
+def predicted_density(x, pe, coef, scaled=True):
+    return normalised(x, 10.0 ** (features(x, pe, scaled) @ coef))
+
+
+def input_study(n_elements=N_LOOP):
+    """Training RMSE and L2 errors with the scaled and with the plain wall distance."""
+    study = {}
+    for name, scaled in (("distance / layer", True), ("plain position", False)):
+        phi, y = training_set(TRAIN_PECLET, scaled=scaled)
+        coef = fit_ridge(phi, y)
+        errors = []
+        for pe in TEST_PECLET:
+            x = reference_grid(pe)
+            rho = predicted_density(x, pe, coef, scaled)
+            nodes = equidistribute(x, rho, n_elements)
+            errors.append(l2_error(nodes, solve_fem(nodes, pe), pe))
+        study[name] = (float(np.sqrt(np.mean((phi @ coef - y) ** 2))), errors)
+    return study
 
 
 def error_curves(pe, coef, node_counts=NODE_COUNTS):
     """L2 error of uniform, optimally adapted and ML-predicted meshes."""
     x = reference_grid(pe)
     densities = {
-        "adapted (exact $u''$)": optimal_density(x, pe),
-        "ML-predicted size field": predicted_density(x, pe, coef),
+        ADAPTED: optimal_density(x, pe),
+        LEARNED: predicted_density(x, pe, coef),
     }
     curves = {"uniform": []}
     curves.update({name: [] for name in densities})
@@ -155,89 +187,136 @@ def error_curves(pe, coef, node_counts=NODE_COUNTS):
     return {name: np.array(values) for name, values in curves.items()}
 
 
+def remesh(nodes, u, pe):
+    """One cycle of classical adaptation: estimate |u''|, build a density, new nodes.
+
+    The second derivative comes from differences of the element slopes, and the
+    density has the same regularised form as in `optimal_density`.
+    """
+    slopes = np.diff(u) / np.diff(nodes)
+    centres = 0.5 * (nodes[1:] + nodes[:-1])
+    curvature = np.abs(np.diff(slopes) / np.diff(centres))
+    x = np.union1d(reference_grid(pe), nodes)
+    curvature = np.interp(x, nodes[1:-1], curvature)
+    alpha = np.trapezoid(curvature**DENSITY_EXPONENT, x) ** (1.0 / DENSITY_EXPONENT)
+    rho = normalised(x, (1.0 + curvature / alpha) ** DENSITY_EXPONENT)
+    return equidistribute(x, rho, nodes.size - 1)
+
+
+def adaptation_history(nodes, pe, solves, upwind=False):
+    """L2 error of the Galerkin solution after each cycle of `remesh`.
+
+    With upwind=True the curvature is taken from an upwind solution, which is
+    inaccurate but free of oscillations. The reported error is still Galerkin's.
+    """
+    errors = []
+    for _ in range(solves):
+        u = solve_fem(nodes, pe)
+        errors.append(l2_error(nodes, u, pe))
+        nodes = remesh(nodes, solve_fem(nodes, pe, upwind) if upwind else u, pe)
+    return np.array(errors)
+
+
+def loop_study(coef, n_elements=N_LOOP, solves=N_SOLVES):
+    """Adaptation from a uniform and from a learned mesh at two Peclet numbers."""
+    study = {}
+    for pe in LOOP_PECLET:
+        x = reference_grid(pe)
+        uniform = np.linspace(0.0, 1.0, n_elements + 1)
+        learned = equidistribute(x, predicted_density(x, pe, coef), n_elements)
+        best = equidistribute(x, optimal_density(x, pe), n_elements)
+        study[pe] = {
+            "from a uniform mesh": adaptation_history(uniform, pe, solves),
+            "uniform, upwind estimate": adaptation_history(uniform, pe, solves, True),
+            "from the learned mesh": adaptation_history(learned, pe, solves),
+            "exact curvature": l2_error(best, solve_fem(best, pe), pe),
+        }
+    return study
+
+
 STYLES = {
-    "uniform": {"color": "0.4", "marker": "o", "ls": "-"},
-    "adapted (exact $u''$)": {"color": "tab:blue", "marker": "s", "ls": "-"},
-    "ML-predicted size field": {"color": "tab:orange", "marker": "^", "ls": "--"},
+    "uniform": {"color": C.gray, "marker": "s", "ls": "-"},
+    ADAPTED: {"color": C.blue, "marker": "o", "ls": "-"},
+    LEARNED: {"color": C.orange, "marker": "^", "ls": "--"},
 }
 
 
-def make_figure(coef, curves_by_pe):
-    fig, axs = plt.subplots(2, 2, figsize=(12, 9))
-    axs = axs.ravel()
-    colors = ["tab:green", "tab:purple", "tab:red"]
-
-    ax = axs[0]
-    for pe, color in zip(TEST_PECLET, colors):
-        x = reference_grid(pe)
-        x = x[x < 1.0]
-        dist = 1.0 - x
-        h_opt = 1.0 / (N_SHOW * optimal_density(x, pe))
-        h_ml = 1.0 / (N_SHOW * predicted_density(x, pe, coef))
-        ax.loglog(dist, h_opt, color=color, lw=2, label=f"Pe = {pe} optimal")
-        ax.loglog(dist, h_ml, color="k", lw=1.2, ls="--")
-    ax.plot([], [], "k--", lw=1.2, label="ML prediction")
-    ax.set_xlim(1e-5, 1.0)
-    ax.set_xlabel("distance from outflow wall $1 - x$")
-    ax.set_ylabel(f"mesh size $h(x)$ for N = {N_SHOW} elements")
-    ax.set_title("Size field for unseen Peclet numbers")
-    ax.grid(True, which="both", alpha=0.3)
-    ax.legend(fontsize=9, loc="lower right")
-
-    ax = axs[1]
-    pe = TEST_PECLET[1]
-    x_fine = np.linspace(0.85, 1.0, 1500)
-    ax.plot(x_fine, exact_solution(x_fine, pe), "k-", lw=2, label="exact")
-    x_ref = reference_grid(pe)
+def plot_solutions(pe=TEST_PECLET[1], n=N_SHOW):
+    """The same number of elements, spread evenly and by the density."""
+    x = reference_grid(pe)
+    fine = np.linspace(0.8, 1.0, 1500)
+    fig, axes = plt.subplots(1, 2, figsize=(10.5, 4.2), sharey=True)
     meshes = {
-        "uniform": np.linspace(0.0, 1.0, N_SHOW + 1),
-        "ML-predicted size field": equidistribute(
-            x_ref, predicted_density(x_ref, pe, coef), N_SHOW
+        f"{n} equal elements": (np.linspace(0, 1, n + 1), C.red),
+        f"{n} elements by curvature": (
+            equidistribute(x, optimal_density(x, pe), n),
+            C.orange,
         ),
     }
-    for name, nodes in meshes.items():
-        style = STYLES[name]
-        ax.plot(
-            nodes,
-            solve_fem(nodes, pe),
-            color=style["color"],
-            marker=style["marker"],
-            ls=style["ls"],
-            ms=5,
-            label=f"{name}, N = {N_SHOW}",
-        )
-    ax.set_xlim(0.85, 1.005)
-    ax.set_ylim(-1.5, 1.6)
-    ax.set_xlabel("$x$")
-    ax.set_ylabel("$u$")
-    ax.set_title(f"FE solutions near the layer, Pe = {pe}")
-    ax.legend(fontsize=9, loc="upper left")
-    ax.grid(True, alpha=0.3)
-
-    for ax, (pe, curves) in zip(axs[2:], curves_by_pe.items()):
-        for name, err in curves.items():
-            ax.loglog(NODE_COUNTS, err, **STYLES[name], label=name)
-        ax.loglog(
-            NODE_COUNTS, 2.0 / NODE_COUNTS**2, "k:", lw=1, label=r"$\propto N^{-2}$"
-        )
-        inside = TRAIN_PECLET[0] <= pe <= TRAIN_PECLET[-1]
-        where = "inside" if inside else "outside"
-        ax.set_title(f"Error vs elements, Pe = {pe} ({where} training range)")
-        ax.set_xlabel("number of elements $N$")
-        ax.set_ylabel(r"$\|u_h - u\|_{L^2}$")
-        ax.grid(True, which="both", alpha=0.3)
-        ax.legend(fontsize=9, loc="lower left")
-
+    for ax, (title, (nodes, color)) in zip(axes, meshes.items()):
+        ax.plot(fine, exact_solution(fine, pe), color=C.blue, lw=3, label="exact")
+        ax.plot(nodes, solve_fem(nodes, pe), "o-", color=color, lw=1.5, ms=5)
+        ax.lines[-1].set_label("finite elements")
+        ax.set(xlim=(0.8, 1.005), ylim=(-1.0, 1.15), xlabel="x", title=title)
+        ax.legend(fontsize=10, loc="upper left")
+    axes[0].set_ylabel("u")
     fig.tight_layout()
     return fig
 
 
-def parse_args(argv=None):
-    return create_parser(__doc__).parse_args(argv)
+def make_figure(coef, curves_by_pe):
+    """Predicted size fields, and errors inside and outside the training range."""
+    fig, axs = plt.subplots(1, 3, figsize=(14.5, 4.6))
+    ax = axs[0]
+    for pe, color in zip(TEST_PECLET, (C.aqua, C.violet, C.red)):
+        x = reference_grid(pe)
+        x = x[x < 1.0]
+        h_opt = 1.0 / (N_SHOW * optimal_density(x, pe))
+        h_ml = 1.0 / (N_SHOW * predicted_density(x, pe, coef))
+        ax.loglog(1.0 - x, h_opt, color=color, label=f"Pe = {pe}")
+        ax.loglog(1.0 - x, h_ml, color=C.ink, lw=1.2, ls="--")
+    ax.plot([], [], "--", color=C.ink, lw=1.2, label="learned")
+    ax.set(xlim=(1e-5, 1.0), xlabel="distance from the wall", ylabel="element size")
+    ax.set_title(f"Size fields for {N_SHOW} elements")
+    ax.legend(fontsize=10, loc="lower right")
+    titles = ("Pe = 300: inside the training range", "Pe = 3000: outside")
+    for ax, title, curves in zip(axs[1:], titles, curves_by_pe.values()):
+        for name, err in curves.items():
+            ax.loglog(NODE_COUNTS, err, **STYLES[name], label=name)
+        ax.set(xlabel="number of elements", ylabel="$L^2$ error", title=title)
+        ax.set_ylim(2e-7, 40)
+        ticks = (10, 20, 40, 80, 160, 320)
+        ax.set_xticks(ticks, [str(t) for t in ticks])
+        ax.minorticks_off()
+    axs[1].legend(fontsize=10, loc="upper right")
+    fig.tight_layout()
+    return fig
+
+
+def plot_loop(study):
+    """Error after each solve of the classical loop, for two Peclet numbers."""
+    fig, axes = plt.subplots(1, 2, figsize=(11, 4.5), sharey=True)
+    styles = {
+        "from a uniform mesh": (C.red, "s"),
+        "uniform, upwind estimate": (C.violet, "D"),
+        "from the learned mesh": (C.orange, "^"),
+    }
+    for ax, (pe, curves) in zip(axes, study.items()):
+        for name, (color, marker) in styles.items():
+            solves = np.arange(1, curves[name].size + 1)
+            ax.semilogy(solves, curves[name], marker=marker, color=color, label=name)
+        ax.axhline(curves["exact curvature"], color=C.blue, ls="--", lw=1.3)
+        ax.lines[-1].set_label("mesh from the exact curvature")
+        ax.set(xlabel="number of flow solutions", title=f"Pe = {pe}", ylim=(2e-5, 6))
+    axes[0].set_ylabel(f"$L^2$ error with {N_LOOP} elements")
+    axes[0].legend(fontsize=10, loc="upper right")
+    fig.tight_layout()
+    return fig
 
 
 def main(argv=None):
-    args = parse_args(argv)
+    args = create_parser(__doc__).parse_args(argv)
+    use_note_style()
     phi, y = training_set(TRAIN_PECLET)
     coef = fit_ridge(phi, y)
     rmse = np.sqrt(np.mean((phi @ coef - y) ** 2))
@@ -254,10 +333,23 @@ def main(argv=None):
         if pe != TEST_PECLET[0]:
             curves_by_pe[pe] = curves
 
-    fig = make_figure(coef, curves_by_pe)
-    finish_figures(
-        {"adaptive_mesh_sizing.png": fig}, output=args.output, show=not args.no_show
-    )
+    study = loop_study(coef)
+    for pe, curves in study.items():
+        print(f"\nPe = {pe}, {N_LOOP} elements, error after each solution")
+        for name, err in curves.items():
+            print(f"{name:26s}" + " ".join(f"{e:.1e}" for e in np.atleast_1d(err)))
+
+    print(f"\ninput of the regression: RMSE, L2 error with {N_LOOP} elements")
+    for name, (rmse, errors) in input_study().items():
+        listed = ", ".join(f"Pe {p}: {e:.1e}" for p, e in zip(TEST_PECLET, errors))
+        print(f"{name:18s} {rmse:.3f}  {listed}")
+
+    figures = {
+        "mesh_uniform_and_adapted.png": plot_solutions(),
+        "adaptive_mesh_sizing.png": make_figure(coef, curves_by_pe),
+        "mesh_adaptation_loop.png": plot_loop(study),
+    }
+    finish_figures(figures, output=args.output, show=not args.no_show)
 
 
 if __name__ == "__main__":

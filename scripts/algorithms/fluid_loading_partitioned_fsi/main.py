@@ -13,6 +13,9 @@ with a constant relaxation factor, or with Aitken's dynamic relaxation
 (Kuttler and Wall 2008). The figure shows the sub-iteration residuals, the
 growth of explicit coupling above the added-mass ratio m_a / m_s = 1, the
 stability map against time step, and the wet-to-dry frequency ratios.
+Two small demonstrations of the other tasks of a coupling code follow: passing
+loads between meshes that do not match, and moving a fluid mesh without
+creating or destroying fluid (the geometric conservation law).
 """
 
 import sys
@@ -24,6 +27,7 @@ import numpy as np
 # Allow execution with `python main.py` from any working directory.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from _common import create_parser, finish_figures  # noqa: E402
+from _plotting import C, use_note_style  # noqa: E402
 
 LENGTH = 1.0  # membrane span L (m)
 FLUID_DEPTH = 0.2  # fluid layer depth H (m)
@@ -38,10 +42,14 @@ IMPACT_VELOCITY = 0.1  # peak of the initial triangular velocity field (m/s)
 IMPACT_POSITION = 0.3  # position of the peak as a fraction of L
 NEWMARK_BETA, NEWMARK_GAMMA = 0.25, 0.5  # average-acceleration (trapezoidal) rule
 TOLERANCE = 1.0e-8  # interface pressure residual relative to the first fluid response
-MAX_ITER = 60  # sub-iterations per step
+MAX_ITER = 100  # sub-iterations per step
 OMEGA_CONSTANT = 0.2  # constant relaxation factor
 ENVELOPE_STEPS = 40  # window of the deflection envelope in panel (b)
 OMEGA_START = 0.1  # first relaxation factor of Aitken's method in each step
+N_FINE, N_COARSE = 41, 8  # nodes of the two interface meshes in the load transfer
+GCL_CELLS = 40  # cells of the moving 1D mesh
+GCL_AMPLITUDE = 0.1  # amplitude of the node motion, in units of the domain length
+GCL_STEPS = 200  # time steps over two periods of the mesh motion
 
 
 class Membrane:
@@ -139,7 +147,8 @@ def coupled_step(structure, fluid, state, p_guess, method, omega0=OMEGA_START):
 
     method is "explicit" (one structure solve with p_guess, then a fluid
     update), "fixed" (unrelaxed sub-iterations), "constant" (relaxation
-    factor OMEGA_CONSTANT) or "aitken". Returns (state, pressure, residuals).
+    factor OMEGA_CONSTANT) or "aitken". Returns (state, pressure, residuals);
+    the step has converged if the last residual is below TOLERANCE.
     """
     p = p_guess.copy()
     residuals = []
@@ -256,92 +265,177 @@ def running_max(values, window):
     )
 
 
+def interpolation_matrix(source, target):
+    """Matrix H that interpolates nodal values linearly from source to target nodes."""
+    unit = np.eye(len(source))
+    return np.column_stack([np.interp(target, source, column) for column in unit])
+
+
+def node_spacing(x):
+    """Length of the interface that belongs to each node (trapezoidal weights)."""
+    dx = np.diff(x)
+    return 0.5 * (np.append(dx, 0.0) + np.append(0.0, dx))
+
+
+def surface_pressure(x):
+    """Illustrative interface pressure with a narrow peak (kPa)."""
+    return 1.0 + 6.0 * np.exp(-(((np.asarray(x) - 0.23) / 0.06) ** 2))
+
+
+def transfer_loads(x_fluid, x_struct):
+    """Nodal forces on the structure by conservative and by consistent mapping (kN/m).
+
+    Conservative: f_s = H^T f_f, with H interpolating the motion from the
+    structure to the fluid. Consistent: the pressure is interpolated to the
+    structural nodes and multiplied by their share of the length.
+    """
+    pressure = surface_pressure(x_fluid)
+    force = pressure * node_spacing(x_fluid)
+    conservative = interpolation_matrix(x_struct, x_fluid).T @ force
+    consistent = np.interp(x_struct, x_fluid, pressure) * node_spacing(x_struct)
+    return force, conservative, consistent
+
+
+def uniform_flow_on_moving_mesh(swept, n=GCL_CELLS, n_steps=GCL_STEPS, u=1.0):
+    """Carry the constant field phi = 1 through a finite-volume mesh that oscillates.
+
+    The interior faces follow x = X + a sin(2 pi X) sin(4 pi t) for 0 < t < 1.
+    With ``swept`` the mesh flux of a face is the distance it really moves
+    divided by the time step; otherwise it is the face velocity at the start of
+    the step. Returns (cell centres, final field, largest error after each step).
+    """
+    reference = np.linspace(0.0, 1.0, n + 1)
+    dt = 1.0 / n_steps
+
+    def faces(t):
+        shape = GCL_AMPLITUDE * np.sin(2.0 * np.pi * reference)
+        return reference + shape * np.sin(4.0 * np.pi * t)
+
+    def velocity(t):
+        shape = GCL_AMPLITUDE * np.sin(2.0 * np.pi * reference)
+        return 4.0 * np.pi * shape * np.cos(4.0 * np.pi * t)
+
+    phi, errors = np.ones(n), []
+    for i in range(n_steps):
+        old, new = faces(i * dt), faces((i + 1) * dt)
+        w = (new - old) / dt if swept else velocity(i * dt)
+        padded = np.concatenate(([1.0], phi, [1.0]))
+        relative = u - w
+        flux = np.where(relative > 0, padded[:-1], padded[1:]) * relative
+        phi = (np.diff(old) * phi - dt * np.diff(flux)) / np.diff(new)
+        errors.append(np.abs(phi - 1.0).max())
+    return 0.5 * (new[:-1] + new[1:]), phi, np.array(errors)
+
+
 def make_figure(residuals, growth, stability, wet):
-    fig, axes = plt.subplots(2, 2, figsize=(13, 10))
+    """Sub-iterations, growth of explicit coupling, stability map, wet frequencies."""
+    fig, axes = plt.subplots(2, 2, figsize=(13, 9.6))
     ax = axes[0, 0]
-    labels = {
-        "fixed": "unrelaxed fixed point",
-        "constant": f"constant relaxation $\\omega$ = {OMEGA_CONSTANT:g}",
-        "aitken": "Aitken dynamic relaxation",
+    styles = {
+        "fixed": (C.red, "no relaxation"),
+        "constant": (C.orange, f"constant factor {OMEGA_CONSTANT:g}"),
+        "aitken": (C.blue, "Aitken"),
     }
-    colors = {"fixed": "tab:red", "constant": "tab:orange", "aitken": "tab:blue"}
     for method, res in residuals.items():
+        color, label = styles[method]
         ax.semilogy(
-            np.arange(1, len(res) + 1),
-            res,
-            "o-",
-            ms=4,
-            color=colors[method],
-            label=labels[method],
+            np.arange(1, len(res) + 1), res, "o-", ms=4, color=color, label=label
         )
-    ax.axhline(TOLERANCE, color="0.4", ls="--", lw=1, label="tolerance")
-    ax.set_ylim(1e-12, 1e8)
-    ax.set_xlabel("Sub-iteration within the first time step", fontsize=11)
-    ax.set_ylabel("Relative interface pressure residual", fontsize=11)
-    ax.set_title("(a) Implicit coupling, water on a 10 mm steel membrane", fontsize=12)
-    ax.legend(fontsize=10, loc="upper right")
+    ax.axhline(TOLERANCE, color=C.gray, ls="--", lw=1.3)
+    ax.text(1, TOLERANCE / 12, "tolerance", color=C.gray)
+    ax.set(xlim=(0, 62), ylim=(1e-11, 1e8), xlabel="round within the first time step")
+    ax.set(ylabel="relative residual of the pressure")
+    ax.set_title("Repeating a step needs relaxation")
+    ax.legend(loc="upper right")
 
     ax = axes[0, 1]
-    colors_b = ("tab:blue", "tab:green", "tab:orange", "tab:red", "tab:purple")
-    for (ratio, w_max), color in zip(growth.items(), colors_b):
+    for (ratio, w_max), color in zip(growth.items(), (C.aqua, C.blue, C.orange, C.red)):
         t = DT * np.arange(1, len(w_max) + 1) * 1e3
         envelope = running_max(w_max, ENVELOPE_STEPS)
-        ax.semilogy(
-            t, envelope * 1e3, color=color, lw=2, label=f"$m_{{a,1}}/m_s$ = {ratio:g}"
-        )
-    ax.set_xlabel("Time (ms)", fontsize=11)
-    ax.set_ylabel(f"Max $|w|$ over the last {ENVELOPE_STEPS} steps (mm)", fontsize=11)
-    ax.set_title("(b) Explicit coupling against added-mass ratio", fontsize=12)
-    ax.legend(fontsize=10, loc="upper left")
-    ax.set_ylim(1e-2, 1e4)
+        ax.semilogy(t, envelope * 1e3, color=color, label=f"{ratio:.2f}")
+    ax.set(xlim=(0, 400), ylim=(1e-2, 1e4), xlabel="time [ms]")
+    ax.set(ylabel="largest deflection [mm]")
+    ax.set_title("One exchange per step explodes above 1")
+    ax.legend(loc="lower right", title="added mass / structural mass", ncol=2)
 
     ax = axes[1, 0]
     ratios, omega_dts, rho = stability
     mesh = ax.pcolormesh(
-        omega_dts,
-        ratios,
-        np.log10(rho),
-        cmap="RdBu_r",
-        vmin=-0.5,
-        vmax=0.5,
-        shading="auto",
+        omega_dts, ratios, np.log10(rho), cmap="RdBu_r", vmin=-1, vmax=1, shading="auto"
     )
-    ax.contour(omega_dts, ratios, rho, levels=[1.0 + 1e-9], colors="k", linewidths=1.5)
-    ax.set_xscale("log")
-    ax.set_yscale("log")
-    ax.text(omega_dts[1], 1.25, "unstable", fontsize=11, color="k")
-    ax.text(omega_dts[1], 0.6, "stable", fontsize=11, color="k")
-    fig.colorbar(mesh, ax=ax, label="$\\log_{10}$ spectral radius")
-    ax.set_xlabel(
-        "Dimensionless time step $\\omega_j\\,\\Delta t$ (dry mode)", fontsize=11
-    )
-    ax.set_ylabel("Added-mass ratio $m_{a,j}/m_s$", fontsize=11)
-    ax.set_title("(c) Explicit coupling stability map (one mode)", fontsize=12)
+    ax.contour(omega_dts, ratios, rho, levels=[1.0 + 1e-9], colors=C.ink, linewidths=2)
+    ax.set(xscale="log", yscale="log")
+    ax.text(1.3e-3, 1.25, "unstable")
+    ax.text(1.3e-3, 0.7, "stable")
+    fig.colorbar(mesh, ax=ax, label=r"$\log_{10}$ of the growth per step")
+    ax.set_xlabel(r"time step $\omega_j\Delta t$")
+    ax.set_ylabel("added mass / structural mass")
+    ax.set_title("A smaller time step does not help")
 
     ax = axes[1, 1]
-    for name, (numeric, analytic), color in zip(
-        wet.keys(), wet.values(), ("tab:blue", "tab:orange")
-    ):
+    for (name, (numeric, analytic)), color in zip(wet.items(), (C.blue, C.orange)):
         j = np.arange(1, len(numeric) + 1)
+        ax.plot(j, numeric, "o", ms=7, color=color, label=name)
+        ax.plot(j, analytic, "-", color=color, lw=1.3)
+    ax.set(xlim=(0.5, 10.5), ylim=(0, 1.08), xlabel="mode number")
+    ax.set(ylabel="frequency in fluid / in vacuum")
+    ax.set_title("Low modes carry the most water")
+    ax.legend(loc="lower right")
+    fig.tight_layout()
+    return fig
+
+
+def make_transfer_figure():
+    """Two ways to pass a pressure load, onto a coarser and onto a finer structure."""
+    fig, axes = plt.subplots(1, 2, figsize=(13, 4.8), sharey=True)
+    fine, coarse = np.linspace(0, 1, N_FINE), np.linspace(0, 1, N_COARSE)
+    x = np.linspace(0, 1, 500)
+    for ax, x_fluid, x_struct, title in (
+        (axes[0], fine, coarse, "Fine fluid, coarse structure"),
+        (axes[1], coarse, fine, "Coarse fluid, fine structure"),
+    ):
+        force, conservative, consistent = transfer_loads(x_fluid, x_struct)
+        share = node_spacing(x_struct)
         ax.plot(
-            j, numeric, "o", ms=7, color=color, label=f"{name}: coupled eigenproblem"
+            x, np.interp(x, x_fluid, surface_pressure(x_fluid)), color=C.gray, lw=1.3
         )
-        ax.plot(
-            j,
-            analytic,
-            "-",
-            color=color,
-            lw=1.2,
-            label=f"{name}: $\\sqrt{{m_s/(m_s + m_{{a,j}})}}$",
+        for load, style, color, name in (
+            (conservative, "o-", C.blue, "conservative"),
+            (consistent, "s--", C.orange, "interpolated"),
+        ):
+            error = 100 * (load.sum() / force.sum() - 1)
+            label = f"{name}, total force {error + 0.0:+.0f}%".replace("-0%", "+0%")
+            ax.plot(
+                x_struct, load / share, style, ms=5, lw=1.3, color=color, label=label
+            )
+        ax.set(xlim=(0, 1), xlabel="position on the interface [m]", title=title)
+        ax.legend(loc="upper right")
+    axes[0].set(ylim=(0, 14), ylabel="load per length [kPa]")
+    fig.tight_layout()
+    return fig
+
+
+def make_mesh_figure():
+    """Uniform flow on an oscillating mesh with two evaluations of the mesh flux."""
+    fig, axes = plt.subplots(1, 2, figsize=(13, 4.6))
+    for swept, color, label in (
+        (False, C.red, "velocity at the start of the step"),
+        (True, C.blue, "distance swept in the step"),
+    ):
+        x, phi, errors = uniform_flow_on_moving_mesh(swept)
+        half = uniform_flow_on_moving_mesh(swept, n_steps=2 * GCL_STEPS)[2]
+        print(
+            f"  uniform flow, {label}: largest error {errors.max():.1e} "
+            f"({half.max():.1e} with steps half as long)"
         )
-    ax.set_xlim(0.5, 10.5)
-    ax.set_ylim(0, 1.05)
-    ax.set_xlabel("Mode number $j$", fontsize=11)
-    ax.set_ylabel("Wet / dry natural frequency", fontsize=11)
-    ax.set_title("(d) Added mass lowers the natural frequencies", fontsize=12)
-    ax.legend(fontsize=9.5, loc="lower right")
-    for a in (axes[0, 0], axes[0, 1], axes[1, 1]):
-        a.grid(True, which="both", ls="--", lw=0.5, alpha=0.6)
+        axes[0].plot(x, phi, "o-", ms=4, color=color, label=label)
+        t = np.arange(1, len(errors) + 1) / len(errors)
+        axes[1].semilogy(t, np.maximum(errors, 1e-17), color=color)
+    axes[0].set(xlabel="position", ylabel="transported field", ylim=(0.93, 1.09))
+    axes[0].set_title("A constant should stay constant")
+    axes[0].legend(loc="upper left")
+    axes[1].set(xlabel="time, in units of L/u", ylabel="largest error", ylim=(1e-17, 1))
+    axes[1].set_title("Consistent mesh fluxes keep it to round-off")
     fig.tight_layout()
     return fig
 
@@ -390,7 +484,7 @@ def main(argv=None):
     growth = {}
     m_a1_per_rho = modal_added_mass(1, 1.0)[0]
     water_ratio = round(float(water.modal_mass[0] / STRUCT_MASS), 2)
-    for ratio in (0.5, 0.95, 1.05, 1.5, water_ratio):
+    for ratio in (0.95, 1.05, 1.5, water_ratio):
         rho_f = ratio * STRUCT_MASS / m_a1_per_rho
         w_max, _, _ = run("explicit", rho_f=rho_f, n_steps=N_STEPS, blow_up=10.0)
         growth[ratio] = w_max
@@ -410,9 +504,23 @@ def main(argv=None):
         + ", ".join(f"{v:.3f}" for v in wet["water"][0][:4])
     )
 
-    fig = make_figure(residuals, growth, (ratios, omega_dts, rho), wet)
+    fine, coarse = np.linspace(0, 1, N_FINE), np.linspace(0, 1, N_COARSE)
+    for name, meshes in (("fine to coarse", (fine, coarse)), ("back", (coarse, fine))):
+        total, conservative, consistent = (f.sum() for f in transfer_loads(*meshes))
+        print(
+            f"load transfer {name}: fluid {total:.3f} kN/m, conservative "
+            f"{conservative:.3f}, interpolated {consistent:.3f}"
+        )
+
+    use_note_style()
     finish_figures(
-        {"fluid_loading_partitioned_fsi.png": fig},
+        {
+            "fluid_loading_partitioned_fsi.png": make_figure(
+                residuals, growth, (ratios, omega_dts, rho), wet
+            ),
+            "interface_transfer.png": make_transfer_figure(),
+            "moving_mesh.png": make_mesh_figure(),
+        },
         output=args.output,
         show=not args.no_show,
     )

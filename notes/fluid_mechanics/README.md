@@ -1,180 +1,63 @@
-# Fluid Mechanics - Theoretical Foundations
+# Fluid Mechanics
 
-This section covers the theoretical foundations of fluid mechanics, providing the mathematical and physical framework for understanding fluid behavior. Unlike applied mechanics which focuses on practical engineering applications, this section emphasizes the fundamental equations, theoretical analysis, and mathematical methods that underpin all fluid flow phenomena.
+Why does honey pour slowly, a wing lift, a pipe need a pump, and a jet boom? These notes answer such questions from a small number of laws: mass, momentum and energy are conserved, and a fluid resists being sheared. Each note starts from a physical question, derives what is needed step by step, puts realistic numbers in, and shows the result in figures computed by the scripts of this repository. The numbers are checked by tests.
 
-## Overview
+You need calculus, vectors and basic mechanics. Partial derivatives appear early, differential equations from the governing equations onward.
 
-Fluid mechanics is the branch of physics that studies the motion and behavior of fluids (liquids and gases) and the forces acting on them. This theoretical treatment covers:
+## The Notes
 
-- **Fundamental governing equations** and their derivations
-- **Physical principles** governing fluid behavior
-- **Classical analytical results** for statics, inviscid, viscous, internal, compressible, and turbulent flow
+### Ideas and Properties
 
-**Note**: For practical engineering applications of fluid forces on structures, see [Applied Mechanics - Fluid Loading](../applied_mechanics/fluid_loading/) section.
+1. [Introduction](./intro.md): what makes a fluid a fluid, and why it can be treated as continuous although it consists of molecules.
+2. [Viscosity](./fluid_properties/viscosity.md): friction between layers, where it comes from, and how fast it spreads motion.
+3. [Pressure, Density and Compressibility](./fluid_properties/pressure_and_compressibility.md): what pressure is, and when a density change may be ignored.
+4. [Surface Tension](./fluid_properties/surface_tension.md): drops, bubbles and water climbing in thin tubes.
+5. [Hydrostatics](./fluid_statics/hydrostatics.md): fluids at rest, forces on walls, floating and stability.
+6. [Dimensional Analysis](./dimensions.md): how a few dimensionless numbers replace many experiments.
 
-## Table of Contents
+### Motion and Its Laws
 
-### 1. Fundamentals
+7. [Flow Kinematics](./flow_kinematics/flow_kinematics.md): describing motion by strain, rotation and the lines that show it.
+8. [Eulerian and Lagrangian Descriptions](./flow_kinematics/eulerian_lagrangian_flows.md): watching a place or following a particle.
+9. [Continuity](./governing_equations/continuity.md): conservation of mass.
+10. [Navier–Stokes Equations](./governing_equations/navier_stokes.md): conservation of momentum, with flows that can be solved exactly.
+11. [Energy Equation](./governing_equations/energy.md): how work and heat change the temperature.
+12. [Equation of State](./governing_equations/equation_of_state.md): the link between pressure, density and temperature.
 
-- [Introduction](intro.md): Basic concepts, continuum hypothesis, and fundamental principles
-- [Dimensional Analysis](dimensions.md): Buckingham Pi theorem, dimensionless numbers, and similarity
+### Classical Flows
 
-### 2. [Governing Equations](./governing_equations/)
+13. [Bernoulli's Equation](./inviscid_flow/bernoulli.md): energy along a streamline, and the limits of its use.
+14. [Potential Flow](./inviscid_flow/potential_flow.md): flow without friction, from a source to a lifting airfoil.
+15. [Boundary Layers](./viscous_flow/boundary_layers.md): the thin layer in which friction matters after all, and why it separates.
+16. [Drag](./viscous_flow/drag.md): friction, pressure and the shape of bodies.
+17. [Pipe Flow](./internal_flow/pipes.md): pressure losses, and the power needed to overcome them.
 
-- [Continuity Equation](./governing_equations/continuity.md)
-- [Navier-Stokes Equations](./governing_equations/navier_stokes.md)
-- [Energy Equation](./governing_equations/energy.md)
-- [Equation of State](./governing_equations/equation_of_state.md)
+### Fast Flow
 
-### 3. [Fluid Properties](./fluid_properties/)
+18. [Thermodynamics of Compressible Flow](./compressible_flow/thermodynamics.md): stagnation properties and entropy.
+19. [Speed of Sound and Mach Number](./compressible_flow/speed_of_sound.md): how news travels through a gas.
+20. [Isentropic Flow](./compressible_flow/isentropic_flow.md): nozzles, choking and supersonic speed.
+21. [Shock Waves](./compressible_flow/shock_waves.md): sudden compression, and expansion around corners.
+22. [Rayleigh and Fanno Flow](./compressible_flow/rayleigh_fanno.md): gas in a duct with heating or friction.
 
-- [Viscosity and Newtonian Fluids](./fluid_properties/viscosity.md)
-- [Pressure, Density and Compressibility](./fluid_properties/pressure_and_compressibility.md)
-- [Surface Tension and Capillary Effects](./fluid_properties/surface_tension.md)
+### Turbulence
 
-### 4. [Flow Kinematics](./flow_kinematics/)
+23. [Reynolds Decomposition](./turbulence/reynolds_decomposition.md): separating the mean from the fluctuations.
+24. [Turbulence Statistics](./turbulence/statistics.md): measuring something that never repeats.
+25. [Energy Cascade](./turbulence/energy_cascade.md): from large eddies to heat, and why computing all of them is so expensive.
+26. [RANS Equations](./turbulence/rans_equations.md): the averaged equations and the flow near a wall.
+27. [Turbulence Modeling](./turbulence/modeling.md): what replaces the eddies that are not computed.
 
-- [Flow Kinematics](./flow_kinematics/flow_kinematics.md)
-- [Eulerian and Lagrangian Descriptions](./flow_kinematics/eulerian_lagrangian_flows.md)
+### Fluids and Structures
 
-### 5. [Fluid Statics](./fluid_statics/)
+28. [Fluid–Structure Interaction](./specialized_topics/fluid_structure_interaction.md): added mass, vortex-induced vibration and flutter.
 
-- [Hydrostatics](./fluid_statics/hydrostatics.md)
+## Where to Start
 
-### 6. [Inviscid Flow](./inviscid_flow/)
+New to the subject: read 1 to 6 in order, then 9, 13 and 17. These need the least mathematics and already explain a great deal.
 
-- [Bernoulli's Equation](./inviscid_flow/bernoulli.md)
-- [Potential Flow Theory](./inviscid_flow/potential_flow.md)
+Preparing for CFD: read 7 to 12 for the equations a solver works on, 15 for what the mesh must resolve near a wall, and 23, 26 and 27 for turbulence. Then go on to the [numerical notes](../numerical/).
 
-### 7. [Viscous Flow](./viscous_flow/)
+Interested in aerodynamics: 13 to 16, then 18 to 21.
 
-- [Boundary Layer Theory](./viscous_flow/boundary_layers.md)
-- [Drag](./viscous_flow/drag.md)
-
-### 8. [Internal Flow](./internal_flow/)
-
-- [Pipe Flow](./internal_flow/pipes.md)
-
-### 9. [Compressible Flow](./compressible_flow/)
-
-- [Thermodynamics of Compressible Flow](./compressible_flow/thermodynamics.md)
-- [Speed of Sound and Mach Number](./compressible_flow/speed_of_sound.md)
-- [Isentropic Flow](./compressible_flow/isentropic_flow.md)
-- [Shock Waves](./compressible_flow/shock_waves.md)
-- [Rayleigh and Fanno Flow](./compressible_flow/rayleigh_fanno.md)
-
-### 10. [Turbulence](./turbulence/)
-
-- [Reynolds Decomposition](./turbulence/reynolds_decomposition.md)
-- [Turbulence Statistics](./turbulence/statistics.md)
-- [Energy Cascade Theory](./turbulence/energy_cascade.md)
-- [RANS Equations](./turbulence/rans_equations.md)
-- [Turbulence Modeling](./turbulence/modeling.md)
-
-### 11. [Specialized Topics](./specialized_topics/)
-
-- [Fluid-Structure Interaction](./specialized_topics/fluid_structure_interaction.md)
-
-Topics that are planned but not written yet (stability theory, heat and mass transfer, multiphase flow, exact viscous solutions, mathematical methods, and more) are listed in the [roadmap](../../ROADMAP.md).
-
-## Learning Pathways
-
-### Beginner Level
-
-1. Start with the **Introduction** and **Fluid Properties**
-2. Study **Hydrostatics** and basic **Flow Kinematics**
-3. Learn **Dimensional Analysis** fundamentals
-4. Explore **Bernoulli's Equation** and simple **Potential Flow** solutions
-
-### Intermediate Level
-
-1. Work through the **Governing Equations** and their derivations
-2. Study **Boundary Layer Theory**, **Drag**, and **Pipe Flow**
-3. Learn **Compressible Flow** fundamentals: speed of sound, isentropic flow, shocks
-4. Learn the basics of **Turbulence**: Reynolds decomposition and statistics
-
-### Advanced Level
-
-1. Study the **Energy Cascade** and **RANS Equations**
-2. Compare **Turbulence Models** and their assumptions
-3. Explore **Fanno and Rayleigh Flow** and oblique shocks
-4. Study **Fluid-Structure Interaction**
-
-## Mathematical Prerequisites
-
-- **Vector Calculus**: Gradients, divergence, curl, and integral theorems
-- **Partial Differential Equations**: Classification and solution methods
-- **Complex Analysis**: Functions, contour integration, and conformal mapping
-- **Linear Algebra**: Matrix operations and eigenvalue problems
-- **Statistics**: Probability theory for turbulence analysis
-
-## Theoretical Foundations
-
-### Conservation Laws
-
-All fluid mechanics stems from fundamental conservation principles:
-
-- **Mass Conservation**: Leads to continuity equation
-- **Momentum Conservation**: Results in Navier-Stokes equations
-- **Energy Conservation**: Produces energy equation
-
-### Constitutive Relations
-
-Connect stress to deformation rate:
-
-- **Newtonian fluids**: Linear stress-strain rate relationship
-- **Non-Newtonian fluids**: Nonlinear constitutive equations
-- **Compressible fluids**: Equation of state relationships
-
-### Boundary Conditions
-
-Mathematical constraints that make problems well-posed:
-
-- **No-slip condition**: Velocity matches wall velocity
-- **No-penetration**: Normal velocity component zero at walls
-- **Pressure conditions**: Specified pressure at boundaries
-- **Periodic conditions**: For flows with spatial periodicity
-
-## Analytical vs. Numerical Methods
-
-### Analytical Solutions
-
-Exact mathematical solutions for simplified cases:
-
-- **Poiseuille flow**: Pipe and channel flows
-- **Couette flow**: Flow between parallel plates
-- **Stagnation point flow**: Flow near stagnation points
-- **Blasius boundary layer**: Flat plate boundary layer
-
-### Asymptotic Methods
-
-Approximate solutions using small parameters:
-
-- **Boundary layer theory**: High Reynolds number flows
-- **Lubrication theory**: Thin film flows
-- **Perturbation methods**: Weakly nonlinear problems
-
-## Connection to CFD
-
-This theoretical foundation directly supports computational fluid dynamics:
-
-- **Governing equations** form the basis for numerical schemes (see [Numerical Methods](../numerical/))
-- **Dimensional analysis** guides mesh resolution and scaling
-- **Stability theory** informs numerical stability requirements
-- **Turbulence models** require theoretical understanding
-
-## Further Reading
-
-### Classic Textbooks
-
-- **Batchelor, G.K.**: "An Introduction to Fluid Dynamics"
-- **Panton, R.L.**: "Incompressible Flow"
-- **White, F.M.**: "Fluid Mechanics"
-- **Kundu, P.K. & Cohen, I.M.**: "Fluid Mechanics"
-
-### Advanced References
-
-- **Pope, S.B.**: "Turbulent Flows"
-- **Drazin, P.G. & Reid, W.H.**: "Hydrodynamic Stability"
-- **Acheson, D.J.**: "Elementary Fluid Dynamics"
-- **Tritton, D.J.**: "Physical Fluid Dynamics"
+For forces on structures in engineering practice, see [Fluid Loading](../applied_mechanics/fluid_loading/). Topics planned but not yet written are in the [roadmap](../../ROADMAP.md).

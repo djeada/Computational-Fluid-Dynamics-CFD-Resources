@@ -1,29 +1,10 @@
 # Control Systems
 
-Control systems make a speed, a level, a temperature or an attitude follow a desired value despite disturbances and an imperfectly known plant. These notes cover classical single-loop control of linear time-invariant systems: building models from the physics, checking closed-loop stability from the characteristic polynomial and from the frequency response, using feedback to reject disturbances and reduce sensitivity to the plant, and designing and tuning compensators and PID controllers. The running examples are a car cruise control, a pump-fed tank level loop with a transport delay, a DC-motor position servo and a heated water stream.
+How does a car keep its speed uphill, a tank its level, a drone its balance, when nobody can say in advance what will disturb them? They measure, compare and correct. These notes follow that loop: how to describe the machine inside it, why a correction can make things worse, and how to choose one that does not. They assume differential equations and complex numbers; the oscillator they lean on is in [Vibrations](../dynamics/vibrations.md).
 
-## Table of Contents
-
-### 1. [Introduction to Control Systems](./intro.md)
-
-Plant, actuator, sensor, controller, reference and disturbance; open-loop and closed-loop operation; time- and frequency-domain specifications; the linear time-invariant assumption and its limits.
-
-### 2. [System Modeling](./system_modeling.md)
-
-Lumped models of mechanical, electrical, electromechanical, fluid and thermal systems, the Laplace transform and transfer functions, poles and zeros, first- and second-order step responses, state-space form, linearization and block-diagram algebra.
-
-### 3. [Stability Analysis](./stability_analysis.md)
-
-BIBO and internal stability, pole locations, the Routh–Hurwitz criterion with its special cases and relative stability, and the root locus.
-
-### 4. [Frequency Response](./frequency_response.md)
-
-Bode plots and their asymptotes, the Nyquist criterion, gain, phase and delay margins, peak sensitivity, bandwidth, the relation between phase margin and damping, time delay and loop shaping.
-
-### 5. [Feedback Control](./feedback_control.md)
-
-Closed-loop transfer functions with disturbance and noise, sensitivity and complementary sensitivity, parameter sensitivity, steady-state error and system type, and lead and lag compensation.
-
-### 6. [PID Controllers](./pid_controllers.md)
-
-The P, I and D actions, ideal, parallel and series forms, derivative filtering, set-point weighting, integrator windup and anti-windup, Ziegler–Nichols, Cohen–Coon, IMC and SIMC tuning, and discrete implementation.
+1. [Introduction to Control Systems](./intro.md) builds a cruise control, names the parts of a loop, and shows what happens when the engine answers a second late.
+2. [System Modeling](./system_modeling.md) turns tanks, motors and heaters into transfer functions and state equations, and tests how far a linear model of a tank can be trusted.
+3. [Stability Analysis](./stability_analysis.md) follows the poles of a loop as its gain rises, finds the limit without computing them, and warns against cancelling an unstable pole.
+4. [Frequency Response](./frequency_response.md) sends sine waves around the loop, measures its distance from instability with Bode and Nyquist plots, and shows what a delay costs.
+5. [Feedback Control](./feedback_control.md) explains why feedback makes a poor amplifier exact, what errors remain, and how lead and lag networks trade speed against calm.
+6. [PID Controllers](./pid_controllers.md) treats the controller used most of all: its three terms, how to tune them, and what goes wrong with a limited heater or a noisy sensor.

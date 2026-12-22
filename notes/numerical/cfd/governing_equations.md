@@ -1,72 +1,25 @@
 # Governing Equations for CFD
 
-This note collects the equations a CFD solver discretizes, written in the forms the numerical methods need: the integral and differential conservation form for compressible flow, the incompressible form with its special treatment of pressure, a generic transport equation, the dimensionless groups that measure which terms dominate, and the mathematical classification that decides which boundary conditions are needed and how a solution can be marched. The physical derivations are in [Continuity Equation](../../fluid_mechanics/governing_equations/continuity.md), [Navier-Stokes Equations](../../fluid_mechanics/governing_equations/navier_stokes.md), [Energy Equation in Fluid Mechanics](../../fluid_mechanics/governing_equations/energy.md) and [Equation of State](../../fluid_mechanics/governing_equations/equation_of_state.md), and are not repeated here.
+On paper, $\partial(\tfrac12u^2)/\partial x$ and $`u\,\partial u/\partial x`$ are the same thing. In a computer they are not. Discretize one and a shock wave travels at the right speed. Discretize the other and, in the example below, it falls 0.17 m behind in less than a second, and no refinement of the grid will correct that.
 
-## Problem Statement
+The flow equations can be written in many equivalent forms, and a solver has to choose one. This note is about that choice and about two more things a numerical method must know before it starts: what the pressure does when the density is constant, and in which directions information travels. The physical derivations are elsewhere: [Continuity](../../fluid_mechanics/governing_equations/continuity.md), [Navier–Stokes](../../fluid_mechanics/governing_equations/navier_stokes.md), [Energy](../../fluid_mechanics/governing_equations/energy.md) and [Equation of State](../../fluid_mechanics/governing_equations/equation_of_state.md).
 
-A single-phase Newtonian fluid is described by its density $\rho$, velocity $\mathbf{u} = (u, v, w)$, pressure $p$ and temperature $T$ (or specific total energy $E$) as functions of position $\mathbf{x}$ and time $t$. The equations express conservation of mass, momentum and energy, closed by constitutive laws for the viscous stress and the heat flux and by an equation of state. A numerical method needs to know three things about them:
+## Book-Keeping on a Box
 
-1. In which form to discretize them. The conservation (divergence) form lets the discrete scheme conserve mass, momentum and energy exactly and capture shocks at the right speed.
-2. Which terms dominate, measured by the Reynolds, Mach and Péclet numbers. This decides the discretization of convection, the treatment of pressure and the resolution required.
-3. The mathematical type of the equations (elliptic, parabolic or hyperbolic). This decides how many boundary conditions are needed and where, and whether the solution can be marched in time or space or must be found everywhere at once.
-
-## Integral Form and the Reynolds Transport Theorem
-
-Conservation laws are stated for a material system, a fixed set of fluid particles, but CFD works on fixed control volumes. The Reynolds transport theorem connects the two: for an extensive property $B$ with intensive value $\beta = dB/dm$ and a control volume $V$ fixed in space with outward unit normal $\mathbf{n}$ on its surface $A$,
+Every law of motion that CFD solves is an account. Something is stored in a box, it enters and leaves through the sides, and it may be produced inside. For the amount $\mathbf{U}$ per unit volume, the flux $\mathbf{F}$ through the surface and the production $\mathbf{S}$ in a fixed volume $V$ with outward normal $\mathbf{n}$,
 
 ```math
-\frac{dB_{\mathrm{sys}}}{dt} = \frac{d}{dt}\int_V \rho\beta \, dV + \oint_A \rho\beta \,
-\mathbf{u}\cdot\mathbf{n} \, dA
+\frac{d}{dt}\int_V \mathbf{U}\,dV + \oint_A \mathbf{F}\cdot\mathbf{n}\,dA =
+\int_V \mathbf{S}\,dV
 ```
 
-The rate of change of $B$ for the system equals its rate of change inside the control volume plus its net outflow through the surface. Setting $\beta = 1$, $\mathbf{u}$ and $E$ and inserting the physical laws (mass is conserved; momentum changes by the surface and body forces; energy changes by heat transfer and work) gives every conservation law in the generic integral form
-
-```math
-\frac{d}{dt}\int_V \mathbf{U} \, dV + \oint_A
-\left(\mathbf{F}_c - \mathbf{F}_v\right)\cdot\mathbf{n} \, dA = \int_V \mathbf{S} \, dV
-```
-
-where $\mathbf{U}$ is the vector of conserved variables per unit volume, $\mathbf{F}_c$ the convective (inviscid) flux, $\mathbf{F}_v$ the viscous and conductive flux and $\mathbf{S}$ the volume sources. The finite-volume method applies this equation to each cell of the mesh, so the flux leaving one cell through a face is exactly the flux entering its neighbour. Applying the divergence theorem to a fixed volume and using that $V$ is arbitrary gives the differential conservation form
+This **integral form** makes sense even if $\mathbf{U}$ jumps inside the box. If it is smooth, the divergence theorem turns the surface integral into a volume integral, and since the box was arbitrary the integrands must agree:
 
 $$
-\frac{\partial\mathbf{U}}{\partial t} +
-\nabla\cdot\left(\mathbf{F}_c - \mathbf{F}_v\right) = \mathbf{S}
+\frac{\partial\mathbf{U}}{\partial t} + \nabla\cdot\mathbf{F} = \mathbf{S}
 $$
 
-The integral form is the more general one: it remains valid across shocks and contact discontinuities, where derivatives do not exist.
-
-## Compressible Navier–Stokes Equations in Conservation Form
-
-The conserved variables, fluxes and sources are
-
-```math
-\mathbf{U} = \begin{bmatrix} \rho \\ \rho\mathbf{u} \\ \rho E \end{bmatrix},
-\qquad
-\mathbf{F}_c = \begin{bmatrix} \rho\mathbf{u} \\ \rho\mathbf{u}\otimes\mathbf{u} + p\mathbf{I} \\ (\rho E + p)\,\mathbf{u} \end{bmatrix},
-\qquad
-\mathbf{F}_v = \begin{bmatrix} \mathbf{0} \\ \boldsymbol{\tau} \\ \boldsymbol{\tau}\cdot\mathbf{u} - \mathbf{q} \end{bmatrix},
-\qquad
-\mathbf{S} = \begin{bmatrix} 0 \\ \rho\mathbf{f} \\ \rho\mathbf{f}\cdot\mathbf{u} + \dot{q}_s \end{bmatrix}
-```
-
-with $E = e + \tfrac{1}{2}|\mathbf{u}|^2$ the specific total energy, $e$ the specific internal energy, $\mathbf{f}$ the body force per unit mass and $\dot{q}_s$ a volumetric heat source. For a Newtonian fluid with Stokes' hypothesis (zero bulk viscosity) and Fourier conduction,
-
-$$
-\boldsymbol{\tau} = \mu\left(\nabla\mathbf{u} + \nabla\mathbf{u}^T\right) -
-\frac{2}{3}\mu\left(\nabla\cdot\mathbf{u}\right)\mathbf{I},
-\qquad \mathbf{q} = -k\nabla T
-$$
-
-where $\mu$ is the dynamic viscosity and $k$ the thermal conductivity. For a calorically perfect gas the system is closed by
-
-```math
-p = \rho R T = (\gamma - 1)\,\rho\left(E - \frac{1}{2}|\mathbf{u}|^2\right),
-\qquad e = c_v T
-```
-
-with gas constant $R$ and ratio of specific heats $\gamma = c_p/c_v$.
-
-In two dimensions, written component by component as $\partial\mathbf{U}/\partial t + \partial(\mathbf{F} - \mathbf{F}_v)/\partial x + \partial(\mathbf{G} - \mathbf{G}_v)/\partial y = \mathbf{S}$, the vectors are
+This is the **conservation form**, also called divergence form. Its mark is that every spatial derivative stands outside, acting on a complete flux. For a compressible fluid in two dimensions the stored quantities are mass, momentum and total energy, and with $\mathbf{F}$ and $\mathbf{G}$ for the inviscid fluxes in $x$ and $y$,
 
 ```math
 \mathbf{U} = \begin{bmatrix} \rho \\ \rho u \\ \rho v \\ \rho E \end{bmatrix},
@@ -80,17 +33,68 @@ In two dimensions, written component by component as $\partial\mathbf{U}/\partia
 \mathbf{G}_v = \begin{bmatrix} 0 \\ \tau_{xy} \\ \tau_{yy} \\ u\tau_{xy} + v\tau_{yy} - q_y \end{bmatrix}
 ```
 
-with $\tau_{xx} = \tfrac{2}{3}\mu(2\partial_x u - \partial_y v)$, $\tau_{yy} = \tfrac{2}{3}\mu(2\partial_y v - \partial_x u)$ and $\tau_{xy} = \mu(\partial_y u + \partial_x v)$. There are four equations for the four conserved variables; $p$ and $T$ are computed from them through the equation of state.
+The complete system is $\partial_t\mathbf{U} + \partial_x(\mathbf{F} - \mathbf{F}_v) + \partial_y(\mathbf{G} - \mathbf{G}_v) = \mathbf{S}$. Here $E = e + \tfrac12(u^2 + v^2)$ is the total energy per unit mass, and the viscous stresses and the heat flux are
 
-Without the viscous and conductive fluxes the system reduces to the Euler equations. In one dimension their flux Jacobian $\partial\mathbf{F}/\partial\mathbf{U}$ has the real eigenvalues $u - c$, $u$ and $u + c$, where $c = \sqrt{\gamma p/\rho}$ is the speed of sound. These are the speeds at which acoustic waves and entropy waves carry information. They determine the stable time step of explicit schemes, the upwind direction in [Riemann Solvers and Godunov Methods](../fvm/riemann_solvers.md) and the number of boundary conditions at inflow and outflow ([Boundary Conditions](./boundary_conditions.md)).
+$$
+\boldsymbol{\tau} = \mu\left(\nabla\mathbf{u} + \nabla\mathbf{u}^T\right) -
+\frac{2}{3}\mu(\nabla\cdot\mathbf{u})\mathbf{I},
+\qquad \mathbf{q} = -k\nabla T
+$$
 
-### Why the Conservation Form Matters
+There are four equations for four stored quantities. A solver updates $\mathbf{U}$ and then recovers what it needs for the fluxes: $u = \rho u/\rho$, and for a gas with constant specific heats
 
-The same equations can be written in non-conservative (primitive-variable) form, for example the momentum equation as $\rho(\partial_t\mathbf{u} + \mathbf{u}\cdot\nabla\mathbf{u}) = -\nabla p + \nabla\cdot\boldsymbol{\tau} + \rho\mathbf{f}$. For smooth solutions the two forms are equivalent. For discrete solutions they are not. A scheme in conservation form telescopes: summing the discrete equations over all cells cancels every interior flux, so the total mass, momentum and energy change only through the boundaries. Lax and Wendroff (1960) showed that if a conservative scheme converges, it converges to a weak solution of the conservation law, which satisfies the correct shock jump (Rankine–Hugoniot) conditions. A non-conservative scheme can converge to a solution with the wrong shock speed and strength. Compressible solvers therefore discretize the conservation form; incompressible solvers usually do as well, because it guarantees discrete mass conservation.
+```math
+p = (\gamma - 1)\left(\rho E - \tfrac12\rho(u^2 + v^2)\right),
+\qquad T = \frac{p}{\rho R}
+```
 
-## Incompressible Flow and the Role of Pressure
+## Why the Form Matters
 
-When the Mach number is small and temperature variations are modest, $\rho$ is constant and the mass equation becomes a constraint on the velocity. With kinematic viscosity $\nu = \mu/\rho$ and constant $\mu$,
+Take the simplest equation in which a wave steepens into a shock, the inviscid **Burgers equation**. It can be written in two ways:
+
+$$
+\frac{\partial u}{\partial t} +
+\frac{\partial}{\partial x}\left(\frac{u^2}{2}\right) = 0
+\qquad \text{or}
+\qquad \frac{\partial u}{\partial t} + u \frac{\partial u}{\partial x} = 0
+$$
+
+Let $u = 1.2\ \text{m/s}$ on the left of a jump and $0.2\ \text{m/s}$ on the right. How fast does the jump move? Draw a box around it. In a time $dt$ the flux $u_L^2/2$ enters and $u_R^2/2$ leaves, while a length $`s\,dt`$ changes from $u_R$ to $u_L$. The account balances if
+
+$$
+s = \frac{\tfrac12u_L^2 - \tfrac12u_R^2}{u_L - u_R} = \frac{u_L + u_R}{2} = 0.7\ \text{m/s}
+$$
+
+Now let a computer do one step on cells of width $\Delta x$ with $\Delta t/\Delta x = 0.5\ \text{s/m}$, taking differences toward the left, where the flow comes from. Look at the first cell ahead of the jump. It holds 0.2 and its left neighbour holds 1.2.
+
+- Conservative: $u^{new} = 0.2 - 0.5\left(\tfrac12\times0.2^2 - \tfrac12\times1.2^2\right) = 0.2 + 0.35 = 0.55$
+- Primitive: $`u^{new} = 0.2 - 0.5\times0.2\,(0.2 - 1.2) = 0.2 + 0.10 = 0.30`$
+
+All other cells stay as they are. The boundaries of the box have delivered $`0.5\,(0.72 - 0.02) = 0.35`$, so the first number is right and the second has lost most of the supply. If the fluid ahead were at rest, the primitive form would multiply by $u = 0$. The cell would never change, and the shock would stand still forever.
+
+![The shock computed with both forms, and the error of its position against the number of cells](../../../scripts/plots/pde_types_and_conservation_form/conservation_form.png)
+
+The left panel shows both results after 0.8 s. Both shocks are sharp, both solutions are free of wiggles, and nothing in the red curve warns that it is wrong. The right panel shows that refinement does not help. The primitive form converges, but to a shock that moves at 0.49 m/s instead of 0.70 m/s.
+
+The reason is that $`u\,\partial u/\partial x`$ has no meaning at a jump, where $u$ has two values and the derivative is infinite. The scheme settles for some product of the two, and it depends on the scheme. In the conservative form, whatever leaves one cell enters the next. Add up all cells and the interior fluxes cancel in pairs, so the total can change only at the ends of the domain. Lax and Wendroff (1960) proved the consequence: if a conservative scheme converges, its limit satisfies the integral law, including the jump condition.
+
+In smooth flow both forms converge to the same solution, and incompressible flow has no shocks. The conservation form is preferred there too, because a scheme that cannot lose mass or momentum is much easier to trust.
+
+**A real shock.** Air at $288.15\ \text{K}$ and $101.3\ \text{kPa}$ meets a normal shock at Mach 2. The [shock relations](../../fluid_mechanics/compressible_flow/shock_waves.md) give the state behind it. Compare what jumps with what does not:
+
+|  | Ahead | Behind |
+| --- | --: | --: |
+| Density $\rho$ | 1.225 kg/m³ | 3.267 kg/m³ |
+| Velocity $u$ | 680.6 m/s | 255.2 m/s |
+| Pressure $p$ | 101.3 kPa | 456.0 kPa |
+| Mass flux $\rho u$ | 833.7 kg/(m² s) | 833.7 kg/(m² s) |
+| Momentum flux $\rho u^2 + p$ | 668.8 kPa | 668.8 kPa |
+
+The primitive variables change by factors of 2.7 to 4.5. The fluxes are continuous. A scheme that differences fluxes sees nothing dramatic in a shock at all.
+
+## Constant Density: The Pressure as a Referee
+
+At low Mach number the density hardly changes, and the mass equation loses its time derivative:
 
 $$
 \nabla\cdot\mathbf{u} = 0,
@@ -99,24 +103,26 @@ $$
 \nu\nabla^2\mathbf{u} + \mathbf{f}
 $$
 
-The term $\nabla\cdot(\mathbf{u}\otimes\mathbf{u})$ equals $(\mathbf{u}\cdot\nabla)\mathbf{u}$ because $\nabla\cdot\mathbf{u} = 0$, but its divergence form is the one discretized. The energy equation decouples: with constant properties the temperature obeys $\rho c_p(\partial_t T + \mathbf{u}\cdot\nabla T) = k\nabla^2 T + \Phi$, with viscous dissipation $\Phi$, and can be solved after the flow as a passive scalar. Buoyancy-driven flows reintroduce coupling through the Boussinesq term $\mathbf{f} = -\beta(T - T_0)\mathbf{g}$, with thermal expansion coefficient $\beta$.
+Now something is missing. There are momentum equations for the velocity, but no equation says how the pressure evolves. The equation of state is no help, because it would need the density changes we have just discarded. Instead the pressure has one task: at every instant it takes the values that keep the velocity free of divergence.
 
-The pressure no longer has an evolution equation or a thermodynamic meaning. It is the Lagrange multiplier that enforces the constraint $\nabla\cdot\mathbf{u} = 0$. This is clearest for steady Stokes flow, whose solution makes the Lagrangian
-
-```math
-\mathcal{L}(\mathbf{u}, p) = \int_\Omega \left(\frac{\mu}{2}\nabla\mathbf{u} : \nabla\mathbf{u} - \rho\,\mathbf{f}\cdot\mathbf{u} - p\,\nabla\cdot\mathbf{u}\right) dV
-```
-
-stationary: varying $\mathbf{u}$ gives $-\mu\nabla^2\mathbf{u} + \nabla p = \rho\mathbf{f}$ and varying $p$ gives $\nabla\cdot\mathbf{u} = 0$. The pressure takes whatever value is needed to keep the velocity divergence-free. Taking the divergence of the momentum equation and using the constraint gives the pressure Poisson equation
+**One cell by hand.** A square cell of side $h = 1\ \text{cm}$ holds water. A momentum step of $\Delta t = 1\ \text{ms}$ without pressure has produced these velocities on its faces, counted positive outward: east $1.0$, west $-0.8$, north $0.1$, south $0.1\ \text{m/s}$. The sum is $0.4\ \text{m/s}$, so more water leaves than enters, which is impossible. Let the cell have pressure $p$ and its neighbours zero. The pressure difference across each face accelerates the water outward by
 
 ```math
-\nabla^2 p = -\rho\, \frac{\partial u_i}{\partial x_j}
-\frac{\partial u_j}{\partial x_i} + \rho\,\nabla\cdot\mathbf{f}
+\frac{\Delta t}{\rho h}\, p = \frac{10^{-3}}{1000\times0.01}\, p = 10^{-4}\, p
 ```
 
-an elliptic equation: a change of velocity anywhere is felt by the pressure everywhere at once, which is the limit of infinite sound speed. If velocity is prescribed on the whole boundary, $p$ is determined only up to a constant, and a reference value must be fixed at one point or by a zero-mean condition.
+with $p$ in pascals and the result in metres per second. Four faces have to remove $0.4\ \text{m/s}$, so $4\times10^{-4}p = -0.4$ and $p = -1000\ \text{Pa}$. Every outward velocity drops by $0.1$: the faces now carry $0.9,\ -0.9,\ 0,\ 0$, and the cell is balanced.
 
-For the numerics this has three consequences. After discretization the system has the saddle-point structure
+In a real grid the neighbours have the same problem, so all pressures have to be found together. In the continuous equations the corresponding step is to take the divergence of the momentum equation, which leaves
+
+```math
+\nabla^2p = -\rho\,\frac{\partial u_i}{\partial x_j}\frac{\partial u_j}{\partial x_i} +
+\rho\,\nabla\cdot\mathbf{f}
+```
+
+This Poisson equation has no time derivative. A change anywhere is felt everywhere at once, as if sound travelled infinitely fast. Only pressure differences appear, so if the velocity is prescribed on the whole boundary the pressure is known only up to a constant, and its level has to be fixed at one point.
+
+The discrete equations have the block structure
 
 ```math
 \begin{bmatrix} \mathbf{A} & \mathbf{G} \\ \mathbf{D} & \mathbf{0} \end{bmatrix}
@@ -124,173 +130,133 @@ For the numerics this has three consequences. After discretization the system ha
 \begin{bmatrix} \mathbf{b} \\ \mathbf{0} \end{bmatrix}
 ```
 
-with a zero diagonal block for pressure, where $\mathbf{A}$ contains the discretized convection and diffusion, $\mathbf{G}$ the pressure gradient and $\mathbf{D}$ the divergence. It cannot be solved by applying a standard iterative method to each equation in turn. Segregated algorithms (projection methods, SIMPLE, PISO) instead derive a pressure or pressure-correction equation from the constraint. And on collocated grids the discrete gradient and divergence must be chosen compatibly, or checkerboard pressure modes appear. These topics are covered in [Pressure–Velocity Coupling](../fvm/pressure_velocity_coupling.md).
+with convection and diffusion in $\mathbf{A}$, the pressure gradient in $\mathbf{G}$ and the divergence in $\mathbf{D}$. The zero block means that no equation has a diagonal entry for the pressure, so methods that solve each row for "its" unknown fail. Solvers derive an equation for the pressure first, as in the hand calculation. [Pressure–Velocity Coupling](../fvm/pressure_velocity_coupling.md) shows how SIMPLE, PISO and projection methods do it.
 
-## The Generic Transport Equation
+When may the compressible equations be dropped? The relative density change is about $Ma^2/2$, where $Ma$ is the Mach number, which is 4.5% at $Ma = 0.3$. At much lower Mach numbers the compressible equations are still correct but awkward. An explicit method must follow the sound waves. For a car at 30 m/s sound travels at 340 m/s, so the step is $(30 + 340)/30 = 12$ times shorter than the flow itself would require.
 
-Mass, momentum components, enthalpy, species and turbulence quantities all obey equations of the same structure. Following Patankar (1980), a scalar $\phi$ per unit mass satisfies
+## One Equation for Everything Else
+
+Write out the equations for a velocity component, temperature, a chemical species or the turbulent kinetic energy, and the same pattern appears each time. A quantity $\varphi$ per unit mass is stored, carried along, spread by diffusion with a coefficient $\Gamma$, and produced (Patankar, 1980):
 
 $$
-\underbrace{\frac{\partial(\rho\phi)}{\partial t}}_{\text{unsteady}} +
-\underbrace{\nabla\cdot(\rho\mathbf{u}\phi)}_{\text{convection}} = \underbrace{\nabla\cdot(\Gamma\nabla\phi)}_{\text{diffusion}} + \underbrace{S_\phi}_{\text{source}}
+\frac{\partial(\rho\varphi)}{\partial t} +
+\nabla\cdot(\rho\mathbf{u}\varphi) = \nabla\cdot(\Gamma\nabla\varphi) + S
 $$
 
-| Equation | $\phi$ | $\Gamma$ | $S_\phi$ |
+| Equation | $\varphi$ | $\Gamma$ | Source $S$ |
 | --- | --- | --- | --- |
 | Mass | 1 | 0 | 0 |
-| $x$-momentum (incompressible, constant $\mu$) | $u$ | $\mu$ | $-\partial p/\partial x + \rho f_x$ |
-| Energy (constant $c_p$) | $T$ | $k/c_p$ | $(\Phi + \dot{q}_s)/c_p$ |
-| Species mass fraction | $Y_k$ | $\rho D_k$ | reaction rate $\dot\omega_k$ |
-| Turbulent kinetic energy | $k$ | $\mu + \mu_t/\sigma_k$ | $P_k - \rho\varepsilon$ |
+| $x$-momentum, constant $\mu$ and $\rho$ | $u$ | $\mu$ | $-\partial p/\partial x + \rho f_x$ |
+| Energy, constant $c_p$ | $T$ | $k/c_p$ | (dissipation + heat source)$`/c_p`$ |
+| Species | mass fraction $Y$ | $\rho D$ | reaction rate |
+| Turbulent kinetic energy | $k$ | $\mu + \mu_t/\sigma_k$ | production $-\ \rho\varepsilon$ |
 
-A solver that discretizes this one equation well (convection, diffusion, unsteady term, sources and boundary conditions) can solve all of them; the pressure is the exception and needs the coupling algorithms above. The discretization of the convection and diffusion terms is developed in [Finite Volume Discretization on General Meshes](../fvm/discretization.md) and [Convection Schemes for Finite Volume Methods](../fvm/convection_schemes.md).
+A program that handles this one equation well can handle all of them. Only the pressure needs special treatment.
 
-## Non-Dimensionalization
+How such an equation should be discretized depends on which term wins. Over a length $L$ convection is $\rho UL/\Gamma$ times as strong as diffusion. For momentum this ratio is the Reynolds number, for heat it is the **Péclet number** $`Pe = Re\,Pr`$. In a discrete equation the relevant length is the cell. If the **cell Péclet number** $\rho U\Delta x/\Gamma$ exceeds 2, central differences for the convection term can produce wiggles. Water at 1 m/s on cells of 1 mm has a cell Reynolds number of 1000. This is the normal situation, not an exception, and [Convection Schemes](../fvm/convection_schemes.md) deals with it.
 
-Scaling lengths by $L$, velocities by $U$, time by $L/U$ and pressure by $\rho U^2$, and writing starred quantities for the dimensionless variables, the incompressible momentum equation without body force becomes
+## Where Does Information Come From?
+
+Before solving an equation we have to know where its data live. Tap a stretched string and the disturbance runs away in both directions at a fixed speed. Touch a metal bar with a flame and the heat creeps along it. Raise one edge of a soap film and the whole film adjusts. These are the three types of equation in CFD.
+
+![Reach of one disturbance under the wave equation, the diffusion equation and Laplace's equation](../../../scripts/plots/pde_types_and_conservation_form/pde_types.png)
+
+Each panel starts from the same small bump at the bottom. The colour shows how large the disturbance is, on a logarithmic scale, and the orange line marks one hundredth of its original size.
+
+The wave equation $\varphi_{tt} = c^2\varphi_{xx}$ is **hyperbolic**. The bump splits and follows two lines in the $x$–$`t`$ plane, the **characteristics** $x = \pm ct$. Outside them nothing has happened. A point half a metre away knows nothing for half a second, and then the full signal passes.
+
+The diffusion equation $\varphi_t = \alpha\varphi_{xx}$ is **parabolic**. There is a direction, time, in which everything moves forward, but at any instant the whole line is affected. The front spreads as $\sqrt t$. Half a metre away the disturbance is $3\times10^{-9}$ of the original after 0.1 s and $1.3\times10^{-2}$ after 1 s.
+
+Laplace's equation $\varphi_{xx} + \varphi_{yy} = 0$ is **elliptic**. There is no time and no forward direction. Here the bump is a value prescribed on the lower edge, and every point in the square responds to it.
+
+For a second-order equation $a\varphi_{xx} + b\varphi_{xy} + c\varphi_{yy} + \dots = 0$ the type can be calculated. Ask along which directions $dy/dx$ information could travel; the answer is
 
 $$
-\frac{\partial\mathbf{u}^\ast}{\partial t^\ast} +
-(\mathbf{u}^\ast\cdot\nabla^\ast)\mathbf{u}^\ast = -\nabla^\ast p^\ast +
-\frac{1}{Re}\nabla^{\ast 2}\mathbf{u}^\ast
+\frac{dy}{dx} = \frac{b \pm \sqrt{b^2 - 4ac}}{2a}
 $$
 
-All flows with the same geometry, boundary conditions and Reynolds number have the same dimensionless solution. The dimensionless groups also say which terms dominate, and that decides much of the numerical method.
+Two real directions mean hyperbolic, one parabolic, none elliptic.
 
-| Group | Definition | Ratio | Consequence for the numerics |
+| Type | Data needed | How it is solved | In CFD |
 | --- | --- | --- | --- |
-| Reynolds number | $Re = UL/\nu$ | Convection to viscous diffusion | High $Re$: thin boundary and shear layers that must be resolved or modelled, turbulence, convection-dominated discrete equations that need upwind-biased schemes |
-| Mach number | $Ma = U/c$ | Flow speed to sound speed | $Ma < 0.3$: incompressible form is adequate. Compressible solvers at low $Ma$ become stiff (acoustic speed $c$ much larger than $U$ limits the time step) and need low-Mach preconditioning. $Ma > 1$: shocks, shock-capturing schemes |
-| Péclet number | $`Pe = UL/\alpha = Re\,Pr`$ | Convection to diffusion of heat or a scalar ($`\alpha = k/(\rho c_p)`$) | High $Pe$: thin thermal layers; the same upwinding issue as high $Re$ |
-| Cell Péclet (or cell Reynolds) number | $Pe_\Delta = u\Delta x/\Gamma'$, $\Gamma' = \Gamma/\rho$ | Convection to diffusion across one cell | Central differencing of convection gives bounded, non-oscillatory solutions only for $Pe_\Delta \le 2$ |
-| Prandtl number | $Pr = \nu/\alpha$ | Momentum to thermal diffusivity | $Pr \gg 1$ (oils): thermal layer much thinner than the velocity layer, finer near-wall mesh for heat transfer |
-| Strouhal number | $St = fL/U$ | Unsteady time scale to convective time scale | Sets the time step needed to resolve vortex shedding |
-| Froude number | $Fr = U/\sqrt{gL}$ | Inertia to gravity | Free-surface and stratified flows |
+| Hyperbolic | Initial values, and one condition for each characteristic that enters | March in time, with a step limited by the wave speed | Euler equations, sound, steady supersonic flow |
+| Parabolic | Initial values, and a condition along each side; none at the end | March in time, often with implicit steps | Unsteady heat conduction, boundary-layer equations |
+| Elliptic | One condition at every point of a closed boundary | All unknowns together, usually by iteration | Pressure in incompressible flow, steady conduction |
 
-## Classification of Partial Differential Equations
+**A flow that changes type.** Small disturbances of a steady stream with Mach number $Ma$ obey $(1 - Ma^2)\varphi_{xx} + \varphi_{yy} = 0$. The discriminant is $-4(1 - Ma^2)$. Below the speed of sound it is negative and the equation is elliptic: the air ahead of a wing begins to move aside before the wing arrives. Above, it is positive, and disturbances stay within the Mach lines. A transonic wing has both regions in one picture, and a solver that assumes one type everywhere will fail in the other. Unsteady equations avoid the difficulty. In time they are hyperbolic at any Mach number, which is why many steady flows are computed by marching in time until nothing changes.
 
-### Second-Order Equations in Two Variables
-
-The linear second-order equation
-
-$$
-a \frac{\partial^2\phi}{\partial x^2} + b \frac{\partial^2\phi}{\partial x\partial y} +
-c \frac{\partial^2\phi}{\partial y^2} + d \frac{\partial\phi}{\partial x} + e
-\frac{\partial\phi}{\partial y} + f\phi = g
-$$
-
-is classified by its discriminant $b^2 - 4ac$, which depends only on the highest derivatives:
-
-| Discriminant | Type | Characteristic curves $dy/dx = \left(b \pm \sqrt{b^2 - 4ac}\right)/(2a)$ | Model equation |
-| --- | --- | --- | --- |
-| $b^2 - 4ac < 0$ | Elliptic | None (complex) | Laplace and Poisson, $\phi_{xx} + \phi_{yy} = g$ |
-| $b^2 - 4ac = 0$ | Parabolic | One family | Heat equation, $\phi_t = \alpha\phi_{xx}$ (with $y = t$) |
-| $b^2 - 4ac > 0$ | Hyperbolic | Two real families | Wave equation, $\phi_{tt} = c^2\phi_{xx}$ |
-
-Along characteristics, information propagates and the solution may have discontinuities in its derivatives. If the coefficients depend on position or on the solution, the type can change within the domain. The classical example is the linearized potential equation for steady compressible flow,
-
-$$
-(1 - Ma^2) \frac{\partial^2\phi}{\partial x^2} + \frac{\partial^2\phi}{\partial y^2} = 0
-$$
-
-with discriminant $-4(1 - Ma^2)$: it is elliptic for subsonic flow and hyperbolic for supersonic flow, where the characteristics are the Mach lines at angle $\arcsin(1/Ma)$ to the flow. A transonic solver must handle both types in one domain.
-
-First-order systems $`\partial_t\mathbf{U} + \mathbf{A}\,\partial_x\mathbf{U} = 0`$ are hyperbolic when $\mathbf{A}$ has real eigenvalues and a complete set of eigenvectors; the eigenvalues are the characteristic speeds. The Euler equations are hyperbolic in time.
-
-### What the Type Means for Boundary Conditions and Solution Strategy
-
-| Type | Domain of dependence | Conditions needed | Solution strategy | Examples in CFD |
-| --- | --- | --- | --- | --- |
-| Elliptic | Every point depends on the whole boundary; a local change is felt everywhere | One condition on every part of a closed boundary (Dirichlet, Neumann or Robin) | Solve for all unknowns simultaneously, usually iteratively; no marching | Steady diffusion, pressure Poisson equation, subsonic potential flow, steady incompressible Navier–Stokes |
-| Parabolic | Depends on the past (or upstream) and instantaneously on the whole cross-section | Initial condition plus conditions on the lateral boundaries; none at the final time | March in time (or in the streamwise direction), solving a lower-dimensional problem at each step | Unsteady heat conduction, boundary-layer equations marched downstream, parabolized Navier–Stokes |
-| Hyperbolic | Finite region bounded by characteristics; finite propagation speed | Initial data plus conditions only where characteristics enter the domain | March in time with upwind-biased schemes and a CFL time-step limit | Euler equations, acoustics, steady supersonic flow marched in $x$ |
-
-The full Navier–Stokes equations are of mixed type. Unsteady compressible flow is hyperbolic in its inviscid part and parabolic in its viscous part. Steady subsonic flow behaves elliptically, because pressure waves travel upstream. Incompressible flow combines a parabolic momentum equation with the elliptic pressure constraint, so even a time-marching incompressible solver must solve an elliptic problem at every step. Imposing too few boundary conditions leaves the problem without a unique solution; imposing too many over-determines it and produces spurious reflections or a solution that ignores some of the conditions. The details for each boundary type are in [Boundary Conditions](./boundary_conditions.md).
-
-## Key Takeaways
-
-- The finite-volume method discretizes the integral conservation law $`\frac{d}{dt}\int_V\mathbf{U}\,dV + \oint_A(\mathbf{F}_c - \mathbf{F}_v)\cdot\mathbf{n}\,dA = \int_V\mathbf{S}\,dV`$ cell by cell, so interior fluxes cancel and the scheme conserves exactly.
-- Conservative schemes converge to weak solutions with the correct shock jump conditions (Lax–Wendroff); non-conservative ones may not.
-- In incompressible flow, pressure is the Lagrange multiplier of the divergence constraint, satisfies an elliptic Poisson equation, and leads to a saddle-point system that needs special coupling algorithms.
-- One generic transport equation covers momentum, energy, species and turbulence quantities.
-- $Re$, $Ma$, $Pe$ and the cell Péclet number decide the convection scheme, the pressure treatment and the required resolution.
-- The PDE type (elliptic, parabolic, hyperbolic) decides how many boundary conditions are needed, where, and whether the solution can be marched.
+The full Navier–Stokes equations are a mixture. Compressible flow is hyperbolic with parabolic friction. Its characteristic speeds in one dimension are $u - c$, $u$ and $u + c$, and they determine the time step, the upwind direction in [Riemann solvers](../fvm/riemann_solvers.md) and the number of [boundary conditions](./boundary_conditions.md). Incompressible flow marches parabolically in time but has to solve an elliptic pressure equation in every step. That step takes most of the computing time in many codes, which is why [linear solvers](./direct_and_iterative_solvers.md) matter so much.
 
 ## Related Scripts
 
-- [Lid-Driven Cavity Flow Simulation](../../../scripts/simulations/lid_driven_cavity/): solves the 2D incompressible Navier-Stokes equations for flow in a square cavity driven by a moving lid at a Reynolds number of 100 and animates the velocity field.
+- [Equation Types and Conservation Form](../../../scripts/plots/pde_types_and_conservation_form/): compares a shock computed with the conservative and the primitive form of the Burgers equation, and shows which points a disturbance reaches in hyperbolic, parabolic and elliptic equations.
 - [Supersonic Forward-Facing Step](../../../scripts/simulations/supersonic_forward_facing_step/): solves the 2D compressible Euler equations for a Mach 3 stream that meets a forward-facing step in a wind tunnel, the benchmark of Woodward and Colella (1984), and animates the shock pattern that forms.
+- [Lid-Driven Cavity Flow Simulation](../../../scripts/simulations/lid_driven_cavity/): solves the 2D incompressible Navier-Stokes equations for flow in a square cavity driven by a moving lid at a Reynolds number of 100 and animates the velocity field.
 - [1D Heat and Wave Equation Simulations](../../../scripts/simulations/1d_heat_and_wave_equations/): solves the 1D heat equation with the implicit Crank–Nicolson scheme and the 1D wave equation with the explicit leapfrog scheme, animating both from the same initial Gaussian pulse.
 - [Rayleigh-Bénard Convection Simulation](../../../scripts/simulations/rayleigh_benard_convection/): simulates Rayleigh-Bénard convection, the buoyancy-driven flow in a fluid layer heated from below and cooled from above, and animates the temperature field with Matplotlib.
 
 ## Exercises
 
-**Exercise 1.** Check whether each 2D velocity field satisfies the incompressible continuity equation $\nabla\cdot\mathbf{u} = 0$: (a) $\mathbf{u} = (x^2, -2xy)$; (b) $\mathbf{u} = (x^2, xy)$.
+**Exercise 1.** Multiply the smooth Burgers equation by $2u$ to obtain $\partial_t(u^2) + \partial_x(\tfrac23u^3) = 0$, which is also in conservation form. What shock speed does it give for $u_L = 1.2$ and $u_R = 0.2$? What does this say about conservation forms?
 
 <details>
 <summary>Answer</summary>
 
-(a) $\partial u/\partial x + \partial v/\partial y = 2x - 2x = 0$, so the field is divergence-free.
-
-(b) $2x + x = 3x \neq 0$, so the field is not divergence-free. It could only describe a flow in which the density changes, as allowed by $\partial\rho/\partial t + \nabla\cdot(\rho\mathbf{u}) = 0$.
-
-</details>
-
-**Exercise 2.** A steady flow enters a nozzle with $\rho_1 = 1.2$ kg/m³, $A_1 = 0.05$ m² and $V_1 = 10$ m/s, and leaves through $A_2 = 0.02$ m² with $\rho_2 = 1.5$ kg/m³. Use the integral mass equation to find $V_2$.
-
-<details>
-<summary>Answer</summary>
-
-In steady flow the volume integral does not change, so $`\oint_A \rho\mathbf{u}\cdot\mathbf{n}\,dA = 0`$. With $\mathbf{n}$ pointing outward, the inlet contributes $-\rho_1 V_1 A_1$ and the outlet $+\rho_2 V_2 A_2$:
+The jump of the flux divided by the jump of the stored quantity is
 
 ```math
-V_2 = \frac{\rho_1 V_1 A_1}{\rho_2 A_2} = \frac{1.2 \times 10 \times 0.05}{1.5 \times 0.02} = 20 \text{ m/s}
+s = \frac{\tfrac23(1.2^3 - 0.2^3)}{1.2^2 - 0.2^2} = \frac{\tfrac23\times1.72}{1.40} = 0.819\ \text{m/s}
 ```
 
-with a mass flow rate of 0.6 kg/s. A finite-volume scheme enforces exactly this balance for every cell.
+This is not 0.70. The two laws are equivalent only where $u$ is smooth. A conservation form gives the right jump only if the quantity it conserves is the one that nature conserves: mass, momentum and total energy. Entropy, for example, is not conserved through a shock.
 
 </details>
 
-**Exercise 3.** Classify the linearized potential equation $(1 - Ma^2)\phi_{xx} + \phi_{yy} = 0$ for $Ma = 0.5$ and $Ma = 2$. For $Ma = 2$, find the slopes of the characteristics and the angle they make with the $x$ axis, and say which boundary conditions a solver marching in $x$ needs.
+**Exercise 2.** Classify $(1 - Ma^2)\varphi_{xx} + \varphi_{yy} = 0$ for $Ma = 0.5$ and $Ma = 2$. For $Ma = 2$, find the angle of the characteristics to the stream.
 
 <details>
 <summary>Answer</summary>
 
-$a = 1 - Ma^2$, $b = 0$, $c = 1$, so $b^2 - 4ac = -4(1 - Ma^2)$.
+With $a = 1 - Ma^2$, $b = 0$, $c = 1$ the discriminant is $-4(1 - Ma^2)$.
 
-$Ma = 0.5$: $-4 \times 0.75 = -3 < 0$, elliptic. A disturbance is felt everywhere, and conditions are needed on the whole boundary, including far upstream and downstream.
+At $Ma = 0.5$ it is $-3$: elliptic. Data are needed all around the domain.
 
-$Ma = 2$: $-4 \times (-3) = 12 > 0$, hyperbolic. The characteristics satisfy $dy/dx = \pm\sqrt{12}/(2 \times (-3)) = \mp 1/\sqrt{3} \approx \mp 0.577$, at $30^\circ$ to the flow, which is the Mach angle $\arcsin(1/2)$. A disturbance affects only the region between the downstream Mach lines, so the solution can be marched in $x$ from inflow data ($\phi$ and $\phi_x$ on an upstream line) with conditions on the lateral boundaries; no condition is imposed at the outflow.
+At $Ma = 2$ it is $+12$: hyperbolic. Then $dy/dx = \pm\sqrt{12}/6 = \pm0.577$, an angle of $30^\circ$. This is the Mach angle $\arcsin(1/2)$. The solution can be marched downstream, and nothing is prescribed at the outflow.
 
 </details>
 
-**Exercise 4.** Water ($\nu = 10^{-6}$ m²/s, $Pr = 7$) flows at $U = 1$ m/s in a pipe of diameter $D = 0.05$ m. Compute $Re$, the thermal diffusivity $\alpha$ and $Pe$. A first mesh has cells of 1 mm across the pipe. Compute the cell Péclet number for the temperature equation based on $U$ and say what this implies for the convection scheme.
+**Exercise 3.** In the one-cell example, the north face is a solid wall with zero velocity, so its velocity is fixed at 0 and the pressure cannot change it. The other three tentative velocities are the same. Find the pressure and the corrected velocities.
 
 <details>
 <summary>Answer</summary>
 
-$Re = 1 \times 0.05/10^{-6} = 5 \times 10^4$, turbulent.
+The net outflow is $1.0 - 0.8 + 0 + 0.1 = 0.3\ \text{m/s}$, and three faces can respond: $3\times10^{-4}p = -0.3$ gives $p = -1000\ \text{Pa}$ again.
 
-$\alpha = \nu/Pr = 1.43 \times 10^{-7}$ m²/s and $`Pe = Re\,Pr = 3.5 \times 10^5`$.
-
-$Pe_\Delta = U\Delta x/\alpha = 1 \times 10^{-3}/(1.43 \times 10^{-7}) = 7000$, far above 2. Central differencing of the convective term would produce oscillatory, unbounded temperatures; an upwind-biased or bounded high-resolution scheme is needed (see [Convection Schemes for Finite Volume Methods](../fvm/convection_schemes.md)). Reducing $Pe_\Delta$ to 2 would need cells of $0.3\ \mu\mathrm{m}$, which is impossible. In turbulent flow the effective diffusivity $\alpha + \alpha_t$ is larger, but the conclusion is unchanged away from the wall.
+The corrected outward velocities are $0.9$, $-0.9$, $0$ and $0$. A wall contributes no term to the pressure equation. That is the discrete meaning of "zero normal pressure gradient at a wall".
 
 </details>
 
-**Exercise 5.** For a Newtonian fluid with constant properties, the viscous stress is $\boldsymbol{\tau} = \mu(\nabla\mathbf{u} + \nabla\mathbf{u}^T) + (\mu_v - \tfrac{2}{3}\mu)(\nabla\cdot\mathbf{u})\mathbf{I}$ with bulk viscosity $\mu_v$. Show that $\nabla\cdot\boldsymbol{\tau} = \mu\nabla^2\mathbf{u} + (\tfrac{\mu}{3} + \mu_v)\nabla(\nabla\cdot\mathbf{u})$, and that it reduces to $\mu\nabla^2\mathbf{u}$ in incompressible flow.
+**Exercise 4.** Water ($\nu = 10^{-6}\ \text{m}^2/\text{s}$, $Pr = 7$) flows at $1\ \text{m/s}$ through a pipe of 5 cm diameter. Find $Re$ and $Pe$, and the cell Péclet number for heat on cells of 1 mm. How small would the cells have to be to bring it down to 2?
 
 <details>
 <summary>Answer</summary>
 
-Using $\nabla\cdot(\nabla\mathbf{u}) = \nabla^2\mathbf{u}$ and $\nabla\cdot(\nabla\mathbf{u}^T) = \nabla(\nabla\cdot\mathbf{u})$ for constant $\mu$:
+$Re = 1\times0.05/10^{-6} = 5\times10^4$ and $Pe = 7\times5\times10^4 = 3.5\times10^5$.
 
-```math
-\nabla\cdot\boldsymbol{\tau} = \mu\nabla^2\mathbf{u} + \mu\nabla(\nabla\cdot\mathbf{u}) +
-\left(\mu_v - \tfrac{2}{3}\mu\right)\nabla(\nabla\cdot\mathbf{u}) = \mu\nabla^2\mathbf{u} +
-\left(\tfrac{\mu}{3} + \mu_v\right)\nabla(\nabla\cdot\mathbf{u})
-```
+The thermal diffusivity is $\nu/Pr = 1.43\times10^{-7}\ \text{m}^2/\text{s}$, so the cell value is $1\times10^{-3}/(1.43\times10^{-7}) = 7000$.
 
-For incompressible flow $\nabla\cdot\mathbf{u} = 0$, so only $\mu\nabla^2\mathbf{u}$ remains. This is why the incompressible momentum equation can use the Laplacian form, although a solver with variable viscosity (for example an eddy viscosity) must keep the full $\nabla\cdot\boldsymbol{\tau}$.
+For a value of 2 the cells would have to be 3500 times smaller, or 0.29 µm. Nobody does this. One uses a convection scheme that stays free of wiggles on coarse cells.
+
+</details>
+
+**Exercise 5.** Show that for constant $\mu$ the divergence of the viscous stress is $\mu\nabla^2\mathbf{u} + \tfrac13\mu\nabla(\nabla\cdot\mathbf{u})$. When may a solver use the simple form $\mu\nabla^2\mathbf{u}$?
+
+<details>
+<summary>Answer</summary>
+
+$\nabla\cdot(\nabla\mathbf{u}) = \nabla^2\mathbf{u}$ and $\nabla\cdot(\nabla\mathbf{u}^T) = \nabla(\nabla\cdot\mathbf{u})$. The last part of the stress contributes $-\tfrac23\mu\nabla(\nabla\cdot\mathbf{u})$, and $1 - \tfrac23 = \tfrac13$.
+
+The simple form needs two things: $\nabla\cdot\mathbf{u} = 0$ and constant $\mu$. With a turbulence model the eddy viscosity varies in space, and the solver has to keep the full divergence of the stress even in incompressible flow.
 
 </details>
 

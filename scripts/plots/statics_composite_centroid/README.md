@@ -1,13 +1,13 @@
 # Composite Centroid
 
-This script computes the centroids of a T-section and of a plate with a hole and a notch from a table of parts, checks them against the polygon formula for the exact boundary, and gives the centroidal second moment of the T-section. Holes and cut-outs enter the parts table with negative area, which is the standard hand method; the polygon check integrates the actual boundary with Green's theorem.
+Computes the centroids of a T-section and of a plate with a hole and a notch from a table of parts, and checks them against the polygon formula for the exact boundary. It also finds the centroid of a curved shape from strips, and the slope at which a loaded bus tips.
 
 ## Overview
 
-- T-section: a $120 \times 20$ mm flange on a $20 \times 80$ mm web. Computes the area, the centroid height and $I_x$ about the centroidal axis with the parallel-axis theorem.
-- Plate: a $200 \times 120$ mm rectangle with a semicircular end of radius 60 mm, a 40 mm hole at the centre of the semicircle and a right-triangular notch with 60 mm legs cut from the lower-left corner.
-- Prints the parts table and compares its centroid with the centroid of the boundary polygon, whose arcs are divided into 4000 segments.
-- Draws both shapes with the parts shaded, negative parts hatched, part centroids as dots and the composite centroid as a cross.
+- T-section of a $120 \times 20$ mm flange on a $20 \times 80$ mm web: area, centroid and second moment of area by the parallel-axis theorem.
+- Plate of $200 \times 120$ mm with a semicircular end, a hole and a notch: parts table with negative areas, compared with the centroid of the boundary polygon, whose arcs have 4000 segments.
+- Area under a parabola: strips with the height of the curve at their middle, and the error against their number.
+- Double-decker bus with illustrative dimensions: height of the centre of mass and tipping slope against the number of passengers.
 
 ## Mathematical Background
 
@@ -28,33 +28,38 @@ A = \frac{1}{2}\sum_k a_k, \qquad
 
 The plate's centroid is the area-weighted combination of the outer polygon and the hole polygon, with the hole subtracted.
 
+A rigid vehicle with the track $t$ and its centre of mass at the height $h$ tips on a side slope of $\tan^{-1}(t/(2h))$.
+
 ## Implementation
 
-- `composite_centroid(parts)` returns $(A, \bar{x}, \bar{y})$ from rows whose first three entries are area and centroid.
-- `polygon_centroid(vertices)` implements the shoelace formulas.
-- `t_section_parts()` and `plate_parts()` return the parts tables; `second_moment(parts, y_bar)` applies the parallel-axis theorem.
-- `plate_boundary()` builds the outer and hole polygons and `plate_centroid_exact()` combines them.
-- `make_figure()` draws the two panels; constants `FLANGE`, `WEB`, `PLATE`, `HOLE_DIAMETER`, `NOTCH_LEG` and `ARC_POINTS` set the geometry in mm.
+- `composite_centroid(parts)` returns $(A, \bar{x}, \bar{y})$ from rows whose first three entries are area and centroid; `second_moment(parts, y_bar)` applies the parallel-axis theorem.
+- `t_section_parts()` and `plate_parts()` return the tables.
+- `polygon_centroid(vertices)`, `plate_boundary()` and `plate_centroid_exact()` do the independent check.
+- `spandrel_strips(n)` returns area and centroid from `n` strips.
+- `bus_centre(lower, upper)` and `tipping_angle(height)` treat the bus.
 
 ## Usage
 
 ```bash
-python main.py                          # print the tables and show the figure
-python main.py --no-show --output .     # save statics_composite_centroid.png in the current directory
+python main.py                          # print the results and show the figures
+python main.py --no-show --output .     # save the figures in the current directory
 ```
 
 | Flag | Meaning |
 | --- | --- |
 | `--no-show` | Do not open a plot window |
-| `--output DIR` | Create `DIR` and save the figure as a PNG |
+| `--output DIR` | Create `DIR` and save the figures as PNGs |
 
 ## Output
 
-The T-section has $A = 4000$ mm², $\bar{y} = 70.00$ mm above the bottom of the web and $`I_x = 3\,333\,333`$ mm⁴. The plate's parts table gives $`A = 26\,598.2`$ mm² and the centroid $(127.364, 62.707)$ mm, the same to all printed digits as the boundary polygon.
+![T-section and plate with the centroids of the parts and the whole](statics_composite_centroid.png)
 
-![T-section and plate with part and composite centroids](statics_composite_centroid.png)
+![Strips under a parabola and the error of their centroid](strip_centroid.png)
+
+![A bus on its tipping slope and that slope against the load](bus_tilt.png)
+
+The T-section has $A = 4000$ mm², its centroid 70 mm above the bottom and $`I_x = 3\,333\,333`$ mm⁴. The plate has $`A = 26\,598.2`$ mm² and its centroid at $(127.364, 62.707)$ mm by both methods. Four strips give $(2.952, 0.867)$ m instead of $(3, 0.9)$ m. The bus tips at $41.2^\circ$ empty and at $33.4^\circ$ with 40 people upstairs.
 
 ## Related Notes
 
 - [Center of Mass and Centroids](../../../notes/applied_mechanics/statics/center_of_mass.md)
-- [Rigid Body Equilibrium](../../../notes/applied_mechanics/statics/rigid_body_equilibrium.md)

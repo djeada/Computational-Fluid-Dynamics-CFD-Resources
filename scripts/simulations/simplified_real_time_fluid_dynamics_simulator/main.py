@@ -84,7 +84,8 @@ class FluidSimulation(Simulation):
 
     def diffuse(self, b, x, x0, diff):
         """Implicit diffusion (I - a lap) x = x0 solved with Jacobi iterations."""
-        a = self.dt * diff * (self.size[1] - 2) * (self.size[0] - 2)
+        # Square cells of side 1 / (interior width), the length unit of advect.
+        a = self.dt * diff * (self.size[1] - 2) ** 2
         for _ in range(SOLVER_ITERATIONS):
             x[1:-1, 1:-1] = (
                 x0[1:-1, 1:-1]
@@ -121,7 +122,7 @@ class FluidSimulation(Simulation):
 
     def project(self, Vx, Vy, p, div):
         """Make (Vx, Vy) divergence-free; p and div are scratch arrays."""
-        h = 1.0 / self.size[1]
+        h = 1.0 / self.size[1]  # cancels: p scales with h, its gradient with 1 / h
         div[1:-1, 1:-1] = (
             -0.5 * h * (Vx[1:-1, 2:] - Vx[1:-1, :-2] + Vy[2:, 1:-1] - Vy[:-2, 1:-1])
         )

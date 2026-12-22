@@ -1,248 +1,177 @@
 # Free-Body Diagrams
 
-A free-body diagram (FBD) is a sketch of a body, or part of one, cut free from everything it touches, with every external force and couple acting on it drawn in. It is the step between the physical problem and the equations: the equilibrium equations and the equations of motion are statements about the forces on a free-body diagram, so an error in the diagram makes every later step wrong however carefully it is done. This note gives the procedure, the reactions that standard supports and connections exert in 2D and 3D, two-force and three-force members, the counting of unknowns that decides whether a problem is statically determinate, and the cut that exposes internal forces.
+A small crane is bolted to a workshop wall. A horizontal boom, 3 m long, is hinged to the wall at $A$. A cable runs from its tip $B$ up to the wall at $C$, 2 m above the hinge. A hoist hangs from the boom and carries 10 kN. Will the cable hold?
 
-## Problem Statement
+Nobody can answer that by looking at the crane. The wall, the hinge, the boom, the cable, the hoist and the load all push and pull on each other at once. So we do what an anatomist does: cut one part out and look at it alone. Wherever the knife passes, something was pushing or pulling, and we replace it by an arrow. The result is a **free-body diagram**, and it is the only thing the laws of mechanics can be applied to. A wrong diagram gives a wrong answer, however careful the algebra.
 
-Given a body or assembly with its geometry, applied loads (concentrated forces, distributed loads, couples, weight) and the supports and connections that hold it, construct a diagram that:
+## The Crane, Cut Free
 
-1. isolates a chosen body or subsystem;
-2. shows every external force and couple acting on it, including unknown support reactions with assumed senses, and no internal forces of the chosen system;
-3. gives the dimensions, angles and coordinate axes needed to write $\sum\mathbf{F} = \mathbf{0}$ and $\sum\mathbf{M}_O = \mathbf{0}$ (or $\sum\mathbf{F} = m\mathbf{a}_G$ and $\sum\mathbf{M}_G = d\mathbf{H}_G/dt$ in dynamics).
+Take the boom. Three things touch it: the hinge, the cable and the hoist. Let the hoist be at the tip first.
 
-The bodies are rigid, joints are idealized (frictionless pins, rollers, perfectly fixed ends) unless friction is stated, and members are weightless unless their weight is given. From the diagram, count the unknowns $r$ and the independent equations $n$ (3 for a planar body, 6 in 3D) and decide whether the problem is determinate before solving it.
+![A wall crane, and the free-body diagrams of its boom with the load at the tip and halfway](../../../scripts/plots/fundamentals_free_body_diagram/boom_free_bodies.png)
 
-## Procedure
+The hoist pulls down with 10 kN. The cable can only pull, and only along itself, so there is one unknown, its tension $T$. The hinge stops the end of the boom from moving in any direction but lets it turn, so it can supply any force but no couple. That makes two unknowns, $A_x$ and $A_y$. Three unknowns and three equations of balance in the plane will do.
 
-1. Decide which body or group of bodies to isolate. The choice decides which forces are external, and so which unknowns appear in the equations.
-2. Draw the outline of the body cut free from its supports and from every other body, with its essential dimensions.
-3. Draw the known loads where they act: point loads with magnitude and direction, distributed loads as given (replace them by resultants only when writing equations for the whole body), couples as curved arrows, and the weight at the centre of gravity.
-4. At every place where a support or another body was removed, draw the reactions that connection can exert, from the tables below. Give each unknown a symbol and an assumed sense.
-5. Add a coordinate system and the angles needed to resolve forces.
-6. Count unknowns and equations. Then write the equations, choosing moment centres where several unknowns act.
-7. Interpret signs: a negative result means the actual sense is opposite to the assumed one. Keep the same assumed sense when a force reappears on another diagram, reversed as required by Newton's third law.
+The cable rises 2 m over 3 m, so its slope angle has $\sin\theta = 2/\sqrt{13} = 0.555$ and $\cos\theta = 0.832$. Take moments about $A$, where both hinge forces drop out:
 
-## Supports and Connections in 2D
+$$
+T(0.555)(3) = 10(3) \quad \implies \quad T = 18.0\ \text{kN}
+$$
 
-A support exerts a force in each direction in which it prevents translation, and a couple if it prevents rotation. The chart shows the common planar supports and the reactions that replace them on a free-body diagram.
+The other two balances give the hinge: $A_x = T\cos\theta = 15.0$ kN, pushing the boom away from the wall, and $A_y = 10 - T\sin\theta = 0$.
 
-![Eight standard 2D supports drawn next to the reactions they exert on the body](../../../scripts/plots/fundamentals_support_reactions/fundamentals_support_reactions.png)
+The cable carries nearly twice the load. And the hinge does not carry any of the weight at all. Is that a coincidence?
 
-| Support or connection | Reactions on the body | Unknowns |
+It is not. With the hoist at the tip, forces act on the boom at only two points, its ends. If two forces are to balance, they must be equal and opposite, and they must share one line, or else they would form a couple. So the force at each end points along the boom. A part loaded at two points only is called a **two-force member**, and whatever its shape, the force in it runs along the straight line between those points. The bars of a [truss](../statics/trusses_frames.md) are of this kind, and so are cables, hydraulic cylinders and connecting rods. Spotting one saves an unknown.
+
+Now roll the hoist halfway in. The third panel of the figure shows the new diagram. The tension halves to 9.0 kN, and the hinge now carries 5 kN of the weight. Three points are loaded, and the hinge force no longer points along the boom. It is the same boom with the same drawing on the plan, but a different free body. An engineer who had learnt "the boom is a two-force member" would leave out $A_y$ and could no longer balance the forces.
+
+## What a Support Can Do
+
+To draw the arrows we have to know what each cut connection was able to do. There is no need to memorize this, since one question settles it: which motions does the support prevent? For every translation it prevents, it can exert a force. For a rotation it prevents, it can exert a couple. What it does not prevent, it does not resist.
+
+![Eight common supports in the plane, each with the reactions that replace it](../../../scripts/plots/fundamentals_support_reactions/fundamentals_support_reactions.png)
+
+| Support in the plane | What replaces it | Unknowns |
 | --- | --- | --- |
-| Cable, rope, chain | Tension along the cable, away from the body | 1 |
-| Weightless link (two-force member) | Force along the link, either sense | 1 |
-| Roller, rocker, smooth surface | Force normal to the surface | 1 |
-| Pinned collar or slider on a smooth rod | Force normal to the rod | 1 |
-| Smooth pin or hinge | Two force components, $A_x$ and $A_y$ | 2 |
-| Fixed collar on a smooth rod | Force normal to the rod and a couple | 2 |
-| Rough surface (with friction) | Normal force and friction force | 2 |
-| Fixed (built-in) support | $A_x$, $A_y$ and a couple $M_A$ | 3 |
+| cable, rope, chain | a pull along the cable | 1 |
+| weightless link | a force along the link, either way | 1 |
+| roller, smooth surface | a push at right angles to the surface | 1 |
+| pinned collar on a smooth rod | a force at right angles to the rod | 1 |
+| pin or hinge | two force components | 2 |
+| fixed collar on a smooth rod | a force across the rod, and a couple | 2 |
+| rough surface | a normal force and a friction force | 2 |
+| fixed (built-in) end | two force components and a couple | 3 |
 
-The sense of every reaction except a cable tension is unknown in advance; draw it either way and let the sign of the result decide. A roller or smooth surface can only push; if the solution needs it to pull, the body lifts off and the assumed support condition is wrong.
+For most reactions the direction along the line is not known in advance. Pick one. If the result comes out negative, the force acts the other way, and nothing else changes. Two entries deserve more care. A cable cannot push, and a roller or a smooth surface cannot pull. A negative sign there does not mean "the other way". It means that the cable has gone slack or the body has lifted off, and the diagram was wrong.
 
-## Supports and Connections in 3D
+In space a body can move in three directions and turn about three axes.
 
-In space a body has six degrees of freedom, and the supports are correspondingly richer.
-
-| Support | Reactions | Unknowns |
+| Support in space | What replaces it | Unknowns |
 | --- | --- | --- |
-| Cable | Tension along the cable | 1 |
-| Smooth surface or roller on a surface | Normal force | 1 |
-| Ball and socket | Three force components | 3 |
-| Single journal (radial) bearing | Two forces perpendicular to the shaft, two couples perpendicular to the shaft | 4 |
-| Single thrust bearing | Three forces, two couples perpendicular to the shaft | 5 |
-| Single smooth pin or hinge | Three forces, two couples perpendicular to the pin axis | 5 |
-| Fixed support | Three forces, three couples | 6 |
+| cable | a pull along the cable | 1 |
+| smooth surface | a normal force | 1 |
+| ball and socket | three force components | 3 |
+| journal bearing | two forces and two couples across the shaft | 4 |
+| thrust bearing | three forces, two couples across the shaft | 5 |
+| hinge | three forces, two couples across the pin | 5 |
+| fixed support | three forces and three couples | 6 |
 
-The couples listed for bearings, pins and hinges are developed only when that single connection must stop the body rotating about axes perpendicular to the shaft or pin. When a shaft or door is held by two or more properly aligned bearings or hinges, those rotations are prevented by pairs of force reactions instead, and the couples are omitted from the diagram; keeping them would make the problem appear indeterminate.
-
-## Two-Force and Three-Force Members
-
-A body acted on by forces at only two points, with no couples, is a two-force member. Equilibrium of forces requires the two forces to be equal and opposite, and equilibrium of moments about one of the points requires the other force to pass through it. The forces are therefore collinear, along the line joining the two points, whatever the shape of the member. The members of a pin-jointed truss loaded only at its joints, links in mechanisms, and struts and hydraulic cylinders pinned at both ends are two-force members. Recognising one replaces two unknown components at each end by a single unknown magnitude along a known line.
-
-A body acted on by exactly three forces, with no couples, is a three-force member. Taking moments about the intersection of two of the lines of action shows that the third must pass through the same point: the three forces are concurrent, or else all parallel. This fixes the direction of an unknown pin reaction graphically.
-
-## Static Determinacy and Proper Constraint
-
-For a planar rigid body, $n = 3$ independent equilibrium equations are available. With $r$ unknown reactions:
-
-| Count | Situation | Consequence |
-| --- | --- | --- |
-| $r < 3$ | Partially constrained | The body can move; equilibrium only under special loads |
-| $r = 3$, properly arranged | Statically determinate | Reactions follow from statics alone |
-| $r > 3$ | Statically indeterminate of degree $r - 3$ | Deformation and stiffness are needed ([Axial Loading](../strength_materials/axial_loading.md), [Bending of Beams](../strength_materials/beam_bending.md)) |
-
-The count is necessary but not sufficient. The constraints are improper if the reactions are all parallel (no resistance to motion perpendicular to them) or all concurrent at one point (no resistance to rotation about it), even when $r \ge 3$. A beam on three vertical rollers has $r = 3$ but cannot resist a horizontal load. For a structure of several bodies, apply the count to the whole assembly, with $n = 3$ per body and the internal pin forces counted as unknowns ([Trusses, Frames and Machines](../statics/trusses_frames.md)).
-
-## Internal Forces and the Method of Sections
-
-Internal forces become external when the body is cut. Cutting a beam at a section and drawing the free-body diagram of either part exposes, in 2D, a normal force $N$ along the axis, a shear force $V$ across it and a bending moment $M$; in 3D, three forces and three moments. The two faces of the cut carry equal and opposite internal actions by Newton's third law.
-
-The usual beam sign convention takes $N$ positive in tension, $V$ positive when it acts downward on the right-hand face of the left segment (rotating the segment clockwise), and $M$ positive when it causes sagging (compression on top). The procedure is to find the support reactions from the FBD of the whole beam, cut at the section, and apply equilibrium to the part with fewer loads. Repeating the cut along the beam gives the shear and moment diagrams in [Shear Force and Bending Moment Diagrams](../strength_materials/shear_moment.md).
+There is a subtlety in the rows with couples. A door on a single hinge would lean on that hinge with a couple. A door on two hinges keeps itself upright with a pair of forces, one at each hinge, and the couples can be left out. The same holds for a shaft in two aligned bearings.
 
 ## Worked Example: A Pin-Roller Beam
 
-An 8 m beam has a pin at $A$ ($x = 0$) and a roller at $B$ ($x = 8$ m). It carries a 20 kN load at $x = 3$ m inclined at $60^\circ$ below the horizontal and pointing to the right, and a uniform load of 5 kN/m from $x = 5$ m to $x = 8$ m. Find the reactions.
+An 8 m beam rests on a pin at $A$ and a roller at $B$. A load of 20 kN pushes on it at 3 m, slanting down to the right at $60^\circ$, and a uniform load of 5 kN/m covers the last 3 m. What do the supports carry?
 
-![Space diagram of the beam above its free-body diagram with the solved reactions](../../../scripts/plots/fundamentals_free_body_diagram/fundamentals_free_body_diagram.png)
+![A beam on its supports, and below it the free-body diagram with the computed reactions](../../../scripts/plots/fundamentals_free_body_diagram/fundamentals_free_body_diagram.png)
 
-On the FBD (lower panel), the pin becomes $A_x$ and $A_y$, the roller becomes $B_y$, the inclined load becomes components $P_x = 20\cos 60^\circ = 10$ kN to the right and $P_y = 20\sin 60^\circ = 17.32$ kN down, and the uniform load becomes its resultant $5 \times 3 = 15$ kN at $x = 6.5$ m. There are three unknowns and three equations.
+Compare the two drawings. In the lower one, the ground is gone. The pin has become two arrows and the roller one. All that remains is a beam and forces, drawn to scale.
+
+Before writing equations, split the slanted force into $20\cos 60^\circ = 10$ kN to the right and $20\sin 60^\circ = 17.32$ kN down, and replace the uniform load by its resultant, $5 \times 3 = 15$ kN at the middle of its length, $x = 6.5$ m. Moments about $A$, then forces:
 
 ```math
-\sum M_A = 0: \quad 8B_y - 17.32(3) - 15(6.5) = 0 \implies B_y = 18.68 \text{ kN}
+8B_y - 17.32(3) - 15(6.5) = 0 \quad \implies \quad B_y = 18.68\ \text{kN}
 ```
 
 ```math
-\sum F_y = 0: \quad A_y + B_y - 17.32 - 15 = 0 \implies A_y = 13.64 \text{ kN}
+A_y = 17.32 + 15 - 18.68 = 13.64\ \text{kN}, \qquad A_x = -10\ \text{kN}
 ```
 
-```math
-\sum F_x = 0: \quad A_x + 10 = 0 \implies A_x = -10 \text{ kN}
-```
+We had drawn $A_x$ to the right, and the minus sign turns it round: the pin holds the beam back. Moments about $B$ have not been used yet, so they can check the rest: $-8(13.64) + 5(17.32) + 1.5(15) = 0$ to the digits shown.
 
-The negative $A_x$ means the pin pulls the beam to the left, against the horizontal component of the load. Check with moments about $B$: $-8(13.64) + 5(17.32) + 1.5(15) = -109.1 + 86.6 + 22.5 = 0$.
+## Cutting Through a Body
 
-## Worked Example: A Fixed L-Frame
+Nothing says that the cut has to follow the surface. Cut the beam itself at 2 m and keep the left piece. What used to hold it to the right piece now has to be drawn: a force $N$ along the beam, a force $V$ across it and a couple $M$. These **internal forces** decide whether a beam breaks. They were there all along, in opposite pairs that cancelled. The cut brings one of each pair into view.
 
-An L-shaped frame is fixed at $A$. Member $AB$ is horizontal and 4 m long, member $BC$ vertical and 3 m long, and a horizontal force $F = 10$ kN acts at $C$ in the $+x$ direction. The fixed support exerts $A_x$, $A_y$ and $M_A$.
+The usual signs are: $N$ positive in tension, $V$ positive when it points down on the right face of the left piece, $M$ positive when the beam sags. For the piece from 0 to 2 m, only the pin acts on it, so
 
-```math
-\sum F_x = 0: \; A_x + 10 = 0 \implies A_x = -10 \text{ kN}, \qquad \sum F_y = 0: \; A_y = 0
-```
+$$
+N = 10\ \text{kN},
+\qquad V = 13.64\ \text{kN},
+\qquad M = 13.64 \times 2 = 27.3\ \text{kN·m}
+$$
 
-$C$ is at $(4, 3)$ m relative to $A$, so the force has moment $xF_y - yF_x = -30$ kN·m about $A$ (clockwise), and
+Repeat this for every position of the cut and the values form curves, the [shear and moment diagrams](../strength_materials/shear_moment.md).
 
-```math
-\sum M_A = 0: \quad M_A - 30 = 0 \implies M_A = 30 \text{ kN·m (counterclockwise)}
-```
+![Normal force, shear force and bending moment along the beam, with the error made by replacing the distributed load before cutting](../../../scripts/plots/fundamentals_free_body_diagram/section_cut.png)
 
-The 4 m horizontal length does not enter because the force is horizontal: only the 3 m height is its moment arm about $A$.
+The red dashed line in the bottom panel is a warning. It results from replacing the uniform load by its 15 kN resultant first and cutting afterwards. That was allowed for the reactions, because they belong to the whole beam. A cut at 6.5 m, however, has only half of the load on its left. The dashed line gives 28.0 kN·m there, the true value is 22.4. The rule is short: **cut first, then replace** what lies on the piece.
 
-## Worked Example: A Truss Joint
+## Are There Enough Equations?
 
-At joint $C$ of a truss, member $CA$ runs up and to the left at $45^\circ$, member $CB$ runs horizontally to the right, and a 50 kN load hangs from the joint. Both members are two-force members, so each exerts a force along its own axis on the joint. Draw both as tensions, pulling away from the joint:
+A body in the plane can move in two directions and turn, so there are three balances. Count the unknown reactions $r$ on the diagram.
 
-```math
-\sum F_y = 0: \quad F_{CA}\sin 45^\circ - 50 = 0 \implies F_{CA} = 70.7 \text{ kN}
-```
+With fewer than three, something is free to move. With exactly three, well placed, the reactions follow from statics; the body is **statically determinate**. With more than three it is **indeterminate** of degree $r - 3$, and the way it deforms decides how the supports share the load ([Structural Analysis](../statics/structural_analysis.md)).
 
-```math
-\sum F_x = 0: \quad -F_{CA}\cos 45^\circ + F_{CB} = 0 \implies F_{CB} = 50.0 \text{ kN}
-```
+The words "well placed" matter. Three rollers on a level floor give three unknowns, but all three point upwards, and the lightest sideways push sends the beam rolling. Three reactions whose lines meet in one point cannot stop a turn about that point. [Rigid Body Equilibrium](../statics/rigid_body_equilibrium.md) shows how to detect this, and how the forces grow when a layout comes close to it.
 
-Both results are positive, so both members are in tension. The same procedure applied joint by joint solves a whole truss ([Trusses, Frames and Machines](../statics/trusses_frames.md)).
+For a body with exactly three forces on it there is a graphical shortcut. The lines of two of them meet in a point, unless they are parallel. About that point those two have no moment, so the third can have none either and must pass through the same point. For the crane with the load halfway, the load and the cable meet 1 m above the middle of the boom. So the hinge force points there: 1 m up for 1.5 m along, which is exactly the ratio of 5.0 to 7.5 kN.
 
-## Common Mistakes
+## Drawing One
 
-| Mistake | Correct approach |
-| --- | --- |
-| Omitting the weight, or a load applied to a part of the body | List every load on the space diagram and tick it off on the FBD |
-| Giving a support more or fewer reactions than it can exert | Use the support tables; ask which motions the support prevents |
-| Drawing forces that act on a neighbouring body | Draw only forces exerted on the isolated body |
-| Showing internal forces of the isolated system | Internal forces cancel in pairs; they appear only when the system is cut |
-| Drawing both a load and its reaction on the same diagram | Each appears on the diagram of the body it acts on |
-| Using different senses for the same pin force on two connected bodies | Equal and opposite on the two bodies, with one symbol |
-| Treating a two-force member as having two unknown components at each end | Its force lies along the line joining its two pins |
-| Replacing a distributed load by its total resultant before cutting a section | Cut first, then replace the part of the load on each segment |
+A good diagram comes from asking the same questions each time.
 
-## Key Takeaways
+1. Which body? Draw its outline alone. Choose it so that the force you want is cut.
+2. What touches it? Go round the outline, and at each contact ask what the support prevents.
+3. What acts without touching? Usually the weight, at the centre of gravity.
+4. Where are the forces? Add the dimensions and angles that the moments will need, and axes.
+5. How many unknowns, and how many equations?
 
-- A free-body diagram shows one isolated body with every external force and couple on it, and nothing else.
-- Each support exerts a force for every translation it prevents and a couple for every rotation it prevents.
-- Two-force members carry a force along the line joining their two points of load; three non-parallel forces in equilibrium are concurrent.
-- Count unknowns before solving: $r = 3$ properly arranged reactions make a planar body determinate; parallel or concurrent reactions are improper whatever their number.
-- Internal forces appear only when a body is cut; the two faces of a cut carry equal and opposite actions.
+Then check for passengers. A force belongs on the diagram only if you can name the body that exerts it and that body is not part of the free body. "The force of the motion" has no such body. Nor does the reaction to a load belong next to the load; by Newton's third law it acts on something else. When two bodies that touch are drawn separately, the force between them appears on both, equal and opposite, under one name.
+
+The same diagram serves for moving bodies. Only the right-hand sides change, from zero to $m\mathbf{a}_G$ and the rate of change of angular momentum, as [Kinetics of Rigid Bodies](../dynamics/rigid_body_kinetics.md) explains.
 
 ## Related Scripts
 
-- [Support Reactions in 2D](../../../scripts/plots/fundamentals_support_reactions/): draws the standard planar supports and connections next to the reactions they exert on a body, as a reference chart for drawing free-body diagrams.
-- [Free-Body Diagram of a Beam](../../../scripts/plots/fundamentals_free_body_diagram/): turns a loaded, supported beam into its free-body diagram and solves the three planar equilibrium equations for the support reactions.
+- [Free-Body Diagram of a Beam](../../../scripts/plots/fundamentals_free_body_diagram/): solves and draws the crane, the beam and its internal forces.
+- [Support Reactions in 2D](../../../scripts/plots/fundamentals_support_reactions/): draws the chart of plane supports and the reactions that replace them.
 
 ## Exercises
 
-**Exercise 1.** Classify each planar beam as statically determinate, statically indeterminate (give the degree) or improperly constrained: (a) pin at one end, roller at the other; (b) fixed at one end, roller at the other; (c) pins at both ends; (d) three vertical rollers; (e) a pin at one end and a link at the other whose line of action passes through the pin.
+**Exercise 1.** Determinate, indeterminate or badly supported? (a) A pin at one end and a roller at the other. (b) Built in at one end, roller at the other. (c) Pins at both ends. (d) Three vertical rollers. (e) A pin at one end, and at the other a link that points straight at the pin.
 
 <details>
 <summary>Answer</summary>
 
-A planar rigid body has 3 equilibrium equations.
-
-(a) 2 + 1 = 3 unknowns, not parallel or concurrent: determinate.
-
-(b) 3 + 1 = 4 unknowns: indeterminate to the first degree.
-
-(c) 2 + 2 = 4 unknowns: indeterminate to the first degree; statics cannot separate the two horizontal reactions.
-
-(d) 3 unknowns, but all parallel: improperly constrained, no resistance to horizontal load.
-
-(e) 3 unknowns, but all three lines of action pass through the pin: improperly constrained, no resistance to rotation about the pin.
+(a) Three unknowns: determinate. (b) Four: indeterminate of degree 1. (c) Four: indeterminate of degree 1, since statics cannot tell the two horizontal forces apart. (d) Three, but all parallel: free to roll. (e) Three, but all through the pin: free to turn about it.
 
 </details>
 
-**Exercise 2.** A 6 m ladder weighing 200 N (acting at its midpoint) leans against a smooth vertical wall at $60^\circ$ to a rough floor. Draw the FBD, count the unknowns, and find all reactions and the minimum floor friction coefficient.
+**Exercise 2.** A 6 m ladder that weighs 200 N leans against a smooth wall at $60^\circ$ to a rough floor. Draw the diagram, find the reactions and the ratio of friction to normal force at the foot.
 
 <details>
 <summary>Answer</summary>
 
-Unknowns: the floor normal force $N_A$, the floor friction $F_A$, and the wall normal force $N_B$ (a smooth wall gives no friction). Three unknowns, three equations: determinate.
-
-Moments about the foot $A$:
-
-```math
-N_B(6\sin 60^\circ) = 200(3\cos 60^\circ) \implies N_B = 57.7 \text{ N}
-```
-
-Horizontal: $F_A = N_B = 57.7$ N. Vertical: $N_A = 200$ N. Minimum friction coefficient: $\mu_s = F_A/N_A = 0.289$.
+There are three unknowns: normal force $N$ and friction $F$ at the foot, and a horizontal push $P$ from the smooth wall. Moments about the foot: $P(6\sin 60^\circ) = 200(3\cos 60^\circ)$, so $P = 57.7$ N. Then $F = 57.7$ N and $N = 200$ N, and the ratio is 0.289.
 
 </details>
 
-**Exercise 3.** A 4 m cantilever is fixed at its left end $A$. It carries a uniform load of 3 kN/m over its full length and a 5 kN point load at the free end. Find the reactions at $A$.
+**Exercise 3.** A cantilever, 4 m long and built in at its left end, carries 3 kN/m over its whole length and 5 kN at its tip. Find the reactions, and then the moment in the middle.
 
 <details>
 <summary>Answer</summary>
 
-Replace the distributed load by a 12 kN resultant at 2 m.
+At the wall: $A_x = 0$, $A_y = 12 + 5 = 17$ kN, and the couple is $12(2) + 5(4) = 44$ kN·m counterclockwise.
 
-- $\sum F_x = 0$: $A_x = 0$.
-- $\sum F_y = 0$: $A_y = 12 + 5 = 17$ kN (upward).
-- $\sum M_A = 0$: $M_A - 12(2) - 5(4) = 0$, so $M_A = 44$ kN·m (counterclockwise).
+Cut in the middle and keep the right piece, on which no reaction acts: $M = -(6 \times 1 + 5 \times 2) = -16$ kN·m. Negative means that the top is stretched. Note that only 6 kN of the distributed load lies on this piece.
 
 </details>
 
-**Exercise 4.** For the pin-roller beam of the worked example, cut the beam at $x = 2$ m and at $x = 4$ m, and use the FBD of the left segment to find $N$, $V$ and $M$ at each section with the sign convention of this note.
+**Exercise 4.** An L-shaped frame is built in at $A$. It runs 4 m to the right and then 3 m up to $C$, where a horizontal force of 10 kN pushes to the right. Find the reactions. Where did the 4 m go?
 
 <details>
 <summary>Answer</summary>
 
-At $x = 2$ m the left segment carries only the pin reactions, $A_x = 10$ kN to the left and $A_y = 13.64$ kN up:
-
-```math
-N - 10 = 0 \implies N = 10 \text{ kN (tension)}, \qquad V = 13.64 \text{ kN}, \qquad M = 13.64(2) = 27.3 \text{ kN·m}
-```
-
-At $x = 4$ m the segment also carries the inclined load, whose 10 kN horizontal component cancels $A_x$:
-
-```math
-N = 0, \qquad 13.64 - 17.32 - V = 0 \implies V = -3.68 \text{ kN}, \qquad M = 13.64(4) - 17.32(1) = 37.2 \text{ kN·m}
-```
-
-The part of the beam between the pin and the load is in tension; beyond the load there is no axial force because the roller takes no horizontal force.
+$A_x = -10$ kN, $A_y = 0$, and $M_A = 10 \times 3 = 30$ kN·m counterclockwise. The line of the force is horizontal, 3 m above $A$. How far along that line it acts makes no difference to its moment.
 
 </details>
 
-**Exercise 5.** A horizontal boom $AB$ of length 3 m is pinned to a wall at $A$ and held by a cable from $B$ to point $C$ on the wall 2 m directly above $A$. A 10 kN load hangs from $B$; neglect the boom weight. Find the cable tension and the pin reactions, and explain the result using the two-force member concept.
+**Exercise 5.** A load of 50 kN hangs from a joint. One bar leaves the joint upwards to the left at $45^\circ$, another one horizontally to the right. Both are two-force members. Find their forces from the free-body diagram of the joint.
 
 <details>
 <summary>Answer</summary>
 
-The cable makes angle $\theta = \tan^{-1}(2/3) = 33.7^\circ$ with the boom, so $\sin\theta = 0.555$.
-
-Moments about $A$: $T\sin\theta(3) = 10(3)$, so $T = 18.0$ kN.
-
-Horizontal: $A_x = T\cos\theta = 15.0$ kN (pushing the boom away from the wall). Vertical: $A_y = 10 - T\sin\theta = 0$.
-
-The cable and the load both act at $B$, so the boom is loaded only at its two ends: it is a two-force member, and the reaction at $A$ must act along the boom. That is why $A_y = 0$. The boom is in 15 kN compression.
+Draw both bars pulling away from the joint. Vertically $S_1\sin 45^\circ = 50$, so $S_1 = 70.7$ kN. Horizontally $S_2 = S_1\cos 45^\circ = 50.0$ kN. Both are positive: both bars are in tension.
 
 </details>
 

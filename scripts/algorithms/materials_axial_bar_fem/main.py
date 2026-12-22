@@ -6,7 +6,8 @@ compared with the hand solution from equilibrium plus compatibility, for the
 force alone, the temperature change alone and both together (superposition).
 A tapered bar under an end load checks the deformation integral
 delta = int N/(E A) dx: with constant-area elements the tip displacement
-converges to the closed form at second order.
+converges to the closed form at second order. Two more figures show a long cable
+under its own weight and the stress waves in a rod struck by a falling mass.
 """
 
 import sys
@@ -17,8 +18,9 @@ import numpy as np
 from matplotlib.patches import Rectangle
 
 # Allow execution with `python main.py` from any working directory.
-sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from _common import create_parser, finish_figures  # noqa: E402
+sys.path.append(str(Path(__file__).resolve().parents[2]))
+from _common import create_parser, finish_figures
+from _plotting import C, use_note_style
 
 # Two-material bar between rigid walls: (length m, area m^2, E Pa, alpha 1/K)
 STEEL = (0.40, 600e-6, 200e9, 12e-6)
@@ -33,6 +35,13 @@ TAPER_W0, TAPER_W1 = 0.060, 0.020  # width at the root and at the tip (m)
 TAPER_T = 0.010  # thickness (m)
 TAPER_E = 200e9  # (Pa)
 TAPER_LOAD = 20e3  # (N)
+
+E_STEEL = 200e9  # (Pa)
+RHO_STEEL = 7850.0  # (kg/m^3)
+GRAVITY = 9.81  # (m/s^2)
+CABLE_AREA = 500e-6  # steel area of the hanging cable (m^2)
+ROD_LENGTH = 2.0  # rod struck by a falling mass (m)
+ROD_AREA = np.pi * 0.020**2 / 4  # 20 mm diameter (m^2)
 
 
 def build_mesh(segments, per_segment=ELEMENTS_PER_SEGMENT):
@@ -99,7 +108,10 @@ def taper_exact(
     load=TAPER_LOAD,
 ):
     """Return the exact tip displacement P/E int_0^L dx/A(x) of the tapered bar (m)."""
-    return load * length / (modulus * t * (w0 - w1)) * np.log(w0 / w1)
+    # ln(w0/w1)/(w0 - w1), written so that it tends to 1/w1 for a bar without taper
+    x = (w0 - w1) / w1
+    mean_inverse = (np.log1p(x) / x if x != 0 else 1.0) / w1
+    return load * length / (modulus * t) * mean_inverse
 
 
 def taper_fem(
@@ -126,156 +138,210 @@ def strain_energy(x, ea, u):
     return float(np.sum(axial**2 * length / (2.0 * ea)))
 
 
+def hanging_cable(y, payload=0.0, length=1000.0, area=CABLE_AREA):
+    """Return (stress in Pa, displacement in m) at depth y of a hanging steel cable."""
+    y = np.asarray(y, dtype=float)
+    weight = RHO_STEEL * GRAVITY
+    stress = weight * (length - y) + payload / area
+    moved = (weight * (length * y - y**2 / 2) + payload * y / area) / E_STEEL
+    return stress, moved
+
+
+def impact_energy(mass, height, length=ROD_LENGTH, area=ROD_AREA):
+    """Peak stress (Pa) when a mass falls on a massless rod: energy balance."""
+    static = mass * GRAVITY / area
+    delta = static * length / E_STEEL
+    return static * (1.0 + np.sqrt(1.0 + 2.0 * height / delta))
+
+
+def impact_waves(mass, height, length=ROD_LENGTH, area=ROD_AREA, cells=400, trips=8):
+    """Stress history at the fixed end of an elastic rod with its own mass.
+
+    The mass sticks to the free end, x = 0, and the other end is held. On a grid
+    with dx = c dt the leapfrog scheme for the wave equation has no error in the
+    rod; the equation of motion of the mass is the boundary condition. Returns the
+    times (s) and the stress (Pa, positive when the falling mass stretches the rod).
+    """
+    c = np.sqrt(E_STEEL / RHO_STEEL)
+    dx = length / cells
+    dt = dx / c
+    ea = E_STEEL * area
+    lumped = mass + 0.5 * RHO_STEEL * area * dx
+    speed = np.sqrt(2.0 * GRAVITY * height) * mass / lumped
+    old = np.zeros(cells + 1)
+    now = np.zeros(cells + 1)
+    now[0] = speed * dt + 0.5 * mass * GRAVITY / lumped * dt**2
+    steps = trips * cells
+    stress = np.zeros(steps + 1)
+    for k in range(1, steps + 1):
+        new = np.zeros(cells + 1)
+        new[1:-1] = now[2:] + now[:-2] - old[1:-1]
+        force = mass * GRAVITY - ea * (now[0] - now[1]) / dx
+        new[0] = 2 * now[0] - old[0] + dt**2 * force / lumped
+        old, now = now, new
+        stress[k] = E_STEEL * now[-2] / dx
+    return dt * np.arange(1, steps + 2), stress
+
+
+def bar_cases():
+    """Solve the bar between walls for the force, the heating and both."""
+    x, ea, alpha = build_mesh([STEEL, ALUMINIUM])
+    area = np.repeat([STEEL[1], ALUMINIUM[1]], ELEMENTS_PER_SEGMENT)
+    for name, load, dt in (
+        ("force only", LOAD_B, 0.0),
+        ("heating only", 0.0, DELTA_T),
+        ("both", LOAD_B, DELTA_T),
+    ):
+        u, axial, _ = solve_bar(x, ea, alpha, dt, {ELEMENTS_PER_SEGMENT: load})
+        yield name, x, u, axial / area
+
+
 def draw_bar(ax):
     """Sketch the two-material bar between walls."""
     l1, l2 = STEEL[0], ALUMINIUM[0]
-    h1, h2 = 0.06, 0.075
-    ax.add_patch(Rectangle((0, -h1 / 2), l1, h1, facecolor="0.7", edgecolor="k"))
-    ax.add_patch(Rectangle((l1, -h2 / 2), l2, h2, facecolor="#cfe0f0", edgecolor="k"))
-    for xw in (0.0, l1 + l2):
+    h1, h2 = 0.06, 0.09
+    ax.add_patch(Rectangle((0, -h1 / 2), l1, h1, facecolor=C.light, edgecolor=C.ink))
+    ax.add_patch(Rectangle((l1, -h2 / 2), l2, h2, facecolor="#dcebfb", edgecolor=C.ink))
+    for xw in (-0.02, l1 + l2):
         ax.add_patch(
-            Rectangle(
-                (xw - 0.02 if xw == 0 else xw, -0.07),
-                0.02,
-                0.14,
-                facecolor="none",
-                edgecolor="k",
-                hatch="////",
-            )
+            Rectangle((xw, -0.08), 0.02, 0.16, fc="none", ec=C.gray, hatch="////")
         )
-    ax.annotate(
-        "",
-        xy=(l1 + 0.12, 0.055),
-        xytext=(l1, 0.055),
-        arrowprops={"arrowstyle": "-|>", "color": "tab:red", "lw": 2},
-    )
-    ax.text(
-        l1 + 0.06,
-        0.062,
-        f"P = {LOAD_B / 1e3:.0f} kN",
-        color="tab:red",
-        ha="center",
-        va="bottom",
-        fontsize=10,
-    )
-    ax.text(
-        l1 / 2,
-        0,
-        f"steel\nA = {STEEL[1] * 1e6:.0f} mm$^2$",
-        ha="center",
-        va="center",
-        fontsize=10,
-    )
-    ax.text(
-        l1 + l2 / 2,
-        0,
-        f"aluminium\nA = {ALUMINIUM[1] * 1e6:.0f} mm$^2$",
-        ha="center",
-        va="center",
-        fontsize=10,
-    )
+    style = {"arrowstyle": "-|>", "color": C.red, "lw": 2.4, "mutation_scale": 16}
+    ax.annotate("", xy=(l1 + 0.14, 0.07), xytext=(l1, 0.07), arrowprops=style)
+    ax.text(l1 + 0.15, 0.07, f"{LOAD_B / 1e3:.0f} kN", color=C.red, va="center")
+    ax.text(l1 / 2, 0, "steel", ha="center", va="center")
+    ax.text(l1 + l2 / 2, 0, "aluminium", ha="center", va="center")
     for xp, name in ((0, "A"), (l1, "B"), (l1 + l2, "C")):
-        ax.text(xp, -0.08, name, ha="center", va="top", fontsize=11)
-    ax.text(
-        0.35,
-        -0.115,
-        rf"whole bar heated by $\Delta T$ = {DELTA_T:.0f} K",
-        ha="center",
-        fontsize=10,
-    )
-    ax.set(
-        xlim=(-0.05, 0.75),
-        ylim=(-0.135, 0.095),
-        aspect="equal",
-        title="Bar fixed between rigid walls",
-    )
+        ax.text(xp, -0.1, name, ha="center", va="top")
+    ax.set(xlim=(-0.05, 0.75), ylim=(-0.14, 0.1), aspect="equal")
+    ax.set_title(f"Held between walls, heated by {DELTA_T:.0f} K")
     ax.set_axis_off()
 
 
 def make_figure():
-    """Draw the bar, its displacement and stress for three load cases, and the taper study."""
-    fig, axes = plt.subplots(2, 2, figsize=(13, 9))
-    sketch, disp, stress, conv = axes.ravel()
+    """The bar between walls: sketch, stress, displacement, and the taper study."""
+    fig, axes = plt.subplots(2, 2, figsize=(12, 7.6))
+    (sketch, stress), (disp, conv) = axes
     draw_bar(sketch)
-
-    x, ea, alpha = build_mesh([STEEL, ALUMINIUM])
-    joint = ELEMENTS_PER_SEGMENT
-    area = np.repeat([STEEL[1], ALUMINIUM[1]], ELEMENTS_PER_SEGMENT)
-    cases = [
-        ("force only", LOAD_B, 0.0, "tab:blue", "--", 3.0),
-        ("temperature only", 0.0, DELTA_T, "tab:orange", "-", 1.5),
-        ("both", LOAD_B, DELTA_T, "tab:green", "-", 1.5),
-    ]
-    for name, load, dt, color, style, width in cases:
-        u, axial, _ = solve_bar(x, ea, alpha, dt, {joint: load})
-        n_ab, n_bc, u_b = hand_solution(load, dt)
-        disp.plot(
-            x,
-            u * 1e3,
-            marker="o",
-            ms=3,
-            ls=style,
-            lw=width,
-            color=color,
-            label=f"{name}, FE",
-        )
-        disp.plot(STEEL[0], u_b * 1e3, "s", mfc="none", mec="k", ms=9)
-        sig = axial / area / 1e6
-        stress.step(
-            x,
-            np.append(sig, sig[-1]),
-            where="post",
-            color=color,
-            lw=2,
-            label=f"{name}: {n_ab / STEEL[1] / 1e6:.1f} / {n_bc / ALUMINIUM[1] / 1e6:.1f}"
-            " MPa",
-        )
-    disp.plot([], [], "s", mfc="none", mec="k", label="hand solution $u_B$")
-    disp.set(
-        xlabel="$x$ (m)",
-        ylabel="displacement $u$ (mm)",
-        title="Axial displacement (FE nodes and hand solution)",
-    )
-    disp.legend(fontsize=10)
-    stress.axhline(0.0, color="0.4", lw=0.8)
-    stress.axvline(STEEL[0], color="0.6", lw=0.8, ls=":")
+    colors = (C.blue, C.orange, C.aqua)
+    offsets = ((0.02, 6), (0.02, 6), (0.02, -17))
+    for (name, x, u, sigma), color, (dx, dy) in zip(bar_cases(), colors, offsets):
+        disp.plot(x, 1e3 * u, color=color, label=name, lw=4 if color == C.blue else 2)
+        stress.step(x, np.append(sigma, sigma[-1]) / 1e6, where="post", color=color)
+        for position, value in ((dx, sigma[0]), (STEEL[0] + dx, sigma[-1])):
+            stress.annotate(
+                f"{name}: {value / 1e6:.1f}"
+                if position == dx
+                else f"{value / 1e6:.1f}",
+                (position, value / 1e6),
+                (0, dy),
+                textcoords="offset points",
+                color=color,
+            )
+    stress.axhline(0.0, color=C.gray, lw=1)
     stress.set(
-        ylim=(-90, 100),
-        xlabel="$x$ (m)",
-        ylabel=r"axial stress $\sigma = N/A$ (MPa)",
-        title="Stress in AB / BC (tension positive)",
+        ylim=(-100, 85),
+        xlabel="position $x$ [m]",
+        ylabel="stress [MPa], tension positive",
+        title="The two loads simply add",
     )
-    stress.legend(fontsize=10, loc="upper right")
-
+    disp.set(
+        xlabel="position $x$ [m]",
+        ylabel="displacement [mm]",
+        title="Heating alone hardly moves the joint",
+    )
+    disp.legend()
     exact = taper_exact()
     counts = np.array([1, 2, 4, 8, 16, 32, 64])
     errors = np.array([abs(taper_fem(m) - exact) / exact for m in counts])
-    conv.loglog(
-        counts, errors, "o-", color="tab:purple", lw=2, label="FE, midpoint area"
-    )
-    conv.loglog(
-        counts,
-        errors[0] * (counts / counts[0]) ** -2.0,
-        "--",
-        color="0.4",
-        label="slope $-2$",
-    )
+    conv.loglog(counts, 100 * errors, "o-", color=C.violet)
+    conv.loglog(counts, 9.0 / counts**2.0, "--", color=C.gray, lw=1.2)
+    conv.text(2.6, 0.15, "slope $-2$", color=C.gray)
     conv.set(
-        xlabel="number of elements",
-        ylabel=r"relative error in tip displacement",
-        title=rf"Tapered bar: exact $\delta$ = {exact * 1e3:.4f} mm",
+        xlabel="number of elements in the tapered bar",
+        ylabel="error of the elongation [%]",
+        title="Tapered bar as a staircase of straight ones",
     )
-    conv.legend(fontsize=10)
-    for ax in (disp, stress, conv):
-        ax.grid(True, which="both", lw=0.5, alpha=0.5)
+    conv.set_xticks(counts, counts)
+    conv.minorticks_off()
+    fig.tight_layout()
+    return fig
+
+
+def plot_cable(payload=40e3):
+    """Stress and displacement along a 1000 m cable, empty and loaded."""
+    y = np.linspace(0, 1000, 200)
+    fig, (left, right) = plt.subplots(1, 2, figsize=(10, 4.8), sharey=True)
+    for load, color, label in (
+        (0.0, C.blue, "own weight"),
+        (payload, C.orange, f"with {payload / 1e3:.0f} kN at the end"),
+    ):
+        stress, moved = hanging_cable(y, load)
+        left.plot(stress / 1e6, y, color=color, label=label)
+        right.plot(moved, y, color=color)
+        left.plot(stress[0] / 1e6, 0, "o", color=color, ms=8, clip_on=False)
+        right.plot(moved[-1], 1000, "o", color=color, ms=8, clip_on=False)
+        right.annotate(
+            f"{moved[-1]:.2f} m",
+            (moved[-1], 1000),
+            (-22, 10),
+            textcoords="offset points",
+            ha="right",
+        )
+        left.annotate(
+            f"{stress[0] / 1e6:.0f} MPa",
+            (stress[0] / 1e6, 0),
+            (12, -5),
+            textcoords="offset points",
+            ha="left",
+        )
+    left.set(
+        ylabel="depth below the winch [m]",
+        xlabel="stress [MPa]",
+        ylim=(1000, 0),
+        xlim=(0, 200),
+        title="Stress is largest at the top",
+    )
+    right.set(xlabel="downward displacement [m]", title="Stretch adds up on the way")
+    right.set_xlim(0, None)
+    left.legend(loc="upper center", bbox_to_anchor=(0.5, -0.17), ncol=2, fontsize=10)
+    fig.tight_layout()
+    return fig
+
+
+def plot_impact(mass=10.0, height=0.05):
+    """Stress at the fixed end after an impact, against the energy estimate."""
+    time, stress = impact_waves(mass, height)
+    estimate = impact_energy(mass, height)
+    fig, ax = plt.subplots(figsize=(8.6, 4.4))
+    ax.plot(1e3 * time, stress / 1e6)
+    ax.axhline(estimate / 1e6, color=C.orange, ls="--")
+    ax.text(
+        1.45, estimate / 1e6 + 14, "energy estimate, rod without mass", color=C.orange
+    )
+    peak = np.argmax(stress)
+    ax.plot(1e3 * time[peak], stress[peak] / 1e6, "o", color=C.red, ms=8)
+    ax.annotate(
+        f"{stress[peak] / 1e6:.0f} MPa",
+        (1e3 * time[peak], stress[peak] / 1e6),
+        (8, 0),
+        textcoords="offset points",
+        color=C.red,
+    )
+    ax.axhline(0, color=C.gray, lw=1)
+    ax.set(
+        xlabel="time after the impact [ms]",
+        ylabel="stress at the fixed end [MPa]",
+        ylim=(None, 125),
+        title="A stress wave in the rod exceeds the simple estimate",
+    )
     fig.tight_layout()
     return fig
 
 
 def main(argv=None):
-    parser = create_parser(__doc__)
-    args = parser.parse_args(argv)
-
+    args = create_parser(__doc__).parse_args(argv)
+    use_note_style()
     x, ea, alpha = build_mesh([STEEL, ALUMINIUM])
     for name, load, dt in (
         ("force only", LOAD_B, 0.0),
@@ -301,12 +367,17 @@ def main(argv=None):
             f"tapered bar, {m:2d} elements: tip = {taper_fem(m) * 1e3:.5f} mm "
             f"(exact {exact * 1e3:.5f} mm)"
         )
-
-    finish_figures(
-        {"materials_axial_bar_fem.png": make_figure()},
-        output=args.output,
-        show=not args.no_show,
+    time, stress = impact_waves(10.0, 0.05)
+    print(
+        f"impact of 10 kg from 50 mm: energy estimate {impact_energy(10, 0.05) / 1e6:.1f}"
+        f" MPa, waves {stress.max() / 1e6:.1f} MPa at {1e3 * time[stress.argmax()]:.2f} ms"
     )
+    figures = {
+        "materials_axial_bar_fem.png": make_figure(),
+        "materials_hanging_cable.png": plot_cable(),
+        "materials_rod_impact.png": plot_impact(),
+    }
+    finish_figures(figures, output=args.output, show=not args.no_show)
 
 
 if __name__ == "__main__":

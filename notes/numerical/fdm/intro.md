@@ -1,215 +1,219 @@
 # Finite Difference Method
 
-The finite difference method (FDM) replaces the derivatives in a differential equation by difference quotients of the unknown at the points of a grid. Each grid point then contributes one algebraic equation, and the differential problem becomes a system of linear or nonlinear equations for the nodal values. The method is the most direct of the discretization techniques and the easiest to analyse, which is why the vocabulary used for every other method (truncation error, order of accuracy, consistency, stability) is introduced with it.
+A derivative is defined by a limit: take two points on a curve, draw the chord through them, and let the points move together. A computer cannot take the limit. It stores a function as a list of numbers, one for each point of a grid, and between neighbouring points there is nothing. The finite difference method accepts this and simply stops before the limit. It uses the chord in place of the tangent.
 
-In CFD the FDM is used on structured grids: rectangular or mapped domains, spectral and compact schemes for direct numerical simulation, and the time-stepping parts of almost every solver. Unstructured industrial solvers use the [finite volume method](../fvm/intro.md) instead, but its face interpolations and gradients are finite differences in disguise. This note derives the basic formulas, assembles a boundary-value problem, and points to the stability theory. The systematic construction of arbitrary stencils, compact schemes and the modified-wavenumber analysis are in [Systematic Finite-Difference Discretization](./discretization.md).
+Everything else in this note follows from that one decision. How wrong is the chord? What happens when a whole differential equation is rewritten with chords? And why can a rewriting that looks perfectly reasonable produce an answer that is useless? The questions are the same for every other discretization method, but here they can be answered with pencil and paper.
 
-## Problem Statement
+## A Slope from Three Numbers
 
-Given a linear differential operator $\mathcal{L}$, a source $f$ and boundary conditions on a domain $\Omega$, find $\phi$ with
-
-$$
-\mathcal{L}\phi = f \quad \text{in } \Omega
-$$
-
-The model problem used below is the 1D Poisson equation
+Suppose we know $\phi = \sin x$ only at $x = 0.5$, $1$ and $1.5$, where it is $0.4794$, $0.8415$ and $0.9975$. What is its slope at $x = 1$? There are three natural answers, depending on which two points we connect:
 
 $$
--\frac{d^2\phi}{dx^2} = f(x), \quad 0 < x < 1,
-\qquad \phi(0) = \phi_L, \quad \phi(1) = \phi_R
+\text{forward:}\ \frac{0.9975 - 0.8415}{0.5} = 0.312,
+\qquad \text{backward:}\ \frac{0.8415 - 0.4794}{0.5} = 0.724,
+\qquad \text{central:}\ \frac{0.9975 - 0.4794}{1} = 0.518
 $$
 
-and its 2D and time-dependent analogues. The finite difference solution is a grid function $\phi_i \approx \phi(x_i)$ that satisfies a discrete equation $\mathcal{L}_h\phi_h = f_h$ at every interior node. The problem is solved when the global error
+![The curve sin x with its tangent at x = 1 and the forward, backward and central chords](../../../scripts/algorithms/finite_difference_stencils/finite_difference_secants.png)
 
-```math
-e_h = \max_i |\phi_i - \phi(x_i)|
-```
+The exact slope is $\cos 1 = 0.540$. The forward chord is too flat, because the curve bends down on its way to the right. The backward chord is too steep for the same reason. The central chord skips the point in the middle, yet it is almost parallel to the tangent: the two errors nearly cancel.
 
-falls below a tolerance and decreases as $O(h^p)$ under grid refinement, with $p$ the formal order of the scheme. The difficulties are:
+A Taylor series shows how nearly. Let the grid points be $x_i = ih$, a distance $h$ apart, and write $\phi_i$ for the value at $x_i$. The neighbours of point $i$ are
 
-- choosing difference formulas whose error vanishes fast enough as $h \to 0$ without losing stability;
-- imposing boundary conditions, especially derivative conditions and curved boundaries, without degrading the order;
-- solving the resulting large sparse systems, whose condition number grows like $h^{-2}$;
-- for time-dependent problems, choosing $\Delta t$ so that errors do not grow from step to step.
+$$
+\phi_{i\pm1} = \phi_i \pm h\phi'_i + \frac{h^2}{2}\phi''_i \pm \frac{h^3}{6}\phi'''_i +
+\frac{h^4}{24}\phi''''_i \pm \dots
+$$
 
-## Grids and Grid Functions
+Solve the upper version for $\phi'_i$ and the forward difference appears, together with its error. The lower version gives the backward difference. Subtracting the two removes the term with $\phi''$, the one responsible for the bending, and gives the central difference:
 
-A uniform 1D grid on $[0, L]$ has nodes $x_i = ih$, $i = 0, \dots, N$, with spacing $h = \Delta x = L/N$. A grid function assigns a value $\phi_i$ to every node. In 2D the nodes are $(x_i, y_j) = (i\Delta x, j\Delta y)$ with values $\phi_{i,j}$, and in time-dependent problems a superscript gives the time level, $\phi_i^n \approx \phi(x_i, t^n)$ with $t^n = n\Delta t$.
+$$
+\frac{\phi_{i+1} - \phi_i}{h} = \phi'_i + \frac{h}{2}\phi''_i + \dots,
+\qquad \frac{\phi_i - \phi_{i-1}}{h} = \phi'_i - \frac{h}{2}\phi''_i + \dots
+$$
 
-The values $\phi_0$ and $\phi_N$ on a Dirichlet boundary are known. The unknowns are the interior values $\phi_1, \dots, \phi_{N-1}$, and every interior node needs one equation.
+$$
+\frac{\phi_{i+1} - \phi_{i-1}}{2h} = \phi'_i + \frac{h^2}{6}\phi'''_i + \dots
+$$
 
-## Difference Quotients From Taylor Series
+What is left over when the exact solution is put into the formula is called the **truncation error** $\tau$. If it shrinks like $h^p$ the formula is of **order** $p$. The forward and backward differences are first order, the central difference is second order. Halving $h$ should therefore halve the first two errors and quarter the third:
 
-Expanding the neighbours of $x_i$ in Taylor series about $x_i$ gives
+| $h$ | forward error | backward error | central error |
+| --- | --: | --: | --: |
+| $0.5$ | $-0.2283$ | $0.1838$ | $-0.02223$ |
+| $0.25$ | $-0.1102$ | $0.0990$ | $-0.00561$ |
+| $0.125$ | $-0.0539$ | $0.0511$ | $-0.00141$ |
 
-```math
-\phi_{i\pm1} = \phi_i \pm h\phi'_i + \frac{h^2}{2}\phi''_i \pm \frac{h^3}{6}\phi'''_i + \frac{h^4}{24}\phi''''_i \pm \dots
-```
+The leading terms do more than give the order. For $h = 0.25$ they predict $-\frac{h}{2}\sin 1 = -0.1052$ and $-\frac{h^2}{6}\cos 1 = -0.00563$, close to what the table shows.
 
-Solving the "+" expansion for $\phi'_i$ gives the forward difference, the "−" expansion the backward difference, and subtracting the two the central difference:
+Adding the two Taylor series instead of subtracting them removes the odd derivatives. What remains is a formula for the second derivative, the one that diffusion and viscosity need:
 
-```math
-\frac{\phi_{i+1} - \phi_i}{h} = \phi'_i + \frac{h}{2}\phi''_i + O(h^2),
-\qquad
-\frac{\phi_i - \phi_{i-1}}{h} = \phi'_i - \frac{h}{2}\phi''_i + O(h^2),
-\qquad
-\frac{\phi_{i+1} - \phi_{i-1}}{2h} = \phi'_i + \frac{h^2}{6}\phi'''_i + O(h^4)
-```
+$$
+\frac{\phi_{i+1} - 2\phi_i + \phi_{i-1}}{h^2} = \phi''_i + \frac{h^2}{12}\phi''''_i +
+\dots
+$$
 
-Adding the two expansions cancels the odd derivatives and gives the three-point second derivative,
-
-```math
-\frac{\phi_{i+1} - 2\phi_i + \phi_{i-1}}{h^2} = \phi''_i + \frac{h^2}{12}\phi''''_i + O(h^4)
-```
-
-The difference between a difference quotient and the derivative it replaces, evaluated on the exact solution, is the **truncation error** $\tau$. A formula is of order $p$ when $\tau = O(h^p)$. The leading term also tells which derivative of the solution controls the error, which is why central differences are exact for quadratics and the three-point second derivative is exact for cubics.
-
-| Approximation | Formula | Leading truncation error | Order |
-| --- | --- | --- | --- |
-| Forward, $\phi'$ | $(\phi_{i+1} - \phi_i)/h$ | $\tfrac{h}{2}\phi''$ | 1 |
-| Backward, $\phi'$ | $(\phi_i - \phi_{i-1})/h$ | $-\tfrac{h}{2}\phi''$ | 1 |
-| Central, $\phi'$ | $(\phi_{i+1} - \phi_{i-1})/(2h)$ | $\tfrac{h^2}{6}\phi'''$ | 2 |
-| One-sided, $\phi'$ | $(3\phi_i - 4\phi_{i-1} + \phi_{i-2})/(2h)$ | $-\tfrac{h^2}{3}\phi'''$ | 2 |
-| Central, $\phi'$ | $(-\phi_{i+2} + 8\phi_{i+1} - 8\phi_{i-1} + \phi_{i-2})/(12h)$ | $-\tfrac{h^4}{30}\phi^{(5)}$ | 4 |
-| Central, $\phi''$ | $(\phi_{i+1} - 2\phi_i + \phi_{i-1})/h^2$ | $\tfrac{h^2}{12}\phi''''$ | 2 |
-
-The one-sided second-order formula is the one used at a boundary, where there is no neighbour on one side. The general recipe behind the table, valid for any set of points and any derivative, is in [Systematic Finite-Difference Discretization](./discretization.md#the-method-of-undetermined-coefficients).
+At the edge of a grid there is no neighbour on one side. A second-order slope is still possible if a third point is used, for instance $(3\phi_i - 4\phi_{i-1} + \phi_{i-2})/(2h)$, with the error $-\frac{h^2}{3}\phi'''$. How to find such formulas for any set of points is the subject of [Systematic Finite-Difference Discretization](./discretization.md).
 
 ### Truncation Error Against Round-Off
 
-The order of a formula is only visible over a range of $h$. As $h$ shrinks, the truncation error falls like $h^p$, but the samples $\phi_{i\pm1}$ become nearly equal and their difference loses digits: the rounding error of about $`\epsilon_{\mathrm{mach}}|\phi|`$ in each sample is divided by $h$. The total error of a first-derivative formula is roughly
+If a smaller $h$ is better, why not take $h = 10^{-14}$? Because a computer rounds. In double precision every stored value carries a relative error of about $\epsilon_{\mathrm{mach}} = 2.2\times10^{-16}$. When the two samples are almost equal, their difference keeps only the last few digits, and dividing by the tiny $h$ magnifies the error in them. The total error is roughly
+
+$$
+E(h) \approx C h^p + \frac{\epsilon_{\mathrm{mach}}|\phi|}{h}
+$$
+
+which is smallest near $h \sim \epsilon_{\mathrm{mach}}^{1/(p+1)}$.
+
+![Error of three difference formulas for spacings from 1 down to 1e-14](../../../scripts/algorithms/finite_difference_stencils/finite_difference_round_off.png)
+
+The figure shows this for the slope of $e^{\sin x}$ at $x = 1$. Read it from right to left. The errors first fall along straight lines whose slopes are the orders $1$, $2$ and $4$. Then each line meets the dotted one and turns round. The best the forward difference can do is $9.5\times10^{-9}$, at $h = 10^{-8}$. Half of the sixteen digits are lost no matter what we do. The fourth-order formula reaches $3.2\times10^{-13}$, and at a much larger $h$.
+
+A flow solver rarely gets near this limit, because its grid is far too coarse. The limit matters when a derivative of a computed result is taken, such as the change of drag with angle of attack, since an incompletely converged solution has far more noise in it than $10^{-16}$ (Exercise 3).
+
+## A Whole Equation on Five Points
+
+Now the unknown is a function. Take the one-dimensional Poisson problem
+
+$$
+-\frac{d^2\phi}{dx^2} = \pi^2 \sin \pi x,
+\qquad \phi(0) = \phi(1) = 0
+$$
+
+It describes, for example, the steady temperature in a wall that is heated from within and kept cold at both faces. The exact solution is $\phi = \sin\pi x$.
+
+Five points, $h = 1/4$, leave three unknowns. At each of them the second derivative is replaced by the three-point formula, multiplied here by $h^2 = 1/16$:
 
 ```math
-E(h) \approx C h^p + \frac{\epsilon_{\mathrm{mach}}|\phi|}{h},
-\qquad
-h_{\mathrm{opt}} \sim \epsilon_{\mathrm{mach}}^{1/(p+1)}
-```
-
-with $`\epsilon_{\mathrm{mach}} = 2.2 \times 10^{-16}`$ in double precision. A forward difference cannot be more accurate than about $10^{-8}$, whatever $h$ is used. In a PDE solve on realistic grids $h$ is far above $h_{\mathrm{opt}}$ and truncation error dominates, but the floor matters when derivatives are computed by finite differences for Jacobians or sensitivities.
-
-![Error of finite-difference derivatives against h, and modified wavenumbers](../../../scripts/algorithms/finite_difference_stencils/finite_difference_stencils.png)
-
-Panel (a) shows the error in $f'(1)$ for $f = e^{\sin x}$: each formula follows the slope of its order on the right and meets the rising round-off line on the left. The forward difference bottoms out at $9.5 \times 10^{-9}$ for $h = 10^{-8}$, the second-order central difference at $1.1 \times 10^{-11}$ for $h \approx 3 \times 10^{-6}$, and the fourth-order one at $3.2 \times 10^{-13}$ for $h \approx 3 \times 10^{-4}$. Panels (b) and (c) are discussed in [Systematic Finite-Difference Discretization](./discretization.md#modified-wavenumber-analysis).
-
-## A 1D Boundary-Value Problem
-
-Replacing $-\phi''$ by the three-point formula at every interior node of the model problem gives
-
-```math
-\frac{-\phi_{i-1} + 2\phi_i - \phi_{i+1}}{h^2} = f_i, \qquad i = 1, \dots, N-1
-```
-
-The boundary values $\phi_0 = \phi_L$ and $\phi_N = \phi_R$ are known, so they move to the right-hand side of the first and last equations. In matrix form,
-
-```math
-\frac{1}{h^2}
-\begin{pmatrix}
-2 & -1 & & & \\
--1 & 2 & -1 & & \\
- & \ddots & \ddots & \ddots & \\
- & & -1 & 2 & -1 \\
- & & & -1 & 2
-\end{pmatrix}
-\begin{pmatrix} \phi_1 \\ \phi_2 \\ \vdots \\ \phi_{N-2} \\ \phi_{N-1} \end{pmatrix}
-=
-\begin{pmatrix} f_1 + \phi_L/h^2 \\ f_2 \\ \vdots \\ f_{N-2} \\ f_{N-1} + \phi_R/h^2 \end{pmatrix}
-```
-
-The matrix $A$ is tridiagonal, symmetric and positive definite, and the system is solved in $O(N)$ operations by the Thomas algorithm (Gaussian elimination without fill-in). Its eigenvalues are $`\lambda_k = (4/h^2)\sin^2(k\pi h/2)`$, $k = 1, \dots, N-1$, so the condition number is
-
-```math
-\kappa(A) = \frac{\lambda_{N-1}}{\lambda_1} \approx \frac{4}{\pi^2 h^2}
-```
-
-This $h^{-2}$ growth is why iterative solvers slow down on fine grids; see [Direct and Iterative Solvers](../cfd/direct_and_iterative_solvers.md).
-
-### Worked Example
-
-Take $f = \pi^2\sin(\pi x)$ with $\phi_L = \phi_R = 0$, whose exact solution is $\phi = \sin(\pi x)$. With $N = 4$ ($h = 1/4$) there are three unknowns:
-
-```math
-16\begin{pmatrix} 2 & -1 & 0 \\ -1 & 2 & -1 \\ 0 & -1 & 2 \end{pmatrix}
+\begin{pmatrix} 2 & -1 & 0 \\ -1 & 2 & -1 \\ 0 & -1 & 2 \end{pmatrix}
 \begin{pmatrix} \phi_1 \\ \phi_2 \\ \phi_3 \end{pmatrix}
-= \pi^2\begin{pmatrix} 0.7071 \\ 1 \\ 0.7071 \end{pmatrix}
+= \frac{\pi^2}{16}\begin{pmatrix} \sin(\pi/4) \\ 1 \\ \sin(3\pi/4) \end{pmatrix}
+= \begin{pmatrix} 0.4362 \\ 0.6169 \\ 0.4362 \end{pmatrix}
 ```
 
-The solution is $(\phi_1, \phi_2, \phi_3) = (0.7446, 1.0530, 0.7446)$, against the exact $(0.7071, 1, 0.7071)$. Because $\sin(\pi x_i)$ is an eigenvector of the discrete operator, the discrete solution is the exact one multiplied by $`\pi^2 h^2/(4\sin^2(\pi h/2)) = 1.0530`$. The maximum error falls from $5.30 \times 10^{-2}$ ($N = 4$) to $1.30 \times 10^{-2}$ ($N = 8$), $3.22 \times 10^{-3}$ ($N = 16$) and $8.04 \times 10^{-4}$ ($N = 32$): a factor of 4 per halving of $h$, as expected for a second-order scheme.
+The differential equation has become three linear equations. By symmetry $\phi_3 = \phi_1$. The first row then says $2\phi_1 - \phi_2 = 0.4362$ and the second $2\phi_2 - 2\phi_1 = 0.6169$. Adding them gives
 
-### Derivative Boundary Conditions
+$$
+\phi_2 = 1.0530,
+\qquad \phi_1 = \phi_3 = 0.7446
+$$
 
-A Neumann condition $\phi'(1) = g$ makes $\phi_N$ an unknown. Two treatments keep second order:
+against the exact $1$ and $0.7071$. Five points give the peak to about 5%. With $h = 1/8$, $1/16$ and $1/32$ the error at the peak is $1.30\times10^{-2}$, $3.22\times10^{-3}$ and $8.04\times10^{-4}$, a quarter each time.
 
-1. Add a ghost node $x_{N+1}$, impose $(\phi_{N+1} - \phi_{N-1})/(2h) = g$, and use the interior equation at $i = N$. Eliminating $\phi_{N+1}$ gives $(2\phi_N - 2\phi_{N-1})/h^2 = f_N + 2g/h$.
-2. Use the one-sided formula $(3\phi_N - 4\phi_{N-1} + \phi_{N-2})/(2h) = g$ as the last equation. This breaks the symmetry and the tridiagonal structure of $A$ slightly.
+On a larger grid the matrix keeps its pattern: twos on the diagonal, minus ones beside it, zeros elsewhere. Such a *tridiagonal* system is solved by eliminating once from top to bottom and substituting once from bottom to top (the Thomas algorithm), so the work grows only in proportion to the number of points.
 
-The first-order alternative $(\phi_N - \phi_{N-1})/h = g$ is simpler, but its $O(h)$ error at the boundary pollutes the whole solution and reduces the global order to 1. Boundary conditions for flow problems are covered in [Boundary Conditions](../cfd/boundary_conditions.md).
+### Why a Small Truncation Error Gives a Small Error
 
-## The Five-Point Laplacian in 2D
-
-On a uniform grid with $\Delta x = \Delta y = h$, applying the three-point formula in each direction gives
+We know that each equation is nearly satisfied by the exact solution. It does not follow automatically that the computed solution is near the exact one. Call the matrix, including the factor $1/h^2$, $A$. The computed values satisfy $A\phi_h = f$, the exact ones satisfy $A\phi = f - \tau$ up to a sign, and so the error $e$ obeys $Ae = \pm\tau$, or
 
 ```math
-\nabla^2\phi\big|_{i,j} \approx \frac{\phi_{i+1,j} + \phi_{i-1,j} + \phi_{i,j+1} + \phi_{i,j-1} - 4\phi_{i,j}}{h^2},
-\qquad
-\tau = \frac{h^2}{12}\left(\frac{\partial^4\phi}{\partial x^4} + \frac{\partial^4\phi}{\partial y^4}\right) + O(h^4)
+\| e\| \le \| A^{-1}\|\,\|\tau\|
 ```
 
-The stencil couples each node to its four neighbours, $(i\pm1, j)$ and $(i, j\pm1)$. For the Poisson equation on the unit square with $N$ intervals in each direction there are $(N-1)^2$ unknowns. Numbering them row by row ("lexicographic" order) gives a block tridiagonal matrix
+Two separate things are needed. The truncation error must vanish with $h$; this is **consistency**. And $`\|A^{-1}\|`$ must stay bounded while the matrix grows; this is **stability**. Together they give **convergence**. For the matrix above $`\|A^{-1}\|`$ is at most $1/8$ in the maximum norm on every grid. With $\tau \le \pi^4h^2/12 = 0.507$ for $h = 1/4$, the error can be at most $0.063$. It was $0.053$.
+
+For equations that march in time the same statement is the *Lax equivalence theorem*: a consistent scheme for a well-posed linear problem converges if and only if it is stable. We will see below what happens when it is not.
+
+## One Careless Formula
+
+The solution of the wall problem is symmetric, so computing the left half should be enough. At $x = 1/2$ the condition is then a slope, $\phi' = 0$, instead of a value. How should it be imposed?
+
+The obvious way is to set the last two values equal, $\phi_2 - \phi_1 = 0$. This is a backward difference. On our five-point grid the first equation becomes $2\phi_1 - \phi_1 = 0.4362$, and the solution is $\phi_1 = \phi_2 = 0.4362$. The peak should be $1$.
+
+A better way is to imagine one more point beyond the boundary, a **ghost node**, whose value makes the *central* difference zero: $\phi_3 = \phi_1$. The ordinary equation for point 2 then reads $2\phi_2 - 2\phi_1 = 0.6169$. This is the equation we had before, and the answer is $1.0530$ again. If the slope is $g$ instead of zero, the ghost value is $\phi_{N+1} = \phi_{N-1} + 2hg$.
+
+![The five-node solution, the ruined half-domain solution, and the convergence of both treatments](../../../scripts/algorithms/finite_difference_stencils/finite_difference_boundary_value.png)
+
+The right panel shows that refinement does not repair the first version quickly. Its error falls only in proportion to $h$: $0.151$ at $h = 1/16$ and $0.076$ at $h = 1/32$. All but one of the equations are second order, and the single first-order one decides the result everywhere, because equal values at the last two nodes mean no heat flows between them. The heat released beyond the midpoint of that interval is simply lost, and it is missing in the whole wall. Always check the order of the boundary formula along with that of the interior. [Boundary Conditions](../cfd/boundary_conditions.md) treats the conditions needed in flow problems.
+
+## Two Dimensions
+
+On a square grid the Laplacian needs the three-point formula once in each direction:
+
+$$
+\nabla^2\phi\big|_{i,j} \approx
+\frac{\phi_{i+1,j} + \phi_{i-1,j} + \phi_{i,j+1} + \phi_{i,j-1} - 4\phi_{i,j}}{h^2},
+\qquad
+\tau = \frac{h^2}{12}\left(\frac{\partial^4\phi}{\partial x^4} +
+\frac{\partial^4\phi}{\partial y^4}\right) + \dots
+$$
+
+Where there are no sources, $\nabla^2\phi = 0$, this *five-point formula* says something simple: each value is the average of its four neighbours.
+
+**Example.** A square plate has its top edge at $100\ ^\circ\text{C}$ and the other three at $0\ ^\circ\text{C}$. Divide it into $3 \times 3$ squares. There are four interior points, an upper pair with temperature $t$ and a lower pair with temperature $b$. The averages are
+
+$$
+4t = 100 + 0 + t + b,
+\qquad 4b = t + b + 0 + 0
+$$
+
+The second equation gives $t = 3b$, and then $t = 37.5\ ^\circ\text{C}$, $b = 12.5\ ^\circ\text{C}$. The exact values are $38.07$ and $11.93$. Four unknowns are good to about half a degree.
+
+A real grid has many more. With $N$ intervals along each side there are $(N-1)^2$ unknowns, and numbering them row by row places a point's upper and lower neighbours $N - 1$ positions away in the matrix. Elimination fills the space in between, and its cost grows like $N^4$. The matrix also becomes ill-conditioned: its *condition number*, the ratio of the largest to the smallest eigenvalue, is about $4/(\pi^2h^2)$, or $4000$ for $N = 100$. This is why large problems are solved by [iterative methods](../cfd/direct_and_iterative_solvers.md) and why those slow down on fine grids unless they are preconditioned.
+
+## Grids with Unequal Spacing
+
+A boundary layer needs small spacing near the wall and nowhere else. If the distances to the left and right neighbours are $h_-$ and $h_+$, Taylor series give
 
 ```math
-A = \frac{1}{h^2}\begin{pmatrix} T & -I & & \\ -I & T & -I & \\ & \ddots & \ddots & \ddots \\ & & -I & T \end{pmatrix},
-\qquad
-T = \mathrm{tridiag}(-1, 4, -1)
+\phi'_i \approx
+\frac{h_-^2\,\phi_{i+1} + (h_+^2 - h_-^2)\,\phi_i - h_+^2\,\phi_{i-1}}{h_+ h_-(h_+ + h_-)},
+\qquad \phi''_i \approx
+\frac{2}{h_+ + h_-}\left(\frac{\phi_{i+1} - \phi_i}{h_+} -
+\frac{\phi_i - \phi_{i-1}}{h_-}\right)
 ```
 
-with $N - 1$ blocks of size $(N-1) \times (N-1)$. The matrix has at most five non-zeros per row but a bandwidth of $N - 1$, so a banded direct solve costs $O(N^4)$ and fills in the band. Iterative methods (conjugate gradients, multigrid) or fast Poisson solvers based on the FFT are used instead. The condition number is again about $4/(\pi^2 h^2)$, and in 3D the seven-point stencil gives $(N-1)^3$ unknowns and a bandwidth of $(N-1)^2$.
+The first formula remains second order. The second does not: the odd derivatives no longer cancel, and its truncation error starts with $\frac13(h_+ - h_-)\phi'''$, which is first order wherever the spacing changes abruptly.
 
-## Non-Uniform Grids
+One would expect the solution to be first order as well. It need not be. Here is the wall problem on a grid whose spacing suddenly doubles in the middle:
 
-Boundary layers and shear layers need small spacing in one region only, so CFD grids are stretched. With $h_- = x_i - x_{i-1}$ and $h_+ = x_{i+1} - x_i$, Taylor expansion gives
+| intervals | largest $\tau$ | largest error |
+| --: | --: | --: |
+| $16$ | $0.178$ | $3.05\times10^{-3}$ |
+| $32$ | $0.098$ | $7.62\times10^{-4}$ |
+| $64$ | $0.052$ | $1.91\times10^{-4}$ |
 
-```math
-\phi'_i \approx \frac{h_-^2\,\phi_{i+1} + (h_+^2 - h_-^2)\,\phi_i - h_+^2\,\phi_{i-1}}{h_+ h_-(h_+ + h_-)},
-\qquad
-\phi''_i \approx \frac{2}{h_+ + h_-}\left(\frac{\phi_{i+1} - \phi_i}{h_+} - \frac{\phi_i - \phi_{i-1}}{h_-}\right)
-```
+The truncation error halves, but the error in the solution falls by four. The second formula is a difference of two fluxes, so whatever is wrong with the flux on one side of a point enters the next equation with the opposite sign. The local errors largely cancel when the system is solved. This idea, to balance fluxes, is the starting point of the [finite volume method](../fvm/intro.md). The size of the error is still affected by abrupt jumps, which is one reason to let neighbouring cells grow by no more than about 20%; see [Boundary-Layer Meshing](../../../practice/mesh_generation/boundary_layers.md).
 
-The first-derivative formula is second order on any grid. The second-derivative formula has truncation error $\tfrac{1}{3}(h_+ - h_-)\phi''' + O(h^2)$, which is first order for an arbitrary grid but second order when the spacing varies smoothly, $h_+ - h_- = O(h^2)$, as for a geometric stretching with a ratio $r = h_+/h_- = 1 + O(h)$. This is the reason for the usual meshing advice to keep the growth ratio of adjacent cells below about 1.2; see [Boundary-Layer Meshing](../../../practice/mesh_generation/boundary_layers.md). An alternative is to map the stretched grid to a uniform computational coordinate $\xi$ with $x = x(\xi)$ and use $`d/dx = (1/x_\xi)\,d/d\xi`$ with uniform differences in $\xi$.
+## Marching in Time, and How It Goes Wrong
 
-## Time-Dependent Problems
-
-For the heat equation $\phi_t = \alpha\phi_{xx}$, a forward difference in time and the three-point formula in space give the explicit FTCS scheme
+Heat the middle of a steel rod to $100\ ^\circ\text{C}$ and hold its ends at $20\ ^\circ\text{C}$. The temperature obeys $`\partial\phi/\partial t = \alpha\,\partial^2\phi/\partial x^2`$ with $\alpha = 1.2\times10^{-5}\ \text{m}^2/\text{s}$. With a forward difference in time, and $n$ counting the time steps, every new value follows from three old ones:
 
 ```math
 \phi_i^{n+1} = \phi_i^n + r\left(\phi_{i+1}^n - 2\phi_i^n + \phi_{i-1}^n\right),
-\qquad
-r = \frac{\alpha\,\Delta t}{h^2}
+\qquad r = \frac{\alpha\,\Delta t}{h^2}
 ```
 
-It is first order in time and second order in space, and it is stable only for $r \le 1/2$, that is $`\Delta t \le h^2/(2\alpha)`$ (in 2D with $\Delta x = \Delta y = h$, $`\Delta t \le h^2/(4\alpha)`$). For the advection equation the corresponding restriction is the CFL condition $C = u\Delta t/\Delta x \le C_{\max}$. Implicit schemes such as backward Euler and Crank–Nicolson remove the restriction at the cost of a linear solve per step. Time integration is treated in [Time Integration](../cfd/time_integration.md).
+No system has to be solved. The formula is consistent, and nothing in it looks dangerous. Now compute with $h = 5\ \text{mm}$ and two time steps that differ by a fifth of a second.
 
-## Consistency, Stability and Convergence
+![Temperature in a rod computed with r = 0.45 and r = 0.55](../../../scripts/algorithms/finite_difference_stencils/finite_difference_heat_limit.png)
 
-A scheme is **consistent** if its truncation error tends to zero as $h, \Delta t \to 0$, **stable** if errors (from round-off, initial data or the truncation error itself) are not amplified without bound as the grid is refined, and **convergent** if the discrete solution tends to the exact one. For a well-posed linear initial-value problem, the Lax equivalence theorem states that a consistent scheme converges if and only if it is stable. For a steady boundary-value problem the analogous statement is $`\|e_h\| \le \|A^{-1}\|\,\|\tau\|`$: if $`\|A^{-1}\|`$ is bounded independently of $h$ (stability), the global error has the order of the truncation error. For the 1D Poisson matrix above, $`\|A^{-1}\|_2 = 1/\lambda_1 \approx 1/\pi^2`$.
+On the left the heat spreads out as it should. On the right a sawtooth has appeared, and it grows with every step.
 
-Von Neumann analysis, which checks stability by inserting a Fourier mode $\phi_i^n = G^n e^{\mathrm{i}kx_i}$ and requiring the amplification factor to satisfy $|G| \le 1$, and the CFL condition are derived in [Numerical Stability](../cfd/numerical_stability.md).
+To see why, feed the formula a pure sawtooth, $\phi_i = (-1)^i$. Its neighbours all have the opposite sign, so the bracket is $-4\phi_i$ and one step multiplies the sawtooth by
 
-## Pitfalls
+$$
+G = 1 - 4r
+$$
 
-- An $O(h)$ boundary formula reduces the global order of an otherwise second-order scheme. Check the order of every boundary closure.
-- Central differences for a convection term $`u\,\phi_x`$ produce node-to-node oscillations when the cell Péclet number $u h/\nu$ exceeds 2. Upwind and bounded schemes are discussed in [Convection Schemes](../fvm/convection_schemes.md).
-- Second-derivative formulas on abruptly stretched grids are only first order. Keep the stretching smooth.
-- The explicit time-step limit for diffusion falls by a factor of 4 each time $h$ is halved, so doubling the resolution of the explicit heat equation costs 8 times the work in 1D.
-- The observed order on coarse grids can differ from the formal order. Measure it on at least three grids before quoting it; see [Verification and Validation](../cfd/verification_and_validation.md).
-- Curved boundaries do not fit a Cartesian grid. Boundary-fitted coordinate maps or immersed-boundary corrections are needed, and both complicate the formulas.
+For $r = 0.45$ this is $-0.8$ and the sawtooth dies out. For $r = 0.55$ it is $-1.2$: the sawtooth changes sign and grows by 20% in every step, from whatever small amount of it was present at the start. The limit is $|G| = 1$, so
 
-## Key Takeaways
+$$
+r \le \frac12
+\qquad \text{or}
+\qquad \Delta t \le
+\frac{h^2}{2\alpha} = \frac{(5\times10^{-3})^2}{2 \times 1.2\times10^{-5}} = 1.04\ \text{s}
+$$
 
-- Every finite difference formula follows from Taylor series; the first neglected term is the truncation error and its power of $h$ is the order.
-- Central differences are second order with three points; one-sided formulas need an extra point for the same order.
-- The 1D Poisson problem gives a tridiagonal system and the 2D problem a five-point, block-tridiagonal one, with condition numbers growing like $h^{-2}$.
-- Round-off sets a floor below which reducing $h$ makes a difference quotient worse.
-- Convergence needs consistency and stability; the order of the global error is set by the worst truncation error, often at a boundary.
+The physical reason is that for $r > 1/2$ the old value $\phi_i^n$ enters with the negative weight $1 - 2r$. A point that is hotter than its neighbours is then cooled past their temperature. Halving the spacing divides the permitted step by four, so doubling the resolution of an explicit heat equation costs eight times the work. Implicit schemes avoid the limit by solving a tridiagonal system in each step. [Numerical Stability](../cfd/numerical_stability.md) extends the sawtooth argument to all wavelengths, and [Time Integration](../cfd/time_integration.md) compares the schemes.
+
+## Where the Method Reaches Its Limits
+
+Taylor series assume that the solution is smooth over a few grid points. At a shock, or at a wall that has not been resolved, the terms that were dropped are as large as those that were kept, and the order means nothing. For convection the central difference produces oscillations when the cell Péclet number $uh/\nu$ exceeds $2$; [Convection Schemes](../fvm/convection_schemes.md) explains why and what to do about it.
+
+The method also wants a structured grid, in which every point has a left and a right neighbour. Around a complicated body such a grid must be bent to the surface with a coordinate transformation, or the body must be cut out of it. Finite volumes and finite elements take over there, though their face values and gradients are often the formulas of this note in another guise.
+
+Lastly, a computed answer has the order of its scheme only once the grid is fine enough. Measure the order on at least three grids, as described in [Verification and Validation](../cfd/verification_and_validation.md), before relying on it.
 
 ## Related Scripts
 
@@ -223,75 +227,52 @@ Von Neumann analysis, which checks stability by inserting a Fourier mode $\phi_i
 
 ## Exercises
 
-**Exercise 1.** Use Taylor expansions of $\phi_{i+1}$ and $\phi_{i-1}$ about $x_i$ to show that the central difference $(\phi_{i+1} - \phi_{i-1})/(2h)$ has truncation error $O(h^2)$ and the forward difference $(\phi_{i+1} - \phi_i)/h$ has $O(h)$. Find the leading error terms.
+**Exercise 1.** Water ($\mu = 10^{-3}\ \text{Pa s}$) flows between two plates $H = 2\ \text{mm}$ apart, driven by a pressure drop of $G = 3\ \text{Pa/m}$, so that $`-\mu\,u'' = G`$ and $u = 0$ on both plates. Solve for $u$ with $h = 0.5\ \text{mm}$ and compare with $u = \frac{G}{2\mu}y(H - y)$. Then compute the flow rate per unit width from the nodal values with the trapezoidal rule.
 
 <details>
 <summary>Answer</summary>
 
-$`\phi_{i\pm1} = \phi_i \pm h\phi' + \frac{h^2}{2}\phi'' \pm \frac{h^3}{6}\phi''' + O(h^4)`$. Therefore:
+The right-hand side is $h^2G/\mu = 7.5\times10^{-4}$ m/s. With $u_3 = u_1$, the equations $2u_1 - u_2 = 7.5\times10^{-4}$ and $2u_2 - 2u_1 = 7.5\times10^{-4}$ give $u_2 = 1.5\times10^{-3}$ and $u_1 = 1.125\times10^{-3}$ m/s. Both are exact. The truncation error starts with $\phi''''$, which is zero for a parabola.
 
-- Forward: $`(\phi_{i+1} - \phi_i)/h = \phi' + \frac{h}{2}\phi'' + O(h^2)`$, which is first order.
-- Central: subtracting the two expansions, $`(\phi_{i+1} - \phi_{i-1})/(2h) = \phi' + \frac{h^2}{6}\phi''' + O(h^4)`$, which is second order.
+The trapezoidal rule gives $`0.5\times10^{-3}(1.125 + 1.5 + 1.125)\times10^{-3} = 1.875\times10^{-6}\ \text{m}^2/\text{s}`$, while the exact flow rate is $`GH^3/(12\mu) = 2.0\times10^{-6}\ \text{m}^2/\text{s}`$. Exact point values do not make every result derived from them exact; here 6% is lost in the integration.
 
 </details>
 
-**Exercise 2.** For $\phi = \sin x$ at $x = 1$, compute the errors of the forward and central differences with $h = 0.1$ and $h = 0.05$, and check the observed orders of accuracy.
+**Exercise 2.** The slope of $\sin x$ at $x = 1$ is wanted with an error of $10^{-4}$. How large may $h$ be for the forward and for the central difference?
 
 <details>
 <summary>Answer</summary>
 
-The exact derivative is $\cos 1 = 0.5403$.
-
-| $h$ | forward error | central error |
-| --- | --- | --- |
-| 0.1 | $-4.29 \times 10^{-2}$ | $-9.00 \times 10^{-4}$ |
-| 0.05 | $-2.13 \times 10^{-2}$ | $-2.25 \times 10^{-4}$ |
-
-Halving $h$ divides the forward error by 2.02 and the central error by 4.00, confirming orders 1 and 2. The signs match the leading terms from Exercise 1: $`\frac{h}{2}\phi'' = -\frac{h}{2}\sin 1`$ and $`\frac{h^2}{6}\phi''' = -\frac{h^2}{6}\cos 1`$.
+Use the leading terms. Forward: $\frac{h}{2}\sin 1 = 10^{-4}$ gives $h = 2.4\times10^{-4}$. Central: $\frac{h^2}{6}\cos 1 = 10^{-4}$ gives $h = 0.033$. The second-order formula manages with a spacing 140 times larger.
 
 </details>
 
-**Exercise 3.** Apply the three-point second-derivative formula to $\phi = x^4$ at $x = 1$ with $h = 0.1$. Compare with the exact value, and show that the error equals $\frac{h^2}{12}\phi''''$ exactly for this function.
+**Exercise 3.** A flow solver returns a drag coefficient of about $1$ (suitably scaled) with noise of $10^{-6}$ from incomplete convergence. Its derivative with respect to a design parameter is computed with a central difference, and the third derivative is about $1$. Which step is best, and how accurate is the result?
 
 <details>
 <summary>Answer</summary>
 
-$(1.1^4 - 2 + 0.9^4)/0.01 = 12.02$, while the exact value is $\phi'' = 12x^2 = 12$.
-
-The Taylor error series is $`\frac{h^2}{12}\phi'''' + \frac{h^4}{360}\phi^{(6)} + \dots`$. Here $\phi'''' = 24$ and all higher derivatives vanish, so the error is exactly $0.01 \times 24/12 = 0.02$.
+The error is about $E = h^2/6 + 10^{-6}/h$. Setting its derivative $h/3 - 10^{-6}/h^2$ to zero gives $`h = (3\times10^{-6})^{1/3} = 0.0144`$. Then $E = 3.5\times10^{-5} + 6.9\times10^{-5} = 1.0\times10^{-4}$. A step of $10^{-5}$, which might seem careful, would give an error of $0.1$.
 
 </details>
 
-**Exercise 4.** A steel rod ($`\alpha = 1.2 \times 10^{-5}\ \mathrm{m^2/s}`$) of length $L = 0.1$ m is modelled with the explicit FTCS scheme using $N = 50$ intervals. (a) What is the largest stable time step, and how many steps does 60 s of simulated time take? (b) Repeat for $N = 100$. (c) What is the limit on a uniform 2D grid with $\Delta x = \Delta y = h$?
+**Exercise 4.** Apply the three-point formula for unequal spacing to $\phi = x^3$ at $x = 0$ with $h_- = 1$ and $h_+ = 2$. Compare the error with the leading term given in the text.
 
 <details>
 <summary>Answer</summary>
 
-(a) $h = 0.002$ m and $`\Delta t \le h^2/(2\alpha) = 4 \times 10^{-6}/(2.4 \times 10^{-5}) = 0.167`$ s, so 60 s takes 360 steps.
-
-(b) $h = 0.001$ m and $\Delta t \le 0.0417$ s, so 60 s takes 1440 steps. Doubling the resolution costs 8 times the work: twice the points and four times the steps.
-
-(c) In 2D, $`\Delta t \le 1/(2\alpha(1/\Delta x^2 + 1/\Delta y^2)) = h^2/(4\alpha)`$. For $h = 0.002$ m that is 0.083 s.
+The values are $\phi_{i-1} = -1$, $\phi_i = 0$ and $\phi_{i+1} = 8$, so the formula gives $\frac{2}{3}\left(\frac{8}{2} - \frac{1}{1}\right) = 2$. The exact second derivative at $x = 0$ is zero. The predicted error is $\frac13(2 - 1)\phi''' = \frac13 \times 6 = 2$. It is exact, since all higher derivatives of $x^3$ vanish.
 
 </details>
 
-**Exercise 5.** Take $L = 1$, $N = 4$ ($h = 0.25$), $\alpha = 1$, boundary values $\phi_0 = \phi_4 = 0$ and interior initial values $(0.5, 1, 0.5)$. (a) Advance one FTCS step with $\Delta t = 0.025$. (b) For the mode $\phi_i^n = G^n e^{\mathrm{i}kx_i}$, von Neumann analysis gives the amplification factor $G = 1 - 4r\sin^2(kh/2)$. Evaluate $|G|$ for the sawtooth mode $kh = \pi$ with $r = 0.4$ and $r = 0.6$, and explain the limit $r \le 1/2$.
+**Exercise 5.** The rod of this note ($L = 0.1\ \text{m}$, $\alpha = 1.2\times10^{-5}\ \text{m}^2/\text{s}$) is computed with the explicit scheme for $60\ \text{s}$. How many steps are needed with $50$ and with $100$ intervals? What is the limit on a square two-dimensional grid with $h = 2\ \text{mm}$?
 
 <details>
 <summary>Answer</summary>
 
-(a) $r = 0.025/0.0625 = 0.4$. Then:
+With 50 intervals $h = 2$ mm and $`\Delta t \le 4\times10^{-6}/2.4\times10^{-5} = 0.167`$ s, which makes 360 steps. With 100 intervals the limit is $0.0417$ s and 1440 steps are needed, each with twice as many points.
 
-- $\phi_1^{1} = 0.5 + 0.4(1 - 1 + 0) = 0.5$
-- $\phi_2^{1} = 1 + 0.4(0.5 - 2 + 0.5) = 0.6$
-- $\phi_3^{1} = 0.5$ by symmetry.
-
-(b) For $kh = \pi$, $G = 1 - 4r$:
-
-- $r = 0.4$: $G = -0.6$ and $|G| < 1$, so the mode decays.
-- $r = 0.6$: $G = -1.4$ and $|G| > 1$, so the sawtooth grows by 40% per step, flipping sign each time.
-
-Requiring $|G| \le 1$ for every $k$ gives $4r \le 2$, that is $r \le 1/2$, which is the condition $`\Delta t \le h^2/(2\alpha)`$.
+In two dimensions the checkerboard $\phi_{i,j} = (-1)^{i+j}$ has four neighbours of the opposite sign, so $G = 1 - 8r$ and $r \le 1/4$. For $h = 2$ mm that is $\Delta t \le 0.083$ s.
 
 </details>
 

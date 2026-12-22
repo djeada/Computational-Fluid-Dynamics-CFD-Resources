@@ -1,197 +1,173 @@
 # POD-Galerkin Projection
 
-POD-Galerkin projection turns the incompressible Navier–Stokes equations into a small system of ordinary differential equations for the amplitudes of a few POD modes. Because the convective term is quadratic in the velocity, the reduced system is quadratic in the amplitudes, and all its coefficients can be computed once from the modes. This note derives that system, explains how the pressure term and inhomogeneous boundary conditions are handled, how the procedure is carried out with a finite volume solver, why truncated models drift and how closure and stabilization fix this, and how the cylinder wake model of Noack et al. (2003) captures vortex shedding with three modes. The POD itself is covered in [`notes/numerical/pod/`](../pod/pod_intro.md); the general setting of projection-based reduced-order models (ROMs) is in [Reduced-Order Modeling](rom.md).
+[POD](../pod/pod_intro.md) shows that the periodic wake of a cylinder is described by a handful of modes. That is a statement about data already recorded. It does not say what the flow will do next. To predict, we need equations of motion for the amplitudes, and we already own the right ones: the Navier–Stokes equations. Inserting the modes into them turns a partial differential equation with thousands or millions of unknowns into a few ordinary differential equations.
 
-## Problem Statement
+The step looks mechanical, and the algebra is. The difficulties come afterwards. The modes we left out did something in the real flow, mainly draining energy, and nobody does it in the model. And the modes we kept know only the motions they have seen. This note derives the equations on an example of two modes, follows both difficulties with numbers, and ends with a model of three modes that captures how vortex shedding begins.
 
-The full-order model (FOM) is the incompressible Navier–Stokes system in a domain $\Omega$ with boundary $\partial\Omega = \Gamma_{\mathrm{in}} \cup \Gamma_{\mathrm{w}} \cup \Gamma_{\mathrm{out}}$ (inflow, walls, outflow):
+## Two Sine Waves
 
-```math
-\frac{\partial \mathbf{u}}{\partial t} + (\mathbf{u} \cdot \nabla)\mathbf{u} = -\nabla p + \nu\nabla^2\mathbf{u},
-\qquad \nabla \cdot \mathbf{u} = 0,
-\qquad \mathbf{u} = \mathbf{u}_{\mathrm{in}} \text{ on } \Gamma_{\mathrm{in}},
-\quad \mathbf{u} = \mathbf{0} \text{ on } \Gamma_{\mathrm{w}},
-\quad (\nu\nabla\mathbf{u} - p\mathbf{I})\mathbf{n} = \mathbf{0} \text{ on } \Gamma_{\mathrm{out}}
-```
-
-with velocity $\mathbf{u}(\mathbf{x}, t)$, kinematic pressure $p$ and viscosity $\nu$. A FOM run supplies snapshots $\mathbf{u}(\mathbf{x}, t_k)$, $k = 1, \dots, N_s$, and possibly $p(\mathbf{x}, t_k)$. The task is to find a reduced model
-
-$$
-\mathbf{u}(\mathbf{x}, t) \approx \mathbf{U}(\mathbf{x}) + \sum_{i=1}^{r}
-a_i(t)\boldsymbol{\phi}_i(\mathbf{x})
-$$
-
-with a base field $\mathbf{U}$, $r$ POD modes $\boldsymbol{\phi}_i$ and ODEs for $\mathbf{a}(t) = (a_1, \dots, a_r)$ that reproduce the FOM over the training window and, ideally, beyond it or at nearby parameters, with a cost per time step independent of the number of cells. What makes it hard: the pressure enters the momentum equation but has no evolution equation of its own; inhomogeneous and time-dependent boundary conditions must be carried by $\mathbf{U}$; the truncated modes take with them most of the dissipation, so the reduced model can become unstable; and in a finite volume code the continuous derivation must be replaced by a consistent discrete one.
-
-## Expansion and Lifting Function
-
-The POD modes are computed from the snapshots minus the base field, $\mathbf{u}(\mathbf{x}, t_k) - \mathbf{U}(\mathbf{x})$, in the $L^2(\Omega)$ inner product $`(\mathbf{f}, \mathbf{g}) = \int_\Omega \mathbf{f} \cdot \mathbf{g} \, d\mathbf{x}`$, so they are orthonormal, $`(\boldsymbol{\phi}_i, \boldsymbol{\phi}_j) = \delta_{ij}`$ ([Snapshot POD](../pod/snapshot_pod.md)). The base field is chosen so that the modes satisfy homogeneous boundary conditions:
-
-- If the inflow is steady, $\mathbf{U}$ can be the snapshot mean or a steady solution. Every snapshot satisfies the same Dirichlet data, so the fluctuations, and hence the modes, vanish on $\Gamma_{\mathrm{in}} \cup \Gamma_{\mathrm{w}}$.
-- If the inflow changes in time or with a parameter, $`\mathbf{u}_{\mathrm{in}}(\mathbf{x}, t) = c(t)\mathbf{g}(\mathbf{x})`$, a lifting function $`\boldsymbol{\chi}`$ with $`\boldsymbol{\chi} = \mathbf{g}`$ on $`\Gamma_{\mathrm{in}}`$ and $\nabla \cdot \boldsymbol{\chi} = 0$ (for example a FOM solution with unit inflow) is used, $\mathbf{U}(\mathbf{x}, t) = c(t)\boldsymbol{\chi}(\mathbf{x})$, and the snapshots $\mathbf{u}(t_k) - c(t_k)\boldsymbol{\chi}$ are compressed. The coefficient $c(t)$ is then a known input of the reduced model.
-
-The snapshots are divergence-free, so their linear combinations, the modes, are divergence-free too, $\nabla \cdot \boldsymbol{\phi}_i = 0$, and the expansion satisfies continuity for any $\mathbf{a}(t)$.
-
-## Galerkin Projection
-
-Substituting the expansion into the momentum equation and taking the inner product with $\boldsymbol{\phi}_i$ gives, by orthonormality,
-
-$$
-\frac{da_i}{dt} = \left(\boldsymbol{\phi}_i,\ - (\mathbf{u} \cdot \nabla)\mathbf{u} +
-\nu\nabla^2\mathbf{u}\right) - (\boldsymbol{\phi}_i, \nabla p),
-\qquad i = 1, \dots, r
-$$
-
-With $\mathbf{u} = \mathbf{U} + \sum_j a_j\boldsymbol{\phi}_j$ and a steady base field, the convective term splits into a constant, a linear and a quadratic part in $\mathbf{a}$, and the viscous term into a constant and a linear part. If the pressure term vanishes (next section), the result is the quadratic system
-
-$$
-\frac{d\mathbf{a}}{dt} = \mathbf{b} + L\mathbf{a} + Q(\mathbf{a}, \mathbf{a}),
-\qquad Q(\mathbf{a}, \mathbf{a})_i = \sum_{j,k=1}^{r} Q_{ijk}a_ja_k
-$$
-
-with coefficients that depend only on the modes and the base field:
+The Burgers equation $u_t + uu_x = \nu u_{xx}$ has the two ingredients that matter, a quadratic convective term and viscosity. Take $0 < x < \pi$ with $u = 0$ at both ends, and allow only two shapes:
 
 ```math
-b_i = \left(\boldsymbol{\phi}_i,\ \nu\nabla^2\mathbf{U} - (\mathbf{U} \cdot \nabla)\mathbf{U}\right),
-\qquad
-L_{ij} = \left(\boldsymbol{\phi}_i,\ \nu\nabla^2\boldsymbol{\phi}_j - (\mathbf{U} \cdot \nabla)\boldsymbol{\phi}_j - (\boldsymbol{\phi}_j \cdot \nabla)\mathbf{U}\right),
-\qquad
-Q_{ijk} = -\left(\boldsymbol{\phi}_i,\ (\boldsymbol{\phi}_j \cdot \nabla)\boldsymbol{\phi}_k\right)
+u(x, t) = a_1(t)\sin x + a_2(t)\sin 2x
 ```
 
-The viscous terms are usually integrated by parts, $`(\boldsymbol{\phi}_i, \nabla^2\boldsymbol{\phi}_j) = -(\nabla\boldsymbol{\phi}_i, \nabla\boldsymbol{\phi}_j) + \oint \boldsymbol{\phi}_i \cdot (\nabla\boldsymbol{\phi}_j\,\mathbf{n})\,dS`$, which shows that the modal viscous operator is negative definite when the boundary terms vanish. The initial condition is the projection $a_i(0) = (\boldsymbol{\phi}_i, \mathbf{u}(\cdot, 0) - \mathbf{U})$.
-
-The quadratic term conserves energy when the modes are divergence-free and vanish (or have $\boldsymbol{\phi} \cdot \mathbf{n} = 0$) on the boundary: integration by parts gives $`(\boldsymbol{\phi}_i, (\boldsymbol{\phi}_j \cdot \nabla)\boldsymbol{\phi}_k) = -(\boldsymbol{\phi}_k, (\boldsymbol{\phi}_j \cdot \nabla)\boldsymbol{\phi}_i)`$, so $`Q_{ijk} = -Q_{kji}`$ and
-
-$$
-\sum_{i,j,k} a_iQ_{ijk}a_ja_k = 0 \quad \text{for every } \mathbf{a}
-$$
-
-The reduced kinetic energy $E = \frac{1}{2}\lVert \mathbf{a} \rVert^2$ then changes only through $\mathbf{b}$ and $L$, as the fluctuation energy of the full flow changes only through production by the base flow and viscous dissipation. In practice open boundaries and discretization break this property slightly, which is one route to instability.
-
-The online cost of the quadratic term is $O(r^3)$ per evaluation, independent of the mesh. The tensor has $r^3$ entries, so the approach is practical up to $r$ of order 100.
-
-## Pressure Term
-
-By the divergence theorem,
+The viscous term is easy, since $(\sin kx)_{xx} = -k^2\sin kx$. For the convective term multiply out and use product formulas. For example, $a_1\sin x \cdot a_1\cos x = \frac{1}{2}a_1^2\sin 2x$. In total,
 
 ```math
-(\boldsymbol{\phi}_i, \nabla p) = \oint_{\partial\Omega} p\,\boldsymbol{\phi}_i \cdot
-\mathbf{n} \, dS - \int_\Omega p\,\nabla \cdot \boldsymbol{\phi}_i \, d\mathbf{x}
+uu_x = -\tfrac{1}{2}a_1a_2\sin x + \tfrac{1}{2}a_1^2\sin 2x + \tfrac{3}{2}a_1a_2\sin 3x + a_2^2\sin 4x
 ```
 
-The volume integral vanishes for divergence-free modes, and the surface integral vanishes where the modes are zero (walls, Dirichlet inflow) and where $\boldsymbol{\phi}_i \cdot \mathbf{n} = 0$. For closed flows, such as a lid-driven cavity, the pressure therefore drops out of the reduced momentum equation altogether. For open flows the outflow integral remains; neglecting it is a modeling error that Noack, Papas and Monkewitz (2005) showed to be significant for shear layers, and it can be modeled from the pressure snapshots.
-
-When the modes are only approximately divergence-free, the pressure must be reduced too, with its own POD basis $\psi_k$ and coefficients $b_k(t)$, $p \approx \sum_k b_k\psi_k$. A Galerkin projection of the momentum and continuity equations then gives a differential-algebraic system,
+Two waves have produced four. Galerkin projection takes the inner product of the equation with each of our two shapes. The parts along $\sin 3x$ and $\sin 4x$ are perpendicular to both and vanish from the model:
 
 ```math
-\frac{d\mathbf{a}}{dt} = \mathbf{b} + L\mathbf{a} + Q(\mathbf{a}, \mathbf{a}) - G\mathbf{b}_p,
-\qquad D\mathbf{a} = \mathbf{0},
-\qquad G_{ik} = (\boldsymbol{\phi}_i, \nabla\psi_k), \quad D_{ki} = (\psi_k, \nabla \cdot \boldsymbol{\phi}_i)
+\dot{a}_1 = -\nu a_1 + \tfrac{1}{2}a_1a_2, \qquad \dot{a}_2 = -4\nu a_2 - \tfrac{1}{2}a_1^2
 ```
 
-whose velocity and pressure spaces do not in general satisfy a discrete inf-sup condition, so the reduced pressure is unstable. Two remedies are in use (Stabile and Rozza 2018):
+Start from $a_1 = 1$, $a_2 = 0$. At once $\dot{a}_2 = -\frac{1}{2}$, so a negative $\sin 2x$ appears. Added to $\sin x$ it moves the crest to the right and steepens the front, as convection should.
 
-- Supremizer enrichment adds to the velocity basis, for each pressure mode $\psi_k$, the supremizer $\mathbf{s}_k$ that solves $(\nabla\mathbf{s}_k, \nabla\mathbf{v}) = (\psi_k, \nabla \cdot \mathbf{v})$ for all test functions $\mathbf{v}$. This restores the inf-sup stability of the reduced pair (Ballarin, Manzoni, Quarteroni and Rozza 2015).
-- The pressure Poisson approach takes the divergence of the momentum equation, $\nabla^2 p = -\nabla \cdot ((\mathbf{u} \cdot \nabla)\mathbf{u})$ with Neumann boundary conditions derived from the momentum equation, and projects this equation onto the pressure modes.
+What does convection do to the energy $E = \frac{1}{2}(a_1^2 + a_2^2)$? Multiply the equations by $a_1$ and $a_2$ and add:
 
-## Finite Volume Context
+```math
+\dot{E} = \tfrac{1}{2}a_1^2a_2 - \tfrac{1}{2}a_1^2a_2 - \nu a_1^2 - 4\nu a_2^2 = -\nu(a_1^2 + 4a_2^2)
+```
 
-Most CFD codes are finite volume codes, which offer no weak form to project. The derivation above can still be carried out in two ways.
+The convective terms cancel. They move energy between the waves and neither create nor destroy it, just as in the full equation. Only viscosity removes it, and it removes it faster from shorter waves.
 
-|  | Project, then discretize | Discretize, then project |
-| --- | --- | --- |
-| Reduced operators | integrals of the continuous terms, evaluated on the mesh with some quadrature | the code's own discrete operators applied to the modes, projected with the discrete inner product |
-| Inner product | approximate $L^2$ by cell sums $`\sum_\ell \mathbf{f}_\ell \cdot \mathbf{g}_\ell V_\ell`$ | the same volume-weighted sum, consistent with the FOM |
-| Consistency with the FOM | the ROM with all modes does not reproduce the FOM | the ROM with all modes reproduces the FOM trajectory |
-| Implementation | independent of the solver | needs access to the solver's operators (intrusive) |
+## Energy with Nowhere to Go
 
-Discretize-then-project writes the FOM as a semi-discrete system $`d\mathbf{u}_h/dt = \mathbf{F}_h(\mathbf{u}_h)`$ on cell-centred values and projects it with $`M_V = \mathrm{diag}(V_\ell)`$: $da_i/dt = \boldsymbol{\phi}_i^TM_V\mathbf{F}_h(\mathbf{U} + \Phi\mathbf{a})$, with modes orthonormal in the volume-weighted product. If $\mathbf{F}_h$ is quadratic, as with central (linear-interpolation) convection, the operators $\mathbf{b}$, $L$ and $Q$ are obtained by applying the discrete convection and diffusion operators to the modes and pairs of modes. Lorenzi et al. (2016) and Stabile and Rozza (2018) describe this construction for OpenFOAM, including the face-flux modes needed by the discrete convective term. Upwind-biased schemes switch with the sign of the face flux and are only piecewise quadratic, and with limiters or turbulence models $\mathbf{F}_h$ is not polynomial at all. In those cases the eddy viscosity is expanded in its own modes with coefficients interpolated from the snapshots, or the nonlinear term is hyper-reduced ([Reduced-Order Modeling](rom.md)).
+This is where the missing waves matter. In the full equation energy passes from wave to wave until it reaches lengths short enough for viscosity. In the model the chain ends at the second wave. For $\nu = 0.02$, started from the same $\sin x$, the energy develops like this (computed with 100, 2, 4 and 8 sine waves):
 
-The volume weighting matters on non-uniform meshes: without it, small cells near walls are over-represented in the POD and the modes are not orthogonal in $L^2$ (Exercise 1).
+| Time | Full solution | 2 modes | 4 modes | 8 modes |
+| --- | --- | --- | --- | --- |
+| 0 | 0.500 | 0.500 | 0.500 | 0.500 |
+| 1 | 0.472 | 0.476 | 0.474 | 0.472 |
+| 2 | 0.313 | 0.438 | 0.399 | 0.348 |
+| 4 | 0.121 | 0.339 | 0.232 | 0.141 |
 
-## Example: Burgers Equation
+Until the front forms, at about $t = 1$, two modes are enough. After that the front dissipates energy in the full solution, and the small model cannot follow. At $t = 4$ it holds 2.8 times too much energy.
 
-The [POD-Galerkin Burgers script](../../../scripts/algorithms/pod_galerkin_burgers/) applies discretize-then-project to $u_t + uu_x = \nu u_{xx}$ on $(0, 1)$ with $u = 0$ at both ends and $\nu = 0.005$ m $`^2`$/s, discretized by central differences on 2000 points. A Gaussian pulse steepens into a front and moves to the right. The snapshots of $0 \le t \le 0.5$ s give the POD basis, and the reduced constant, linear and quadratic operators are computed once from it, exactly as above with $\mathbf{U}$ the snapshot mean.
+This is the main weakness of truncated flow models, and it gets worse with the Reynolds number, since more of the dissipation then happens in scales the model does not have. The simplest repair replaces the missing drain by extra viscosity on the last mode. Adding $\nu_T = 0.1$ to the viscosity of the second wave alone brings the energy at $t = 4$ from 0.339 down to 0.162. This is a closure model, the same idea as an eddy viscosity in turbulence modeling. The value 0.1 had to be tuned on the known solution, which is typical.
 
-![POD-Galerkin ROM of the viscous Burgers equation: field, profiles, POD spectrum, norm drift, error against r and cost](../../../scripts/algorithms/pod_galerkin_burgers/pod_galerkin_burgers.png)
+Better closures let the extra viscosity depend on the mode number (Wang et al. 2012) or on the energy itself, which turns out to be necessary at high Reynolds numbers (Östh et al. 2014). Other remedies fit the model coefficients to the snapshots, add modes that resolve the dissipation (Bergmann, Bruneau and Iollo 2009), or replace Galerkin projection by [residual minimization](rom.md#which-equations-for-the-coefficients).
 
-Inside the training window the ROM error in panel (e) follows the projection error of the snapshots, the best any model in the same space could do: 16% at $r = 2$, 3.8% at $r = 5$, 0.34% at $r = 10$. Applied with the same basis at $\nu = 0.004$, the error stalls at 1.1%, and in the later window the front moves into a region no snapshot covered, so the error stays above 30% for every $r$. Panel (d) shows the stability issue: the ROM norm drifts above the FOM norm, by up to 6% at $r = 2$ inside the window and by 11% to 24% at $t = 1$ s. With all modes the ROM reproduces the FOM trajectory to round-off, which the unit test checks.
+## The Navier–Stokes Equations
 
-## Instability, Closure and Stabilization
+Now the general case, for incompressible flow with velocity $\mathbf{u}$, kinematic pressure $p$ and viscosity $\nu$. Write
 
-The energy equation of the reduced system, $dE/dt = \mathbf{a}^T\mathbf{b} + \mathbf{a}^TL\mathbf{a}$ for an energy-conserving $Q$, contains production by the base flow and viscous dissipation of the resolved modes, but nothing for the energy that the nonlinear term would transfer to the truncated modes and that viscosity would dissipate there. In a flow where the small scales carry a significant part of the dissipation, a truncated Galerkin model therefore accumulates energy: amplitudes grow beyond the FOM values, limit cycles are too large, and some models diverge. The effect grows with the Reynolds number and with the severity of the truncation, and is worst when the model runs outside its training window.
+```math
+\mathbf{u}(\mathbf{x}, t) \approx \mathbf{U}(\mathbf{x}) + \sum_{i=1}^{r}a_i(t)\,\boldsymbol{\phi}_i(\mathbf{x})
+```
 
-Remedies, roughly in order of complexity:
+with the modes orthonormal in $`(\mathbf{f}, \mathbf{g}) = \int_\Omega \mathbf{f} \cdot \mathbf{g}\,d\mathbf{x}`$. The base field $\mathbf{U}$, usually the time average, has a job: it carries the boundary values. Every snapshot has the same inflow, so the fluctuations about $\mathbf{U}$ are zero there and on the walls, and so are the modes. The boundary conditions then hold for any amplitudes. If the inflow varies as $c(t)\mathbf{g}(\mathbf{x})$, use $\mathbf{U} = c(t)\boldsymbol{\chi}(\mathbf{x})$ with one divergence-free field $\boldsymbol{\chi}$ that takes the values $\mathbf{g}$, called a lifting function. The modes are also divergence-free, being combinations of snapshots, so continuity is satisfied automatically.
 
-1. Modal eddy viscosity: replace $\nu$ in $L$ by $\nu + \nu_T$, or add a mode-dependent viscosity $\nu_i$ that grows with the mode index, calibrated so that the ROM energy matches the snapshots. Wang, Akhtar, Borggaard and Iliescu (2012) compare several such closures; Östh et al. (2014) show that at high Reynolds number a nonlinear closure that scales with the resolved fluctuation energy is needed.
-2. Calibration of the operators $\mathbf{b}$, $L$, $Q$ by least squares against the projected snapshots, often with energy conservation of $Q$ enforced as a constraint. This is close to operator inference ([Reduced-Order Modeling](rom.md)) and to the constrained regression described in [Modeling Flow Dynamics](../../machine_learning/flow/flow_dynamics.md).
-3. Basis enrichment: include modes from transient snapshots, a shift mode for mean-flow changes, or modes that resolve the dissipative scales; Bergmann, Bruneau and Iollo (2009) combine such enrichment with residual-based stabilization.
-4. Stabilized projections: Petrov–Galerkin and least-squares Petrov–Galerkin (LSPG) ROMs, which minimize the discrete residual instead of making it orthogonal to the modes.
+Insert the expansion into the momentum equation and take the inner product with $\boldsymbol{\phi}_i$. Convection, being a product of two sums, gives a constant, a linear and a quadratic part:
+
+```math
+\dot{a}_i = b_i + \sum_{j=1}^{r}L_{ij}a_j + \sum_{j,k=1}^{r}Q_{ijk}a_ja_k
+```
+
+```math
+b_i = \left(\boldsymbol{\phi}_i,\ \nu\nabla^2\mathbf{U} - (\mathbf{U} \cdot \nabla)\mathbf{U}\right), \qquad Q_{ijk} = -\left(\boldsymbol{\phi}_i,\ (\boldsymbol{\phi}_j \cdot \nabla)\boldsymbol{\phi}_k\right)
+```
+
+```math
+L_{ij} = \left(\boldsymbol{\phi}_i,\ \nu\nabla^2\boldsymbol{\phi}_j - (\mathbf{U} \cdot \nabla)\boldsymbol{\phi}_j - (\boldsymbol{\phi}_j \cdot \nabla)\mathbf{U}\right)
+```
+
+All coefficients are integrals over known fields and are computed once. After that the model runs without the mesh, at a cost of $r^3$ operations per time step. This cube is the practical limit: at $r = 100$ the table $Q$ has a million entries (Exercise 1).
+
+In the two-wave example $b = 0$, $L = \mathrm{diag}(-\nu, -4\nu)$ and the quadratic terms were $\pm\frac{1}{2}$. The energy argument also carries over. Integration by parts with divergence-free modes that vanish on the boundary gives $Q_{ijk} = -Q_{kji}$, and therefore
+
+```math
+\sum_{i,j,k}a_iQ_{ijk}a_ja_k = 0
+```
+
+The energy of the fluctuation changes only through $\mathbf{b}$ and $L$, that is, through production by the base flow and viscous losses. Outflow boundaries and discretization errors spoil the cancellation a little. Checking it is a good test of a new implementation.
+
+## The Pressure
+
+The pressure has not appeared yet. Its projection can be rewritten with the divergence theorem:
+
+```math
+(\boldsymbol{\phi}_i, \nabla p) = \oint_{\partial\Omega}p\,\boldsymbol{\phi}_i \cdot \mathbf{n}\,dS - \int_\Omega p\,\nabla \cdot \boldsymbol{\phi}_i\,d\mathbf{x}
+```
+
+The second integral is zero for divergence-free modes. The first is zero on walls and at a fixed inflow, where the modes vanish. In a closed cavity the pressure drops out of the model completely. In an open flow the outlet contributes, and the term can matter: Noack, Papas and Monkewitz (2005) show this for shear layers and model it from pressure snapshots.
+
+If the modes are only approximately divergence-free, as in many codes, or if the pressure itself is wanted, it gets its own modes and equation. Then the inf-sup condition returns ([Parametrized Variational Problems](parameterized_variational_problems.md#two-constants-that-decide-everything)): some pressure modes may be invisible to all velocity modes, and their amplitudes are undetermined. One cure adds to the velocity basis, for each pressure mode, the velocity field that feels it most, the supremizer (Ballarin et al. 2015). Another replaces continuity by a Poisson equation for the pressure (Stabile and Rozza 2018).
+
+## In a Finite Volume Code
+
+The integrals above can be evaluated from the continuous formulas with some quadrature, or with the discrete operators of the solver that produced the snapshots. The second way is better. Write the solver as $d\mathbf{u}_h/dt = \mathbf{F}_h(\mathbf{u}_h)$ and collect the cell volumes in the diagonal matrix $M_V$. Then
+
+```math
+\dot{a}_i = \boldsymbol{\phi}_i^TM_V\,\mathbf{F}_h(\mathbf{U} + \Phi\mathbf{a})
+```
+
+With all modes this reproduces the solver exactly, so any disagreement must come from truncation. It also provides a test: a model with all modes that does not reproduce the solver has a bug. With separately discretized integrals no such test exists.
+
+The volumes must be used in the POD as well, or small cells near walls dominate the modes ([Cells of Different Size](../pod/derivation_in_n_dim.md#cells-of-different-size)). Central differences keep $\mathbf{F}_h$ quadratic. Upwind schemes switch with the flow direction, and limiters and turbulence models are not polynomial, so they need interpolated coefficients or [DEIM](rom.md#nonlinear-terms). Lorenzi et al. (2016) and Stabile and Rozza (2018) describe complete implementations for OpenFOAM.
+
+## A Front in the Burgers Equation
+
+The [POD-Galerkin Burgers script](../../../scripts/algorithms/pod_galerkin_burgers/) follows this second way. The solver uses 2000 points on $0 < x < 1$ m with $\nu = 0.005$ m²/s. A pulse steepens into a front and moves right. The snapshots cover the first half second.
+
+![Space-time field of the Burgers pulse, and profiles of reduced models with 2, 5 and 10 modes](../../../scripts/algorithms/pod_galerkin_burgers/pod_galerkin_burgers.png)
+
+At $t = 0.5$ s two modes produce a wavy imitation of the front, five are close, and ten cannot be told apart from the solver. Over the whole training window the errors are 16%, 3.8% and 0.34%. In each case the best possible approximation with the same modes is hardly better, so the reduced dynamics add little error of their own. At a new viscosity of 0.004 the error levels off at 1.1%; the best fit in the same basis would reach 0.7%.
+
+Now let the models run on to $t = 1$ s.
+
+![Profile at one second and error against time inside and after the training window](../../../scripts/algorithms/pod_galerkin_burgers/burgers_rom_outside_training.png)
+
+The right panel shows the error rising by orders of magnitude as soon as the training data end. With 20 modes it goes from below 0.01% to over 60%. The left panel shows why. The true front has moved to $x = 0.65$. In the snapshots it never got past about 0.55, so every mode is flat beyond that point, and no choice of amplitudes can put a front there. The dashed line is the best fit the basis allows, and the model is nearly as good: 35% against 34% averaged over the later window.
+
+It would be wrong to blame this failure on missing dissipation and add a closure. The equations are fine and the basis is not. The two failures look similar on an error plot, and they are told apart by one test: project the full solution onto the modes. If the projection is good and the model is bad, repair the dynamics. If the projection is bad, only new snapshots help.
 
 ## The Cylinder Wake
 
-The flow past a circular cylinder at $Re = 100$ is the standard test of POD-Galerkin models. After a transient from the unstable steady solution, it settles on a limit cycle of periodic vortex shedding, and two POD modes, a conjugate pair with nearly equal energy, capture more than 90% of the fluctuation energy on that limit cycle. A two-mode Galerkin model built from limit-cycle snapshots reproduces the shedding frequency, but its amplitude is wrong and it describes the transient poorly: during the transient the mean flow changes from the steady solution to the time-averaged one, and the two oscillating modes cannot represent that change.
+The wake at $Re = 100$ shows a third failure and its elegant repair. The flow has a steady symmetric solution that is unstable. A tiny disturbance grows, vortices appear, and after a while the shedding settles at a fixed amplitude. The two leading POD modes of the settled flow hold 95.5% of its fluctuation energy. Do they describe how it got there?
 
-Noack, Afanasiev, Morzyński, Tadmor and Thiele (2003) added a shift mode $\boldsymbol{\phi}_\Delta$, the normalized difference between the mean flow and the steady solution, orthonormalized against the two oscillating modes. The resulting three-dimensional Galerkin system has the mean-field form
+They cannot. A model with two oscillating modes can grow or decay, but nothing tells it to stop. In the real flow growth stops because the vortices change the mean flow: they mix momentum into the wake and shorten the recirculation region, and the new mean flow no longer feeds them. That change is a pattern of its own, the difference between the mean of the shedding flow and the steady solution. No snapshot of the settled flow contains it, because POD subtracts the mean. For the [computed wake](../../../scripts/algorithms/cylinder_wake_modes/), two modes miss 99% of the distance to the settled mean at $t = 60$, when shedding is about to become visible, and eight modes do no better.
+
+Noack et al. (2003) added that difference as a third mode, the shift mode, with amplitude $a_\Delta$. With $A^2 = a_1^2 + a_2^2$ the model is
 
 ```math
-\frac{da_1}{dt} = \sigma a_1 - \omega a_2 - \beta a_1a_\Delta,
-\qquad
-\frac{da_2}{dt} = \sigma a_2 + \omega a_1 - \beta a_2a_\Delta,
-\qquad
-\frac{da_\Delta}{dt} = -\sigma_\Delta a_\Delta + \kappa\,(a_1^2 + a_2^2)
+\begin{aligned}
+\dot{a}_1 &= (\sigma - \beta a_\Delta)\,a_1 - (\omega + \gamma a_\Delta)\,a_2 \\
+\dot{a}_2 &= (\sigma - \beta a_\Delta)\,a_2 + (\omega + \gamma a_\Delta)\,a_1 \\
+\dot{a}_\Delta &= -\sigma_\Delta a_\Delta + \kappa A^2
+\end{aligned}
 ```
 
-with a growth rate $\sigma$, a frequency $\omega$ and positive coupling constants. The shift-mode amplitude relaxes quickly to $a_\Delta \approx (\kappa/\sigma_\Delta)A^2$, where $A^2 = a_1^2 + a_2^2$, which turns the quadratic system into the Landau equation $dA/dt = \sigma A - (\beta\kappa/\sigma_\Delta)A^3$ for the oscillation amplitude: exponential growth from the steady solution and saturation on a stable limit cycle (Exercise 5). The trajectories lie on a paraboloid in $(a_1, a_2, a_\Delta)$, which was later recovered from data by sparse regression ([Modeling Flow Dynamics](../../machine_learning/flow/flow_dynamics.md)). The model shows two general lessons: the base flow of a Galerkin model must be able to change with the fluctuation amplitude, and a well-chosen basis of three modes outperforms a poorly chosen one of many.
+Read it from the bottom. The oscillation $A^2$ pushes the mean flow away from the steady solution, and that shift reduces the growth rate from $\sigma$ to $\sigma - \beta a_\Delta$. Growth stops when $a_\Delta = \sigma/\beta$. If the mean follows quickly, $a_\Delta = (\kappa/\sigma_\Delta)A^2$, and the amplitude obeys the Landau equation
 
-## Practical Workflow
+```math
+\dot{A} = \sigma A - \frac{\beta\kappa}{\sigma_\Delta}A^3, \qquad A^* = \sqrt{\frac{\sigma\sigma_\Delta}{\beta\kappa}}
+```
 
-1. Run the FOM and store snapshots of velocity (and pressure and face fluxes in a finite volume code) at a sampling interval that resolves the dynamics of interest, over the window and parameters the ROM must cover.
-2. Choose the base field: snapshot mean, steady solution or lifting function, so that the modes satisfy homogeneous boundary conditions.
-3. Compute the POD with the volume-weighted inner product and choose $r$ from the energy spectrum ([POD Introduction](../pod/pod_intro.md)).
-4. Assemble $\mathbf{b}$, $L$ and $Q$ with the solver's own operators; decide how the pressure is treated (dropped for closed flows, boundary term, supremizers or pressure Poisson equation).
-5. Integrate the ROM with an implicit or IMEX time scheme from the projected initial condition and compare with the FOM: coefficients, energy, and fields at a few times.
-6. If the ROM drifts, check energy conservation of $Q$ and consistency of the operators (the full-rank ROM must reproduce the FOM), then add closure or stabilization.
-7. Validate outside the training window and at new parameters before using the model.
+The script takes the coefficients from the simulation, in units of the diameter $D$ and speed $U$: $\sigma = 0.121$ and $\omega = 0.721$ from the early growth, $\beta = 0.0562$ and $\gamma = 0.142$ from the settled state, $\kappa = 0.133$ and $\sigma_\Delta = 0.212$ from how the mean follows. This gives $`A^* = \sqrt{0.121 \times 0.212/(0.0562 \times 0.133)} = 1.85`$.
 
-## Key Takeaways
+![Amplitude of the shedding with and without the shift mode, and the shift amplitude against the shedding amplitude](../../../scripts/algorithms/cylinder_wake_modes/wake_mean_field.png)
 
-- Galerkin projection of incompressible Navier–Stokes onto orthonormal, divergence-free POD modes gives $`\dot{\mathbf{a}} = \mathbf{b} + L\mathbf{a} + Q(\mathbf{a}, \mathbf{a})`$ with coefficients computed once from the modes.
-- The pressure drops out for closed flows; open flows leave a boundary term, and modes that are not exactly divergence-free need pressure modes with supremizers or a pressure Poisson equation.
-- Inhomogeneous boundary conditions go into a base field or lifting function so that the modes satisfy homogeneous ones.
-- In a finite volume code, discretize-then-project with a volume-weighted inner product gives a ROM consistent with the FOM.
-- Truncated models lack the dissipation of the discarded modes and drift; modal eddy viscosity, calibration, basis enrichment (such as the shift mode of the cylinder wake) and stabilized projections are the remedies.
+On the left, the dotted curve without the shift mode grows forever. With it the model follows the simulation through the growth and settles at the right amplitude. It overshoots on the way, to 2.08 instead of 1.85. The right panel shows one reason. The simulation (blue) lies below the parabola: the mean flow lags behind the amplitude by more than the model allows, and the modes of the settled flow are not quite the shapes that grow first. The model also explains why the frequency changes. The first oscillations have the Strouhal number $\omega/2\pi = 0.115$, the settled ones $(\omega + \gamma a_\Delta)/2\pi = 0.163$ with $a_\Delta = 2.16$.
+
+One mode, chosen by thinking about the physics, did what many more energetic modes could not. The same three equations have since been recovered from data alone ([Modeling Flow Dynamics](../../machine_learning/flow/flow_dynamics.md)).
+
+## Before Trusting a Model
+
+A sensible order of tests follows from the failures above. First run the model with all modes and compare it with the solver; this finds coding errors. Then check that convection conserves energy. Project held-out solutions, at later times and other parameters, onto the modes; this tests the basis. Only then compare the predictions of the truncated model with the same held-out solutions, and add a closure if the energy drifts while the projection is good.
 
 ## Related Scripts
 
 - [POD-Galerkin Reduced-Order Model of the Burgers Equation](../../../scripts/algorithms/pod_galerkin_burgers/): builds a POD-Galerkin reduced-order model (ROM) of the 1D viscous Burgers equation from snapshots of a 2000-point finite-difference solution, precomputes the reduced constant, linear and quadratic operators offline, and compares ROMs of 1 to 30 modes with the full-order model (FOM) inside the training window, in a later time window and at a new viscosity.
-- [Snapshot Proper Orthogonal Decomposition (Snapshot POD)](../../../scripts/algorithms/snapshot_pod/): computes POD modes of a synthetic spatio-temporal field with the snapshot method, which solves an eigenvalue problem for the $M \times M$ temporal correlation matrix instead of the much larger $N \times N$ spatial one.
+- [Cylinder Wake Modes](../../../scripts/algorithms/cylinder_wake_modes/): computes vortex shedding behind a cylinder at $Re = 100$ from the Navier–Stokes equations and analyses it with POD, DMD and a three-mode mean-field model.
 - [Lorenz Attractor Simulation](../../../scripts/simulations/lorenz_attractor/): integrates the Lorenz equations, a three-mode model of convection in a fluid layer heated from below, for 60 trajectories that start within $10^{-5}$ of one another and animates how they fan out over the butterfly-shaped attractor.
 
 ## Exercises
 
-**Exercise 1.** A finite volume mesh has three cells with volumes $V_\ell = (1, 2, 1)$. For the cell-centred fields $\mathbf{u} = (1, 2, 1)$ and $\mathbf{v} = (1, -1, 1)$, compute the volume-weighted inner product $`(\mathbf{u}, \mathbf{v}) = \sum_\ell u_\ell v_\ell V_\ell`$ and the unweighted dot product. Are the fields orthogonal?
-
-<details>
-<summary>Answer</summary>
-
-Weighted: $1 \cdot 1 \cdot 1 + 2 \cdot (-1) \cdot 2 + 1 \cdot 1 \cdot 1 = -2$. Unweighted: $1 - 2 + 1 = 0$. The fields are orthogonal in the Euclidean sense but not in the discrete $L^2$ sense. On non-uniform meshes the POD must use the volume-weighted product; otherwise small cells are over-represented and the modes are not $L^2$-orthogonal.
-
-</details>
-
-**Exercise 2.** On the mesh of Exercise 1, take $N_s = 2$ snapshots $\mathbf{u}_1 = (1, 1, 0)$ and $\mathbf{u}_2 = (0, 1, 1)$. Compute $`C_{ij} = \frac{1}{N_s}(\mathbf{u}_i, \mathbf{u}_j)`$, its eigenpairs, and the first POD mode $`\boldsymbol{\phi}_1 = \frac{1}{\sqrt{N_s\lambda_1}}\sum_k g_{1k}\mathbf{u}_k`$. Verify that $(\boldsymbol{\phi}_1, \boldsymbol{\phi}_1) = 1$, and find the norm obtained if the factor were $1/\sqrt{\lambda_1}$.
-
-<details>
-<summary>Answer</summary>
-
-$(\mathbf{u}_1, \mathbf{u}_1) = 1 + 2 = 3$, $(\mathbf{u}_2, \mathbf{u}_2) = 2 + 1 = 3$ and $(\mathbf{u}_1, \mathbf{u}_2) = 2$. So $`C = \begin{pmatrix} 1.5 & 1 \\ 1 & 1.5 \end{pmatrix}`$, with $\lambda_1 = 2.5$, $\mathbf{g}_1 = (1, 1)/\sqrt{2}$ and $\lambda_2 = 0.5$.
-
-$`\sum_k g_{1k}\mathbf{u}_k = (1, 2, 1)/\sqrt{2}`$, whose weighted squared norm is $(1 + 8 + 1)/2 = 5 = N_s\lambda_1$. Hence $\boldsymbol{\phi}_1 = (1, 2, 1)/\sqrt{10}$ and $(\boldsymbol{\phi}_1, \boldsymbol{\phi}_1) = (1 + 8 + 1)/10 = 1$. With the factor $1/\sqrt{\lambda_1}$ the squared norm would be $5/2.5 = 2 = N_s$, so the mode would not be normalized.
-
-</details>
-
-**Exercise 3.** The quadratic term of the ROM uses the tensor $Q_{ijk}$. How many entries does it have for $r = 10$, $50$ and $200$ modes? Compare the online cost of one reduced right-hand-side evaluation, $O(r^3)$, with one finite volume residual evaluation on $n = 10^6$ cells, $O(n)$.
+**Exercise 1.** The quadratic term of the ROM uses the tensor $Q_{ijk}$. How many entries does it have for $r = 10$, $50$ and $200$ modes? Compare the online cost of one reduced right-hand-side evaluation, $O(r^3)$, with one finite volume residual evaluation on $n = 10^6$ cells, $O(n)$.
 
 <details>
 <summary>Answer</summary>
@@ -200,7 +176,7 @@ The tensor has $r^3$ entries: $10^3 = 1000$, $50^3 = 1.25 \times 10^5$ and $200^
 
 </details>
 
-**Exercise 4.** Apply Galerkin projection to the linear system $d\mathbf{u}/dt = A\mathbf{u}$ with
+**Exercise 2.** Apply Galerkin projection to the linear system $d\mathbf{u}/dt = A\mathbf{u}$ with
 
 ```math
 A = \begin{pmatrix} -2 & 1 & 0 \\ 1 & -2 & 1 \\ 0 & 1 & -2 \end{pmatrix}, \qquad \mathbf{u}(0) = (1, 2, 1)^T
@@ -217,14 +193,25 @@ The exact solution is $e^{A}\mathbf{u}(0) = (0.6651, 0.9599, 0.6651)$. The error
 
 </details>
 
-**Exercise 5.** In the mean-field model of the cylinder wake, assume the shift mode is slaved, $a_\Delta = (\kappa/\sigma_\Delta)(a_1^2 + a_2^2)$. Show that the amplitude $A = \sqrt{a_1^2 + a_2^2}$ obeys $dA/dt = \sigma A - lA^3$ with $l = \beta\kappa/\sigma_\Delta$. For $\sigma = 0.05$ and $l = 0.02$ (in units of the shedding time scale), find the limit-cycle amplitude and the rate at which perturbations of the amplitude decay. What would a model without the shift mode predict?
+**Exercise 3.** In the mean-field model of the cylinder wake, assume the shift mode is slaved, $a_\Delta = (\kappa/\sigma_\Delta)(a_1^2 + a_2^2)$. Show that the amplitude $A = \sqrt{a_1^2 + a_2^2}$ obeys $dA/dt = \sigma A - lA^3$ with $l = \beta\kappa/\sigma_\Delta$. For $\sigma = 0.05$ and $l = 0.02$ (in units of the shedding time scale), find the limit-cycle amplitude and the rate at which perturbations of the amplitude decay. What would a model without the shift mode predict?
 
 <details>
 <summary>Answer</summary>
 
 $`A\,dA/dt = a_1\dot{a}_1 + a_2\dot{a}_2 = \sigma A^2 - \beta a_\Delta A^2`$, because the $\omega$ terms cancel. Dividing by $A$ and inserting $a_\Delta$ gives $dA/dt = \sigma A - (\beta\kappa/\sigma_\Delta)A^3$.
 
-The fixed point is $A^* = \sqrt{\sigma/l} = \sqrt{2.5} \approx 1.58$. Linearizing, $d(\sigma A - lA^3)/dA = \sigma - 3lA^{*2} = -2\sigma = -0.1$, so perturbations of the amplitude decay at rate 0.1, twice the linear growth rate. Without the shift mode ($\beta = 0$) the model is $dA/dt = \sigma A$: exponential growth with no saturation, or, if $\sigma$ is set to zero to match the limit cycle, a neutral oscillation of whatever amplitude the initial condition has.
+The fixed point is $`A^* = \sqrt{\sigma/l} = \sqrt{2.5} \approx 1.58`$. Linearizing, $`d(\sigma A - lA^3)/dA = \sigma - 3lA^{*2} = -2\sigma = -0.1`$, so perturbations of the amplitude decay at rate 0.1, twice the linear growth rate. Without the shift mode ($\beta = 0$) the model is $dA/dt = \sigma A$: exponential growth with no saturation, or, if $\sigma$ is set to zero to match the limit cycle, a neutral oscillation of whatever amplitude the initial condition has.
+
+</details>
+
+**Exercise 4.** Extend the two-wave model to three waves by adding $a_3\sin 3x$. The full convective term contributes $-\frac{3}{2}a_1a_2$ to $\dot{a}_3$. Use conservation of energy to find the sum of the new terms in $\dot{a}_1$ and $\dot{a}_2$, given that they have the forms $c_1a_2a_3$ and $c_2a_1a_3$, and determine both by projecting $u u_x$.
+
+<details>
+<summary>Answer</summary>
+
+The new contributions to $\dot{E}$ are $`(c_1 + c_2 - \frac{3}{2})\,a_1a_2a_3`$, so $c_1 + c_2 = \frac{3}{2}$.
+
+Write $uu_x = \frac{1}{2}(u^2)_x$. The cross term $a_2a_3$ in $\frac{1}{2}u^2$ is $a_2a_3\sin 2x\sin 3x = \frac{1}{2}a_2a_3(\cos x - \cos 5x)$, with the derivative $-\frac{1}{2}a_2a_3\sin x + \dots$, so $c_1 = \frac{1}{2}$. The cross term $a_1a_3\sin x\sin 3x = \frac{1}{2}a_1a_3(\cos 2x - \cos 4x)$ has the derivative $-a_1a_3\sin 2x + \dots$, so $c_2 = 1$. The sum is $\frac{3}{2}$. With $a_1 > 0$ and $a_2 < 0$, $\dot{a}_3 = -\frac{3}{2}a_1a_2 > 0$: energy leaves the second wave for the third, the path that the two-wave model lacks.
 
 </details>
 

@@ -1,136 +1,145 @@
 # Iterative Convergence
 
-A steady CFD solution, and each time step of an implicit unsteady one, is obtained by iteration, and the iteration has to be stopped at some point. The error that remains when it stops is the iterative error, one of the three numerical errors of a simulation besides the discretization error and round-off. This note defines the residuals that solvers report and their normalisations, relates the residual to the error, explains why integral quantities must be monitored too, collects practical convergence criteria and discusses what stalled or oscillating residuals mean.
+A flow solver has been running all night. The residuals have fallen by three orders of magnitude, the curves are smooth, and the last hundred iterations changed the solution by one part in ten thousand per step. Can you stop?
 
-The iterative methods themselves are described in [Direct and Iterative Solvers](direct_and_iterative_solvers.md) and [Dealing with Nonlinearity](dealing_with_nonlinearity.md); estimating the discretization error, which sets how far the iteration needs to go, is part of [Verification and Validation](verification_and_validation.md).
+The tempting answer is yes, because hardly anything is changing any more. But a solution that changes slowly is not the same as a solution that is nearly finished. A clock hand hardly seems to move either. This note shows how the quantities a solver displays are related to the quantity you want to know, the distance to the final answer, and how to tell from the shape of a curve what is going on.
 
-## Problem Statement
+![Solution profile after 10, 100 and 1000 sweeps, compared with the exact solution](../../../scripts/algorithms/residual_monitoring/residual_profiles.png)
 
-The discrete equations, written as a residual, are
+The figure shows the danger. A temperature-like quantity in a square is computed with the Gauss–Seidel method on $31\times31$ points. After 100 sweeps (orange) the profile through the middle is smooth, symmetric and has the right shape. The next sweep changes it by less than 1%. Yet the value in the centre is 0.70, and the correct one is 1.20.
 
-$$
-\mathbf{R}(\boldsymbol{\phi}) = \mathbf{0}
-$$
+## What a Residual Is
 
-with one equation per cell and variable (for a linear system, $\mathbf{R} = \mathbf{b} - A\boldsymbol{\phi}$). An iterative solver produces $\boldsymbol{\phi}^0, \boldsymbol{\phi}^1, \dots$ that should approach the exact discrete solution $\boldsymbol{\phi}_h$. The iterative error is
+After discretization each cell $P$ has one equation, which connects its value to those of its neighbours:
 
 $$
-\mathbf{e}^k = \boldsymbol{\phi}_h - \boldsymbol{\phi}^k
+a_P\varphi_P = \sum a_{nb}\varphi_{nb} + b_P
 $$
 
-and the goal is to stop when $\mathbf{e}^k$ is small compared with the discretization error $\boldsymbol{\phi}_h - \boldsymbol{\phi}$, so that further iterations would not change the answer to the accuracy that the mesh allows. The difficulty is that neither error can be observed during the run: the solver only knows the residual, the change between iterates and whatever quantities it is asked to monitor, and the relation between these and the error depends on the problem, the normalisation and the convergence rate.
-
-## Residuals
-
-### Definition
-
-For a finite-volume equation in the usual form $a_P\phi_P = \sum_{nb}a_{nb}\phi_{nb} + b_P$, the residual of cell $P$ is the imbalance
+Insert the current, unfinished values. The two sides do not match, and the difference
 
 $$
-r_P = \sum_{nb}a_{nb}\phi_{nb} + b_P - a_P\phi_P
+r_P = b_P + \sum a_{nb}\varphi_{nb} - a_P\varphi_P
 $$
 
-evaluated with the current iterate. It is zero when the discrete conservation law for that cell is satisfied. For the continuity equation of a pressure-based solver it is the mass imbalance of the cell. Solvers combine the cell residuals into a single number with a norm:
+is the **residual**. In a finite-volume method it has a physical meaning: it is the amount of mass, momentum or energy per second that has gone missing in this cell, or has appeared from nowhere.
+
+What we want is something else, the **iterative error** $\mathbf{e} = \boldsymbol\varphi_h - \boldsymbol\varphi^k$, where $\boldsymbol\varphi_h$ is the exact solution of the discrete equations and $\boldsymbol\varphi^k$ what we have after $k$ iterations. For linear equations $A\boldsymbol\varphi_h = \mathbf{b}$ and $\mathbf{r} = \mathbf{b} - A\boldsymbol\varphi^k$. Subtract:
+
+$$
+A\mathbf{e} = \mathbf{r}
+$$
+
+The residual is the error seen through the matrix. And the matrix does not see everything equally well.
+
+### Three Unknowns by Hand
+
+Take the equations $-\varphi_{i-1} + 2\varphi_i - \varphi_{i+1} = 1$ for three points between walls with $\varphi = 0$. The solution is $(1.5,\ 2,\ 1.5)$. Gauss–Seidel from zero, always using the newest neighbours, gives
+
+| Pass | $\varphi_1$ | $\varphi_2$ | $\varphi_3$ | Largest change | Largest error |
+| --: | --: | --: | --: | --: | --: |
+| 1 | 0.5 | 0.75 | 0.875 | 0.875 | 1.25 |
+| 2 | 0.875 | 1.375 | 1.1875 | 0.625 | 0.625 |
+| 3 | 1.1875 | 1.6875 | 1.34375 | 0.3125 | 0.3125 |
+
+The residuals after the third pass are $1 - 2.375 + 1.6875 = 0.3125$ in the first cell, $0.15625$ in the second, and zero in the third, which has just been satisfied. That zero does not mean that $\varphi_3$ is right.
+
+From the second pass on, everything halves with each pass. Here the change happens to equal the error. This is a coincidence of the rate one half, as the next section shows.
+
+## How Far Is It Still?
+
+After some time an iteration usually settles into a steady rhythm in which each step multiplies the error by the same factor $\rho$. The change made by step $k$ is the difference of two errors, $`\mathbf{e}^{k-1} - \mathbf{e}^k = (1/\rho - 1)\,\mathbf{e}^k`$. Turn this around:
+
+$$
+\text{remaining error} = \frac{\rho}{1 - \rho}\times \text{last change}
+$$
+
+For $\rho = 0.5$ the factor is 1. For $\rho = 0.99$ it is 99. If the solution changes by one part in ten thousand per iteration and each change is 99% of the previous one, there is still 1% to go. For $\rho = 0.999$ it would be 10%. This answers the question of the opening paragraph: it depends on $\rho$, and $\rho$ can be read off from the ratio of two successive changes or residuals.
+
+The formula does more. Adding the estimated error to the current solution gives a better one at no cost. In the table above, third pass: $\varphi_1 = 1.1875 + 0.3125 = 1.5$ and $\varphi_2 = 1.6875 + 0.3125 = 2$, both exact.
+
+![Residual, change per sweep and true error during a Gauss–Seidel solution, and the flux through a wall](../../../scripts/algorithms/residual_monitoring/residual_monitoring.png)
+
+The script [Residual Monitoring](../../../scripts/algorithms/residual_monitoring/) can draw what no real calculation shows, the true error, because it also solves the same equations directly. Look at the left panel. The three curves are parallel, so each of them tells the *rate* correctly, $\rho = 0.9904$ per sweep. But they lie far apart. The true error is 6.5 times the relative residual and 103 times the change per sweep, and $\rho/(1 - \rho)$ is 103.
+
+The dashed line marks the **discretization error**, the difference between $\boldsymbol\varphi_h$ and the exact solution of the differential equation, 0.076% here. The iterative error falls below it after 739 sweeps. By then the residual has dropped by four orders of magnitude. Continuing for a while is sensible, continuing to $10^{-10}$ is a waste, since the grid cannot deliver any more.
+
+### Why the Residual Can Be So Much Smaller
+
+Suppose the error is a long smooth hump. In each cell $\varphi_P$ is nearly the mean of its neighbours, so each equation is almost satisfied although all values are wrong together. A jagged error, in contrast, violates every equation at once. The matrix has a large factor for jagged errors and a small one for smooth ones, and the ratio of the extremes is the condition number $\kappa$. In general
 
 ```math
-\|\mathbf{r}\|_1 = \sum_P |r_P|, \qquad
-\|\mathbf{r}\|_2 = \Big(\sum_P r_P^2\Big)^{1/2}, \qquad
-\|\mathbf{r}\|_{\mathrm{RMS}} = \Big(\frac{1}{N}\sum_P r_P^2\Big)^{1/2}, \qquad
-\|\mathbf{r}\|_\infty = \max_P |r_P|
+\frac{\lVert\mathbf{e}\rVert}{\lVert\boldsymbol\varphi_h\rVert} \le \kappa\,
+\frac{\lVert\mathbf{r}\rVert}{\lVert\mathbf{b}\rVert}
 ```
 
-The $L_\infty$ norm shows the worst cell, which matters because a converged-looking global norm can hide one cell far from convergence.
+For this grid $\kappa = 414$, and it grows like $1/h^2$. The measured factor of 6.5 is far from this worst case. Still, the trend is real: on a finer grid the same residual conceals a larger error. This is unfortunate, since the finer grid was chosen in order to have a smaller one.
 
-### Normalisation
+## Reading the Number on the Screen
 
-The raw residual has the units of the equation (kg/s for continuity, N for momentum) and scales with the mesh and the flow, so solvers report it normalised. The common choices, under various names, are:
+Solvers compress the residuals of all cells into one number per equation. To compare it with anything you need to know how.
 
-| Normalisation | Definition | Comment |
+First there is the **norm**. The sum of absolute values and the root mean square describe the average cell. The largest value shows the worst one. A good mean can hide a single cell at a sharp corner in which nothing converges.
+
+Then there is the **scale**. A raw residual has units, kilograms per second for example, and changes with the mesh. Common ways to make it a pure number are
+
+| Divided by | What the number tells | What to watch |
 | --- | --- | --- |
-| By the size of the terms | $`\sum_P\lvert r_P\rvert / \sum_P\lvert a_P\phi_P\rvert`$ | a relative imbalance of the equation; independent of units and mesh size |
-| By the initial residual | $`\lVert\mathbf{r}^k\rVert / \lVert\mathbf{r}^{k_0}\rVert`$, with $k_0$ the first iteration (or the largest of the first few) | reports the orders of magnitude gained; depends on the initial guess |
-| By the right-hand side | $`\lVert\mathbf{b} - A\boldsymbol{\phi}^k\rVert / \lVert\mathbf{b}\rVert`$ | the standard for linear solvers |
-| By the variation of the solution | $`\lVert\mathbf{r}\rVert`$ divided by a measure of $`\lVert A\boldsymbol{\phi} - A\bar{\boldsymbol{\phi}}\rVert + \lVert\mathbf{b} - A\bar{\boldsymbol{\phi}}\rVert`$, with $\bar{\boldsymbol{\phi}}$ the mean value | insensitive to a uniform shift of $\phi$, such as a pressure level |
-| Change between iterates | $`\lVert\boldsymbol{\phi}^k - \boldsymbol{\phi}^{k-1}\rVert / \lVert\boldsymbol{\phi}^k\rVert`$ | not a residual; small values can mean slow progress rather than convergence |
+| The first residual, or the largest of the first few | How many orders of magnitude have been gained | A good initial guess makes the same final state look worse |
+| $\lVert\mathbf{b}\rVert$ | The standard for linear solvers | Changes if the boundary values change |
+| The sum of $\lvert a_P\varphi_P\rvert$ | The imbalance relative to the terms of the equation | Looks good if a large constant is added to $\varphi$ |
+| The same, with the mean of $\varphi$ subtracted | As before, without that weakness | Used by OpenFOAM, for example |
 
-Commercial and open-source codes use different combinations, and the same physical state can give residuals that differ by orders of magnitude between codes. A residual of $10^{-4}$ means nothing until the definition is known; its decrease during the run is more informative than its value. Residuals normalised by the initial residual also depend on how good the initial guess was: a better start makes the reported drop smaller for the same final state.
+Codes differ, and the same flow field may be called $10^{-3}$ by one and $10^{-5}$ by another. A threshold taken from a colleague's rule of thumb is only valid for the same definition.
 
-In segregated solvers each equation has its own residual, and most codes report the residual at the start of each outer iteration, before the linear solver runs, which measures how well the current solution satisfies the nonlinear equations. The residual after the linear solve only measures how well the linear system was solved.
+Finally, solvers with an inner linear solver report two residuals per iteration. The one *before* the linear solution tells how well the present fields satisfy the nonlinear equations and is the one to look at. The one after it only tells that the linear solver has done its job.
 
-## Residual and Error
+## Watch the Answer Itself
 
-For a linear system $A\boldsymbol{\phi}_h = \mathbf{b}$ the error and the residual are related by $A\mathbf{e}^k = \mathbf{r}^k$, so
+No client asks for a residual. The question is about a drag force, a pressure drop or a heat flux. So let the solver write that number at every iteration.
 
-```math
-\frac{1}{\kappa(A)}\, \frac{\|\mathbf{r}^k\|}{\|\mathbf{b}\|} \le
-\frac{\|\mathbf{e}^k\|}{\|\boldsymbol{\phi}_h\|} \le \kappa(A)\,
-\frac{\|\mathbf{r}^k\|}{\|\mathbf{b}\|},
-\qquad \kappa(A) = \| A\|\,\| A^{-1}\|
-```
+In the right panel of the figure above it is the flux through the bottom wall. It stays within 0.1% of its final value after 736 sweeps. When the residual has dropped by three orders of magnitude, a common criterion, the flux is still off by 0.84%. In other problems it is the other way round: the residual may hang in some irrelevant corner of the domain while the drag has long settled.
 
-For discretized diffusion operators $\kappa \propto h^{-2}$, so a small relative residual guarantees a small relative error only up to a factor that grows as the mesh is refined. The bound is pessimistic for most error distributions, but it shows that the relation between the two depends on the mesh.
+The same estimate applies to a monitored quantity. Suppose the drag coefficient at iterations 2000, 2500 and 3000 is $0.3120$, $0.3060$ and $0.3030$. Each change is half of the previous one, so the factor is 1 and the final value should be about $0.3000$. The coefficient looks settled to 1% and is wrong by 1%. This works only if the changes really shrink at a constant ratio. For a noisy curve, use averages over blocks of iterations.
 
-The change between iterates is even less direct. When one error mode dominates, $`\mathbf{e}^k \approx \rho\,\mathbf{e}^{k-1}`$, and
+A second check costs nothing: **balances**. In a steady flow the mass that enters has to leave, and the heat given off by the walls has to be found in the outflow. A discrepancy should be small compared with the *smallest* quantity of interest, not only with the throughput. Exercise 3 shows how a harmless mass error of 1% ruins a heat balance.
 
-```math
-\|\mathbf{e}^k\| \approx \frac{\rho}{1 - \rho}\,\|\boldsymbol{\phi}^k -
-\boldsymbol{\phi}^{k-1}\|
-```
+## When to Stop
 
-For $\rho = 0.99$ the error is a hundred times the change. The convergence rate $\rho$ can be estimated from the ratio of successive changes or residuals, which allows the error to be estimated during the run.
+The rule that matters is that the iterative error should be well below the discretization error, by a factor of ten at least. If you plan to estimate the discretization error from several grids, make it a hundred, because that estimate uses *differences* between solutions ([Verification and Validation](./verification_and_validation.md)). In practice:
 
-![Residuals, change between iterates, iterative error and a monitored wall flux during a Gauss-Seidel solve](../../../scripts/algorithms/residual_monitoring/residual_monitoring.png)
+1. The residuals have dropped by at least three to four orders of magnitude and are still going down, or have arrived at round-off.
+2. The quantities of interest, corrected by $\rho/(1 - \rho)$, are within the tolerance you need. Judge the change over hundreds of iterations, not between two.
+3. The balances of mass and energy close.
+4. For one typical case, somebody has continued the run far beyond this point and looked at how much the answer moves.
 
-The figure follows a Gauss–Seidel solve of a 2D Poisson problem on $31 \times 31$ points with a known exact solution. In panel (a), all measures fall along parallel lines once the slowest mode dominates (rate $\cos^2\pi h = 0.9904$ per sweep), but at different levels. The residual normalised by the norm of the source term $f$ starts above 1, because the residual also contains the boundary values; normalised by its initial value, which equals $`\|\mathbf{b}\|`$ here because the initial guess is zero, it is a decade lower; the iterative error is 6.5 times the latter; and the change between iterates is about 100 times smaller than the error, as $1/(1 - \rho) = 104$ predicts. The iterative error drops below the discretization error ($7.6 \times 10^{-4}$) after 739 sweeps, when the residual has fallen by about four orders of magnitude.
+Within one outer iteration of a segregated solver the linear systems are solved only roughly, to a tenth or a hundredth of the initial residual, since the matrix will change anyway. In implicit unsteady calculations the iterations within a time step must be converged by two to four orders. What is left over is an error that is committed in every step, always in the same direction perhaps, and accumulates.
 
-## Monitoring Integral Quantities
+## The Shape of the Curve
 
-The quantities an engineer reports, such as forces, moments, pressure drop, heat transfer and mass flow rate, are integrals over parts of the boundary or of the domain. They should be monitored during the run alongside the residuals, because:
+A linear iteration produces a characteristic curve. The next figure shows the change per iteration for a one-dimensional Laplace equation on 100 points.
 
-- residual norms are dominated by regions where the residual is large, which are not necessarily the regions that determine the quantity of interest;
-- a quantity can still drift slowly after the residuals have levelled off, and residuals can stay high in a region that hardly affects it;
-- the monitor is directly in the units of the answer, so its iterative uncertainty can be compared with its discretization uncertainty.
+![Change per sweep against iteration number, on a linear and on a logarithmic iteration axis](../../../scripts/plots/variation_of_residual/variation_of_residual.png)
 
-Panel (b) shows the flux through one wall of the Poisson problem. It settles within 0.1% of its converged value after 736 sweeps, when the residual has dropped by about four orders; at a drop of three orders it is still 0.8% off. Global balances are a further check: in a converged steady solution the net mass flux through the boundaries, and the energy balance between inlets, outlets and walls, should close to a small fraction of the throughput.
+First there is a rapid drop. The jagged part of the initial error disappears within a few sweeps. After about 2000 iterations a straight line remains, the smoothest error, with $\rho = 0.99899$. The run stops at $10^{-9}$ after 9709 iterations. The factor $\rho/(1 - \rho)$ is 992, so the error is about $10^{-6}$, and a comparison with the exact solution confirms it. The steep first part says nothing about what is to come. Whoever extrapolates from it will be off by hours.
 
-## Convergence Criteria
+Now to curves that do not go down.
 
-A steady run is usually considered converged when all of the following hold:
+![Residuals that stall because of round-off and because no solution exists](../../../scripts/algorithms/residual_monitoring/residual_stalls.png)
 
-1. The residuals have dropped by three to six orders of magnitude from their initial level, or reached the level recommended for the code and normalisation, and have stopped decreasing because they reached round-off, not because they stalled.
-2. Each monitored quantity changes by less than a set tolerance, for example 0.1% of its value, over a window of the last $W$ iterations (a few hundred for a large steady RANS case), not only between consecutive iterations. A slow drift can pass a per-iteration test indefinitely.
-3. Global mass, momentum and energy balances close to a small fraction (0.1% to 1%) of the throughput.
-4. The iterative error is well below the estimated discretization error, by at least an order of magnitude, so that it does not affect a grid-convergence study ([Verification and Validation](verification_and_validation.md), and the GCI procedure in [Generating CFD Datasets](../../machine_learning/automotive_aerodynamics/generating_cfd_datasets.md)).
+On the left the same problem is solved in single precision. At $1.4\times10^{-5}$ the residual stops, since numbers with seven digits cannot satisfy the equations any better. The solution is fine for most purposes.
 
-The iterative error can be estimated directly by converging one case far beyond the usual criteria, or by extrapolating the monitored quantity with the observed convergence rate. Criteria tighter than necessary waste run time; panel (d) of the figure shows the opposite risk, a profile after 100 sweeps that looks like a plausible solution but is 36% below the converged one.
+The right panel looks similar, only higher up, and means something entirely different. This is a problem in which only the flux is prescribed on every wall, and the sum of the fluxes does not match the source inside. Think of a closed vessel into which more flows than flows out. There is no steady solution. The residual stops at 0.14, and meanwhile the mean value climbs by the same small amount in every sweep, forever. In a flow solver this happens to the pressure if the prescribed inflow and outflow do not balance. No solver setting will fix it.
 
-### Inner Iterations
-
-Inside each outer iteration of a segregated solver, the linear systems are solved only to a relative tolerance of about 0.01 to 0.1 (more tightly for the pressure equation), because the coefficients will change at the next outer iteration. In implicit unsteady runs the outer or pseudo-time iterations within each time step are stopped when the residuals have dropped by two to four orders, or after a fixed number; an incompletely converged time step adds an error that accumulates over the run.
-
-## Stalled and Oscillating Residuals
-
-A residual history that levels off or oscillates instead of decreasing has a cause, and the cause decides what to do.
-
-| Behaviour | Likely cause | Response |
+| What you see | Probable cause | What to do |
 | --- | --- | --- |
-| Flat floor at $10^{-5}$ to $10^{-7}$ relative | round-off in single precision (panel (c)) | run in double precision; the solution may already be converged |
-| Flat floor at a high level, with a quantity drifting linearly | incompatible boundary conditions, for example a pure-Neumann pressure problem with unbalanced mass fluxes (panel (c)) | fix the boundary conditions or fix the pressure level at one point |
-| Regular oscillation, forces periodic | physically unsteady flow (vortex shedding, separation) that a steady solver cannot represent | run a time-accurate simulation, or average over the cycle and report the amplitude as uncertainty |
-| Irregular oscillation of small amplitude | limiter or upwind-switching chatter, a few bad cells (high skewness or non-orthogonality) | freeze or smooth the limiter, improve the mesh locally |
-| Slow growth followed by divergence | time step, CFL number or relaxation factors too large, or an inconsistent discretization | reduce the CFL number or relaxation factors, start with a first-order scheme |
+| Flat at $10^{-5}$ to $10^{-7}$ | Round-off in single precision | Usually nothing, or use double precision |
+| Flat at a high level, some quantity drifts steadily | Boundary conditions that contradict each other | Check the balance of the prescribed fluxes |
+| Regular waves, and the forces oscillate too | The flow is unsteady, for example vortex shedding | Run it unsteady and average |
+| Small irregular noise | A flux limiter switching back and forth, or a few bad cells | Locate the cells with the largest residual, improve the mesh there |
+| Falls, then rises and blows up | Relaxation factor or Courant number too large | Reduce them, or start with a first-order scheme |
 
-![Residual of a Gauss-Seidel solve of the 1D Laplace equation against iteration number](../../../scripts/plots/variation_of_residual/variation_of_residual.png)
-
-The second figure shows a clean history for comparison: the normalised change between iterates of a Gauss–Seidel solve of the 1D Laplace equation on 100 points falls quickly while the oscillatory error is removed, then decreases along a straight line on the logarithmic axis at the rate of the smoothest mode, and crosses $10^{-9}$ after 9709 iterations. Because this measure is a change, not an error, the error at that point is still about $7 \times 10^{-7}$.
-
-## Key Takeaways
-
-- A residual measures how well the current iterate satisfies the discrete equations; its value depends on the norm and the normalisation, which differ between codes.
-- The relative error can be up to $\kappa(A)$ times the relative residual, and the error of a slowly converging iteration is about $1/(1 - \rho)$ times the change between iterates.
-- Monitor the quantities of interest and the global balances, and require them to be steady over a window of iterations.
-- Converge until the iterative error is at least an order of magnitude below the discretization error, and no further.
-- A stalled residual is a symptom: round-off, incompatible boundary conditions, physical unsteadiness or a poor mesh each have a different remedy.
+Locating the worst cells is the most useful step of all, and often forgotten. Plot the residual as a field. If it is concentrated in one spot, look at the mesh there. If it is spread over the wake, look at the physics.
 
 ## Related Scripts
 
@@ -140,69 +149,62 @@ The second figure shows a clean history for comparison: the normalised change be
 - [Grid Convergence Index](../../../scripts/algorithms/grid_convergence_index/): estimates discretization error from three meshes with Richardson extrapolation and the grid convergence index (GCI), following the procedure of Celik et al. (2008).
 - [Backward-Facing Step Flow (SIMPLE Algorithm)](../../../scripts/simulations/backward_facing_step_simple/): solves steady 2D laminar incompressible flow over a backward-facing step with the finite volume method and the SIMPLE pressure–velocity coupling algorithm.
 - [SIMPLE in a 1D Converging Nozzle](../../../scripts/algorithms/simple_1d_nozzle/): solves steady, incompressible, frictionless flow through a converging nozzle with the SIMPLE and SIMPLEC pressure–velocity coupling algorithms on a staggered grid, and compares the converged mass flow and pressure with Bernoulli's equation.
+- [Grid Convergence Comparison](../../../scripts/plots/comparing_grid_convergence/): solves the laminar flow through a square duct on successively finer grids and compares velocity and flow rate with the exact series solution.
 
 ## Exercises
 
-The first three exercises use the scalar example of [Dealing with Nonlinearity](dealing_with_nonlinearity.md): $d\phi/dx + \phi^2 = 0$, $\phi(0) = 1$, on four points with $\Delta x = 1/3$, solved by sweeps from right to left with the update $`\phi_i = (\phi^\ast_{i-1} + \Delta x\,(\phi^\ast_i)^2)/(1 + 2\Delta x\,\phi^\ast_i)`$ for $i = 4, 3, 2$, where the starred values are those of the previous sweep. The residual $R$ is the RMS change between sweeps.
-
-**Exercise 1.** The guess before the third sweep is $\boldsymbol{\phi}^\ast = (1, 0.791304, 0.660870, 0.660870)$, and the sweep produces $\boldsymbol{\phi} = (1, 0.791288, 0.650354, 0.559811)$. Compute $R$ and the residual scaled by the mean of $\phi$.
+**Exercise 1.** Continue the table of the $3\times3$ example with a fourth pass. Use the last two changes to estimate $\rho$ and the error, and compare with the true one.
 
 <details>
 <summary>Answer</summary>
 
-The differences are $(0, -1.65 \times 10^{-5}, -0.010516, -0.101059)$.
+$\varphi_1 = (1 + 1.6875)/2 = 1.34375$, $\varphi_2 = (1 + 1.34375 + 1.34375)/2 = 1.84375$ and $\varphi_3 = (1 + 1.84375)/2 = 1.421875$.
 
-```math
-R = \sqrt{\frac{0 + 2.7 \times 10^{-10} + 1.106 \times 10^{-4} + 1.0213 \times 10^{-2}}{4}} \approx 0.0508
-```
-
-The scaled value is $R \times N/\sum\phi_i = 0.0508 \times 4/3.001 \approx 0.0677$.
+The largest change is $0.15625$, half of the one before, so $\rho = 0.5$ and the estimated error is $1\times0.15625$. The true error is $2 - 1.84375 = 0.15625$.
 
 </details>
 
-**Exercise 2.** Carry out the full iteration from $\phi^\ast = 1$ everywhere, recording $R$ after each sweep. How many sweeps are needed for $R < 10^{-9}$? Why is convergence slow at first and fast later?
+**Exercise 2.** A linear solver on the $31\times31$ grid stops at a relative residual of $10^{-6}$. What does the bound with $\kappa = 414$ guarantee? The script finds an error of $6.5\times10^{-6}$ at this point. How does the guarantee change on a grid of $127\times127$ points, where $\kappa = 6640$?
 
 <details>
 <summary>Answer</summary>
 
-$R$ after each sweep: $0.1732$, $0.0985$, $0.0508$, $5.07 \times 10^{-3}$, $2.62 \times 10^{-5}$, $4.67 \times 10^{-10}$, so six sweeps.
+The bound gives $4.1\times10^{-4}$. That is 63 times the true error: a safe but pessimistic statement.
 
-In each right-to-left sweep every point uses the old value of its left neighbour, so the boundary value $\phi_1 = 1$ travels only one point per sweep and reaches $\phi_4$ after three sweeps. After that each point's update is effectively a Newton step with an accurate neighbour, and the change falls quadratically.
+On the finer grid it is $6.6\times10^{-3}$, sixteen times worse for the same residual, while the discretization error is sixteen times smaller. A fixed residual tolerance that was adequate on a coarse grid may not be so on a fine one.
 
 </details>
 
-**Exercise 3.** The converged 4-point solution has $\phi_4 = 0.549622$, while the exact value is $\phi(1) = 0.5$. What is the relative discretization error, and how does it compare with the iterative tolerance $10^{-9}$? How many grid points does this first-order scheme need for an error at $x = 1$ below 1%?
+**Exercise 3.** Air flows through a heated duct at $1.200$ kg/s, enters at 293 K and leaves 5 K warmer. The unfinished solution lets $1.188$ kg/s leave. Compare the enthalpy ($c_p = 1005\ \text{J/(kg K)}$, measured from 0 K) carried by the missing mass with the heating power.
 
 <details>
 <summary>Answer</summary>
 
-$`(0.549622 - 0.5)/0.5 \approx 9.9\%`$, an absolute error of about 0.05, roughly $5 \times 10^7$ times the iterative tolerance.
+Heating: $1.2\times1005\times5 = 6030$ W. Missing: $0.012\times1005\times293 = 3530$ W, or 59% of it.
 
-Solving the converged discrete equations on finer grids gives errors of 4.6% ($N = 8$), 2.2% ($N = 16$) and 1.1% ($N = 32$). The first grid below 1% is $N = 36$ ($\Delta x = 1/35$), with 0.98%.
-
-Once the iterative error is an order of magnitude or two below the discretization error, further iterations are wasted; refining the grid is what improves accuracy.
+The mass balance is wrong by 1%, and the heat balance is worthless. Small temperature differences require a tight continuity residual.
 
 </details>
 
-**Exercise 4.** In a larger problem the residual history settles into $R = 1.0 \times 10^{-2}$, $5.0 \times 10^{-3}$, $2.5 \times 10^{-3}$. Estimate the convergence rate, the remaining iterative error in units of the last change, and the number of further iterations to reach $10^{-9}$. What would you change if this is too slow?
+**Exercise 4.** The equation $d\varphi/dx + \varphi^2 = 0$ with $\varphi(0) = 1$ is discretized on four points with upwind differences, $\varphi_i - \varphi_{i-1} + \varphi_i^2/3 = 0$, and each point does one Newton step per sweep, from right to left. The changes per sweep are $0.17,\ 0.099,\ 0.051,\ 5.1\times10^{-3},\ 2.6\times10^{-5},\ 4.7\times10^{-10}$. Why is it slow first and fast afterwards? The result at the last point is 0.5496, the exact value 0.5. Was it worth doing the last sweep?
 
 <details>
 <summary>Answer</summary>
 
-The ratio is $\rho = 0.5$ per iteration (linear convergence), so the remaining error is about $\rho/(1 - \rho) = 1$ times the last change. The iterations needed are $\ln(10^{-9}/2.5 \times 10^{-3})/\ln 0.5 \approx 21.3$, so 22 more.
+In a sweep from right to left each point uses the *old* value of its left neighbour. News of the boundary value moves one point per sweep and needs three sweeps to reach the end. Only then is every point solving the right problem, and Newton's method shows its quadratic convergence. A sweep from left to right would avoid the wait.
 
-If this is too slow: relax the tolerance to match the discretization error (Exercise 3), improve the initial guess, use Newton linearization or a better linear solver (preconditioning, multigrid), or tune the relaxation factors. Check the residual definition used by the code before comparing thresholds.
+No. The discretization error is 0.05, 10%. After the fourth sweep the iterative error was already far below it. A finer grid would have been the better use of time.
 
 </details>
 
-**Exercise 5.** A linear solve of the $31 \times 31$ Poisson problem of the figure stops at $`\|\mathbf{r}\|/\|\mathbf{b}\| = 10^{-6}`$. The matrix has $\kappa = 414$. Bound the relative error, and compare with what the figure shows at that residual level.
+**Exercise 5.** A steady simulation of the flow past a van shows a residual that waves around $10^{-3}$ and a drag coefficient that swings between 0.33 and 0.37 with a period of 400 iterations. A colleague suggests stopping when the drag is at its mean. What do you think?
 
 <details>
 <summary>Answer</summary>
 
-The bound gives $`\|\mathbf{e}\|/\|\boldsymbol{\phi}_h\| \le 414 \times 10^{-6} = 4.1 \times 10^{-4}`$.
+A regular swing of the forces points to a wake that wants to be unsteady. The iterates then resemble moments of a flow, but the iteration count is not a time, and neither a single iterate nor their mean solves the steady equations. Picking the moment at which the drag looks right is choosing the answer.
 
-In the figure the initial guess is zero, so $`\|\mathbf{r}^0\| = \|\mathbf{b}\|`$, and the iterative error is about 6.5 times $`\|\mathbf{r}^k\|/\|\mathbf{r}^0\|`$ (at sweep 1230, where the residual has fallen to $10^{-6}$, the error is $6.5 \times 10^{-6}$). That is about 60 times below the bound. The bound is reached only when the error is concentrated in the smoothest mode and the residual in the most oscillatory one; it is a worst case that grows like $h^{-2}$, not an estimate.
+Run the case unsteady and average over many periods. If that is too expensive, average over whole swings and state the result as $0.35$ with an uncertainty of at least $\pm0.02$.
 
 </details>
 

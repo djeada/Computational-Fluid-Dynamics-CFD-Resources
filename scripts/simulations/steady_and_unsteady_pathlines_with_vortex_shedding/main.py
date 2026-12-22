@@ -5,9 +5,9 @@ doublet and point vortex). The unsteady flow adds a kinematic vortex-street
 model: point vortices of alternating sign are released behind the cylinder at
 the Strouhal frequency and convected downstream, with image vortices keeping
 the cylinder impermeable. Particle pathlines are integrated with RK4 and drawn,
-in two stacked panels, over the instantaneous streamlines (contours of the
-stream function): they coincide in the steady case and differ in the unsteady
-one.
+in two panels side by side (stacked in a reel), over the instantaneous
+streamlines (contours of the stream function): they coincide in the steady case
+and differ in the unsteady one.
 """
 
 import sys

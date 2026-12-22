@@ -1,8 +1,8 @@
-"""Side-view sketch of a ship hull and its free-surface wave, with the Froude number.
+"""Side view of a ship hull and the waves it makes at three Froude numbers.
 
-The wave is a sinusoid whose wavelength is tied to the ship speed through the
-deep-water dispersion relation (phase speed = ship speed), so the sketch also
-reports the speed and Froude number that the drawn wave corresponds to.
+The waves are sinusoids that start with a crest at the bow. Their length is tied to
+the ship speed by the deep-water dispersion relation (phase speed = ship speed); their
+height is only illustrative.
 """
 
 import sys
@@ -14,11 +14,12 @@ import numpy as np
 # Allow execution with `python main.py` from any working directory.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from _common import create_parser, finish_figures  # noqa: E402
+from _plotting import BLUES, C, use_note_style  # noqa: E402
 
 G = 9.81  # m/s^2
 HULL_LENGTH = 10.0  # waterline length L, m
-WAVE_LENGTH = 4.0  # free-surface wavelength lambda, m
-WAVE_AMPLITUDE = 0.1  # m
+WAVE_LENGTHS = [4.0, 6.0, 10.0]  # free-surface wavelengths lambda, m
+WAVE_AMPLITUDE = 0.25  # drawn height of the waves, m
 
 
 def ship_speed_from_wavelength(wavelength, g=G):
@@ -36,67 +37,46 @@ def froude_number(speed, length, g=G):
 
 
 def draw_ship_hull_and_waves(
-    hull_length=HULL_LENGTH, wavelength=WAVE_LENGTH, amplitude=WAVE_AMPLITUDE
+    hull_length=HULL_LENGTH, wavelengths=WAVE_LENGTHS, amplitude=WAVE_AMPLITUDE
 ):
-    """Draw the hull profile, the free-surface wave and annotations; return the figure."""
-    speed = ship_speed_from_wavelength(wavelength)
-    fr = froude_number(speed, hull_length)
-
-    fig = plt.figure(figsize=(7, 5))
-
-    # Free-surface wave, extended beyond the hull for clarity
-    x_wave = np.linspace(-2, hull_length + 2, 300)
-    y_wave = amplitude * np.sin(2.0 * np.pi * x_wave / wavelength)
-    plt.plot(x_wave, y_wave, label="Free Surface Wave")
-
-    # Stylised hull profile (side view) from x = 0 (bow) to x = L (stern).
-    # Purely illustrative; it does not represent a specific vessel.
-    x_hull = hull_length * np.array([0.0, 0.15, 0.4, 0.6, 0.85, 1.0])
-    y_hull = np.array([0.0, -0.5, -0.7, -0.7, -0.5, 0.0])
-    plt.fill(x_hull, y_hull, alpha=0.5, label="Ship Hull")
-
-    # Arrow for the oncoming flow in the ship's frame of reference (to the right)
-    plt.arrow(1, 0.5, 2.0, 0.0, width=0.02, head_width=0.1, length_includes_head=True)
-    plt.text(1, 0.65, "Velocity U", fontsize=10)
-
-    # Still water level
-    plt.axhline(0, linestyle="--", label="Still Water Level")
-
-    plt.text(
-        hull_length / 2,
-        0.7,
-        r"$Fr = \frac{U}{\sqrt{g \, L}}$",
-        fontsize=12,
-        ha="center",
-    )
-    plt.text(
-        hull_length / 2,
-        -1.6,
-        (
-            f"$L$ = {hull_length:.0f} m, $\\lambda$ = {wavelength:.0f} m  →  "
-            f"$U = \\sqrt{{g\\lambda / 2\\pi}}$ = {speed:.2f} m/s, $Fr$ = {fr:.2f}"
-        ),
-        fontsize=10,
-        ha="center",
-    )
-
-    plt.title("Ship Hull and Wave Pattern – Froude Number Concept")
-    plt.xlabel("x (m)")
-    plt.ylabel("y (m)")
-    plt.axis("equal")
-    plt.grid(True)
-    plt.legend(loc="upper right")
+    """Draw the hull with the waves it makes at the speed of each wavelength."""
+    fig, axes = plt.subplots(len(wavelengths), 1, figsize=(9, 5.6), sharex=True)
+    outline = hull_length * np.array([0.0, 0.0, 0.08, 0.2, 0.9, 1.0, 1.0])
+    depth = np.array([0.55, 0.0, -0.5, -0.65, -0.65, -0.35, 0.55])
+    for ax, wavelength in zip(axes, wavelengths):
+        speed = ship_speed_from_wavelength(wavelength)
+        fr = froude_number(speed, hull_length)
+        x = np.linspace(0, 1.9 * hull_length, 600)
+        # A crest at the bow, then transverse waves; the water ahead is calm.
+        wave = amplitude * np.cos(2 * np.pi * x / wavelength)
+        ax.fill_between([-3, 0], -1.4, 0, color=BLUES(0.15), lw=0)
+        ax.fill_between(x, -1.4, wave, color=BLUES(0.15), lw=0)
+        ax.fill(outline, depth, facecolor="#e9d8c8", edgecolor=C.gray, alpha=0.75)
+        ax.plot([-3, 0], [0, 0], color=C.blue)
+        ax.plot([0, 0], [0, amplitude], color=C.blue)
+        ax.plot(x, wave, color=C.blue)
+        ax.axhline(0, color=C.gray, ls="--", lw=0.8)
+        ax.set_title(
+            f"U = {speed:.1f} m/s, Fr = {fr:.2f}: "
+            f"{hull_length / wavelength:.1f} waves along the hull",
+            fontsize=12,
+        )
+        ax.set(xlim=(-3, 1.9 * hull_length), ylim=(-1.4, 1.0), yticks=[])
+        ax.grid(False)
+        ax.spines["left"].set_visible(False)
+    axes[-1].set_xlabel("distance from the bow [m]  (heights exaggerated)")
+    fig.tight_layout()
     return fig
 
 
 def main(argv=None):
     parser = create_parser(__doc__)
     args = parser.parse_args(argv)
-
-    fig = draw_ship_hull_and_waves()
-
+    use_note_style()
     finish_figures(
-        {"ship_hull_in_water.png": fig}, output=args.output, show=not args.no_show
+        {"ship_hull_in_water.png": draw_ship_hull_and_waves()},
+        output=args.output,
+        show=not args.no_show,
     )
 
 

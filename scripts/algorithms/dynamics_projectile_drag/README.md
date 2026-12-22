@@ -31,30 +31,34 @@ Without drag the range on level ground is $R = v_0^2\sin 2\theta_0/g$.
 
 ## Implementation
 
-- `drag_constant()` and `terminal_speed()` evaluate $k$ and $v_t$ from the constants `AIR_DENSITY`, `DRAG_COEFFICIENT`, `DIAMETER` and `MASS`.
+- `drag_constant()` and `terminal_speed()` evaluate $k$ and $v_t$ from the constants `AIR_DENSITY`, `DRAG_COEFFICIENT`, `DIAMETER` and `MASS`; without drag $v_t$ is infinite.
 - `rhs(t, state, k)` returns the derivatives of $(x, y, \dot{x}, \dot{y}, w)$, where $w$ is the drag work per unit mass.
 - `fly(angle_deg, k)` integrates to impact using a terminal event on $y = 0$ and dense output; `flight_range` returns the impact distance.
-- `vacuum_range`, `fall_speed` and `optimum_angle` give the closed-form and optimized comparisons; `energy_budget` returns $T$, $V$ and $W_{\mathrm{drag}}$.
+- `vacuum_range`, `fall_speed` and `optimum_angle` give the closed-form and optimized comparisons, the optimum being searched between $1^\circ$ and $46^\circ$; `energy_budget` returns $T$, $V$ and $W_{\mathrm{drag}}$.
 
 ## Usage
 
 ```bash
-python main.py                          # print ranges and the energy check, show the figure
-python main.py --no-show --output .     # save dynamics_projectile_drag.png
+python main.py                          # print the results and show the figures
+python main.py --no-show --output .     # save the figures in the current directory
 ```
 
 | Flag | Meaning |
 | --- | --- |
 | `--no-show` | Do not open a plot window |
-| `--output DIR` | Create `DIR` and save the figure as a PNG |
+| `--output DIR` | Create `DIR` and save the figures as PNGs |
 
 ## Output
 
-The drag constant is $k = 0.00606$ m⁻¹ and the terminal speed 40.2 m/s. At $45^\circ$ the range is 96.5 m against 163.1 m without drag, the apex 29.9 m, the flight time 4.92 s and the impact speed 25.6 m/s. The optimum angle with drag is $41.0^\circ$ (97.2 m). Of the 116.0 J launch energy, drag removes 68.5 J before impact, and $T + V + W_{\mathrm{drag}}$ stays constant to $2\times10^{-7}$ J.
+The drag constant is $k = 0.00606$ m⁻¹ and the terminal speed 40.2 m/s. At $45^\circ$ the range is 96.5 m against 163.1 m without drag, the apex 29.9 m, the flight time 4.92 s and the impact speed 25.6 m/s. The optimum angle with drag is $41.0^\circ$ (97.2 m). Of the 116.0 J launch energy, drag removes 68.4 J before impact, and $T + V + W_{\mathrm{drag}}$ stays constant to $2\times10^{-7}$ J.
 
-![Projectile trajectories, range and energy budget with drag](dynamics_projectile_drag.png)
+![Projectile trajectories and range with and without drag](dynamics_projectile_drag.png)
 
-Panel (a) shows the asymmetric drag trajectories, which descend more steeply than they rise. Panel (b) shows the range curve with drag lying well below the parabola result and peaking below $45^\circ$. Panel (c) shows kinetic energy being converted to potential energy and to drag work, with their sum constant.
+The trajectories with drag descend more steeply than they rise, and the range curve peaks below $45^\circ$.
+
+![Kinetic energy, potential energy and drag work against time](energy_budget.png)
+
+Kinetic energy turns into potential energy and into drag work, and the sum of the three stays constant.
 
 ## Related Notes
 

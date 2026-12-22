@@ -1,238 +1,211 @@
 # Kinetics of Particles
 
-Kinetics relates the forces on a body to the motion they produce. For a particle, or for a body whose rotation does not matter, the relation is Newton's second law, written in the coordinate system chosen in [Kinematics of Particles](kinematics_particles.md). This note sets up the equations of motion in Cartesian, normal–tangential and polar coordinates, treats drag, central forces and the motion of the mass centre of a system of particles, and works through the standard problems: inclines, banked curves, orbits and projectiles with air resistance. The integrated forms of the same law, work–energy and impulse–momentum, are in [Work and Energy Methods](work_energy.md) and [Impulse and Momentum](impulse_momentum.md).
+In a fast bend you feel pushed towards the outside of the car. Look for the thing that pushes, and there is none. The seat, the belt and the door all push *inwards*. Without them you would carry on in a straight line while the car turned away underneath you.
 
-## Problem Statement
-
-A particle of mass $m$ (kg), or a system of particles, moves in an inertial reference frame under known forces: gravity, contact and normal forces, friction, spring forces, aerodynamic drag, thrust. Given the forces as functions of position, velocity and time, and the initial position and velocity, find the acceleration and, by integration, the motion; or, given the motion, find the forces needed to produce it, such as a normal reaction, a cable tension or the friction required on a curve. The bodies are rigid enough that their size and rotation can be ignored, speeds are small compared with the speed of light, and the reference frame is inertial (fixed to the ground for most engineering problems, to the stars for orbits). The governing equation is
+This is Newton's discovery in a nutshell. Motion in a straight line at constant speed needs no force. Every change of it does, and the force and the change are tied together by
 
 $$
 \sum\mathbf{F} = m\mathbf{a}
 $$
 
-which in each coordinate system gives up to three scalar equations, supplemented by constraint relations (a block stays on an incline, a car on a road, a cord stays taut) and force laws (Coulomb friction, Hooke's law, quadratic drag).
+This note puts the law to work on curved paths: a car in a banked bend, a satellite that falls and never lands, a ball in real air. The left side comes from the [free-body diagram](../fundamentals/free_body_diagrams.md), the right side from [Kinematics of Particles](kinematics_particles.md).
 
-## Newton's Laws and Inertial Frames
+## What the Law Says, and Where
 
-Newton's first law states that a particle on which no net force acts moves at constant velocity; the frames in which this holds are the inertial frames. The second law states that in an inertial frame the net force equals mass times acceleration. The third law states that the forces two particles exert on each other are equal, opposite and collinear, $`\mathbf{F}_{AB} = -\mathbf{F}_{BA}`$; it is what makes internal forces cancel when particles are grouped into a system.
+Three statements belong together. A particle on which no net force acts keeps its velocity. A net force changes the velocity as above. And forces come in pairs: if $A$ pushes $B$, then $B$ pushes $A$ equally hard in the opposite direction.
 
-A frame fixed to the Earth's surface rotates at $7.29\times10^{-5}$ rad/s. For most machines and vehicles the resulting Coriolis and centripetal accelerations are negligible, so the ground counts as inertial; for long-range ballistics, ocean currents and the atmosphere they are not (see [Rigid Body Kinematics](rigid_body_kinematics.md#rotating-reference-frames)).
+The law holds in frames that do not themselves accelerate, called **inertial**. The passenger's frame in the bend is not one of them, which is why it seems to need an outward force. The ground is not perfectly inertial either, since the Earth turns, at $7.29\times10^{-5}$ rad/s. At a latitude of $45^\circ$ a car at 30 m/s feels that as a sideways acceleration of about 0.003 m/s². For machines it can be forgotten. For the weather it cannot ([Rotating Reference Frames](rigid_body_kinematics.md#rotating-reference-frames)).
 
-## Equations of Motion
+Read the equation as cause and effect. On the left stand real forces, each exerted by some other body that can be named. On the right stands the result. The product $m\mathbf{a}$ is not one more force to be drawn in the diagram.
 
-### Procedure
-
-1. Choose the coordinate system from the description of the motion: Cartesian for fixed directions, normal–tangential for a known path, polar for a distance and angle from a fixed point.
-2. Draw the free-body diagram of the particle with every external force, and next to it the kinetic diagram with $m\mathbf{a}$ in components along the chosen axes.
-3. Write one scalar equation per direction, with the acceleration expressed through the kinematic formulas.
-4. Add the force laws and constraint conditions, and check that the number of equations equals the number of unknowns.
-5. Solve, then check limiting cases and the sign of any friction or contact force (a normal force that comes out negative means contact is lost).
-
-### Cartesian Coordinates
+**Example.** A 10 kg block slides down a slope of $30^\circ$ with a friction coefficient of 0.2. It does not accelerate at right angles to the slope, so $N = mg\cos30^\circ = 84.96$ N. Along the slope
 
 $$
-\sum F_x = m\ddot{x},
-\qquad \sum F_y = m\ddot{y},
-\qquad \sum F_z = m\ddot{z}
+mg\sin30^\circ - 0.2N = 49.05 - 16.99 = 32.06\ \text{N} \quad \implies \quad
+a = 3.21\ \text{m/s}^2
 $$
 
-### Normal and Tangential Coordinates
+Two unknowns, two directions, and one law of force for the friction. Every problem has this structure: as many equations as directions, supplemented by what the contacts do and by what the constraints forbid.
+
+## The Banked Bend
+
+A car of 1500 kg drives through a bend of $R = 150$ m. Its acceleration is $v^2/R$ towards the centre of the bend, horizontally. On a flat road only friction can supply it. With a friction coefficient $\mu = 0.3$, a slippery road, $\mu g = v^2/R$ allows at most
 
 $$
-\sum F_t = m\dot{v},
-\qquad \sum F_n = m \frac{v^2}{\rho},
-\qquad \sum F_b = 0
+v = \sqrt{0.3(9.81)(150)} = 21.0\ \text{m/s} = 76\ \text{km/h}
 $$
 
-The tangential force changes the speed, the normal force toward the centre of curvature changes the direction, and the force along the binormal $\mathbf{e}_b = \mathbf{e}_t \times \mathbf{e}_n$ must vanish because there is no acceleration out of the osculating plane.
-
-### Polar Coordinates
+Now tilt the road by an angle $\beta$. The normal force leans inwards and does part of the work. At one speed it does all of it. Vertically $N\cos\beta = mg$ and horizontally $N\sin\beta = mv^2/R$. Dividing the two removes both $N$ and $m$:
 
 $$
-\sum F_r = m(\ddot{r} - r\dot{\theta}^2),
-\qquad \sum F_\theta = m(r\ddot{\theta} + 2\dot{r}\dot{\theta})
+v = \sqrt{Rg\tan\beta}
 $$
 
-### D'Alembert's Principle
+which is 23.1 m/s, or 83 km/h, for $\beta = 20^\circ$.
 
-Moving $m\mathbf{a}$ to the left-hand side, $\sum\mathbf{F} + (-m\mathbf{a}) = \mathbf{0}$, turns the second law into an equilibrium statement with an inertia force $-m\mathbf{a}$. It changes nothing physically, but it lets the methods of statics, including moment equations about convenient points, be used on dynamic problems, and it is the starting point of [Lagrangian Mechanics](lagrangian_mechanics.md).
+![Forces on a car in a banked bend, and the range of safe speeds against the bank angle](../../../scripts/plots/dynamics_curves_and_orbits/banked_bend.png)
 
-## Force Models
-
-| Force | Expression | Notes |
-| --- | --- | --- |
-| Weight near the surface | $W = mg$, $g = 9.81$ m/s² | constant direction |
-| Gravitation | $F = GMm/r^2$ | $GM_E = 3.986\times10^{14}$ m³/s² for the Earth |
-| Linear spring | $F = -k(\ell - \ell_0)$ | $\ell_0$ is the free length |
-| Coulomb friction | $F \le \mu_s N$ at rest, $F = \mu_k N$ while sliding | opposes relative sliding |
-| Quadratic drag | $\\mathbf{D} = -\\tfrac{1}{2}\\rho C_dA, | \\mathbf{v} |
-| Linear drag | $`\mathbf{D} = -c\,\mathbf{v}`$ | creeping flow, $c = 3\pi\mu d$ for a sphere (Stokes) |
-
-## Worked Examples
-
-### Block on an Incline
-
-A 10 kg block slides down a $30^\circ$ incline with $\mu_k = 0.2$. Perpendicular to the incline there is no acceleration, so $N = mg\cos 30^\circ = 84.96$ N. Along the incline, positive downward,
+What if the car is faster? Then friction has to help, pointing down the bank. The [angle of friction](../statics/friction.md#the-angle-of-friction) saves us the algebra. When sliding is about to begin, the total force of the road leans away from its normal by $\phi = \tan^{-1}\mu = 16.7^\circ$. That is as if the bank were steeper by $\phi$:
 
 $$
-mg\sin 30^\circ - \mu_kN = ma \quad\Rightarrow\quad a = \frac{49.05 - 16.99}{10} = 3.21
-\text{ m/s}^2
+v_{\max} = \sqrt{Rg\tan(\beta + \phi)},
+\qquad v_{\min} = \sqrt{Rg\tan(\beta - \phi)}
 $$
 
-### Banked Curve
+For our bend $v_{\max} = 33.1$ m/s, or 119 km/h. The left panel is drawn to scale for this case. The weight of 14.7 kN, the normal force of 17.6 kN and the friction of 5.3 kN add up to a horizontal force of 11.0 kN, and $11.0/1.5 = 7.3$ m/s² is $33.1^2/150$. Note that $N$ exceeds the weight. Writing $N = mg\cos\beta$, as on the slope, would be wrong here. The block did not accelerate at right angles to its slope; the car does.
 
-A car rounds a curve of radius $R = 150$ m banked at $\beta = 20^\circ$. At the design speed no friction is needed, and the normal force alone supplies the centripetal force. Vertically $N\cos\beta = mg$, and toward the centre $N\sin\beta = mv^2/R$. Dividing,
+There is a lower limit too. A car that crawls through a steep bend on ice slides *down* the bank. At $20^\circ$ it needs at least 9.2 m/s (33 km/h). In the right panel the green line starts at $\beta = \phi$. This is why ordinary roads are tilted only gently. The bends must also be safe for someone stuck in a winter traffic jam.
 
-$$
-v = \sqrt{Rg\tan\beta} = \sqrt{150 \times 9.81 \times \tan 20^\circ} = 23.1
-\text{ m/s} = 83.3 \text{ km/h}
-$$
+The mass has cancelled. A lorry has the same limits, as long as it slides before it tips over.
 
-Exercise 3 finds how much faster the car can go before it slides outward.
+## Falling Around the Earth
 
-### Circular Orbit
+Newton imagined a cannon on a very high mountain. A slow shot falls to the ground nearby, a faster one farther away. The ground, however, curves away beneath it. Is there a speed at which the ball falls just as fast as the ground recedes?
 
-For a satellite at altitude 400 km, $r = 6371 + 400 = 6771$ km. Gravitation is the only force and points to the centre, so $GMm/r^2 = mv^2/r$:
+The only force is gravity, $GMm/r^2$, towards the centre, with $GM = 3.986\times10^{14}$ m³/s² for the Earth. On a circle the acceleration is $v^2/r$, so
 
 $$
-v = \sqrt{\frac{GM_E}{r}} = \sqrt{\frac{3.986\times10^{14}}{6.771\times10^6}} = 7673
-\text{ m/s},
-\qquad T = \frac{2\pi r}{v} = 5545 \text{ s} = 92.4 \text{ min}
+\frac{GMm}{r^2} = m \frac{v^2}{r} \quad \implies \quad v = \sqrt{\frac{GM}{r}}
 $$
 
-## Central-Force Motion
+At an altitude of 400 km, $r = 6771$ km and $v = 7673$ m/s. One round takes $2\pi r/v = 5545$ s, or 92 minutes. Gravity up there is still 8.7 m/s², 89% of its value on the ground. Astronauts float because they and their station fall together, not because gravity has gone.
 
-A force that always points along the line to a fixed point $O$ exerts no moment about $O$, so the angular momentum per unit mass $h = r^2\dot{\theta}$ is constant and the motion stays in a plane. With $F_\theta = 0$ the transverse equation is $d(r^2\dot{\theta})/dt = 0$, and with the substitution $u = 1/r$ the radial equation for gravitation becomes
+![Paths of a body launched horizontally at 400 km altitude at four speeds](../../../scripts/plots/dynamics_curves_and_orbits/orbits.png)
+
+The figure integrates $\mathbf{F} = m\mathbf{a}$ for four launch speeds. At 6000 m/s the body is back on the ground after 8 minutes. At 9000 m/s it follows an ellipse that takes it out to 14 900 km from the centre and back again. At $\sqrt2$ times the circular speed, 10 851 m/s, it does not return.
+
+### Why Ellipses
+
+Gravity always points to the centre. So in polar coordinates its transverse component is zero:
 
 $$
-\frac{d^2u}{d\theta^2} + u = \frac{GM}{h^2} \quad\Rightarrow\quad
-\frac{1}{r} = \frac{GM}{h^2}\left(1 + e\cos\theta\right)
+m(r\ddot\theta + 2\dot{r}\dot\theta) = \frac{m}{r}
+\frac{d}{dt}\left(r^2\dot\theta\right) = 0
 $$
 
-a conic with eccentricity $e$: a circle for $e = 0$, an ellipse for $0 < e < 1$, a parabola for $e = 1$ and a hyperbola for $e > 1$, with $\theta$ measured from the point of closest approach. For an ellipse of semi-major axis $a$ the period is $T = 2\pi\sqrt{a^3/GM}$ (Kepler's third law).
+The quantity $h = r^2\dot\theta$ stays constant. Close to the Earth the body is fast and far away it is slow: at 14 929 km the ellipse is left with $`9000 \times 6771/14\,929 = 4082`$ m/s. As $\tfrac12h$ is the area swept by the radius per second, this is Kepler's second law, and it holds for *any* force towards a centre.
 
-## Projectile with Air Drag
+The radial equation is $\ddot{r} - r\dot\theta^2 = -GM/r^2$. It looks forbidding, but the substitution $u = 1/r$, with $\theta$ in place of $t$ as the variable, turns it into an oscillator. Since $\dot\theta = hu^2$, we get $`\dot{r} = -h\,du/d\theta`$ and $`\ddot{r} = -h^2u^2\,d^2u/d\theta^2`$, and after division by $-h^2u^2$
 
-With quadratic drag the equations of motion of a projectile couple through the speed,
+$$
+\frac{d^2u}{d\theta^2} + u = \frac{GM}{h^2} \quad \implies \quad
+\frac1r = \frac{GM}{h^2}\left(1 + e\cos\theta\right)
+$$
+
+This is a conic section with the eccentricity $e$: a circle for $e = 0$, an ellipse for $e < 1$, a parabola for $e = 1$ and a hyperbola beyond. Our launch at 9000 m/s has $e = 0.376$. For an ellipse with semi-major axis $a$ the period is $2\pi\sqrt{a^3/GM}$, Kepler's third law. With $`a = 10\,850`$ km, that is 11 247 s, just over three hours.
+
+The treatment assumes one attracting body, perfectly spherical, and no air. At 400 km the thin remains of the atmosphere still count, and space stations have to be pushed up again regularly.
+
+## A Ball in Real Air
+
+A ball thrown at 40 m/s and $45^\circ$ should fly 163 m. A baseball does not get beyond 100 m. The air pushes against its motion with
 
 ```math
-\ddot{x} = -k\, v\,\dot{x},
-\qquad \ddot{y} = -g - k\, v\,\dot{y},
-\qquad v = \sqrt{\dot{x}^2 + \dot{y}^2},
-\qquad k = \frac{\rho C_dA}{2m}
+D = \tfrac12\rho C_dAv^2
 ```
 
-and have no closed-form solution, so they are integrated numerically. In vertical fall drag balances weight at the terminal speed $v_t = \sqrt{g/k}$, approached as $v = v_t\tanh(gt/v_t)$. For a baseball ($m = 0.145$ kg, $d = 73$ mm, $C_d = 0.35$, $\rho = 1.2$ kg/m³) $k = 0.00606$ m⁻¹ and $v_t = 40.2$ m/s.
+where $\rho$ is the density of the air, $A$ the cross-section of the ball and $C_d$ its [drag coefficient](../../fluid_mechanics/viscous_flow/drag.md). With $m = 0.145$ kg, a diameter of 73 mm, $C_d = 0.35$ and $\rho = 1.2$ kg/m³, this is 1.41 N at 40 m/s. The ball weighs 1.42 N. So at the start the air pulls about as hard as gravity, and there is no hope that the parabola will do.
 
-![Projectile trajectories with and without drag, range against launch angle, and energy budget](../../../scripts/algorithms/dynamics_projectile_drag/dynamics_projectile_drag.png)
-
-At a launch speed of 40 m/s, panel (a) shows that drag cuts the range at $45^\circ$ from 163 m to 96.5 m and makes the descent steeper than the ascent. Panel (b) shows the optimum angle moving to $41.0^\circ$. Panel (c) shows that 68.5 J of the 116 J launch energy is dissipated by drag before impact, which the script checks against the work–energy balance. The drag coefficient itself depends on the Reynolds number and, for a ball, on spin and surface roughness, which is where wind-tunnel data or CFD enter (see [Drag](../../fluid_mechanics/viscous_flow/drag.md)).
-
-## Systems of Particles
-
-For $n$ particles with masses $m_i$, write the force on particle $i$ as an external part $`\mathbf{F}_i`$ and the internal forces $`\mathbf{f}_{ij}`$ exerted by the other particles. Summing the second law over all particles, the internal forces cancel in pairs by the third law, leaving
+Divide the equation of motion by $m$ and collect the constants in $k = \rho C_dA/(2m) = 0.00606$ m⁻¹:
 
 ```math
-\sum_i\mathbf{F}_i = \sum_i m_i\mathbf{a}_i = m\,\mathbf{a}_G,
-\qquad m = \sum_i m_i,
-\qquad \mathbf{r}_G = \frac{1}{m}\sum_i m_i\mathbf{r}_i
+\ddot{x} = -kv\,\dot{x},
+\qquad \ddot{y} = -g - kv\,\dot{y},
+\qquad v = \sqrt{\dot{x}^2 + \dot{y}^2}
 ```
 
-The mass centre $G$ moves as if the whole mass were concentrated there and every external force acted on it, whatever the internal forces do. Taking moments of the same equations about a fixed point $O$, the internal forces cancel again because each pair is collinear, so $\sum\mathbf{M}_O = \dot{\mathbf{H}}_O$ with $`\mathbf{H}_O = \sum_i\mathbf{r}_i \times m_i\mathbf{v}_i`$. The same equation about the mass centre, $\sum\mathbf{M}_G = \dot{\mathbf{H}}_G$, is the basis of rigid-body kinetics.
+The common factor $v$ couples the two directions. The horizontal motion can no longer be solved without the vertical one, and there is no closed formula. A computer takes small steps instead: from the velocity the force, from the force the acceleration, from the acceleration the velocity a moment later.
 
-A shell fired at 100 m/s and $45^\circ$ bursts at the top of its path, 255 m up and 510 m downrange, into two equal fragments, one of which falls vertically from rest. Both fragments have zero vertical velocity after the burst, so both land at the same time; the mass centre lands where the unburst shell would have, at 1019 m, so the second fragment lands at $2 \times 1019 - 510 = 1529$ m.
+![Trajectories with and without drag, and range against launch angle](../../../scripts/algorithms/dynamics_projectile_drag/dynamics_projectile_drag.png)
 
-## Common Mistakes
+The trajectories are lopsided. The ball loses its horizontal speed on the way and comes down more steeply than it went up. At $45^\circ$ it lands after 96.5 m. The best angle moves down to $41.0^\circ$, with 97.2 m, since a flatter throw spends less time in the air that slows it.
 
-1. Writing $m\mathbf{a}$ as a force on the free-body diagram as well as on the kinetic diagram, which counts it twice.
-2. Taking the normal force as $mg$ on an incline, in an accelerating lift or over a crest.
-3. Assuming the friction force equals $\mu_sN$ when the body is not on the point of slipping.
-4. Pointing $a_n$ away from the centre of curvature, or omitting it at constant speed.
-5. Applying $\sum\mathbf{F} = m\mathbf{a}$ in an accelerating or rotating frame without the corresponding inertial terms.
+One special case can be solved. In a vertical fall the speed grows until drag balances weight, at the **terminal speed**
 
-## Key Takeaways
+$$
+v_t = \sqrt{\frac gk} = \sqrt{\frac{9.81}{0.00606}} = 40.2\ \text{m/s}
+$$
 
-- $\sum\mathbf{F} = m\mathbf{a}$ holds in inertial frames and is written in the coordinates that make the acceleration simplest.
-- The free-body diagram and the kinetic diagram together give the equations; constraints and force laws close the system.
-- Central forces conserve $h = r^2\dot{\theta}$, which with the radial equation gives conic orbits.
-- With quadratic drag the motion must be integrated numerically; the terminal speed $\sqrt{g/k}$ sets whether drag matters.
-- The mass centre of any system moves under the external forces alone.
+It gives a rule of thumb. Drag matters when a body moves at a fair fraction of its terminal speed. For a steel ball dropped from a table it does not. For the baseball at 40 m/s it is decisive.
+
+The model still has limits. We treated $C_d$ as constant, while near these speeds the drag coefficient of a ball changes with the speed, the seams and the roughness of its surface. A spinning ball also feels a force sideways, which every pitcher uses.
+
+## Many Particles at Once
+
+Let the particles of a system push and pull each other in any way they like. Add up $\mathbf{F} = m\mathbf{a}$ for all of them. The internal forces come in opposite pairs and cancel, and what is left is
+
+```math
+\sum\mathbf{F}_{\text{external}} = \sum_im_i\mathbf{a}_i = m\,\mathbf{a}_G
+```
+
+where $m$ is the total mass and $G$ the [centre of mass](../statics/center_of_mass.md). The centre of mass moves like a single particle under the external forces. This is what entitled us to call a car a particle.
+
+**Example.** A shell is fired at 100 m/s and $45^\circ$. At the top of its path, 510 m away and 255 m up, it bursts into two equal pieces, and one of them drops straight down. Where does the other land? Without air, the centre of mass does not notice the burst and lands where the shell would have, at 1019 m. Both pieces start to fall with no vertical speed and land together, so the other must land at $2(1019) - 510 = 1529$ m.
+
+## A Way to Work
+
+The steps are always the same. Choose the body and draw every force on it. Choose axes along which the acceleration is simple, for a known path the tangent and the normal. Write one equation for each direction. Add what is known of the contacts, and count equations and unknowns before solving.
+
+Then question the answer. A normal force that comes out negative means that contact has been lost. A friction force larger than $\mu_sN$ means that the body slides, and the calculation starts again with $\mu_kN$. For a car over a crest of radius 50 m, $N = m(g - v^2/R)$, which vanishes at 22 m/s. Beyond that speed, 80 km/h, the wheels are in the air.
 
 ## Related Scripts
 
+- [Curves and Orbits](../../../scripts/plots/dynamics_curves_and_orbits/): computes the forces and safe speeds in a banked bend and integrates four orbits from the same launch point.
 - [Projectile with Quadratic Drag](../../../scripts/algorithms/dynamics_projectile_drag/): integrates Newton's second law for a projectile with quadratic air drag and compares it with the drag-free parabola.
-- [Path, Polar and Rotating-Frame Coordinates](../../../scripts/plots/dynamics_path_coordinates/): draws the acceleration of three moving particles resolved in the coordinate system that suits each of them: normal–tangential components along a projectile path, radial–transverse components for a bead on a rotating rod, and Coriolis and centrifugal terms for a puck seen from a rotating turntable.
+- [Path, Polar and Rotating-Frame Coordinates](../../../scripts/plots/dynamics_path_coordinates/): draws the accelerations of particles in the coordinates that suit them.
 - [Variable-Mass Rocket](../../../scripts/algorithms/dynamics_variable_mass_rocket/): integrates the momentum balance of a vertically launched rocket and splits its burnout speed into the ideal rocket-equation increment, the gravity loss and the drag loss.
 - [Charged Particle Dynamics in a Magnetic Field](../../../scripts/simulations/charged_particle_dynamics_in_a_magnetic_field_using_runge_kutta_methods/): integrates the motion of a charged particle in a uniform magnetic field with the classical fourth-order Runge–Kutta (RK4) method and animates the resulting helical trajectory in 3D.
 
 ## Exercises
 
-**Exercise 1.** A 70 kg person stands on a scale in a lift that accelerates upward at 1.5 m/s². What does the scale read?
+**Exercise 1.** A person of 70 kg stands on a scale in a lift that accelerates upwards at 1.5 m/s². What does the scale show, in kilograms?
 
 <details>
 <summary>Answer</summary>
 
-$N - mg = ma$, so $N = m(g + a) = 70(9.81 + 1.5) = 792$ N, which a scale calibrated in kilograms shows as 80.7 kg.
+$N - mg = ma$ gives $N = 70(9.81 + 1.5) = 792$ N. A scale divides by 9.81 and shows 80.7 kg.
 
 </details>
 
-**Exercise 2.** A 20 kg crate is pulled up a $25^\circ$ incline by a force $P = 200$ N parallel to the slope. The kinetic friction coefficient is $\mu_k = 0.3$. Find the acceleration.
+**Exercise 2.** A crate of 20 kg is pulled up a slope of $25^\circ$ by a force of 200 N along the slope, with $\mu_k = 0.3$. Find its acceleration.
 
 <details>
 <summary>Answer</summary>
 
-$N = mg\cos 25^\circ = 177.8$ N, so friction is $0.3 \times 177.8 = 53.3$ N down the slope. The weight component along the slope is $mg\sin 25^\circ = 82.9$ N.
-
-```math
-a = \frac{200 - 82.9 - 53.3}{20} = 3.19 \text{ m/s}^2 \text{ up the slope}
-```
+$N = 196.2\cos25^\circ = 177.8$ N and the friction is 53.3 N, down the slope because the crate moves up. The weight contributes $196.2\sin25^\circ = 82.9$ N. So $a = (200 - 82.9 - 53.3)/20 = 3.19$ m/s².
 
 </details>
 
-**Exercise 3.** For the banked curve of the worked example ($R = 150$ m, $\beta = 20^\circ$), derive the maximum speed before the car slides outward if $\mu_s = 0.3$, and evaluate it.
+**Exercise 3.** A geostationary satellite goes round once per sidereal day, 86 164 s. Find its distance from the centre of the Earth, its altitude and its speed.
 
 <details>
 <summary>Answer</summary>
 
-At the maximum speed friction $\mu_sN$ acts down the bank. Vertically $N\cos\beta - \mu_sN\sin\beta = mg$, and toward the centre $N\sin\beta + \mu_sN\cos\beta = mv^2/R$. Dividing:
-
 ```math
-v_{\max} = \sqrt{Rg\,\frac{\sin\beta + \mu_s\cos\beta}{\cos\beta - \mu_s\sin\beta}} = \sqrt{150 \times 9.81 \times \frac{0.342 + 0.282}{0.940 - 0.103}} = 33.1 \text{ m/s}
+r = \left(\frac{GM\,T^2}{4\pi^2}\right)^{1/3} = 4.216\times10^7\ \text{m}
 ```
 
-This is 119 km/h, against 83 km/h for the friction-free design speed.
+This is about 42 160 km, an altitude of 35 790 km, and $v = 2\pi r/T = 3.07$ km/s. Higher satellites are slower.
 
 </details>
 
-**Exercise 4.** Find the radius, altitude and orbital speed of a geostationary orbit, whose period equals one sidereal day (86 164 s). Use $GM_E = 3.986\times10^{14}$ m³/s² and $R_E = 6371$ km.
+**Exercise 4.** The bead of 0.2 kg on the rod that turns at 3 rad/s starts at rest at $r_0 = 0.1$ m, so $r = r_0\cosh3t$. How hard does the rod push it after 0.5 s?
 
 <details>
 <summary>Answer</summary>
 
-For a circular orbit $v = 2\pi r/T$ and $v^2 = GM/r$, so
-
-```math
-r = \left(\frac{GM\,T^2}{4\pi^2}\right)^{1/3} = 4.216\times10^7 \text{ m} = 42\,164 \text{ km}
-```
-
-The altitude is $`42\,164 - 6371 = 35\,793`$ km and the speed is $v = 2\pi r/T = 3.07$ km/s.
+$\dot{r} = 0.3\sinh1.5 = 0.639$ m/s. As $\ddot\theta = 0$, the transverse force is $m(2\dot{r}\dot\theta) = 0.2(2)(0.639)(3) = 0.767$ N, at right angles to the rod.
 
 </details>
 
-**Exercise 5.** A 0.2 kg bead slides without friction along a straight rod that rotates in a horizontal plane at a constant $\dot{\theta} = \omega = 3$ rad/s. The bead starts at $r_0 = 0.1$ m with no radial velocity. Find $r(t)$, and the radial speed and the transverse force from the rod at $t = 0.5$ s.
+**Exercise 5.** The baseball is dropped from a tall tower. Show that $v = v_t\tanh(gt/v_t)$ satisfies the equation of motion. How long does it take to reach 90% of its terminal speed, and how fast would it be then without air?
 
 <details>
 <summary>Answer</summary>
 
-The frictionless rod exerts no radial force, so $\sum F_r = m(\ddot{r} - r\omega^2) = 0$. With $r(0) = r_0$ and $\dot{r}(0) = 0$:
+The equation is $dv/dt = g - kv^2 = g(1 - v^2/v_t^2)$. The derivative of the given $v$ is $g(1 - \tanh^2(gt/v_t))$, the same.
 
-```math
-r(t) = r_0\cosh\omega t, \qquad \dot{r}(t) = r_0\omega\sinh\omega t
-```
-
-At $t = 0.5$ s: $r = 0.1\cosh 1.5 = 0.235$ m and $\dot{r} = 0.3\sinh 1.5 = 0.639$ m/s.
-
-Since $\ddot{\theta} = 0$, the transverse equation gives $F_\theta = m(2\dot{r}\dot{\theta}) = 2 \times 0.2 \times 0.639 \times 3 = 0.767$ N, the force the rod must supply to produce the Coriolis acceleration. This motion is panel (b) of the figure in [Kinematics of Particles](kinematics_particles.md#polar-and-cylindrical-coordinates).
+$\tanh^{-1}0.9 = 1.472$, so $t = 1.472(40.23)/9.81 = 6.04$ s. Without air it would do 59.2 m/s instead of 36.2 m/s.
 
 </details>
 

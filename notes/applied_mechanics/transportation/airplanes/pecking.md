@@ -1,198 +1,164 @@
 # Static and Dynamic Stability of Oscillating Systems
 
-After a disturbance, a system near equilibrium can return to it, oscillate about it, or move away from it. Two questions separate these outcomes: whether the first reaction is a restoring force (static stability), and whether the motion that follows dies out (dynamic stability). This note sets out both for the damped linear oscillator, classifies its five kinds of free response by their eigenvalues, and applies the classification to the pitching motion of an aircraft and to pilot-induced oscillations, where a pilot's own corrections drive the aircraft into a growing oscillation. The same classification applies to structures under flow-induced loads ([Flow-Induced Vibrations](../../fluid_loading/flow_induced_vibrations.md)) and to feedback control loops ([Stability Analysis](../../control_systems/stability_analysis.md)).
+On 26 October 1977 the Space Shuttle *Enterprise* came in to land after its last free flight in the test programme. It was a little too fast. The commander corrected, the big glider overreacted, he corrected again, and it bounced along the runway before it could be brought to a halt. The airframe was sound, and so was the man who flew it. Together, for a few seconds, they were unstable.
 
-The file name refers to "pecking", an informal description of a repeated nose-down bobbing of an aircraft. It is not a term of the stability or flight-dynamics literature, where such motions are described by their mode (short period, phugoid), as porpoising (a coupled pitch and heave oscillation of seaplane hulls and planing boats) or as a pilot-induced oscillation; this note uses the standard terms.
+Most people know the feeling from a shower with a long pipe. The water is too cold, you turn the tap, nothing happens, you turn further, and then it is scalding. This note is about such motions. It starts with a single oscillator, sorts out what can happen after a push, and ends with two ways in which a control loop can shake an airplane that would fly well if left alone.
 
-## Problem Statement
+(The file name comes from "pecking", a word sometimes used for the repeated nodding of an aircraft. It is not a technical term. The literature speaks of short-period and phugoid modes, of porpoising in seaplanes and fast boats, and of pilot-induced oscillations.)
 
-Given a linear or linearized system with state $\mathbf{x}$ (displacements and velocities about an equilibrium), written either as a single degree of freedom
+## Which Way Does It Start?
+
+Put a ball in a bowl, on top of a hill, and on a flat table, and push it a little.
+
+![A ball in a bowl, on a hill and on a flat surface with the force after a small displacement](../../../../scripts/plots/airplane_stability_classification/airplane_static_stability.png)
+
+In the bowl a force drives it back. On the hill the force drives it further away. On the table there is none. For any system with a potential energy $V(x)$, the force after a small displacement $x$ from equilibrium is $-kx$, where $k = d^2V/dx^2$ is the curvature of the energy at that point. If $k > 0$ we call the equilibrium **statically stable**.
+
+Note how little this says. It gives the direction of the first reaction. Whether the ball comes to rest, or rolls to and fro for ever, or somehow climbs higher each time, is a question about motion.
+
+## What Happens Then?
+
+Add mass $m$ and a force $-c\dot x$ proportional to the speed:
 
 $$
 m\ddot x + c\dot x + kx = 0
 $$
 
-with mass (or inertia) $m > 0$, damping coefficient $c$ and stiffness $k$, or in state-space form $\dot{\mathbf{x}} = A\mathbf{x}$, determine
-
-- whether the equilibrium is statically stable, unstable or neutral;
-- the eigenvalues, natural frequency, damping ratio and type of free response, and whether it is dynamically stable;
-- how quickly a disturbance decays or grows (time to half or double amplitude, logarithmic decrement);
-- for an aircraft, how these properties follow from the stability derivatives, and how closing a loop through a pilot with a reaction delay changes them.
-
-The analysis is linear: it describes small motions. Nonlinear effects (amplitude-dependent damping, actuator rate limits, separation) can bound a growing oscillation into a limit cycle or make a linearly stable system unstable at large amplitude.
-
-## Static Stability
-
-A conservative system with potential energy $V(x)$ is in equilibrium where $dV/dx = 0$. The force after a small displacement is $`F = -dV/dx \approx -k\,x`$ with $k = d^2V/dx^2$:
-
-| Stiffness | Potential | Force after a displacement | Static stability |
-| --- | --- | --- | --- |
-| $k > 0$ | minimum (bowl) | restoring, towards equilibrium | stable |
-| $k < 0$ | maximum (hill) | away from equilibrium | unstable |
-| $k = 0$ | flat | none | neutral |
-
-![Static stability: a ball in a bowl, on a hill and on a flat surface](../../../../scripts/plots/airplane_stability_classification/airplane_static_stability.png)
-
-Static stability describes only the initial tendency. It says nothing about whether the system overshoots, how many times it oscillates or whether the oscillation grows.
-
-## Dynamic Stability
-
-### Eigenvalues of the Damped Oscillator
-
-Substituting $x = e^{\lambda t}$ into $m\ddot x + c\dot x + kx = 0$ gives the characteristic equation $m\lambda^2 + c\lambda + k = 0$, with roots
+Exponentials $x = e^{\lambda t}$ solve this equation if $m\lambda^2 + c\lambda + k = 0$, so
 
 $$
-\lambda_{1,2} = -\zeta\omega_n \pm \omega_n \sqrt{\zeta^2 - 1},
-\qquad \omega_n = \sqrt{\frac{k}{m}},
-\qquad \zeta = \frac{c}{2\sqrt{mk}}
+\lambda_{1,2} = -\frac{c}{2m} \pm \sqrt{\left(\frac{c}{2m}\right)^2 - \frac{k}{m}}
 $$
 
-for $k > 0$. The free response is a combination of $e^{\lambda_1 t}$ and $e^{\lambda_2 t}$. A complex pair $\lambda = \sigma \pm j\omega_d$ gives an oscillation at the damped frequency $\omega_d = \omega_n\sqrt{1 - \zeta^2}$ inside the envelope $e^{\sigma t}$. The system is dynamically stable if every eigenvalue has a negative real part, neutral if the largest real part is zero, and unstable if any real part is positive.
+It is customary to write this with the natural frequency $\omega_n = \sqrt{k/m}$ and the **damping ratio** $\zeta = c/(2\sqrt{mk})$. When the root is imaginary, the two values are $\sigma \pm i\omega_d$, and the motion is an oscillation of frequency $\omega_d = \omega_n\sqrt{1 - \zeta^2}$ inside an envelope $e^{\sigma t}$, with $\sigma = -\zeta\omega_n$. The system is **dynamically stable** when all its $\lambda$ have negative real parts.
 
-| Response | Eigenvalues | Parameters | Static | Dynamic |
-| --- | --- | --- | --- | --- |
-| Non-oscillatory convergence | two negative real roots | $k > 0$, $\zeta \ge 1$ | stable | stable |
-| Damped oscillation | complex pair, $\sigma < 0$ | $k > 0$, $0 < \zeta < 1$ | stable | stable |
-| Neutral oscillation | imaginary pair, $\sigma = 0$ | $k > 0$, $c = 0$ | stable | neutral |
-| Divergent oscillation | complex pair, $\sigma > 0$ | $k > 0$, $c < 0$ | stable | unstable |
-| Monotonic divergence | one positive real root | $k < 0$ | unstable | unstable |
+![Five motions after the same push, and the eigenvalues that belong to them](../../../../scripts/plots/airplane_stability_classification/airplane_dynamic_stability.png)
 
-![Five free responses of a second-order system and their eigenvalues](../../../../scripts/plots/airplane_stability_classification/airplane_dynamic_stability.png)
+All five systems start from rest at $x = 1$ with $m = 1$, and every kind of motion is there. With strong damping the system creeps back. With weak damping it oscillates and settles. Without damping it goes on for ever. The fourth is the surprising one. Its spring pulls back just as in the second and third, but the damping is negative, and each swing is larger than the last. The fifth has a negative spring and simply runs away.
 
-The figure integrates the five cases from $x(0) = 1$, $\dot x(0) = 0$ and places their eigenvalues in the complex plane: the dynamic class depends only on which side of the imaginary axis the eigenvalues lie, and the response oscillates only if they leave the real axis.
+Compare the crosses in the last panel with the curves. Left of the vertical line motions die out, right of it they grow. Off the horizontal axis they oscillate.
 
-### Static Versus Dynamic Stability
+Two rules can be read from the quadratic equation. The product of the two $\lambda$ is $k/m$ and their sum $-c/m$. If $k$ is negative, the product is negative and one $\lambda$ is positive, whatever the damping. So friction alone never saves a ball on a hill; at best it rolls down slowly. And for $k > 0$ both real parts are negative exactly if $c > 0$. A restoring force is necessary, but it is not enough.
 
-For the second-order system the two roots satisfy $\lambda_1\lambda_2 = k/m$ and $\lambda_1 + \lambda_2 = -c/m$, so both have negative real parts if and only if $c > 0$ and $k > 0$ (the Routh–Hurwitz condition of second order). Two consequences follow:
+Where could negative damping come from? Multiply the equation by $\dot x$, and it becomes an energy balance:
 
-1. Static stability is necessary for dynamic stability. If $k < 0$, the product of the roots is negative, so one root is real and positive whatever the damping; no passive damping can save a statically unstable system.
-2. Static stability is not sufficient. With $k > 0$ but $c < 0$, energy is fed into the motion every cycle and the oscillation grows although a restoring force exists. Negative damping arises from aerodynamic forces in phase with velocity: galloping of iced cables, wing flutter (where two structural modes couple through the airflow) and a pilot reacting late.
+$$
+\frac{d}{dt}\left(\tfrac12m\dot x^2 + \tfrac12kx^2\right) = -c\dot x^2
+$$
 
-### Measures of Decay and Growth
+A positive $c$ takes energy out. A negative one puts it in, and there must be a source. For an iced cable that gallops in the wind, or a wing in flutter, it is the [moving air](../../fluid_loading/flow_induced_vibrations.md). For the *Enterprise* it was the control system.
 
-For an underdamped system the ratio of successive peaks gives the logarithmic decrement
+## Measuring Stability
+
+A record of a free oscillation is enough to find its damping. Successive peaks have the ratio $e^{\delta}$, with the **logarithmic decrement**
 
 $$
 \delta = \ln \frac{x_n}{x_{n+1}} = \frac{2\pi\zeta}{\sqrt{1 - \zeta^2}}
 $$
 
-which is how $\zeta$ is measured from a recorded free decay. The time for the amplitude to halve (stable) or double (unstable) is
+Suppose the peaks are 10, 5.3 and 2.8 mm. Then $\delta = \ln(10/5.3) = 0.635$, and $\zeta \approx 0.635/2\pi = 0.10$. If they are 2.0 s apart, then $\sigma = -0.635/2.0 = -0.32$ s⁻¹, and the amplitude is halved every
+
+$$
+t_{1/2} = \frac{\ln2}{|\sigma|} = 2.2\ \text{s}
+$$
+
+For growing motions the same formula gives the time to double. It is the most useful number for a pilot, who has to know whether there is time to react.
+
+## An Airplane as an Oscillator
+
+When the nose of an airplane is disturbed, it swings back like a weathervane. [Airplane Stability and Control](airplane_stability.md#the-short-period) finds for a light aircraft at 55 m/s
 
 ```math
-t_{1/2} = \frac{\ln 2}{|\sigma|},
-\qquad \sigma = \mathrm{Re}\,\lambda
+\ddot\alpha + 8.14\,\dot\alpha + 31.3\,\alpha = 0
 ```
 
-Flight-test reports and flying-qualities specifications quote modes in exactly these terms: frequency, damping ratio and time to half or double amplitude.
+for the angle of attack. Here $\omega_n = 5.59$ rad/s and $\zeta = 0.73$, a damped oscillation of the second kind, but one so well damped that hardly a swing can be seen. The spring depends on how far the centre of gravity lies in front of the neutral point. Moved behind it, the airplane becomes the fifth case. With the centre of gravity 2.2% of the chord too far back, one eigenvalue is $+0.11$ s⁻¹ and disturbances double in 6 s.
 
-## Application to Aircraft Pitch
+So much for the airplane alone. Now somebody takes the stick.
 
-With speed held constant, the pitching motion of an aircraft (the short-period mode) reduces to a second-order system in the angle of attack,
+## The Late Pilot
 
-```math
-\ddot\alpha - \left(M_q + M_{\dot\alpha} + \frac{Z_\alpha}{U}\right)\dot\alpha + \left(\frac{Z_\alpha M_q}{U} - M_\alpha\right)\alpha = 0
-```
+Let the pilot watch the pitch angle $\theta$ and want a value $\theta_c$. The simplest pilot moves the elevator in proportion to the error. But seeing, deciding and moving take time, about 0.3 s:
 
-with the dimensional derivatives of [Airplane Stability](airplane_stability.md). The stiffness contains $`-M_\alpha \propto -C_{m_\alpha} = a\,SM`$, proportional to the static margin, plus the term $Z_\alpha M_q/U$; the damping comes from the pitch-rate derivatives $M_q$ and $M_{\dot\alpha}$, mostly generated by the tail. For the light aircraft of the [longitudinal-modes script](../../../../scripts/algorithms/airplane_longitudinal_modes/) at 55 m/s the stiffness is 31.3 s⁻² and the damping coefficient 8.14 s⁻¹, giving $\omega_n = 5.59$ rad/s and $\zeta = 0.73$, a damped oscillation.
+$$
+\delta_e(t) = K\left[\theta(t - 0.3\ \text{s}) - \theta_c\right]
+$$
 
-The full four-state longitudinal model shows the same classification as the static margin changes:
+With this sign a nose that is too high brings the elevator down.
 
-| $C_{m_\alpha}$ (per rad) | Static margin | Longitudinal eigenvalues (1/s) | Behaviour |
-| --- | --- | --- | --- |
-| $-0.89$ | $0.19$ | $-4.07 \pm 3.83j$, $-0.015 \pm 0.210j$ | damped short period and phugoid |
-| $0$ | $0$ | $-6.74$, $-1.38$, $-0.061$, $0$ | oscillations gone; one neutral root |
-| $+0.10$ | $-0.022$ | $-7.16$, $-0.91$, $-0.21$, $+0.11$ | monotonic divergence, doubling in 6.2 s |
+![Pitch angle and elevator for a pilot with a delay of 0.3 seconds and three gains](../../../../scripts/algorithms/airplane_longitudinal_modes/airplane_pilot_induced_oscillation.png)
 
-Behind the neutral point one eigenvalue becomes real and positive: the aircraft diverges in pitch without oscillating, the "monotonic divergence" of the classification. A fly-by-wire aircraft designed with negative static margin flies only because its control system feeds back pitch rate and angle of attack to move that eigenvalue back into the left half-plane.
+The calm pilot, with $K = 0.57$, reaches the wanted $2^\circ$ in about a second. The nervous one uses twice that and gets an oscillation that never ends. Add another 10% and it grows, with peaks of $4^\circ$ at first and $11^\circ$ after ten seconds. Look at the elevator on the right. It works harder and harder, and does harm.
 
-## Pilot-Induced Oscillations
+The reason lies in the timing. At a frequency $\omega$ a delay $\tau$ is a phase angle $\omega\tau$. The aircraft itself needs time to follow the elevator, so its pitch lags behind. When both lags together reach half a cycle, $180^\circ$, the pilot pushes exactly when he should pull. Here that happens at 4.62 rad/s, a period of 1.36 s. The delay alone contributes $4.62 \times 0.3 = 1.39$ rad, or $79^\circ$. If at this frequency a correction comes back as large as it was sent out, the oscillation sustains itself. This defines the critical gain, $K = 1.14$ here. The method is that of [frequency response](../../control_systems/frequency_response.md) and works for any loop.
 
-A pilot-induced oscillation (PIO) is a sustained or growing oscillation that results from the pilot's efforts to control the aircraft. Its mechanism is a phase lag in the closed loop formed by the pilot and the aircraft. Model the pilot as a gain $K$ with a reaction delay $\tau$, so that the elevator command is $\delta_e = K(\theta(t - \tau) - \theta_c)$. The loop transfer function is $`L(j\omega) = -K\,G_{\theta\delta_e}(j\omega)\,e^{-j\omega\tau}`$; the delay adds a phase lag $\omega\tau$ that grows with frequency, and the loop becomes neutrally stable at the gain $K_{crit} = 1/|G_{\theta\delta_e}(j\omega_{180})|$ where the total phase reaches $-180^\circ$ ([Frequency Response](../../control_systems/frequency_response.md)).
+A longer delay makes everything worse. At $\tau = 0.5$ s the critical gain falls to 0.90, at a frequency of 3.28 rad/s. In the *Enterprise* part of the delay was in the flight-control system, between stick and surface. The time lag was later reduced in its effect by a filter in the software, before the first flight to orbit.
 
-![Pilot tracking a pitch command with a 0.3 s delay at three gains](../../../../scripts/algorithms/airplane_longitudinal_modes/airplane_pilot_induced_oscillation.png)
+The cure is to do less. A pilot who lets go of the stick opens the loop, and what remains is a well-damped airplane. This is hard to do close to the ground, which is where people try hardest and where such **pilot-induced oscillations** occur. Computers in control of other machines, from thermostats to power grids, meet the same limit (see [Stability Analysis](../../control_systems/stability_analysis.md)).
 
-For the light aircraft with $\tau = 0.3$ s, $K_{crit} = 1.14$ rad of elevator per rad of pitch error and the critical frequency is 4.62 rad/s (period 1.36 s), close to the short-period frequency. At half the critical gain the aircraft follows the command smoothly; at the critical gain it oscillates with constant amplitude; 10% above it, the pilot's corrections arrive late enough to reinforce the motion and the oscillation grows. The aircraft is dynamically stable on its own in all three cases: the instability belongs to the closed loop.
+## When the Elevator Is Too Slow
 
-PIOs are usually grouped into three categories (National Research Council, 1997):
+There is a second, nastier variant. Up to now all equations were linear: a disturbance twice as large gives a motion twice as large, and a loop is either stable or not. A real elevator is moved by a hydraulic cylinder, and this has a top speed.
 
-| Category | Cause | Example |
-| --- | --- | --- |
-| I, linear | excessive phase lag from delays or high-order flight-control dynamics with high pilot gain | landing flare of Space Shuttle *Enterprise* on its last approach and landing test, 1977 |
-| II, quasi-linear | actuator rate or position limiting adds sudden extra phase lag at large amplitude | crashes of the Saab JAS 39 Gripen prototype (1989) and of the YF-22 (1992) |
-| III, nonlinear | mode switching or other transitions in the control laws | rare, hard to predict by analysis |
+Take our aircraft with its centre of gravity 20% of the chord *behind* the neutral point. Left alone, it doubles any disturbance in 0.50 s. A computer measures the angle of attack and moves the elevator in proportion, so that the airplane behaves as the stable one did. But the elevator cannot move faster than $10^\circ$ per second.
 
-The remedies follow from the loop analysis: reduce delays in the control system, avoid rate saturation, shape the aircraft response so that a high-gain pilot keeps phase margin, and train pilots to relax their gain (let go of the stick) when an oscillation starts.
+![Angle of attack and elevator of an unstable airframe under computer control after a small and a large gust](../../../../scripts/algorithms/airplane_longitudinal_modes/airplane_rate_limit.png)
 
-## Key Takeaways
+A gust of $4^\circ$ is mastered in a second. The dotted lines show how it would go with an infinitely fast elevator, and there is little difference. Then comes a gust of $9^\circ$. The computer wants $12.6^\circ$ of elevator at once, and would need 1.3 s to get them. Meanwhile the airplane tries to diverge. When it finally turns back, the elevator stands far on the wrong side and must first be brought home. Look at the sawtooth on the right: the elevator is always moving at full speed and always too late. The angle of attack swings to $-13^\circ$ and then past $25^\circ$, where a real wing would long have stalled.
 
-- Static stability is the sign of the stiffness, $k = d^2V/dx^2 > 0$; dynamic stability is the sign of the eigenvalues' real parts.
-- For $m\ddot x + c\dot x + kx = 0$, dynamic stability requires both $k > 0$ and $c > 0$; a statically unstable system always diverges, a statically stable one can still oscillate with growing amplitude if its damping is negative.
-- The five free responses are non-oscillatory convergence, damped oscillation, neutral oscillation, divergent oscillation and monotonic divergence.
-- In aircraft pitch, the static margin supplies the stiffness and the tail's pitch-rate derivatives the damping; behind the neutral point a real positive eigenvalue appears.
-- A pilot with a reaction delay closes a loop that can be unstable even when the aircraft is not; the critical gain follows from the $-180^\circ$ phase crossing.
-- "Pecking" is an informal word, not an established term; the motions it describes are the short period, the phugoid, porpoising or a PIO.
+Nothing in the linear analysis warned of this. The eigenvalues are those of the good airplane. Stability has become a question of size: small disturbances die out, large ones do not. Rate limiting played a part in the crash of the first JAS 39 Gripen prototype in 1989 and that of a YF-22 in 1992. A useful habit follows for any control system. Test it with the largest disturbance it must survive, not only with a small one.
+
+A report of the US National Research Council (1997) sorts such events into three groups: linear ones like that of the late pilot, those in which a rate or position limit is reached, and those in which the control system itself switches its behaviour in the middle.
 
 ## Related Scripts
 
-- [Static and Dynamic Stability Classification](../../../../scripts/plots/airplane_stability_classification/): draws the static picture of stability (a ball in a bowl, on a hill and on a flat surface) and the five free responses of a second-order system, from non-oscillatory convergence to monotonic divergence, together with their eigenvalues in the complex plane.
-- [Longitudinal Modes of a Light Aircraft](../../../../scripts/algorithms/airplane_longitudinal_modes/): finds the short-period and phugoid modes of a representative 1100 kg light aircraft from its linearized longitudinal equations, compares them with the classical two-mode approximations, and shows how a pilot with a reaction delay can turn the well-damped short period into a pilot-induced oscillation.
+- [Static and Dynamic Stability Classification](../../../../scripts/plots/airplane_stability_classification/): the ball pictures, and the five motions with their eigenvalues.
+- [Longitudinal Modes of a Light Aircraft](../../../../scripts/algorithms/airplane_longitudinal_modes/): the airplane with a late pilot, and the one with a slow elevator.
 
 ## Exercises
 
-**Exercise 1.** A system has $m = 2$ kg, $k = 800$ N/m and $c = 8$ N s/m. Find the natural frequency, the damping ratio and the damped frequency, and classify the response.
+**Exercise 1.** A system has $m = 2$ kg, $k = 800$ N/m and $c = 8$ N s/m. Find $\omega_n$, $\zeta$ and $\omega_d$. After how many swings is the amplitude halved?
 
 <details>
 <summary>Answer</summary>
 
-```math
-\omega_n = \sqrt{k/m} = 20 \text{ rad/s},
-\qquad
-\zeta = \frac{c}{2\sqrt{mk}} = \frac{8}{2\sqrt{1600}} = 0.10
-```
-
-$\omega_d = \omega_n\sqrt{1 - \zeta^2} = 19.9$ rad/s. Since $k > 0$ and $0 < \zeta < 1$ the system is statically stable and its free response is a damped oscillation.
+$\omega_n = \sqrt{400} = 20$ rad/s, $\zeta = 8/(2\sqrt{1600}) = 0.10$ and $\omega_d = 19.9$ rad/s. The decrement is $\delta = 0.2\pi/\sqrt{0.99} = 0.631$, and $\ln2/0.631 = 1.1$ swings.
 
 </details>
 
-**Exercise 2.** What damping coefficient would make the system of Exercise 1 critically damped? What happens to the response if $c$ is doubled beyond that value?
+**Exercise 2.** Which damping makes the system of Exercise 1 return as fast as possible without overshooting? What happens if the damping is doubled beyond that?
 
 <details>
 <summary>Answer</summary>
 
-$c_{cr} = 2\sqrt{mk} = 2\sqrt{2 \times 800} = 80$ N s/m. At $c = 160$ N s/m, $\zeta = 2$ and the eigenvalues are $\lambda = -20(2 \pm \sqrt 3) = -5.36$ and $-74.6$ s⁻¹. The system is overdamped: it returns without oscillating, but the slow root makes it take longer than the critically damped system ($\lambda = -20$ s⁻¹, double).
+The root vanishes for $c = 2\sqrt{mk} = 80$ N s/m, with $\lambda = -20$ s⁻¹ twice. With 160 N s/m, $\lambda = -20(2 \pm \sqrt3) = -5.4$ and $-74.6$ s⁻¹. The slow one decides, and the return takes almost four times as long. More damping is not always faster.
 
 </details>
 
-**Exercise 3.** For $\zeta = 0.1$, find the logarithmic decrement, the ratio of successive peak amplitudes, and the number of cycles for the amplitude to halve.
+**Exercise 3.** Wind gives the same system an effective damping of $c = -1$ N s/m. How long does the amplitude take to double? What will stop the growth in reality?
 
 <details>
 <summary>Answer</summary>
 
-$\delta = 2\pi(0.1)/\sqrt{0.99} = 0.631$, so successive peaks shrink by a factor $e^{0.631} = 1.88$.
-
-The amplitude halves after $\ln 2/\delta = 1.10$ cycles.
+$\sigma = -c/(2m) = 0.25$ s⁻¹, so $\ln2/0.25 = 2.8$ s, about nine swings. In reality the forces of the wind do not grow in proportion for ever, or the damping of the structure increases with the amplitude. The motion then settles at some amplitude, a **limit cycle**. Or something breaks.
 
 </details>
 
-**Exercise 4.** An energy source (for example aerodynamic forcing) makes the effective damping of the system in Exercise 1 negative, $c = -1$ N s/m. Find $\zeta$, the growth rate of the oscillation amplitude and the time for it to double.
+**Exercise 4.** A ball on top of a hill moves with $m = 1$ kg, $k = -4$ N/m. Find the time in which a small displacement doubles for $c = 0$ and for $c = 10$ N s/m. (Use only the growing root.)
 
 <details>
 <summary>Answer</summary>
 
-$\zeta = -1/80 = -0.0125$. The amplitude varies as $e^{\sigma t}$ with $\sigma = -c/(2m) = 0.25$ s⁻¹, so the doubling time is $\ln 2/0.25 = 2.77$ s.
-
-Even a very small negative damping ratio gives an oscillation that grows without limit in a linear model. In reality nonlinearities usually cap it as a limit cycle, or the structure fails first; flutter is the classic example.
+For $c = 0$, $\lambda = 2$ s⁻¹ and the time is 0.35 s. For $c = 10$, $\lambda = -5 + \sqrt{25 + 4} = 0.385$ s⁻¹ and it is 1.8 s. The damping slows the fall and cannot prevent it.
 
 </details>
 
-**Exercise 5.** A pilot with a reaction delay of 0.3 s closes a pitch-attitude loop at the short-period frequency of 4.6 rad/s. How much phase lag does the delay alone add at that frequency? If the pilot's delay rises to 0.5 s (fatigue, distraction), does the critical gain rise or fall, and why?
+**Exercise 5.** In a video conference the loudspeaker of one participant feeds into the microphone, and a howl at 400 Hz builds up. Describe this in the terms of this note. Why does turning down the volume help immediately?
 
 <details>
 <summary>Answer</summary>
 
-The delay adds $\omega\tau = 4.6 \times 0.3 = 1.38$ rad $= 79^\circ$ of phase lag.
-
-A longer delay adds more lag at every frequency, so the $-180^\circ$ crossing moves to a lower frequency, where the aircraft's response $|G|$ is larger; the critical gain $1/|G(j\omega_{180})|$ therefore falls. For the light aircraft of the script it drops from 1.14 at 4.62 rad/s ($\tau = 0.3$ s) to 0.90 at 3.28 rad/s ($\tau = 0.5$ s). A slower pilot destabilizes the loop at a lower gain, which is why PIO tendencies are worse when the pilot is tense and tracking aggressively.
+Loudspeaker, air and microphone form a loop with a delay, just like pilot and airplane. At certain frequencies the sound returns in step with itself. If it also returns at least as strong as it was sent, the oscillation grows, until the amplifier reaches its limit and holds it at a constant loudness, a limit cycle. The volume is the gain. Below the critical gain each round is weaker than the last, and the howl dies out.
 
 </details>
 

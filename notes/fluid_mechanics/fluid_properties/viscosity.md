@@ -1,204 +1,199 @@
-## Viscosity and Viscous Flow
+# Viscosity
 
-Viscosity measures how strongly a fluid resists flow. Think of it as an “internal friction” arising from momentum transfer between adjacent layers moving at different speeds.
+Tilt a glass of water and it is empty in a second. Tilt a jar of honey and you wait. Both are fluids: both flow under the slightest sideways force. They differ in how much force a given flow costs, and viscosity is the number that says how much.
 
-- Fluids like honey or molten lava flow slowly because they have strong intermolecular interactions.
-- Fluids like water or air flow easily due to weaker shear resistance.
+The word friction comes to mind, and it is a fair description, but viscosity is something more definite. It is the transport of momentum from fast fluid to slow fluid. This note measures it, explains it with molecules, and shows how the same number decides how quickly motion spreads through a fluid.
 
-### Molecular Perspective
+## Measuring It
 
-At a microscopic level, molecules in a faster-moving layer collide with those in a slower-moving layer, transferring momentum and effectively “pulling” each other. This momentum exchange shows up as viscous friction.
+Take two large parallel plates a small distance $h$ apart, with fluid between them. Hold the lower plate still and pull the upper one along at a constant speed $U$. Fluid sticks to solid surfaces, a fact called the **no-slip condition**, so the fluid at the bottom stays at rest and the fluid at the top moves at $U$. In between, the speed rises in a straight line:
 
-### Visualizing Viscosity
+$$
+u(y) = U \frac{y}{h}
+$$
 
-Below is a diagram showing fluid layers with different speeds. Viscosity acts to even out these speeds, resisting relative motion between layers.
+Keeping the plate moving takes a force $F$, because the fluid drags on it. Experiments with water, air and oil all give the same result: the force is proportional to the area $A$ and the speed $U$, and inversely proportional to the gap. So the stress $\tau = F/A$ satisfies
 
-![velocity_layers_viscosity](../../../scripts/plots/velocity_layers_viscosity/velocity_layers_viscosity.png)
+$$
+\tau = \mu \frac{U}{h},
+\qquad \text{or in general}
+\qquad \tau = \mu \frac{du}{dy}
+$$
 
-- The velocity of the bottom layer can be nearly zero if there is a solid boundary (the **no-slip condition**).
-- The gradient in speed across these layers is the **velocity gradient**, and viscosity resists differences in speed.
+This is **Newton's law of viscosity**. The constant $\mu$ is the **dynamic viscosity**, with units of $\text{Pa s}$. The velocity gradient $du/dy$, also written $\dot\gamma$, is the **shear rate**, with units of $1/\text{s}$.
 
-### Newtonian Fluids
+![Three fluid layers with different speeds; each interface pulls the slower layer forward and the faster one back](../../../scripts/plots/velocity_layers_viscosity/velocity_layers_viscosity.png)
 
-For **Newtonian fluids**, shear stress $\tau$ is proportional to shear rate $\dot{\gamma}$:
+The figure shows the fluid as three layers sliding over each other. Look at the pairs of orange arrows. At each interface the upper layer pulls the lower one forward, and the lower one holds the upper one back by the same amount. The middle layer is pulled forward from above and held back from below with equal force, so it keeps its speed.
 
-```math
-\tau = \mu \, \dot{\gamma}
-```
+| fluid at 20 °C | $\mu$ \[Pa s\] | $\rho$ \[kg/m³\] | $\nu = \mu/\rho$ \[m²/s\] |
+| --- | --: | --: | --: |
+| air | $1.81\times10^{-5}$ | $1.204$ | $1.50\times10^{-5}$ |
+| water | $1.00\times10^{-3}$ | $998$ | $1.00\times10^{-6}$ |
+| glycerin | $1.49$ | $1260$ | $1.18\times10^{-3}$ |
 
-where $\mu$ is the **dynamic viscosity**, assumed constant under fixed temperature and pressure. Examples include water, air, many oils, and other “simple” fluids.
+**Example.** A shaft $50\ \text{mm}$ in diameter turns at $3000$ revolutions per minute in a bearing $60\ \text{mm}$ long. The gap of $0.05\ \text{mm}$ is filled with warm oil of $\mu = 0.03\ \text{Pa s}$. How much power does friction take?
 
-Below is a rough  representation comparing a **Newtonian** fluid curve (straight line) to a **shear-thinning** fluid curve (curve flattens with increased shear) and a **shear-thickening** fluid (curve steepens).
+The surface of the shaft moves at $U = \pi \times 0.05 \times 50 = 7.85\ \text{m/s}$. The gap is so thin compared with the shaft that its curvature does not matter, and the plate formula applies:
 
-```
-          shear stress (τ)
-                  ^
-                  |
-   Shear-         |         Shear-Thickening
-   Thinning       |               /
-       (curved)   |    Newtonian / 
-                  |           /
-                  |         /
-                  |       /
-                  +-----------------> shear rate (γ̇)
-```
+$$
+\dot\gamma = \frac{7.85}{5\times10^{-5}} = 1.57\times10^5\ \text{s}^{-1},
+\qquad \tau = 0.03 \times 1.57\times10^5 = 4.71\ \text{kPa}
+$$
 
-- Newtonian: straight line (slope = $\mu$, constant).
-- Shear-thinning: curve that starts steep and flattens out.
-- Shear-thickening: curve that starts shallow and steepens.
+The shaft surface in the bearing measures $\pi \times 0.05 \times 0.06 = 9.42\times10^{-3}\ \text{m}^2$, so the drag is $F = 44.4\ \text{N}$ and the power is $P = FU = 349\ \text{W}$. All of it turns into heat inside half a millilitre of oil. This is why bearing oil has to be circulated and cooled, and the [journal bearing script](../../../scripts/algorithms/bearings_journal_reynolds/) shows what else the film does: it carries the load.
 
-### Non-Newtonian Fluids
+## Where It Comes From
 
-For **Non-Newtonian fluids**, the effective viscosity changes depending on shear rate. Common examples:
+### Gases
 
-I. **Shear-Thinning (Pseudoplastic)**:
+The molecules of a gas fly freely between collisions. Consider a plane parallel to the flow, with faster gas above it and slower gas below. Molecules cross the plane in both directions all the time. Those that come down bring the higher momentum of the upper gas; those that go up bring less. Mass crosses equally both ways, but there is a net flow of momentum downward. To the gas below, this feels like a forward pull. That is the shear stress.
 
-- Viscosity **decreases** with increasing shear rate (e.g., paint, ketchup).\
-  II. **Shear-Thickening (Dilatant)**:
-- Viscosity **increases** with increasing shear rate (e.g., cornstarch in water).\
-  III. **Bingham Plastic**:
-- Needs a **yield stress** to flow (like toothpaste).
+How large is it? A molecule typically starts its flight one mean free path $\lambda$ away from the plane, where the flow speed differs by $`\lambda\,du/dy`$. The mass crossing per unit area and time is of order $\rho\bar v$, with $\bar v$ the average molecular speed. Multiplying the two gives $`\tau \sim \rho\bar v\lambda\,du/dy`$. A careful average supplies a factor of about one half:
 
-### Temperature Effects
+$$
+\mu \approx \frac12 \rho \bar{v} \lambda
+$$
 
-- **Liquids**: as temperature **increases**, viscosity generally **decreases** (molecules slide past one another more easily).
-- **Gases**: as temperature **increases**, viscosity generally **increases** (more frequent and energetic molecular collisions).
+For air at 20 °C, $\bar v = 463\ \text{m/s}$ and $\lambda = 66\ \text{nm}$ (see the [introduction](../intro.md)), so $\mu \approx \frac12 \times 1.204 \times 463 \times 6.6\times10^{-8} = 1.8\times10^{-5}\ \text{Pa s}$. The measured value is $1.81\times10^{-5}$.
 
-### Pressure Effects
+The formula contains a surprise. Double the pressure of the gas and $\rho$ doubles, but $\lambda$ halves, so the viscosity stays the same. Twice as many molecules carry momentum, each half as far. Maxwell predicted this in 1860 and found it hard to believe until his own experiments confirmed it.
 
-- **Higher pressure** typically squeezes molecules closer, slightly increasing viscosity.
-- However, for most common fluids (under moderate pressures), temperature changes often overshadow pressure effects.
+### Liquids
 
-### Laminar vs. Turbulent Flow
+In a liquid the molecules are packed together, and each is held in place by its neighbours. To move past them it has to wait for a chance fluctuation that opens a gap. Shearing the liquid means forcing such moves, and the stronger the attraction, the more it costs.
 
-Viscosity helps determine whether flow is **laminar** (smooth layers) or **turbulent** (chaotic, swirling eddies). The **Reynolds number** ($Re$) is a dimensionless group used to predict flow regime:
+This explains the opposite effect of heat.
+
+![Viscosity relative to its value at 20 degrees: falling steeply for water, rising gently for air](../../../scripts/plots/velocity_layers_viscosity/viscosity_temperature.png)
+
+Heating a liquid makes the escapes more frequent, and the viscosity falls. Water at 100 °C is more than six times thinner than at 0 °C. Heating a gas makes its molecules faster, so they carry more momentum, and the viscosity rises: by a quarter over the same range. The curves come from two common fits, with $T$ in kelvin:
 
 ```math
-Re = \frac{\rho \, U \, L}{\mu}
+\mu_{\text{water}} = 2.414\times10^{-5} \times 10^{\,247.8/(T - 140)}\ \text{Pa s},
+\qquad \mu_{\text{air}} = 1.716\times10^{-5}\left(\frac{T}{273}\right)^{3/2}
+\frac{273 + 111}{T + 111}\ \text{Pa s}
 ```
 
-- $\rho$ = fluid density
-- $U$ = characteristic velocity
-- $L$ = characteristic length scale (e.g., diameter of a pipe)
-- $\mu$ = dynamic viscosity
-- Low $Re$: laminar flow (viscous forces dominate).
-- High $Re$: turbulent flow (inertial forces dominate).
+The second is **Sutherland's law**. Pressure has little effect on either fluid until it reaches hundreds of atmospheres, although it matters a great deal for oil squeezed between gear teeth.
 
-Diagram for Flow Regimes
+## How Motion Spreads
 
+Which is more viscous, water or air? By the force it exerts, water, by a factor of 55. But ask how readily a disturbance spreads, and the answer is air. What counts then is the friction *relative to the inertia* of the fluid that has to be set in motion.
+
+Consider a thin layer of thickness $\Delta y$ in a flow where $u$ depends only on $y$ and time. The fluid above pulls it forward with $\tau(y + \Delta y)$ and the fluid below holds it back with $\tau(y)$. Its mass per unit area is $\rho\Delta y$. Newton's second law gives
+
+$$
+\rho \Delta y \frac{\partial u}{\partial t} = \tau(y + \Delta y) - \tau(y)
+\qquad \Longrightarrow
+\qquad \frac{\partial u}{\partial t} = \nu \frac{\partial^2 u}{\partial y^2},
+\qquad \nu = \frac{\mu}{\rho}
+$$
+
+This is the diffusion equation, the same one that governs heat in a metal bar. Velocity spreads through a fluid by diffusion, and the diffusion coefficient is the **kinematic viscosity** $\nu$. For air it is 15 times larger than for water.
+
+As with any diffusion, covering a distance $h$ takes a time of about $h^2/\nu$. For one millimetre of water that is $(10^{-3})^2/10^{-6} = 1\ \text{s}$.
+
+![Velocity between two plates at four times after the upper one starts to move](../../../scripts/plots/velocity_layers_viscosity/couette_startup.png)
+
+The figure shows the exact solution for that case. The upper plate starts at $t = 0$. After $0.005\ \text{s}$ only the top fifth of the water has noticed. After $0.12\ \text{s}$ the middle has reached $0.31\ \text{m/s}$, and after one second the profile is the straight line we began with.
+
+The square matters. A layer ten times as thick needs a hundred times as long. This is why viscosity rules thin films and small channels, and why in a large, fast flow its influence stays close to the walls, in the [boundary layer](../viscous_flow/boundary_layers.md). The comparison of the time $L^2/\nu$ that viscosity needs with the time $L/U$ that the flow allows is the Reynolds number,
+
+$$
+Re = \frac{L^2/\nu}{L/U} = \frac{UL}{\nu} = \frac{\rho U L}{\mu}
+$$
+
+A small value means that viscosity has time to smooth out every irregularity, and the flow is laminar. A large value means that it has not, and the flow may become turbulent. In a round pipe the change usually happens at $Re$ between about $2300$ and $4000$. The note on [dimensional analysis](../dimensions.md) takes this further.
+
+## Fluids That Do Not Follow Newton's Law
+
+Air, water and light oils obey $\tau = \mu\dot\gamma$ at every shear rate met in practice. They are called **Newtonian**. Paint, blood, ketchup, polymer melts and wet cement do not. For them the ratio $\tau/\dot\gamma$ still tells how thick the fluid feels, but it depends on how fast the fluid is sheared. It is called the **apparent viscosity**.
+
+![Stress and apparent viscosity against shear rate for four kinds of fluid](../../../scripts/plots/velocity_layers_viscosity/flow_curves.png)
+
+The four model fluids in the figure are chosen to have nearly the same stress at $100\ \text{s}^{-1}$. The right panel shows how differently they behave elsewhere: at $1\ \text{s}^{-1}$ their apparent viscosities are spread over a factor of 400.
+
+- **Shear-thinning** fluids get thinner the faster they are sheared. Long molecules or clumps of particles line up with the flow and get in each other's way less. Paint, blood and ketchup are examples.
+- **Shear-thickening** fluids do the reverse. In a dense suspension such as cornstarch in water, the grains jam when they are forced to move quickly.
+- A **Bingham plastic** does not flow at all until the stress exceeds a **yield stress** $\tau_0$. Toothpaste stays on the brush because its own weight is not enough to make it yield.
+
+All of them fit one formula, the Herschel–Bulkley law
+
+```math
+\tau = \tau_0 + K \dot\gamma^{\,n}
 ```
-Low Re (Laminar)          High Re (Turbulent)
------------               -------------------
-1) Smooth, layer-like     1) Chaotic, swirling
-   flow.                     eddies.
-   
-   --> --> --> -->           ~~~>>> ~~>>> ~> ~>
-   --> --> --> -->           ->> ~~~~ >> ~~~ >> 
-   --> --> --> -->           
-   
-2) Little mixing.         2) Rapid mixing and
-   Viscosity critical.        momentum exchange.
-```
 
-### Boundary Layers and Viscous Effects
+with $n < 1$ for thinning, $n > 1$ for thickening, and $n = 1$, $\tau_0 = 0$ for a Newtonian fluid. With $\tau_0 = 0$ it is called the *power law*. It is a fit over a limited range, not a law of nature. For $n < 1$ it predicts an infinite viscosity at rest, while real fluids level off at some finite value.
 
-When a fluid encounters a solid boundary, the **no-slip condition** dictates that fluid directly in contact with the surface is at rest relative to that surface. This forces a transition region called the **boundary layer**, where velocity increases from near-zero at the wall to the free-stream velocity in the bulk flow.
+Two further effects lie outside any formula of this kind. In some fluids the viscosity depends on how *long* they have been sheared. Yoghurt thins while you stir it and recovers slowly; such fluids are called thixotropic. Others remember their earlier shape and partly spring back, like dough. These are viscoelastic.
 
-#### Boundary Layer Basics
+## When the Picture Fails
 
-- Boundary-layer thickness $\delta$: the distance from the wall to where the velocity is ~99% of the free-stream value.
-- **High Viscosity** $\rightarrow$ thicker boundary layer (slower development of velocity profile).
-- **Low Viscosity** $\rightarrow$ thinner boundary layer (velocity transitions quickly).
+Newton's law assumes that the molecules adjust to the shear much faster than the shear deforms them. In water they need about a picosecond, and no laboratory flow comes close to challenging that. Long polymer chains need milliseconds or more, so ordinary stirring is already too fast for them.
 
-Boundary Layer Diagram
+The no-slip condition holds extremely well for common liquids on solid walls. In a gas it fails once the mean free path exceeds about 1% of the channel width, which for air at atmospheric pressure means channels below about seven micrometres.
 
-```
-   Free-stream velocity (U∞)
-        ---> ---> ---> ---> ---> 
-        _________________________
-        ^ Boundary layer region 
-        |
-Wall ->  |--- fluid at rest (no slip)
-          Solid boundary (wall)
-```
+## Related Scripts
 
-I. Velocity near the wall is forced to **zero** due to the no-slip condition.
-
-II. Over a small distance (the boundary layer thickness), velocity ramps up to **$U_\infty$**.
-
-III. The shape/thickness of this boundary layer has a big impact on drag and heat transfer.
-
-### Related Scripts
-
-- [Velocity Layers and Viscosity](../../../scripts/plots/velocity_layers_viscosity/): draws a schematic of three stacked fluid layers moving at different speeds to illustrate Newton's law of viscosity, $`\tau = \mu\, du/dy`$.
-- [Wall Shear in Pipe Cross-Section](../../../scripts/plots/wall_shear_pipe_cross_section/): sketches fully developed laminar (Hagen-Poiseuille) flow in a circular pipe, with velocity arrows whose lengths follow the parabolic profile $u(r) = u_{max}(1 - (r/R)^2)$.
+- [Velocity Layers and Viscosity](../../../scripts/plots/velocity_layers_viscosity/): illustrates Newton's law of viscosity with sliding layers, the start-up of flow between two plates, the flow curves of non-Newtonian fluids, and the effect of temperature.
+- [Wall Shear in Pipe Cross-Section](../../../scripts/plots/wall_shear_pipe_cross_section/): plots fully developed laminar (Hagen-Poiseuille) flow in a circular pipe, with velocity arrows that follow the parabolic profile $u(r) = u_{max}(1 - (r/R)^2)$ next to the shear stress, which grows linearly from the axis to the wall.
 - [Journal Bearing Reynolds Equation](../../../scripts/algorithms/bearings_journal_reynolds/): solves the Reynolds equation of a hydrodynamic journal bearing by finite differences and reproduces the classical load-capacity results: the closed-form full-Sommerfeld solution of the long bearing, the effect of film rupture under the Reynolds cavitation condition, and the Raimondi–Boyd design table for a bearing with $L/D = 1$.
 
-### Exercises
+## Exercises
 
-**Exercise 1.** Air at 20 °C has $\mu = 1.81 \times 10^{-5}$ Pa s and $\rho = 1.204$ kg/m³. Water has $\mu = 1.0 \times 10^{-3}$ Pa s and $\rho = 998$ kg/m³. Compute the kinematic viscosity $\nu = \mu/\rho$ of each. Which fluid is "more viscous" in each sense?
-
-<details>
-<summary>Answer</summary>
-
-- Water: $\nu = 1.0 \times 10^{-3}/998 = 1.00 \times 10^{-6}$ m²/s.
-- Air: $\nu = 1.81 \times 10^{-5}/1.204 = 1.50 \times 10^{-5}$ m²/s.
-
-Water has the dynamic viscosity about 55 times larger. Air has the kinematic viscosity (momentum diffusivity) about 15 times larger, because its density is so low. At the same speed and size, air flow therefore has a smaller Reynolds number than water flow.
-
-</details>
-
-**Exercise 2.** A flat plate of area 0.1 m² slides at $U = 2$ m/s over a film of SAE 30 oil ($\mu \approx 0.29$ Pa s) that is $h = 0.5$ mm thick. Assuming a linear velocity profile, find the shear rate, the shear stress, and the force needed to move the plate.
+**Exercise 1.** A flat plate of area $0.1\ \text{m}^2$ slides at $2\ \text{m/s}$ over a film of SAE 30 oil ($\mu \approx 0.29$ Pa s) that is $0.5\ \text{mm}$ thick. Find the shear rate, the shear stress, and the force needed to move the plate.
 
 <details>
 <summary>Answer</summary>
 
-- Shear rate: $\dot{\gamma} = U/h = 2/0.0005 = 4000$ s⁻¹.
-- Shear stress: $\tau = \mu\dot{\gamma} = 0.29 \times 4000 = 1160$ Pa.
-- Force: $F = \tau A = 1160 \times 0.1 = 116$ N.
+The shear rate is $\dot\gamma = 2/0.0005 = 4000$ s⁻¹, the stress is $\tau = 0.29 \times 4000 = 1160$ Pa, and the force is $F = 1160 \times 0.1 = 116$ N.
 
 </details>
 
-**Exercise 3.** Fluid flows at $U = 0.08$ m/s through a pipe of diameter $L = 25$ mm. Compute $Re$ for (a) water ($\rho = 998$ kg/m³, $\mu = 1.0 \times 10^{-3}$ Pa s) and (b) glycerin ($\rho = 1260$ kg/m³, $\mu = 1.49$ Pa s), and classify each.
+**Exercise 2.** Fluid flows at $0.08\ \text{m/s}$ through a pipe of diameter $25\ \text{mm}$. Find the Reynolds number for water and for glycerin, using the table above.
 
 <details>
 <summary>Answer</summary>
 
-(a) $Re = 998 \times 0.08 \times 0.025/10^{-3} = 1996$. This is laminar, but close to the pipe transition range (about 2300).
+Water: $Re = 998 \times 0.08 \times 0.025/10^{-3} = 1996$. This is laminar, but close to the limit of about $2300$.
 
-(b) $Re = 1260 \times 0.08 \times 0.025/1.49 = 1.7$. This is deeply laminar and dominated by viscous forces.
+Glycerin: $Re = 1260 \times 0.08 \times 0.025/1.49 = 1.7$. Viscosity dominates completely.
 
 </details>
 
-**Exercise 4.** A shear-thinning paint follows the power law $\tau = K\dot{\gamma}^n$ with $K = 10$ Pa sⁿ and $n = 0.5$. Derive the apparent viscosity $\mu_{app} = \tau/\dot{\gamma}$ and evaluate it at $\dot{\gamma} = 1$ s⁻¹ (paint resting on a wall) and $\dot{\gamma} = 100$ s⁻¹ (paint under a brush).
+**Exercise 3.** A paint follows the power law $\tau = K\dot\gamma^n$ with $K = 10$ Pa sⁿ and $n = 0.5$. Find its apparent viscosity at $1\ \text{s}^{-1}$ (sagging slowly on a wall) and at $100\ \text{s}^{-1}$ (under a brush). Why is this useful?
 
 <details>
 <summary>Answer</summary>
 
-$`\mu_{app} = K\dot{\gamma}^{n-1} = 10\,\dot{\gamma}^{-0.5}`$.
-
-- At $\dot{\gamma} = 1$ s⁻¹: $\mu_{app} = 10$ Pa s.
-- At $\dot{\gamma} = 100$ s⁻¹: $\mu_{app} = 1$ Pa s.
-
-The paint is ten times thinner while being brushed, so it spreads easily, and thick at rest, so it does not run. That is exactly the behaviour wanted from a shear-thinning fluid.
+$`\mu_{app} = \tau/\dot\gamma = K\dot\gamma^{n-1} = 10\,\dot\gamma^{-0.5}`$, which is $10$ Pa s at $1$ s⁻¹ and $1$ Pa s at $100$ s⁻¹. The paint is ten times thinner under the brush, so it spreads easily, and thick once it is on the wall, so it does not run.
 
 </details>
 
-**Exercise 5.** The viscosity of a gas rises with temperature. Sutherland's law, $\mu = \mu_0 (T/T_0)^{3/2}(T_0 + S)/(T + S)$, with $\mu_0 = 1.716 \times 10^{-5}$ Pa s, $T_0 = 273$ K and $S = 111$ K for air, captures this. Find $\mu$ at 373 K and the ratio $\mu(373)/\mu(273)$.
+**Exercise 4.** Use Sutherland's law to find the viscosity of air at $373\ \text{K}$ and the ratio to its value at $273\ \text{K}$. Would the simple kinetic picture, in which $\mu$ grows like $\sqrt{T}$, have given the same ratio?
 
 <details>
 <summary>Answer</summary>
 
 ```math
-\mu = 1.716 \times 10^{-5}\left(\frac{373}{273}\right)^{3/2}
-\frac{273 + 111}{373 + 111} = 2.17 \times 10^{-5} \text{ Pa s}
+\mu = 1.716\times10^{-5}\left(\frac{373}{273}\right)^{3/2}\frac{273 + 111}{373 + 111} = 2.17\times10^{-5}\ \text{Pa s}
 ```
 
-The ratio is about 1.27, so heating air by 100 K raises its viscosity by roughly 27%. Liquids behave the opposite way: the viscosity of water falls by about a factor of 3.5 between 0 °C and 100 °C.
+The ratio is $1.27$. The square root gives only $\sqrt{373/273} = 1.17$. Real molecules attract each other a little, which makes slow ones easier to deflect. In hotter gas they pass each other with less disturbance, so the mean free path is longer than the hard-sphere formula says.
 
 </details>
 
-### References
+**Exercise 5.** You suddenly start to drag a wide plate along the surface of still water $5\ \text{cm}$ deep. Roughly how long does it take for the water at the bottom to feel it, if the motion spreads by viscosity alone? What about glycerin?
+
+<details>
+<summary>Answer</summary>
+
+$h^2/\nu = 0.05^2/10^{-6} = 2500$ s for water, about 42 minutes. For glycerin it is $0.05^2/1.18\times10^{-3} = 2.1$ s. In real water, a small instability or a stray current would usually stir the layer long before viscosity had finished.
+
+</details>
+
+## References
 
 - F. M. White, *Viscous Fluid Flow*, 3rd ed., McGraw-Hill, 2006.
 - R. B. Bird, W. E. Stewart, E. N. Lightfoot, *Transport Phenomena*, 2nd ed., Wiley, 2002.

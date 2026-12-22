@@ -8,7 +8,7 @@ This script applies Proper Orthogonal Decomposition to velocity signals measured
 - Stacks them into an $m \times 2$ snapshot matrix and subtracts the mean of each column.
 - Computes the SVD. The rows of $\boldsymbol{\Phi}^T$ are the modes, and $\mathbf{A} = \mathbf{W}\boldsymbol{\Sigma}$ holds the time coefficients.
 - Forms the contributions $\tilde{\mathbf{U}}^k = \mathbf{a}_k \boldsymbol{\phi}_k^T$ of modes 1 and 2, and prints each mode vector with its share of the TKE.
-- Plots mode 1, mode 2 and their sum for $u'_a$ (top panel) and $u'_b$ (bottom panel).
+- Plots mode 1, mode 2 and the measured signal for $u'_a$ (top panel) and $u'_b$ (bottom panel).
 
 ## Mathematical Background
 
@@ -62,7 +62,7 @@ python main.py --no-show --output . # save pod_modes_2d.png without opening a wi
 
 ## Output
 
-At both points, mode 1 (red) is the shared 10 Hz oscillation, and it carries about 80% of the TKE. Mode 2 (blue) is the 20 Hz harmonic, which appears with opposite sign at a and b. The dashed black curve is their sum, equal to the measured fluctuation $u'$.
+At both points, mode 1 is the shared 10 Hz oscillation, and it carries about 80% of the TKE. Mode 2 is the 20 Hz harmonic, which appears with opposite sign at a and b. Their sum equals the measured fluctuation $u'$, drawn in gray.
 
 ![pod_modes_2d](pod_modes_2d.png)
 

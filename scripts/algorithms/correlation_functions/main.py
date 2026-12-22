@@ -15,6 +15,7 @@ import numpy as np
 # Allow execution with `python main.py` from any working directory.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from _common import create_parser, finish_figures  # noqa: E402
+from _plotting import use_note_style  # noqa: E402
 
 H_MAX = 2.0  # lag range is [-H_MAX, H_MAX]
 N_LAGS = 400  # number of lag samples
@@ -70,17 +71,18 @@ CORRELATION_FUNCTIONS = {
 
 def plot_correlation_functions(h, thetas):
     """Plot R(h; theta) for every correlation function, one panel each."""
-    fig, axs = plt.subplots(2, 3, figsize=(13, 7.5), sharey=True)
+    fig, axs = plt.subplots(
+        2, 3, figsize=(13, 7.5), sharex=True, sharey=True, layout="constrained"
+    )
     for ax, (name, func) in zip(axs.ravel(), CORRELATION_FUNCTIONS.items()):
         for theta in thetas:
             ax.plot(h, func(h, theta), label=rf"$\theta={theta}$")
-        ax.set_title(name, fontsize=11)
-        ax.set_xlabel("lag $h$ [-]")
-        ax.grid(True, alpha=0.3)
+        ax.set_title(name, fontsize=11.5)
+    for ax in axs[1]:
+        ax.set_xlabel("lag $h$")
     for ax in axs[:, 0]:
-        ax.set_ylabel(r"$R(h;\theta)$ [-]")
+        ax.set_ylabel(r"correlation $R(h;\theta)$")
     axs[0, 0].legend(loc="upper right")
-    fig.tight_layout()
     return fig
 
 
@@ -92,6 +94,7 @@ def parse_args(argv=None):
 def main(argv=None):
     args = parse_args(argv)
 
+    use_note_style()
     h = np.linspace(-H_MAX, H_MAX, N_LAGS)
     fig = plot_correlation_functions(h, THETAS)
 

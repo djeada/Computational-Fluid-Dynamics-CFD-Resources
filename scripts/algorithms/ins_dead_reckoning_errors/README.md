@@ -9,6 +9,7 @@ This script simulates a two-dimensional strapdown inertial navigation system and
 - Runs 400 seeded Monte Carlo trials with white accelerometer noise (velocity random walk 0.05 m/s/√h) and compares the RMS position error with $N\sqrt{t^3/3}$.
 - Generates a climb, cruise and descent profile, derives the error-free IMU outputs from it by inverting the discrete mechanization, and corrupts them with MEMS-grade errors: accelerometer biases of 0.02 and −0.015 m/s² (about 2 mg), a gyro bias of 10°/h, and white noise.
 - Fuses 1 Hz GNSS position fixes (σ = 3 m along-track, 5 m vertical) with an 8-state closed-loop error-state Kalman filter that estimates position, velocity and attitude errors and the three sensor biases; GNSS is removed between 360 s and 420 s.
+- Repeats the fused flight with a filter that has been told the sensors have no biases, and compares the error with the filter's own $3\sigma$ band.
 
 ## Mathematical Background
 
@@ -67,14 +68,14 @@ The estimate is fed back into the INS (position, velocity and attitude corrected
 - `stationary_error(accel_bias, gyro_bias, schuler)` returns the along-track error of a level stationary INS; `schuler_error(t, ...)` gives the linearized Schuler solutions.
 - `random_walk_study()` runs the noise-only Monte Carlo trials.
 - `flight_profile(t)` defines speed and pitch with smooth ramps; `truth_and_imu` builds the truth trajectory and inverts the mechanization for the IMU samples, so perfect sensors reproduce the truth to round-off.
-- `error_state_model(force_n, pitch)` builds $\mathbf{F}$; `run_flight(aided)` runs the noisy IMU with or without the filter and records the position standard deviations, bias estimates and the smallest covariance eigenvalue after each update.
+- `error_state_model(force_n, pitch)` builds $\mathbf{F}$; `run_flight(aided, bias_states)` runs the noisy IMU with or without the filter, and with or without the three bias states, and records the position standard deviations, bias estimates and the smallest covariance eigenvalue after each update.
 - Sensor grades, GNSS settings and the outage window are named constants at the top of `main.py` (`NAV_ACCEL_BIAS`, `MEMS_GYRO_BIAS`, `GNSS_SIGMA`, `GNSS_OUTAGE`, ...), and the generator is seeded with `SEED`.
 
 ## Usage
 
 ```bash
-python main.py                          # print the error table and show both figures
-python main.py --no-show --output .     # save ins_error_growth.png and ins_gnss_fusion.png
+python main.py                          # print the error table and show the three figures
+python main.py --no-show --output .     # save the three figures
 ```
 
 | Flag | Meaning |
@@ -88,13 +89,17 @@ The stationary runs match the analytic laws: after 10 min the accelerometer bias
 
 ![INS error growth for a stationary vehicle](ins_error_growth.png)
 
-Panel (a) shows the simulated errors on the $t^2$ and $t^3$ lines. Panel (b) shows the same biases with Schuler feedback: the accelerometer error oscillates and the gyro error grows only linearly with an oscillation superimposed. Panel (c) shows the Monte Carlo RMS error following $N\sqrt{t^3/3}$.
+The left panel shows the simulated errors on the $t^2$ and $t^3$ lines. The middle one shows the same biases with Schuler feedback: the accelerometer error oscillates and the gyro error grows only linearly with an oscillation superimposed. The right panel shows the Monte Carlo RMS error following $N\sqrt{t^3/3}$.
 
 For the flight with the MEMS IMU the unaided INS is 26 m off after 60 s and 16.5 km off after 600 s. With GNSS fusion the RMS position error while fixes are available is 1.9 m, the largest error during the 60 s outage is 3.4 m, and the gyro bias estimate ends at 11.2°/h against the true 10°/h. The covariance stays positive definite (smallest eigenvalue $8.8 \times 10^{-11}$).
 
 ![INS-only and INS/GNSS trajectories, errors and bias estimate](ins_gnss_fusion.png)
 
-In panel (b) the filter's $3\sigma$ bound widens during the outage because the INS runs unaided, then collapses at the first fix; the actual error stays small because the biases were calibrated before the outage. Panel (c) shows the gyro bias estimate, which wanders during the first two minutes and then stays within about 3°/h of the true value.
+In the middle panel the filter's $3\sigma$ bound widens during the outage because the INS runs unaided, then collapses at the first fix; the actual error stays small because the biases were calibrated before the outage. The right panel shows the gyro bias estimate, which wanders during the first four minutes and then stays within about 2.5°/h of the true value.
+
+![Along-track error and claimed uncertainty with and without bias states](ins_overconfident_filter.png)
+
+With the bias states switched off, the error lies outside the claimed $3\sigma$ band 11% of the time while fixes arrive. During the outage it reaches 55 m, and the filter claims at most 45 m. A filter knows nothing of errors that are missing from its model.
 
 ## Related Notes
 

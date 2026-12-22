@@ -1,15 +1,8 @@
-# ML Fundamentals
+# Fundamentals
 
-The general machinery behind every model in this section: how a neural network is built and trained, and how any model, neural or not, is validated so that its predictions on new CFD cases can be trusted. Read these before the specialised notes.
+What a neural network is, how it learns, and how to find out whether it has learned anything. The other notes on machine learning rely on both.
 
-## Table of Contents
+1. [Neural Networks](neural_networks.md): two neurons worked through by hand, the general recipe, three ways to spoil a training, and a comparison with splines and kriging.
+2. [Training and Validation](training_and_validation.md): why a small error on the data means nothing, how to split data that belong together, and when a model should refuse to answer.
 
-### 1. [Neural Networks](./neural_networks.md)
-
-The multilayer perceptron, activation functions and their derivatives, universal approximation, regression losses, backpropagation in matrix form, SGD, momentum and Adam, Xavier and He initialisation, input and output scaling, spectral bias, and pointers to CNNs, autoencoders and recurrent networks.
-
-### 2. [Training and Validation](./training_and_validation.md)
-
-Training, validation and test splits and how random splits leak for time series and geometry families, feature scaling, the bias-variance decomposition, regularisation, error metrics, k-fold cross-validation, hyperparameter search, uncertainty quantification, out-of-distribution detection and a reporting checklist for CFD surrogates.
-
-For the introduction to the whole section, see [Introduction to ML for CFD](../intro.md).
+Read them in this order. The second applies to every data-driven model, also to those without neurons.

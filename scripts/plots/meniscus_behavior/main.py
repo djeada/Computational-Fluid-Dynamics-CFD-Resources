@@ -1,10 +1,9 @@
-"""Sketch the meniscus of water and of mercury in a glass tube.
+"""Compute the meniscus of water and of mercury in a glass tube, and its height.
 
-Two side-by-side panels show (a) water, which wets glass and forms a concave
-meniscus that rises above the outside level, and (b) mercury, which does not
-wet glass and forms a convex meniscus below the outside level. Each meniscus
-is drawn as the parabola y = +/- 0.5 x^2 between the tube walls, and the
-contact angle implied by that shape is computed and annotated.
+The free surface in a round tube is found by integrating the Young-Laplace equation
+from the axis to the wall and adjusting the height of its centre until it meets the
+wall at the contact angle. The first figure draws both liquids to scale; the second
+compares the exact height with Jurin's law for tubes of any width.
 """
 
 import sys
@@ -12,129 +11,144 @@ from pathlib import Path
 
 import matplotlib.pyplot as plt
 import numpy as np
+from scipy.integrate import solve_ivp
+from scipy.optimize import brentq
 
 # Allow execution with `python main.py` from any working directory.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from _common import create_parser, finish_figures  # noqa: E402
+from _plotting import BLUES, C, use_note_style  # noqa: E402
 
-CURVATURE = 0.5  # meniscus shape y = +/- CURVATURE * x**2 [1/length]
-X_WALL = 1.0  # inner radius of the tube, walls at x = +/- X_WALL [length]
-X_OUTSIDE = 2.0  # half-width of the drawing, liquid outside the tube [length]
-OUTSIDE_LEVEL = 0.3  # distance between the meniscus apex and the outside level [length]
-
-
-def meniscus_height(x, wetting, curvature=CURVATURE):
-    """Height of the liquid surface inside the tube (apex at y = 0)."""
-    sign = 1.0 if wetting else -1.0
-    return sign * curvature * x**2
+G = 9.81  # [m/s^2]
+TUBE_RADIUS = 2.0e-3  # inner radius of the drawn tube [m]
+# name: surface tension [N/m], density [kg/m^3], contact angle with glass [deg]
+LIQUIDS = {"water": (0.0728, 998.0, 0.0), "mercury": (0.485, 13534.0, 140.0)}
 
 
-def contact_angle_deg(wetting, curvature=CURVATURE, x_wall=X_WALL):
-    """Contact angle, measured through the liquid, where the parabola meets the wall.
+def capillary_length(sigma, rho, g=G):
+    """Size at which surface tension and weight balance, sqrt(sigma/(rho g)) [m]."""
+    return np.sqrt(sigma / (rho * g))
 
-    The wall is vertical, so the angle between the wall and the free surface
-    is 90 degrees minus the surface inclination dy/dx at x = x_wall.
+
+def jurin_height(radius, sigma, rho, theta_deg, g=G):
+    """Capillary rise in a narrow tube, 2 sigma cos(theta)/(rho g r) [m]."""
+    return 2 * sigma * np.cos(np.radians(theta_deg)) / (rho * g * radius)
+
+
+def _march(apex, slope_angle):
+    """Integrate the surface from the axis, at height ``apex``, to a given slope angle.
+
+    Lengths are in capillary lengths. The slope angle psi is the independent
+    variable: d(psi)/ds + sin(psi)/r = z, so ds/d(psi) = 1/(z - sin(psi)/r).
     """
-    sign = 1.0 if wetting else -1.0
-    slope = sign * 2.0 * curvature * x_wall
-    return 90.0 - np.degrees(np.arctan(slope))
+
+    def rhs(psi, y):
+        r, z = y
+        ds = 1 / (z - np.sin(psi) / r) if r > 0 else 2 / apex
+        return [np.cos(psi) * ds, np.sin(psi) * ds]
+
+    # Close to the axis the surface is a sphere of radius 2/apex.
+    start = 1e-6
+    first = [2 / apex * np.sin(start), apex + 2 / apex * (1 - np.cos(start))]
+    return solve_ivp(
+        rhs, (start, slope_angle), first, rtol=1e-9, atol=1e-12, dense_output=True
+    )
 
 
-def draw_panel(ax, wetting, name, line_color, fill_color, alpha, text_color):
-    """Draw one tube with its meniscus, the outside liquid level and labels."""
-    theta = contact_angle_deg(wetting)
-    outside = -OUTSIDE_LEVEL if wetting else OUTSIDE_LEVEL
-    y_bottom, y_top = (-0.8, 1.0) if wetting else (-1.0, 0.8)
+def meniscus(radius, sigma, rho, theta_deg, points=200):
+    """Exact free surface in a tube standing in a wide dish.
 
-    # Liquid inside the tube, below the meniscus
-    x_in = np.linspace(-X_WALL, X_WALL, 100)
-    y_in = meniscus_height(x_in, wetting)
-    ax.fill_between(x_in, y_bottom, y_in, color=fill_color, alpha=alpha)
-    ax.plot(x_in, y_in, color=fill_color, linewidth=3)
+    Returns distances from the axis r [m] and heights z [m] above the outside
+    level. z[0] is the capillary rise, negative when the liquid is pushed down.
+    """
+    length = capillary_length(sigma, rho)
+    slope_angle = np.radians(90.0 - theta_deg)  # inclination of the surface at the wall
+    sign = np.sign(slope_angle)
+    if abs(slope_angle) < 1e-9:  # a contact angle of 90 degrees leaves it flat
+        return np.linspace(0, radius, points), np.zeros(points)
+    target, size = abs(slope_angle), radius / length
+    # Jurin's law overestimates the rise, and exp(-size) underestimates it.
+    high = 2 * np.sin(target) / size
+    low = high * 1e-2 * np.exp(-size)
+    log_apex = brentq(
+        lambda a: _march(np.exp(a), target).y[0, -1] - size, np.log(low), np.log(high)
+    )
+    solution = _march(np.exp(log_apex), target)
+    r, z = solution.sol(np.linspace(solution.t[0], target, points))
+    return length * r, sign * length * z
 
-    # Liquid outside the tube: flat free surface
+
+def draw_panel(ax, name, color, fill, radius=TUBE_RADIUS):
+    """Draw one tube to scale, with the outside level at height zero."""
+    sigma, rho, theta = LIQUIDS[name]
+    r, z = meniscus(radius, sigma, rho, theta)
+    r, z, wall = 1e3 * r, 1e3 * z, 1e3 * radius  # drawn in millimetres
+    floor, reach = -7, 7
+    ax.fill_between([-r[-1], *-r[::-1], *r], -5.5, [z[-1], *z[::-1], *z], color=fill)
+    ax.plot(np.r_[-r[::-1], r], np.r_[z[::-1], z], color=color)
     for side in (-1, 1):
-        x_out = np.array([side * X_WALL, side * X_OUTSIDE])
-        ax.fill_between(x_out, y_bottom, outside, color=fill_color, alpha=alpha)
-        ax.plot(x_out, [outside, outside], line_color, linewidth=2)
-
-    # Glass tube walls
-    for side in (-1, 1):
-        ax.plot(
-            [side * X_WALL, side * X_WALL],
-            [y_bottom, y_top],
-            color="dimgray",
-            linewidth=4,
-        )
-
-    # Height difference between the meniscus apex and the outside level
+        x = [side * (wall + 0.35), side * reach]
+        ax.fill_between(x, -5.5, 0, color=fill)
+        ax.plot(x, [0, 0], color=color)
+        ax.fill_between([side * wall, side * (wall + 0.35)], -5.5, 10, color=C.light)
+    ax.fill_between([-reach, reach], floor, -5.5, color=fill)
+    ax.plot([0, wall + 1.6], [z[0]] * 2, ":", color=C.gray, lw=1.5)
     ax.annotate(
-        "",
-        xy=(0, 0),
-        xytext=(0, outside),
-        arrowprops=dict(arrowstyle="<->", color=text_color),
-    )
-    ax.text(
-        0.08, outside / 2, "h > 0" if wetting else "h < 0", va="center", fontsize=10
-    )
-
-    label_y = 0.6 if wetting else -0.8
-    ax.text(
-        0,
-        label_y,
-        "Water climbs" if wetting else "Mercury dips",
-        ha="center",
-        fontsize=12,
-        color=text_color,
-    )
-    ax.text(
-        -1.5,
-        outside + (0.08 if wetting else -0.25),
-        f"flat {name}\nsurface outside",
-        ha="center",
-        fontsize=9,
-    )
-    wall_contact = meniscus_height(X_WALL, wetting)
-    ax.text(
-        1.1,
-        wall_contact + (0.15 if wetting else 0.0),
-        rf"$\theta_c = {theta:.0f}^\circ$"
-        + ("\n(< 90°, wetting)" if wetting else "\n(> 90°, non-wetting)"),
-        ha="left",
-        va="center",
-        fontsize=10,
-    )
-
-    ax.set_xlim(-X_OUTSIDE, X_OUTSIDE)
-    ax.set_ylim(y_bottom, y_top)
-    ax.axis("off")
+        "", (wall + 1.2, z[0]), (wall + 1.2, 0),
+        arrowprops={"arrowstyle": "<->", "color": C.orange, "lw": 1.5},
+    )  # fmt: skip
+    ax.text(wall + 1.5, z[0] / 2, rf"${z[0]:.1f}$ mm", color=C.orange, va="center")
+    ax.set(xlim=(-reach, reach), ylim=(floor, 10), aspect="equal", xticks=[])
+    ax.set_title(f"{name.capitalize()}: contact angle {theta:.0f}°")
+    ax.spines["bottom"].set_visible(False)
+    ax.grid(False)
 
 
 def plot_menisci():
     """Create the two-panel figure and return it."""
-    fig, axes = plt.subplots(1, 2, figsize=(12, 6))
-    draw_panel(axes[0], True, "water", "navy", "skyblue", 0.4, "navy")
-    axes[0].set_title("(a) Water in Glass: Upward Meniscus", fontsize=14)
-    draw_panel(axes[1], False, "mercury", "grey", "silver", 0.6, "black")
-    axes[1].set_title("(b) Mercury in Glass: Downward Meniscus", fontsize=14)
-    fig.suptitle("Visualization of Meniscus Behavior", fontsize=16)
+    fig, (left, right) = plt.subplots(1, 2, figsize=(9.5, 5.6), sharey=True)
+    draw_panel(left, "water", C.blue, BLUES(0.15))
+    draw_panel(right, "mercury", C.gray, "#c9c9cf")
+    left.set_ylabel("height above the outside level [mm]")
+    fig.tight_layout()
+    return fig
+
+
+def plot_capillary_rise():
+    """Exact rise and Jurin's law against tube radius."""
+    radius = np.logspace(-4.3, -2, 60)
+    fig, ax = plt.subplots(figsize=(8, 4.8))
+    for (name, (sigma, rho, theta)), color in zip(LIQUIDS.items(), (C.blue, C.orange)):
+        exact = [abs(meniscus(r, sigma, rho, theta)[1][0]) for r in radius]
+        word = "rises" if theta < 90 else "is pushed down"
+        ax.loglog(1e3 * radius, 1e3 * np.array(exact), color=color)
+        jurin = abs(jurin_height(radius, sigma, rho, theta))
+        ax.loglog(1e3 * radius, 1e3 * jurin, "--", color=color, lw=1.2)
+        ax.plot([], [], color=color, label=f"{name} {word}")
+    ax.plot([], [], "--", color=C.gray, lw=1.2, label="Jurin's law")
+    ax.set(
+        xlabel="tube radius [mm]",
+        ylabel="height difference [mm]",
+        title="Jurin's law holds until the tube is a few millimetres wide",
+        ylim=(0.03, 500),
+    )
+    ax.legend(loc="lower left")
     return fig
 
 
 def main(argv=None):
     parser = create_parser(__doc__)
     args = parser.parse_args(argv)
-
-    for wetting, name in ((True, "water"), (False, "mercury")):
-        print(
-            f"{name}: contact angle of the sketched meniscus = {contact_angle_deg(wetting):.0f} deg"
-        )
-
-    fig = plot_menisci()
-
-    finish_figures(
-        {"meniscus_behavior.png": fig}, output=args.output, show=not args.no_show
-    )
+    use_note_style()
+    for name, (sigma, rho, theta) in LIQUIDS.items():
+        height = meniscus(TUBE_RADIUS, sigma, rho, theta)[1][0]
+        simple = jurin_height(TUBE_RADIUS, sigma, rho, theta)
+        print(f"{name}: exact {1e3 * height:.2f} mm, Jurin {1e3 * simple:.2f} mm")
+    figures = {
+        "meniscus_behavior.png": plot_menisci(),
+        "capillary_rise.png": plot_capillary_rise(),
+    }
+    finish_figures(figures, output=args.output, show=not args.no_show)
 
 
 if __name__ == "__main__":

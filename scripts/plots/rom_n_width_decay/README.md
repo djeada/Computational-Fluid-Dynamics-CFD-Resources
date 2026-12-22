@@ -8,7 +8,7 @@ This script compares how fast linear subspaces can approximate three parametrize
 - The diffusing pulse is $\exp(-(x - 0.5)^2/(2s(\mu)))$ with variance $s(\mu) = 0.002 + 0.05\mu$ m $`^2`$; its shape changes smoothly with $\mu$ but it does not move.
 - The translating pulse is $\exp(-((x - x_0(\mu))/0.05)^2)$ and the translating step is $H(x_0(\mu) - x)$, with $x_0(\mu) = 0.2 + 0.6\mu$ m.
 - Computes the SVD of each $2000 \times 400$ snapshot matrix (without subtracting a mean) and, for $N = 1, \dots, 100$, the largest relative projection error over the samples.
-- Plots example members of each family, the normalized singular values and the projection error on log-log axes with an $N^{-1/2}$ reference line.
+- Draws two figures: members of each family with the best three-mode fit of one of them, and the normalized singular values next to the projection error with an $N^{-1/2}$ reference line.
 
 ## Mathematical Background
 
@@ -33,20 +33,25 @@ A unit step translated over a distance $L$ has an $L^2$ $N$-width that decays li
 - `diffusing_pulse`, `translating_pulse` and `translating_step` define the families; `FAMILIES` maps their names to the functions.
 - `snapshot_matrix(family, x, mus)` stacks the samples as columns.
 - `projection_errors(snapshots, n_max)` returns the singular values and the worst relative projection error for $N = 1, \dots, n_{\max}$.
+- `plot_families(x)` and `plot_decay(results)` draw the two figures.
 - `N_X`, `N_MU`, `N_MAX`, `SHIFT_START`, `SHIFT_TRAVEL`, `PULSE_WIDTH`, `VARIANCE_MIN` and `VARIANCE_RANGE` set the grids and the families.
 
 ## Usage
 
 ```bash
-python main.py                          # print the errors and show the figure
-python main.py --no-show --output .     # save rom_n_width_decay.png in the current directory
+python main.py                          # print the errors and show the figures
+python main.py --no-show --output .     # save both figures in the current directory
 ```
 
 ## Output
 
+![Members of the three families and their best three-mode fit](solution_families.png)
+
+Three modes reproduce the pulse that only changes its width. For the moving pulse the same number gives half the height and spurious waves on both sides, and for the moving step a smooth ramp.
+
 ![Singular values and projection errors of three solution families](rom_n_width_decay.png)
 
-For the diffusing pulse $\sigma_{10}/\sigma_1 = 8.4 \times 10^{-6}$ and five modes already give a worst-case error of 2%; the error reaches $10^{-12}$ at $N = 20$. The translating pulse travels 0.6 m, twelve widths, and the error stays near 79% at $N = 5$ and is still 0.7% at $N = 20$ before it falls to round-off. The translating step follows the $N^{-1/2}$ line throughout: 36% at $N = 5$, 17% at $N = 20$ and 5.7% at $N = 100$, where the snapshot matrix has only 400 columns. A linear ROM of a flow with a moving shock therefore needs hundreds of modes for a few per cent accuracy, which is the motivation for nonlinear-manifold, shifted-basis and local reduced-order models.
+For the diffusing pulse $\sigma_{10}/\sigma_1 = 8.4 \times 10^{-6}$ and five modes already give a worst-case error of 2%; the error reaches $10^{-12}$ at $N = 20$. The translating pulse travels 0.6 m, twelve widths, and the error stays near 79% at $N = 5$ and is still 0.7% at $N = 20$ before it falls to round-off. The translating step follows the $N^{-1/2}$ line throughout: 36% at $N = 5$, 17% at $N = 20$ and 5.7% at $N = 100$, where the snapshot matrix has only 400 columns. A linear ROM of a flow with a moving shock therefore needs hundreds of modes for a few percent accuracy, which is the motivation for nonlinear-manifold, shifted-basis and local reduced-order models.
 
 ## Related Notes
 

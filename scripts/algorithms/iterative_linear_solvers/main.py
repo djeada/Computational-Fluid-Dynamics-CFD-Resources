@@ -3,9 +3,10 @@
 Solves -(u_xx + u_yy) = f on the unit square with u = 0 on the boundary,
 discretised by the five-point stencil on an N x N grid of interior points.
 Every method starts from u = 0 and stops when the relative residual
-||f - A u|| / ||f|| drops below 1e-8. The figure shows the residual histories
-on one grid, the number of iterations against N for every method, and how
-weighted Jacobi smooths the error, which is the property multigrid is built on.
+||f - A u|| / ||f|| drops below 1e-8. The figures show the residual histories on
+one grid, the number of iterations against N, how weighted Jacobi smooths the
+error, which is the property multigrid is built on, and why sparse matrices do
+not stay sparse when they are factorised.
 """
 
 import sys
@@ -14,10 +15,14 @@ from pathlib import Path
 
 import matplotlib.pyplot as plt
 import numpy as np
+from matplotlib.ticker import NullFormatter
+from scipy.sparse import diags, identity, kron
+from scipy.sparse.linalg import splu
 
 # Allow execution with `python main.py` from any working directory.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from _common import create_parser, finish_figures  # noqa: E402
+from _plotting import C, use_note_style  # noqa: E402
 
 TOLERANCE = 1e-8  # relative residual ||r|| / ||f|| that counts as converged
 N_HISTORY = 63  # interior points per direction for the residual-history panel
@@ -28,11 +33,17 @@ MG_POST_SMOOTH = 1  # sweeps after it
 SMOOTHING_INTERVALS = 64  # 1D grid for the smoothing demonstration
 SMOOTHING_OMEGA = 2.0 / 3.0  # weighted-Jacobi factor that damps high modes best in 1D
 SMOOTHING_MODES = (3, 44)  # one smooth and one oscillatory error mode
-SMOOTHING_SWEEPS = (1, 3, 10)
+SMOOTHING_SWEEPS = (1, 10)
 SEED = 3
 
 METHODS = ("Jacobi", "Gauss-Seidel", "SOR (optimal)", "CG", "Multigrid V(2,1)")
-COLORS = dict(zip(METHODS, plt.get_cmap("tab10").colors))
+PLOTTED = {  # Jacobi runs parallel to Gauss-Seidel at twice the count, so it is not drawn
+    "Gauss-Seidel": C.red,
+    "SOR (optimal)": C.orange,
+    "CG": C.aqua,
+    "Multigrid V(2,1)": C.blue,
+}
+FILL_GRID = 15  # interior points per direction for the fill-in panels
 
 
 def grid_spacing(n):
@@ -229,6 +240,29 @@ def condition_number(n):
     return 1.0 / np.tan(0.5 * np.pi * grid_spacing(n)) ** 2
 
 
+def poisson_matrix(n):
+    """The five-point matrix times h^2: 4 on the diagonal, -1 for each neighbour."""
+    t = diags([-1.0, 2.0, -1.0], [-1, 0, 1], shape=(n, n))
+    return (kron(t, identity(n)) + kron(identity(n), t)).tocsc()
+
+
+def factor_nonzeros(n, ordering="NATURAL"):
+    """Sparsity pattern of L + U for a row-by-row or a fill-reducing ordering.
+
+    ``ordering`` is a SuperLU column ordering; "MMD_AT_PLUS_A" is minimum degree.
+    Diagonal pivoting keeps the pattern symmetric and is stable for this matrix.
+    """
+    options = {"SymmetricMode": True}
+    lu = splu(
+        poisson_matrix(n), permc_spec=ordering, diag_pivot_thresh=0.0, options=options
+    )
+    pattern = (abs(lu.L) + abs(lu.U)).tocoo()
+    if ordering == "NATURAL":  # undo SuperLU's harmless renumbering of the columns
+        original = np.argsort(lu.perm_c)
+        pattern.row, pattern.col = original[pattern.row], original[pattern.col]
+    return pattern
+
+
 def weighted_jacobi_1d(e, omega, sweeps):
     """Apply weighted Jacobi to the 1D error equation -e'' = 0 (zero ends)."""
     e = e.copy()
@@ -242,90 +276,91 @@ def jacobi_damping_factor(k, n_intervals, omega):
     return 1.0 - 2.0 * omega * np.sin(0.5 * np.pi * k / n_intervals) ** 2
 
 
-def make_figure(histories, counts, n_values):
-    fig, axes = plt.subplots(2, 2, figsize=(13, 10))
-
-    ax = axes[0, 0]
-    for method in METHODS:
-        hist = histories[method]
-        ax.loglog(np.arange(1, len(hist) + 1), hist, color=COLORS[method], label=method)
-    ax.axhline(TOLERANCE, color="gray", linestyle="--", linewidth=1)
-    ax.text(12, TOLERANCE * 2, "tolerance $10^{-8}$", fontsize=10, color="gray")
-    ax.set_xlim(1, None)
-    ax.set_xlabel("Iteration $k$ + 1 (V-cycles for multigrid) [-]", fontsize=11)
-    ax.set_ylabel(r"Relative residual $\|r\|_2 / \|f\|_2$ [-]", fontsize=11)
-    ax.set_title(
-        f"(a) Residual histories, {N_HISTORY} x {N_HISTORY} interior points",
-        fontsize=12,
-    )
-    ax.grid(True, which="both", linestyle="--", linewidth=0.5, alpha=0.6)
-    ax.legend(fontsize=10, loc="upper right")
-
-    ax = axes[0, 1]
+def plot_solvers(histories, counts, n_values):
+    """Residual histories on one grid and iteration counts on four."""
+    fig, (left, right) = plt.subplots(1, 2, figsize=(11.5, 4.9))
     n = np.array(n_values, dtype=float)
-    for method in METHODS:
-        ax.loglog(n, counts[method], "o-", color=COLORS[method], label=method)
-    guides = (("Jacobi", 2, r"$N^2$"), ("SOR (optimal)", 1, r"$N$"))
-    for method, slope, label in guides:
-        ref = counts[method][-1] * (n / n[-1]) ** slope * 1.6
-        ax.loglog(n, ref, "k:", linewidth=1)
-        ax.text(n[1], ref[1] * 1.3, label, fontsize=11)
-    ax.set_xlabel("Interior points per direction $N$ [-]", fontsize=11)
-    ax.set_ylabel("Iterations to reach $10^{-8}$ [-]", fontsize=11)
-    ax.set_title("(b) Cost growth with grid refinement", fontsize=12)
-    ax.grid(True, which="both", linestyle="--", linewidth=0.5, alpha=0.6)
-    ax.set_xticks(n, [f"{v:.0f}" for v in n])
-    ax.minorticks_off()
-    ax.legend(fontsize=10, loc="lower right", bbox_to_anchor=(1.0, 0.08))
+    for method, color in PLOTTED.items():
+        history = histories[method]
+        left.loglog(np.arange(1, len(history) + 1), history, color=color, label=method)
+        right.loglog(n, counts[method], "o-", color=color, label=method)
+    left.axhline(TOLERANCE, color=C.gray, ls="--", lw=1)
+    left.set(
+        xlabel="iteration (V-cycle for multigrid)",
+        ylabel="residual, relative to the start",
+        title=f"{N_HISTORY} × {N_HISTORY} unknowns",
+        ylim=(1e-9, 1e4),
+    )
+    left.legend(fontsize=10, loc="upper right")
+    for method, slope, label in (("Gauss-Seidel", 2, "slope 2"), ("CG", 1, "slope 1")):
+        guide = 0.55 * counts[method][-1] * (n / n[-1]) ** slope
+        right.loglog(n, guide, ":", color=C.gray, lw=1.3)
+        right.text(70, guide[2] * 0.62, label, color=C.gray, size=10)
+    right.set_xticks(n, [f"{v:.0f}" for v in n])
+    right.xaxis.set_minor_formatter(NullFormatter())
+    right.set(
+        xlabel="unknowns per direction N",
+        ylabel="iterations to a residual of 1e-8",
+        title="Only multigrid ignores the grid size",
+    )
+    fig.tight_layout()
+    return fig
 
-    n_int = SMOOTHING_INTERVALS
-    x = np.linspace(0.0, 1.0, n_int + 1)
-    e0 = sum(np.sin(k * np.pi * x) for k in SMOOTHING_MODES)
-    ax = axes[1, 0]
-    ax.plot(x, e0, color="k", linewidth=1.2, label="initial error")
-    for sweeps, color in zip(
-        SMOOTHING_SWEEPS, plt.get_cmap("viridis")([0.2, 0.5, 0.8])
+
+def plot_smoothing():
+    """Relaxation removes the wiggles and leaves the hump."""
+    fig, (left, right) = plt.subplots(1, 2, figsize=(11.5, 4.7))
+    n = SMOOTHING_INTERVALS
+    x = np.linspace(0.0, 1.0, n + 1)
+    start = sum(np.sin(k * np.pi * x) for k in SMOOTHING_MODES)
+    left.plot(x, start, color=C.gray, lw=1, label="initial error")
+    for sweeps, color in zip(SMOOTHING_SWEEPS, (C.orange, C.blue)):
+        error = weighted_jacobi_1d(start, SMOOTHING_OMEGA, sweeps)
+        plural = "s" if sweeps > 1 else ""
+        left.plot(x, error, color=color, label=f"after {sweeps} sweep{plural}")
+    left.set(
+        xlabel="x",
+        ylabel="error",
+        title="Wiggles vanish, the hump stays",
+        ylim=(-2.2, 3.1),
+    )
+    left.legend(fontsize=10, loc="upper right", ncol=3)
+    k = np.arange(1, n)
+    for omega, color, label in (
+        (1.0, C.red, "plain Jacobi"),
+        (SMOOTHING_OMEGA, C.blue, "weighted, ω = 2/3"),
     ):
-        e = weighted_jacobi_1d(e0, SMOOTHING_OMEGA, sweeps)
-        ax.plot(
-            x,
-            e,
-            color=color,
-            linewidth=2,
-            label=f"after {sweeps} sweep{'s' if sweeps > 1 else ''}",
+        right.plot(
+            k, np.abs(jacobi_damping_factor(k, n, omega)), color=color, label=label
         )
-    ax.set_xlabel("$x$ [-]", fontsize=11)
-    ax.set_ylabel("Error $e = u - u_h$ [-]", fontsize=11)
-    ax.set_title(
-        rf"(c) Weighted Jacobi ($\omega$ = 2/3) on modes k = {SMOOTHING_MODES[0]}"
-        rf" and {SMOOTHING_MODES[1]}, n = {n_int}",
-        fontsize=12,
+    right.axvspan(n / 2, n, color=C.light, alpha=0.45, lw=0)
+    right.axhline(1 / 3, color=C.blue, lw=1, ls=":")
+    right.text(n / 2 + 1, 0.86, "invisible on\nthe coarse grid", color=C.gray, size=10)
+    right.set(
+        xlabel="mode number k",
+        ylabel="factor per sweep",
+        title="The coarse grid takes what the smoother leaves",
+        ylim=(0, 1.35),
     )
-    ax.grid(True, linestyle="--", linewidth=0.5, alpha=0.6)
-    ax.legend(fontsize=10, loc="lower right", ncol=2)
-    ax.set_ylim(-2.4, 2.4)
+    right.legend(fontsize=10, loc="upper left", ncol=2)
+    fig.tight_layout()
+    return fig
 
-    ax = axes[1, 1]
-    k = np.arange(1, n_int)
-    for omega, color in ((1.0, "tab:red"), (2.0 / 3.0, "tab:blue"), (0.5, "tab:green")):
-        lam = jacobi_damping_factor(k, n_int, omega)
-        label = rf"$\omega$ = {omega:.3g}" if omega != 2.0 / 3.0 else r"$\omega$ = 2/3"
-        ax.plot(k, np.abs(lam), color=color, linewidth=2, label=label)
-    ax.axvspan(n_int / 2, n_int, color="0.9", zorder=0)
-    ax.text(
-        n_int / 2 + 1,
-        0.9,
-        "oscillatory modes $k \\geq n/2$\n(not representable on grid 2h)",
-        fontsize=10,
+
+def plot_fill_in(n=FILL_GRID):
+    """Nonzeros of the matrix and of its triangular factors."""
+    patterns = (
+        ("The matrix", poisson_matrix(n).tocoo()),
+        ("Factors, row by row", factor_nonzeros(n)),
+        ("Factors, reordered", factor_nonzeros(n, "MMD_AT_PLUS_A")),
     )
-    ax.axhline(1.0 / 3.0, color="tab:blue", linestyle=":", linewidth=1)
-    ax.set_xlabel("Mode number $k$ of $\\sin(k\\pi x)$ [-]", fontsize=11)
-    ax.set_ylabel(r"Damping per sweep $|\lambda_k|$ [-]", fontsize=11)
-    ax.set_title("(d) Weighted-Jacobi damping factor, 1D Poisson", fontsize=12)
-    ax.set_ylim(0, 1.05)
-    ax.grid(True, linestyle="--", linewidth=0.5, alpha=0.6)
-    ax.legend(fontsize=10, loc="lower left")
-
+    fig, axes = plt.subplots(1, 3, figsize=(12, 4.5))
+    for ax, (title, pattern), color in zip(axes, patterns, (C.blue, C.red, C.orange)):
+        ax.plot(pattern.col, pattern.row, "s", color=color, ms=0.9)
+        ax.set(xlim=(0, n * n), ylim=(n * n, 0), aspect="equal", title=title)
+        ax.set_xlabel(f"{pattern.nnz:,} nonzeros")
+        ax.set(xticks=(0, 100, 200), yticks=(0, 100, 200))
+        ax.grid(False)
     fig.tight_layout()
     return fig
 
@@ -333,6 +368,7 @@ def make_figure(histories, counts, n_values):
 def main(argv=None):
     parser = create_parser(__doc__)
     args = parser.parse_args(argv)
+    use_note_style()
 
     start = time.perf_counter()
     histories = {m: solve(m, N_HISTORY)[1] for m in METHODS}
@@ -350,10 +386,16 @@ def main(argv=None):
         )
     print(f"total time {time.perf_counter() - start:.1f} s")
 
-    fig = make_figure(histories, counts, N_SCALING)
-    finish_figures(
-        {"iterative_linear_solvers.png": fig}, output=args.output, show=not args.no_show
-    )
+    for ordering in ("NATURAL", "MMD_AT_PLUS_A"):
+        nonzeros = [factor_nonzeros(n, ordering).nnz for n in (FILL_GRID, 127)]
+        print(f"nonzeros in L + U, {ordering}: N = {FILL_GRID}, 127: {nonzeros}")
+
+    figures = {
+        "iterative_linear_solvers.png": plot_solvers(histories, counts, N_SCALING),
+        "multigrid_smoothing.png": plot_smoothing(),
+        "matrix_fill_in.png": plot_fill_in(),
+    }
+    finish_figures(figures, output=args.output, show=not args.no_show)
 
 
 if __name__ == "__main__":

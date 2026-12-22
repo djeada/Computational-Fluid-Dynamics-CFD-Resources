@@ -1,286 +1,235 @@
 # Vector Analysis in Mechanics
 
-Forces, moments, positions, velocities and accelerations are vectors, and nearly every calculation in statics and dynamics is a sequence of vector operations: writing a force along a cable as components, projecting it onto a member, taking its moment about a point or an axis, and changing from one coordinate frame to another. This note collects those operations in the form used in the rest of the section, with each one tied to the mechanics it serves.
+A horse on the towpath pulls a barge along a canal. The rope makes an angle of $20^\circ$ with the water and is pulled with 500 N. The barge cannot leave the canal, so only part of this pull moves it along; the rest drags it towards the bank, where the rudder has to resist it. How is the pull divided?
 
-## Problem Statement
+![A barge towed at an angle, with the pull split into a forward and a sideways part, and the two parts against the angle of the rope](../../../scripts/plots/fundamentals_coordinate_rotation/barge_tow.png)
 
-Given points in space, directions defined by angles or by two points, and vector magnitudes (a cable tension, a force, a displacement), the tasks are to:
+A force is an arrow. It has a size and a direction, and both matter. Vectors are the bookkeeping that lets us split such arrows, add them and turn them without redrawing the picture each time. Only four operations are needed for the whole of mechanics: adding, projecting (the dot product), twisting (the cross product) and changing the point of view (a rotation). This note introduces each with a job it does.
 
-1. express each vector in Cartesian components in a chosen right-handed frame $(\mathbf{i}, \mathbf{j}, \mathbf{k})$;
-2. combine vectors by addition, scaling, dot product and cross product to obtain resultants, projections, angles, work and moments;
-3. transform components between frames that are rotated relative to one another.
+## Splitting an Arrow
 
-The vectors are free (no point of application) unless stated; the moment of a force additionally needs a point on its line of action. Lengths are in m, forces in N, moments in N·m.
-
-## Vectors and Components
-
-A vector has a magnitude and a direction; a scalar has magnitude only. In a right-handed Cartesian frame a vector is written in terms of its rectangular components,
+Draw the rope force $\mathbf{F}$ and drop a perpendicular on the direction of the canal. The right triangle gives the two parts,
 
 $$
-\mathbf{A} = A_x\mathbf{i} + A_y\mathbf{j} + A_z\mathbf{k}
+F_{\text{forward}} = 500 \cos 20^\circ = 470\ \text{N},
+\qquad F_{\text{sideways}} = 500 \sin 20^\circ = 171\ \text{N}
 $$
 
-where $\mathbf{i}$, $\mathbf{j}$, $\mathbf{k}$ are the unit vectors along $x$, $y$, $z$, ordered so that $\mathbf{i} \times \mathbf{j} = \mathbf{k}$. Its magnitude is
+The parts do not add up to 500, and need not: they are the sides of a triangle, not pieces of a length. What adds up is their squares, $470^2 + 171^2 = 500^2$.
+
+The right panel of the figure shows why a horse can walk on the bank at all. The cosine is flat near zero, so at $20^\circ$ only 6% of the pull is lost. The sideways part is not so forgiving: it rises in proportion to the angle from the start.
+
+In space there are three perpendicular directions. Let $\mathbf{i}$, $\mathbf{j}$, $\mathbf{k}$ be arrows of length one along the axes $x$, $y$, $z$. Then
 
 $$
-A = |\mathbf{A}| = \sqrt{A_x^2 + A_y^2 + A_z^2}
+\mathbf{F} = F_x \mathbf{i} + F_y \mathbf{j} + F_z \mathbf{k},
+\qquad F = |\mathbf{F}| = \sqrt{F_x^2 + F_y^2 + F_z^2}
 $$
 
-Addition and scalar multiplication act component by component: $\mathbf{A} + \mathbf{B} = (A_x + B_x)\mathbf{i} + (A_y + B_y)\mathbf{j} + (A_z + B_z)\mathbf{k}$ and $c\mathbf{A} = cA_x\mathbf{i} + cA_y\mathbf{j} + cA_z\mathbf{k}$. Addition is commutative and associative; it is the parallelogram law written in components. A negative $c$ reverses the direction.
+and we also write $(F_x, F_y, F_z)$ for short. The axes are **right-handed**: if the fingers of the right hand curl from $x$ to $y$, the thumb points along $z$. Adding forces head to tail means adding components, $\mathbf{A} + \mathbf{B} = (A_x + B_x,\ A_y + B_y,\ A_z + B_z)$, which is the whole reason for using them.
 
-A force, unlike a free vector, also has a line of action. For a rigid body a force may be slid along its line of action without changing its external effect (the principle of transmissibility), but not moved off it; for a deformable body even sliding changes the internal forces.
+One thing the components do not record is where the force acts. For the balance of forces it does not matter. For turning it does, and then the line along which the force acts has to be stated as well.
 
-## Unit Vectors and Direction Cosines
+## Forces Along a Line
 
-The unit vector in the direction of $\mathbf{A}$ is
+The direction of a cable is hardly ever given as angles. What we know is where its ends are. A cable runs from the top of a mast at $A(1, 0, 3)$ m to an anchor at $B(5, 6, 0)$ m, and pulls with 500 N. What force does the mast feel?
+
+Go from $A$ to $B$ by subtracting coordinates, end minus start:
+
+$$
+\mathbf{r}_{AB} = (5 - 1,\ 6 - 0,\ 0 - 3) = (4,\ 6,\ - 3)\ \text{m},
+\qquad |\mathbf{r}_{AB}| = \sqrt{16 + 36 + 9} = 7.81\ \text{m}
+$$
+
+Divide this arrow by its own length and it becomes a **unit vector** $\hat{\mathbf{u}}$: pure direction, length one, no units. Multiply by the tension and we have the force:
 
 ```math
-\hat{\mathbf{u}}_A = \frac{\mathbf{A}}{A} = \cos\alpha\,\mathbf{i} +
-\cos\beta\,\mathbf{j} + \cos\gamma\,\mathbf{k}
+\mathbf{T} = T\,\frac{\mathbf{r}_{AB}}{|\mathbf{r}_{AB}|} = 500\,(0.512,\ 0.768,\ -0.384) = (256,\ 384,\ -192)\ \text{N}
 ```
 
-where $\alpha$, $\beta$, $\gamma$ are the angles between $\mathbf{A}$ and the positive $x$, $y$, $z$ axes, each between $0^\circ$ and $180^\circ$. Their cosines, the direction cosines, are $\cos\alpha = A_x/A$, $\cos\beta = A_y/A$, $\cos\gamma = A_z/A$, and since $|\hat{\mathbf{u}}_A| = 1$,
+![A cable from a mast to an anchor in the ground, with the box of its three length components and the matching force components](../../../scripts/plots/fundamentals_coordinate_rotation/cable_vector.png)
+
+The orange box in the figure makes the rule visible. The three force components are in the same ratio as the three lengths, 4 to 6 to −3, with 64 N for every metre. The cable pulls the mast forward, to the side and down.
+
+Two slips are common. One is to forget the division by the length; the force then comes out 7.81 times too large. The other is to subtract in the wrong order, and get a cable that pushes. A cable force on a body always points from the body towards the other end of the cable.
+
+The three components of a unit vector have a meaning of their own. They are the cosines of the angles $\alpha$, $\beta$, $\gamma$ between the vector and the axes, and because the vector has length one,
 
 $$
-\cos^2\alpha + \cos^2\beta + \cos^2\gamma = 1
+\cos^2 \alpha + \cos^2 \beta + \cos^2 \gamma = 1
 $$
 
-Only two direction angles are independent; given two, the third follows up to the sign of its cosine, which the geometry must decide.
+For the cable the angles are $59.2^\circ$, $39.8^\circ$ and $112.6^\circ$. The last is more than $90^\circ$ because the cable goes down. The identity also says that only two of the angles can be chosen freely.
 
-## Position Vectors and Forces Along a Line
+## The Dot Product: How Much Along?
 
-The position vector of a point $P(x, y, z)$ from the origin is $\mathbf{r} = x\mathbf{i} + y\mathbf{j} + z\mathbf{k}$. The position of $B$ relative to $A$ is
+The horse question can be asked in space. A force $\mathbf{F}$ acts on something that can move only along a rail with direction $\hat{\mathbf{u}}$. How much of the force is along the rail? Multiply corresponding components and add:
 
 $$
-\mathbf{r}_{AB} = \mathbf{r}_B - \mathbf{r}_A = (x_B - x_A)\mathbf{i} +
-(y_B - y_A)\mathbf{j} + (z_B - z_A)\mathbf{k}
+\mathbf{A} \cdot \mathbf{B} = A_x B_x + A_y B_y + A_z B_z = AB \cos \theta
 $$
 
-The direction of a cable, strut or member is usually given by two points on it. A force of magnitude $F$ directed from $A$ towards $B$ is then
+Here $\theta$ is the angle between the two. That the easy left side equals the useful right side follows from the law of cosines: work out $|\mathbf{A} - \mathbf{B}|^2$ in components, where it is $A^2 + B^2 - 2(A_xB_x + A_yB_y + A_zB_z)$, and compare with $A^2 + B^2 - 2AB\cos\theta$.
+
+If $\mathbf{B}$ is a unit vector, the result is the part of $\mathbf{A}$ in that direction. The rest is at right angles to it:
 
 ```math
-\mathbf{F} = F\,\hat{\mathbf{u}}_{AB} = F\, \frac{\mathbf{r}_{AB}}{|\mathbf{r}_{AB}|}
+F_\parallel = \mathbf{F} \cdot \hat{\mathbf{u}}, \qquad \mathbf{F}_\perp = \mathbf{F} - F_\parallel\,\hat{\mathbf{u}}
 ```
 
-A cable always pulls on the body it is attached to, so on the body at $A$ the force points from $A$ towards the anchor $B$.
-
-### Example: Cable Tension as a Vector
-
-A cable runs from $A(1, 0, 3)$ m to $B(5, 6, 0)$ m with tension $T = 500$ N. The relative position is $`\mathbf{r}_{AB} = 4\mathbf{i} + 6\mathbf{j} - 3\mathbf{k}`$ m with $`|\mathbf{r}_{AB}| = \sqrt{61} = 7.81`$ m, so
-
-```math
-\hat{\mathbf{u}}_{AB} = 0.512\mathbf{i} + 0.768\mathbf{j} - 0.384\mathbf{k},
-\qquad
-\mathbf{T} = 500\,\hat{\mathbf{u}}_{AB} = (256\mathbf{i} + 384\mathbf{j} -
-192\mathbf{k}) \text{ N}
-```
-
-The direction angles are $\alpha = 59.2^\circ$, $\beta = 39.8^\circ$ and $\gamma = 112.6^\circ$; the last exceeds $90^\circ$ because the cable runs downwards.
-
-## Dot Product
-
-The dot product of two vectors is a scalar,
+**Example.** A force of $(30, -40, 20)$ N acts on a slider while it moves by $(5, 2, -3)$ m. The work is
 
 $$
-\mathbf{A} \cdot \mathbf{B} = AB\cos\theta = A_xB_x + A_yB_y + A_zB_z
+W = \mathbf{F} \cdot \mathbf{d} = 150 - 80 - 60 = 10\ \text{J}
 $$
 
-where $\theta$ ($0 \le \theta \le 180^\circ$) is the angle between them. It is commutative and distributive, $\mathbf{A}\cdot\mathbf{A} = A^2$, and $\mathbf{A}\cdot\mathbf{B} = 0$ for perpendicular vectors. In mechanics it gives:
+The force is 53.9 N and the path 6.16 m, whose product is 332 J, so 10 J is very little. The angle explains it: $\cos\theta = 10/332$, so $\theta = 88.3^\circ$. The force is almost square to the motion and mostly presses the slider against its guide.
 
-| Use | Formula |
-| --- | --- |
-| Angle between two lines | $\theta = \cos^{-1}\left(\mathbf{A}\cdot\mathbf{B}/(AB)\right)$ |
-| Component of $\mathbf{A}$ along a direction $\hat{\mathbf{u}}$ | $A_\parallel = \mathbf{A}\cdot\hat{\mathbf{u}}$ |
-| Vector projection and perpendicular part | $`\mathbf{A}_\parallel = (\mathbf{A}\cdot\hat{\mathbf{u}})\hat{\mathbf{u}}`$, $`\mathbf{A}_\perp = \mathbf{A} - \mathbf{A}_\parallel`$ |
-| Work of a constant force over a displacement $\mathbf{d}$ | $W = \mathbf{F}\cdot\mathbf{d}$ |
-| Axial force in a member along $\hat{\mathbf{u}}$ | $F_{\mathrm{axial}} = \mathbf{F}\cdot\hat{\mathbf{u}}$ |
+## The Cross Product: Which Way Does It Turn?
 
-The component $A_\parallel$ is negative when $\mathbf{A}$ has a sense opposite to $\hat{\mathbf{u}}$. The magnitude of the perpendicular part is $\sqrt{A^2 - A_\parallel^2}$.
-
-### Example: Work and Angle
-
-The force $\mathbf{F} = (30\mathbf{i} - 40\mathbf{j} + 20\mathbf{k})$ N moves its point of application through $\mathbf{d} = (5\mathbf{i} + 2\mathbf{j} - 3\mathbf{k})$ m. The work is $W = 150 - 80 - 60 = 10$ J. With $|\mathbf{F}| = \sqrt{2900} = 53.85$ N and $|\mathbf{d}| = \sqrt{38} = 6.16$ m, the angle between them is $\cos^{-1}(10/(53.85 \times 6.16)) = 88.3^\circ$: the force is nearly perpendicular to the displacement and does almost no work.
-
-## Cross Product
-
-The cross product of two vectors is a vector perpendicular to both,
+Turning needs an axis, so the product that describes it has to produce a direction. The **cross product** of $\mathbf{A}$ and $\mathbf{B}$ is a vector perpendicular to both. Its length is $AB\sin\theta$, the area of the parallelogram they span, and its sense follows from the right hand: fingers from $\mathbf{A}$ to $\mathbf{B}$, thumb along the result. In components,
 
 ```math
-\mathbf{A} \times \mathbf{B} = AB\sin\theta\,\hat{\mathbf{n}}
+\mathbf{A} \times \mathbf{B} = \begin{vmatrix} \mathbf{i} & \mathbf{j} & \mathbf{k} \\ A_x & A_y & A_z \\ B_x & B_y & B_z \end{vmatrix} = \begin{bmatrix} A_yB_z - A_zB_y \\ A_zB_x - A_xB_z \\ A_xB_y - A_yB_x \end{bmatrix}
 ```
 
-with $\hat{\mathbf{n}}$ given by the right-hand rule (fingers from $\mathbf{A}$ to $\mathbf{B}$, thumb along $\hat{\mathbf{n}}$). In components,
+The order matters: $\mathbf{B} \times \mathbf{A} = -\mathbf{A} \times \mathbf{B}$. Parallel vectors give zero.
+
+Its main use is the moment of a force, $\mathbf{M}_O = \mathbf{r} \times \mathbf{F}$, where $\mathbf{r}$ leads from the point $O$ to the force. For $\mathbf{F} = (4, -3, 5)$ kN acting at $\mathbf{r} = (2, 1, -1)$ m,
 
 ```math
-\mathbf{A} \times \mathbf{B} = \begin{vmatrix} \mathbf{i} & \mathbf{j} & \mathbf{k} \\ A_x & A_y & A_z \\ B_x & B_y & B_z \end{vmatrix} = (A_yB_z - A_zB_y)\mathbf{i} - (A_xB_z - A_zB_x)\mathbf{j} + (A_xB_y - A_yB_x)\mathbf{k}
+\mathbf{M}_O = \begin{bmatrix} 1 \cdot 5 - (-1)(-3) \\ (-1) \cdot 4 - 2 \cdot 5 \\ 2(-3) - 1 \cdot 4 \end{bmatrix} = \begin{bmatrix} 2 \\ -14 \\ -10 \end{bmatrix}\ \text{kN·m}
 ```
 
-The cross product is anti-commutative, $\mathbf{A}\times\mathbf{B} = -\mathbf{B}\times\mathbf{A}$, distributive over addition and not associative. $\mathbf{A}\times\mathbf{B} = \mathbf{0}$ for parallel vectors, and $|\mathbf{A}\times\mathbf{B}|$ is the area of the parallelogram spanned by them. For the unit vectors, $\mathbf{i}\times\mathbf{j} = \mathbf{k}$, $\mathbf{j}\times\mathbf{k} = \mathbf{i}$, $\mathbf{k}\times\mathbf{i} = \mathbf{j}$, and reversing the order changes the sign.
+There is a free check, and it is worth making a habit. The result must be perpendicular to both factors, so its dot product with each is zero: $4 \cdot 2 + (-3)(-14) + 5(-10) = 8 + 42 - 50 = 0$. What the moment means is the subject of [Moments and Couples](./moments_couples.md).
 
-### Moment as a Cross Product
-
-The moment of a force $\mathbf{F}$ about a point $O$ is
-
-$$
-\mathbf{M}_O = \mathbf{r} \times \mathbf{F}
-$$
-
-where $\mathbf{r}$ runs from $O$ to any point on the line of action of $\mathbf{F}$. Its magnitude $rF\sin\theta = Fd$ is the force times its perpendicular distance $d$ from $O$, and its direction is the axis about which $\mathbf{F}$ tends to turn the body. Choosing a different point on the line of action adds a vector parallel to $\mathbf{F}$ to $\mathbf{r}$, which contributes nothing to the cross product. [Moments and Couples](./moments_couples.md) develops this in full.
-
-For $\mathbf{F} = (4\mathbf{i} - 3\mathbf{j} + 5\mathbf{k})$ kN acting at $P(2, 1, -1)$ m,
-
-```math
-\mathbf{M}_O = \begin{vmatrix} \mathbf{i} & \mathbf{j} & \mathbf{k} \\ 2 & 1 & -1 \\ 4 & -3 & 5 \end{vmatrix} = (5 - 3)\mathbf{i} - (10 + 4)\mathbf{j} + (-6 - 4)\mathbf{k} = (2\mathbf{i} - 14\mathbf{j} - 10\mathbf{k}) \text{ kN·m}
-```
-
-with magnitude $\sqrt{300} = 17.3$ kN·m.
-
-## Triple Products
-
-The scalar triple product
+Putting the two products together gives a number:
 
 ```math
 \mathbf{A} \cdot (\mathbf{B} \times \mathbf{C}) = \begin{vmatrix} A_x & A_y & A_z \\ B_x & B_y & B_z \\ C_x & C_y & C_z \end{vmatrix}
 ```
 
-is the signed volume of the parallelepiped spanned by the three vectors. It is unchanged by a cyclic permutation, $\mathbf{A}\cdot(\mathbf{B}\times\mathbf{C}) = \mathbf{B}\cdot(\mathbf{C}\times\mathbf{A}) = \mathbf{C}\cdot(\mathbf{A}\times\mathbf{B})$, changes sign when two vectors are swapped, and vanishes when the vectors are coplanar. Its main use in mechanics is the moment of a force about an axis with unit vector $\hat{\mathbf{u}}_a$,
+This **scalar triple product** is the volume of the box spanned by the three vectors, with a sign. It does not change if the vectors are shifted round in a circle, and it is zero when they lie in one plane. With a unit vector in first place it gives the moment about an axis. The other combination, used in [rotating frames](../dynamics/kinematics_particles.md), obeys $\mathbf{A} \times (\mathbf{B} \times \mathbf{C}) = \mathbf{B}(\mathbf{A} \cdot \mathbf{C}) - \mathbf{C}(\mathbf{A} \cdot \mathbf{B})$.
+
+## One Force, Two Frames
+
+Wind loads are measured relative to the wind, but the walls of a building have their own directions. Someone has to translate. The force itself stays what it is; only the numbers that describe it change.
+
+Let the new axes have unit vectors $\mathbf{e}'_1$, $\mathbf{e}'_2$, $\mathbf{e}'_3$. A component is a projection, so each new component is a dot product with a new unit vector. Stack the three as rows of a matrix:
 
 $$
-M_a = \hat{\mathbf{u}}_a \cdot (\mathbf{r} \times \mathbf{F})
-$$
-
-The vector triple product obeys $\mathbf{A}\times(\mathbf{B}\times\mathbf{C}) = \mathbf{B}(\mathbf{A}\cdot\mathbf{C}) - \mathbf{C}(\mathbf{A}\cdot\mathbf{B})$. It appears in rigid-body dynamics in the centripetal acceleration $\boldsymbol{\omega}\times(\boldsymbol{\omega}\times\mathbf{r})$.
-
-## Coordinate Transformations
-
-The components of a vector depend on the frame; the vector itself does not. Let a second right-handed frame have unit vectors $\mathbf{e}'_1$, $\mathbf{e}'_2$, $\mathbf{e}'_3$, and write $\mathbf{e}_1 = \mathbf{i}$, $\mathbf{e}_2 = \mathbf{j}$, $\mathbf{e}_3 = \mathbf{k}$. Each new component is the projection of the vector on a new unit vector, $A'_i = \mathbf{A}\cdot\mathbf{e}'_i$, which gives
-
-$$
-\mathbf{A}' = Q\mathbf{A},
+\mathbf{F}' = Q \mathbf{F},
 \qquad Q_{ij} = \mathbf{e}'_i \cdot \mathbf{e}_j
 $$
 
-Row $i$ of $Q$ holds the direction cosines of the new axis $i$ in the old frame. Because both frames are orthonormal, $Q$ is orthogonal, $QQ^{\mathsf{T}} = I$, so the inverse transformation is $\mathbf{A} = Q^{\mathsf{T}}\mathbf{A}'$; for two right-handed frames $\det Q = +1$. Lengths, angles, dot products and cross products computed in either frame agree.
-
-For a frame rotated by $\theta$ about $z$ (counterclockwise seen from $+z$),
+For axes turned by an angle $\theta$ about $z$, counterclockwise when seen from above,
 
 ```math
 Q_z(\theta) = \begin{bmatrix} \cos\theta & \sin\theta & 0 \\ -\sin\theta & \cos\theta & 0 \\ 0 & 0 & 1 \end{bmatrix}
 ```
 
-and similarly for rotations about $x$ and $y$. A general orientation is a product of such rotations, for example $`Q = Q_x(\phi)\,Q_y(\theta)\,Q_z(\psi)`$ for successive rotations about $z$, then the new $y$, then the newest $x$; the order matters because matrix products do not commute. Transformations are needed whenever loads are given in one frame and resistance in another: wind forces given in a building's principal axes, gear forces in a frame aligned with the tooth, aerodynamic forces in the wind frame and the aircraft body frame ([Airplane Stability and Control](../transportation/airplanes/airplane_stability.md)). Second-order tensors such as stress transform as $\sigma' = Q\sigma Q^{\mathsf{T}}$, the basis of the stress transformation and Mohr's circle in [Stress and Strain](../strength_materials/stress_strain.md).
+The rows have length one and are perpendicular to each other, so $QQ^{\mathsf{T}} = I$. Going back is therefore as easy as swapping rows and columns: $\mathbf{F} = Q^{\mathsf{T}}\mathbf{F}'$.
 
-![A 500 N force resolved in two frames rotated by 30 degrees, and its components as the frame turns through a full revolution](../../../scripts/plots/fundamentals_coordinate_rotation/fundamentals_coordinate_rotation.png)
+**Example.** Take $\mathbf{F} = (300, 400)$ N and turn the frame by $30^\circ$:
 
-In the left panel the force $(300, 400)$ N becomes $(459.8, 196.4)$ N in the frame rotated by $30^\circ$. The right panel shows that the components vary sinusoidally with the frame angle while the magnitude stays at 500 N; $F_{x'}$ reaches 500 N at $53.1^\circ$, where $x'$ lies along the force.
+$$
+F_{x'} = 300(0.866) + 400(0.5) = 459.8\ \text{N},
+\qquad F_{y'} = -300(0.5) + 400(0.866) = 196.4\ \text{N}
+$$
 
-### Cylindrical Coordinates
+Its length is $\sqrt{459.8^2 + 196.4^2} = 500$ N, as before.
 
-Problems with an axis of symmetry (shafts, pipes, turbomachinery) use cylindrical coordinates $(r, \theta, z)$ with $x = r\cos\theta$, $y = r\sin\theta$. The unit vectors
+![A force resolved in two frames, and its components while the frame turns through a full circle](../../../scripts/plots/fundamentals_coordinate_rotation/fundamentals_coordinate_rotation.png)
+
+In the left panel, find the feet of the dashed perpendiculars on the orange axes. On the right the frame turns all the way round. Each component runs through a full wave, the dashed length does not move, and $F_{x'}$ reaches 500 N at $53.1^\circ$, where the new axis lies along the force.
+
+The usual mistake is to use $Q$ where $Q^{\mathsf{T}}$ belongs, which turns the wrong way. Test the matrix on a vector you know: one that lies along the new $x'$ axis must come out with a single non-zero component.
+
+### Turning twice
+
+In space a second trap appears. Take a book, lay it flat, tip it by $90^\circ$ about the $x$ axis and then turn it by $90^\circ$ about the $z$ axis. Start again and do the same two turns in the opposite order.
+
+![A book after two quarter turns taken in both orders, ending in two different positions](../../../scripts/plots/fundamentals_coordinate_rotation/rotation_order.png)
+
+The book ends up in two different positions. In matrix form, $Q_xQ_z \neq Q_zQ_x$. So a statement such as "yaw 30, pitch 10, roll 5" means nothing until the order is agreed on, and mixing up conventions between two programs is a well-known way to send loads in a wrong direction. In [aircraft work](../transportation/airplanes/airplane_stability.md) the agreed order is yaw, then pitch, then roll. For small angles the order hardly matters: the difference is of the size of the product of the angles, so two turns of $1^\circ$ disagree by about $0.02^\circ$.
+
+Stress, which is described by a matrix $\sigma$, changes with two factors, $\sigma' = Q\sigma Q^{\mathsf{T}}$. That is where [Mohr's circle](../strength_materials/stress_strain.md) comes from.
+
+### Axes that turn as you move
+
+For pipes, shafts and turbines it is natural to use the distance $r$ from the axis and the angle $\theta$ around it. The unit vectors are then
 
 ```math
-\hat{\mathbf{e}}_r = \cos\theta\,\mathbf{i} + \sin\theta\,\mathbf{j}, \qquad \hat{\mathbf{e}}_\theta = -\sin\theta\,\mathbf{i} + \cos\theta\,\mathbf{j}, \qquad \hat{\mathbf{e}}_z = \mathbf{k}
+\hat{\mathbf{e}}_r = (\cos\theta,\ \sin\theta,\ 0), \qquad \hat{\mathbf{e}}_\theta = (-\sin\theta,\ \cos\theta,\ 0)
 ```
 
-are the rotation $Q_z(\theta)$ applied point by point, so they change direction with $\theta$. That is why their time derivatives appear in the velocity and acceleration of a moving point ([Kinematics of Particles](../dynamics/kinematics_particles.md)).
-
-## Common Mistakes
-
-| Mistake | Consequence | Check |
-| --- | --- | --- |
-| Using $`\mathbf{r}_{BA}`$ where $`\mathbf{r}_{AB}`$ is meant | Force reversed; a cable pushes | A cable force on a body points away from the body towards the anchor |
-| Forgetting to normalize before multiplying by a magnitude | Force too large by the factor $\lvert\mathbf{r}_{AB}\rvert$ | $\lvert\hat{\mathbf{u}}\rvert = 1$ |
-| Computing $\mathbf{F}\times\mathbf{r}$ instead of $\mathbf{r}\times\mathbf{F}$ | Moment of the right size and wrong sign | Right-hand rule on a simple case |
-| Dropping the minus sign on the $\mathbf{j}$ term of the determinant | Wrong $M_y$ | $\mathbf{M}_O\cdot\mathbf{F} = 0$ and $\mathbf{M}_O\cdot\mathbf{r} = 0$ |
-| Using $Q$ where $Q^{\mathsf{T}}$ is needed | Rotation in the wrong sense | A vector along a new axis must have a single non-zero component in that frame |
-
-## Key Takeaways
-
-- Write every vector in components in one right-handed frame before combining vectors.
-- A force along a line is its magnitude times the unit vector between two points on the line.
-- The dot product gives angles, projections, work and member forces; the cross product gives moments and normals.
-- The moment about an axis is a scalar triple product, $\hat{\mathbf{u}}_a\cdot(\mathbf{r}\times\mathbf{F})$.
-- Components transform with the orthogonal matrix of direction cosines, $\mathbf{A}' = Q\mathbf{A}$, and back with $Q^{\mathsf{T}}$; magnitudes and dot products are frame-independent.
+which are the first two rows of $Q_z(\theta)$. They point in different directions at different places, so they change while a particle moves, and their derivatives turn up in its velocity and acceleration. Exercise 4 works this out.
 
 ## Related Scripts
 
-- [Coordinate Rotation of a Force Vector](../../../scripts/plots/fundamentals_coordinate_rotation/): transforms the components of a force from one Cartesian frame to a rotated one with a rotation matrix and shows that the components depend on the frame while the vector does not.
-- [Moment of a Force About a Point and an Axis](../../../scripts/algorithms/fundamentals_moment_about_axis/): computes the moment of a 3D force about a point as a cross product and about an axis as a scalar triple product, and shows numerically which of the two depends on the choice of reference point.
+- [Coordinate Rotation of a Force Vector](../../../scripts/plots/fundamentals_coordinate_rotation/): splits the pull on a barge, builds a cable force from two points, and transforms components between rotated frames.
+- [Moment of a Force About a Point and an Axis](../../../scripts/algorithms/fundamentals_moment_about_axis/): computes the moment of a 3D force about a point and about an axis with cross and triple products.
 
 ## Exercises
 
-**Exercise 1.** Find the magnitude and direction angles of $\mathbf{A} = 3\mathbf{i} - 4\mathbf{j} + 12\mathbf{k}$, and verify the direction-cosine identity.
+**Exercise 1.** Find the length and the direction angles of $\mathbf{A} = (3, -4, 12)$, and check the identity for the cosines.
 
 <details>
 <summary>Answer</summary>
 
-$|\mathbf{A}| = \sqrt{9 + 16 + 144} = 13$.
-
-```math
-\alpha = \cos^{-1}(3/13) = 76.7^\circ, \quad \beta = \cos^{-1}(-4/13) = 107.9^\circ, \quad \gamma = \cos^{-1}(12/13) = 22.6^\circ
-```
-
-Check: $(9 + 16 + 144)/169 = 1$.
+$|\mathbf{A}| = \sqrt{9 + 16 + 144} = 13$. The angles are $\cos^{-1}(3/13) = 76.7^\circ$, $\cos^{-1}(-4/13) = 107.9^\circ$ and $\cos^{-1}(12/13) = 22.6^\circ$, and $(9 + 16 + 144)/169 = 1$.
 
 </details>
 
-**Exercise 2.** Resolve $\mathbf{F} = (30\mathbf{i} - 40\mathbf{j} + 20\mathbf{k})$ N into components parallel and perpendicular to the direction $(2, -2, 1)$.
+**Exercise 2.** Split $\mathbf{F} = (30, -40, 20)$ N into parts along and across the direction $(2, -2, 1)$.
 
 <details>
 <summary>Answer</summary>
 
-$\hat{\mathbf{u}} = (2, -2, 1)/3$, so
+The direction has length 3, so $\hat{\mathbf{u}} = (2, -2, 1)/3$ and $`F_\parallel = (60 + 80 + 20)/3 = 53.3`$ N.
 
 ```math
-F_\parallel = \mathbf{F}\cdot\hat{\mathbf{u}} = \frac{60 + 80 + 20}{3} = 53.3 \text{ N}, \qquad \mathbf{F}_\perp = \mathbf{F} - F_\parallel\hat{\mathbf{u}} = (-5.56, -4.44, 2.22) \text{ N}
+\mathbf{F}_\perp = (30, -40, 20) - 53.3\,(0.667, -0.667, 0.333) = (-5.56, -4.44, 2.22)\ \text{N}
 ```
 
-$`|\mathbf{F}_\perp| = \sqrt{2900 - 2844.4} = 7.45`$ N, and $`\mathbf{F}_\perp\cdot\hat{\mathbf{u}} = 0`$ as a check.
+Its size is 7.45 N, and $53.3^2 + 7.45^2 = 2900 = |\mathbf{F}|^2$.
 
 </details>
 
-**Exercise 3.** Find the area of the triangle with vertices $A(1, 0, 0)$, $B(0, 2, 0)$ and $C(0, 0, 3)$ (coordinates in m), and a unit normal to its plane.
+**Exercise 3.** A triangular panel has corners $(1, 0, 0)$, $(0, 2, 0)$ and $(0, 0, 3)$ m. Find its area and a unit normal. What force does a pressure difference of 2 kPa exert on it?
 
 <details>
 <summary>Answer</summary>
 
-$`\mathbf{r}_{AB} = (-1, 2, 0)`$ and $`\mathbf{r}_{AC} = (-1, 0, 3)`$.
+Two edges are $(-1, 2, 0)$ and $(-1, 0, 3)$ m. Their cross product is $(6, 3, 2)$ m², with length 7. The triangle is half the parallelogram, 3.5 m², and the normal is $(6, 3, 2)/7$.
 
-```math
-\mathbf{r}_{AB} \times \mathbf{r}_{AC} = (6, 3, 2), \qquad |\mathbf{r}_{AB} \times \mathbf{r}_{AC}| = 7
-```
-
-The triangle is half the parallelogram, so its area is 3.5 m². A unit normal is $\hat{\mathbf{n}} = (6, 3, 2)/7$. A pressure $p$ acting on this face would exert $p \times 3.5$ m² along $-\hat{\mathbf{n}}$ or $+\hat{\mathbf{n}}$, depending on which side the fluid is.
+The force is $2 \times 3.5 = 7$ kN along the normal, so $(6, 3, 2)$ kN, or its opposite if the higher pressure is on the other side.
 
 </details>
 
-**Exercise 4.** Express the cable tension $\mathbf{T} = (256\mathbf{i} + 384\mathbf{j} - 192\mathbf{k})$ N of the example in a frame rotated by $30^\circ$ about $z$, and confirm that its magnitude and its angle with the $z$ axis are unchanged.
+**Exercise 4.** Differentiate $`\hat{\mathbf{e}}_r`$ and $`\hat{\mathbf{e}}_\theta`$ with respect to time, and use the result to find the velocity of a point at $`\mathbf{r} = r\hat{\mathbf{e}}_r`$. How fast is a point with $r = 2$ m, $\dot{r} = 1$ m/s and $\dot{\theta} = 3$ rad/s?
 
 <details>
 <summary>Answer</summary>
 
-With $\cos 30^\circ = 0.8660$ and $\sin 30^\circ = 0.5$,
+By the chain rule, $`d\hat{\mathbf{e}}_r/dt = \dot{\theta}(-\sin\theta, \cos\theta, 0) = \dot{\theta}\hat{\mathbf{e}}_\theta`$, and in the same way $`d\hat{\mathbf{e}}_\theta/dt = -\dot{\theta}\hat{\mathbf{e}}_r`$. Then
 
 ```math
-T'_x = 256(0.8660) + 384(0.5) = 413.8 \text{ N}, \quad T'_y = -256(0.5) + 384(0.8660) = 204.6 \text{ N}, \quad T'_z = -192 \text{ N}
+\mathbf{v} = \frac{d}{dt}(r\hat{\mathbf{e}}_r) = \dot{r}\,\hat{\mathbf{e}}_r + r\dot{\theta}\,\hat{\mathbf{e}}_\theta
 ```
 
-$|\mathbf{T}'| = \sqrt{413.8^2 + 204.6^2 + 192^2} = 500$ N. The rotation is about $z$, so the $z$ component and the angle $\gamma = 112.6^\circ$ are unchanged.
+The components are 1 and 6 m/s, so the speed is $\sqrt{37} = 6.08$ m/s.
 
 </details>
 
-**Exercise 5.** Differentiate the cylindrical unit vectors $`\hat{\mathbf{e}}_r`$ and $`\hat{\mathbf{e}}_\theta`$ with respect to time, and use the result to derive the velocity $`\mathbf{v} = \dot{r}\hat{\mathbf{e}}_r + r\dot{\theta}\hat{\mathbf{e}}_\theta + \dot{z}\mathbf{k}`$ of a point at $`\mathbf{r} = r\hat{\mathbf{e}}_r + z\mathbf{k}`$. Evaluate the speed for $r = 2$ m, $\dot{r} = 1$ m/s, $\dot{\theta} = 3$ rad/s and $\dot{z} = 0$.
+**Exercise 5.** Express the cable force $(256, 384, -192)$ N in a frame turned by $30^\circ$ about $z$. What must not change?
 
 <details>
 <summary>Answer</summary>
 
-```math
-\frac{d\hat{\mathbf{e}}_r}{dt} = \dot{\theta}(-\sin\theta\,\mathbf{i} + \cos\theta\,\mathbf{j}) = \dot{\theta}\,\hat{\mathbf{e}}_\theta, \qquad \frac{d\hat{\mathbf{e}}_\theta}{dt} = -\dot{\theta}(\cos\theta\,\mathbf{i} + \sin\theta\,\mathbf{j}) = -\dot{\theta}\,\hat{\mathbf{e}}_r
-```
+$T_{x'} = 256(0.866) + 384(0.5) = 413.8$ N, $T_{y'} = -256(0.5) + 384(0.866) = 204.6$ N and $T_{z'} = -192$ N.
 
-Therefore $`\mathbf{v} = \frac{d}{dt}(r\hat{\mathbf{e}}_r + z\mathbf{k}) = \dot{r}\hat{\mathbf{e}}_r + r\dot{\theta}\hat{\mathbf{e}}_\theta + \dot{z}\mathbf{k}`$, since $\mathbf{k}$ is constant.
-
-Numerically $`\mathbf{v} = 1\,\hat{\mathbf{e}}_r + 6\,\hat{\mathbf{e}}_\theta`$ m/s, so the speed is $\sqrt{37} = 6.08$ m/s.
+The length, 500 N, cannot change under any rotation. Here the vertical component stays the same as well, because the turn is about the vertical.
 
 </details>
 

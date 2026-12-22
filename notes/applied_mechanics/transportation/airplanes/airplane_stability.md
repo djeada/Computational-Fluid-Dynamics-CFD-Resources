@@ -1,285 +1,196 @@
 # Airplane Stability and Control
 
-An aircraft is stable if, after a gust or a control input, it returns to its trimmed flight condition without the pilot's help. Stability is studied in two steps: static stability asks whether the first reaction to a disturbance is a restoring moment, and dynamic stability asks whether the resulting motion dies out. This note derives the static longitudinal stability criterion, the neutral point and the static margin, the trim condition and the elevator angle it needs, then the longitudinal modes (short period and phugoid, with Lanchester's approximation) and the lateral–directional modes (roll subsidence, spiral and Dutch roll). The stability derivatives that enter these models are exactly what wind-tunnel tests and CFD simulations of aircraft are run to produce. The general classification of static and dynamic stability for oscillating systems is in [Static and Dynamic Stability of Oscillating Systems](pecking.md).
+Load two heavy suitcases into the very back of a small airplane, more than the handbook allows, and take off. At first nothing seems wrong. Then a gust lifts the nose a little, and instead of coming down again, the nose goes on rising. The pilot pushes it down and it goes on falling. The wings and the tail are the same as yesterday. Only the centre of gravity has moved, by perhaps thirty centimetres.
 
-## Problem Statement
+This note explains why those centimetres matter. It finds the one point on the airplane ahead of which the centre of gravity has to stay, then lets the airplane move and looks at how it nods, wallows and rolls when it is left alone. The aircraft is the one from [How Airplanes Fly](how_airplanes_work.md): 1100 kg, flying at 55 m/s near the ground.
 
-Given an aircraft's geometry (wing area $S$, mean aerodynamic chord $\bar c$, span $b$, tail area $S_t$ and arm $l_t$), mass $m$ and moments of inertia, the position of its centre of gravity, its aerodynamic coefficients and their derivatives, and a reference flight condition (speed $U$, density $\rho$), find
+## A Gust from Below
 
-- the trim angle of attack and elevator deflection;
-- whether the aircraft is statically stable in pitch, its neutral point and static margin, and the allowable CG range;
-- the eigenvalues, frequencies, damping ratios and shapes of its longitudinal and lateral–directional modes, and its response to control inputs.
+Suppose the airplane flies in balance, and a gust from below raises its angle of attack by $2^\circ$. Every lifting surface now lifts more. The extra lift of each surface acts at its [aerodynamic centre](airfoil_design.md#the-point-that-moves-and-the-point-that-stays), and what matters is on which side of the centre of gravity that is.
 
-The aircraft is treated as a rigid body making small perturbations about steady, wings-level flight, so the equations of motion can be linearized. For a symmetric aircraft they split into two independent sets: longitudinal (forward speed $u$, vertical speed $w$, pitch rate $q$, pitch angle $\theta$) and lateral–directional (sideslip $\beta$, roll rate $p$, yaw rate $r$, bank angle $\phi$). Each is a linear system
+![The extra lift of wing and tail in a gust, drawn to scale, with their arms, and the moment curves for three positions of the centre of gravity](../../../../scripts/algorithms/airplane_longitudinal_modes/airplane_static_margin.png)
 
-$$
-\dot{\mathbf{x}} = A\mathbf{x} + B\mathbf{u}
-$$
+On the left are the two extra forces, to scale. The wing gets 4306 N, acting 20 cm ahead of the centre of gravity. This turns the nose *up*, with a moment of 872 N m, and would increase the disturbance. The tail gets only 514 N, but 4.40 m behind the centre of gravity. This turns the nose *down*, with 2262 N m. The tail wins by 1390 N m, and the airplane turns back into its old attitude. A small force on a long arm beats a large one on a short arm.
 
-whose eigenvalues define the modes.
+An airplane whose first reaction opposes the disturbance is called **statically stable**.
 
-## Axes and Sign Conventions
+## The Neutral Point
 
-| Axis (body, origin at the CG) | Rotation | Rate | Moment | Main control |
-| --- | --- | --- | --- | --- |
-| $x$, forward | roll | $p$ | $L$ (rolling) | ailerons $\delta_a$ |
-| $y$, out of the right wing | pitch | $q$ | $M$ (pitching) | elevator $\delta_e$ |
-| $z$, down | yaw | $r$ | $N$ (yawing) | rudder $\delta_r$ |
+Now shift the centre of gravity back. The arm of the wing grows and that of the tail shrinks, and at some position the two moments cancel. The extra lift of wing and tail together then acts exactly at the centre of gravity. This is the **neutral point**, and we can find it as we would find a centre of mass.
 
-Nose-up pitching moments are positive, and a positive elevator deflection is trailing edge down. The pitching-moment coefficient is
+Let positions be measured in fractions $h$ of the mean chord $\bar c$ from its leading edge. When the angle of attack changes by one radian, the lift coefficient of the wing changes by its slope $a_w$, acting at $h_{ac}$. The tail, with area $S_t$ and slope $a_t$ of its own, contributes
 
 $$
-C_m = \frac{M}{\tfrac{1}{2}\rho V^2 S\bar c}
+a' = \eta \frac{S_t}{S}a_t\left(1 - \frac{d\varepsilon}{d\alpha}\right)
 $$
 
-and positions along the chord are written as fractions of the mean aerodynamic chord measured from its leading edge, $h = x/\bar c$.
+acting a distance $l_t$ further back. Two effects make the tail weaker than its size. The air reaching it has been slowed by the fuselage, which the factor $\eta \approx 0.9$ describes. And it flies in the downwash of the wing. When the wing lifts more, the air behind it sinks faster by $d\varepsilon/d\alpha$ per unit of $\alpha$, so the tail feels only a part of the change. For the ideal wing the downwash far behind is $2C_L/(\pi AR)$, which makes $d\varepsilon/d\alpha = 2a_w/(\pi AR)$.
 
-## Static Longitudinal Stability
-
-### Pitching Moment About the Centre of Gravity
-
-With the wing lift acting at its aerodynamic centre $h_{ac}$ (near the quarter chord), the wing moment $C_{m,ac}$ about that point, and the horizontal tail lift acting a distance $l_t$ behind the CG, the moment about the CG is (fuselage contribution neglected)
+The weighted mean of the two positions is
 
 $$
-C_{m,cg} = C_{m,ac} + C_{L,w}(h - h_{ac}) - \eta V_H C_{L,t},
-\qquad V_H = \frac{S_t l_t}{S\bar c}
+h_n = h_{ac} + \frac{a'}{a} \frac{l_t}{\bar c},
+\qquad a = a_w + a'
 $$
 
-where $V_H$ is the tail volume coefficient (0.5–0.7 for light aircraft) and $\eta = q_t/q$ the tail dynamic-pressure ratio. The tail works in the downwash of the wing: its angle of attack is $\alpha_t = \alpha - \varepsilon + i_t$ with downwash angle $\varepsilon = \varepsilon_0 + (d\varepsilon/d\alpha)\alpha$ and tail incidence $i_t$. With lift slopes $a$ (wing) and $a_t$ (tail),
-
-$$
-C_{m_\alpha} = \frac{dC_m}{d\alpha} = a(h - h_{ac}) - \eta V_H
-a_t\left(1 - \frac{d\varepsilon}{d\alpha}\right)
-$$
-
-### Stability Criterion
-
-If a gust raises the angle of attack, a stable aircraft must respond with a nose-down moment:
-
-$$
-C_{m_\alpha} < 0
-$$
-
-The wing term is destabilizing when the CG is behind the aerodynamic centre; the tail term is always stabilizing. Static stability alone is not enough to fly: the aircraft must also trim at a positive lift coefficient, $C_m = C_{m_0} + C_{m_\alpha}\alpha = 0$ at $\alpha > \alpha_{L0}$, which requires $C_{m_0} > 0$ (supplied by tail incidence or a reflexed wing on tailless aircraft).
-
-### Neutral Point and Static Margin
-
-$C_{m_\alpha}$ is linear in the CG position $h$, and vanishes at the **neutral point**
-
-$$
-h_n = h_{ac} + \eta V_H \frac{a_t}{a}\left(1 - \frac{d\varepsilon}{d\alpha}\right)
-$$
-
-The distance from the CG to the neutral point is the **static margin**,
+where $a$ is the slope of the whole airplane. The distance from the centre of gravity to the neutral point is the **static margin**, $SM = h_n - h$. The whole extra lift acts on this arm, so the pitching-moment coefficient $C_m$ (the moment divided by $\frac12\rho V^2S\bar c$, nose-up positive) changes with the angle of attack as
 
 ```math
-SM = h_n - h,
-\qquad C_{m_\alpha} = -a\, SM
+C_{m\alpha} = -a\, SM
 ```
 
-$SM > 0$ means stable; typical values are 5–20% of $\bar c$. Moving the CG aft reduces the static margin and the stick forces, making the aircraft more responsive but less stable; at $SM = 0$ the aircraft is neutrally stable, and behind the neutral point it diverges without active control.
-
-### Worked Example
-
-For the light aircraft of the scripts ($a = 4.6$ per rad, $AR = 7.47$), take $h_{ac} = 0.25$, $\eta = 0.9$, $V_H = 0.6$, $a_t = 3.5$ per rad and the elliptic-wing downwash gradient $d\varepsilon/d\alpha = 2a/(\pi AR) = 0.392$.
-
-1. Neutral point: $h_n = 0.25 + 0.9 \times 0.6 \times (3.5/4.6) \times (1 - 0.392) = 0.250 + 0.250 = 0.500$.
-2. With the CG at $h = 0.307$: $SM = 0.193$ and $C_{m_\alpha} = -4.6 \times 0.193 = -0.887$ per rad.
-3. For a 5% minimum static margin the aft CG limit is $h = 0.45$, i.e. $0.45\bar c$ behind the leading edge of the mean aerodynamic chord.
-
-The forward CG limit is set by control power instead: the further forward the CG, the more elevator is needed to trim at high lift (landing flare with flaps down), until the elevator runs out of travel or the tail stalls.
-
-## Trim
-
-In steady flight the aircraft must be in moment equilibrium with the required lift:
-
-$$
-C_m = C_{m_0} + C_{m_\alpha}\alpha + C_{m_{\delta_e}}\delta_e = 0,
-\qquad C_L = C_{L_\alpha}\alpha + C_{L_{\delta_e}}\delta_e = \frac{2W}{\rho V^2 S}
-$$
-
-with $\alpha$ measured from zero lift. Neglecting the small $C_{L_{\delta_e}}$, the elevator angle to trim is
-
-$$
-\delta_{e,trim} = -\frac{C_{m_0} + C_{m_\alpha}C_L/C_{L_\alpha}}{C_{m_{\delta_e}}},
-\qquad \frac{d\delta_{e,trim}}{dC_L} = \frac{SM}{C_{m_{\delta_e}}}
-$$
-
-The elevator control power is $C_{m_{\delta_e}} = -\eta\tau V_H a_t$, with $\tau$ the elevator effectiveness ($d\alpha_t/d\delta_e$, 0.4–0.6 for typical elevator chords). Since $C_{m_{\delta_e}} < 0$, a stable aircraft needs more trailing-edge-up elevator to fly slower (higher $C_L$), and the gradient is proportional to the static margin: at the neutral point the elevator angle no longer changes with speed, which is how the neutral point is found in flight tests.
-
-With $C_{m_0} = 0.06$, $C_{m_\alpha} = -0.887$ and $C_{m_{\delta_e}} = -1.28$ per rad, the example aircraft trims at $\delta_e = -0.4^\circ$ at 55 m/s ($C_L = 0.36$), $-3.2^\circ$ at 40 m/s and $-7.7^\circ$ at 30 m/s, a gradient of $-8.6^\circ$ per unit $C_L$.
-
-## Dynamic Longitudinal Stability
-
-### Linearized Equations
-
-In stability axes, with thrust effects and the small derivatives $Z_q$ and $Z_{\dot w}$ neglected,
+Our aircraft has $\bar c = 1.49$ m, $a_w = 4.11$, $h_{ac} = 0.20$, $S_t = 3.4$ m², $a_t = 4.0$ and $l_t = 4.6$ m, with $S = 16.2$ m² and $AR = 7.47$. The fuselage is counted with the wing; it moves $h_{ac}$ forward from the usual quarter chord. Then
 
 ```math
-\begin{aligned}
-\Delta\dot u &= X_u\Delta u + X_w\Delta w - g\,\Delta\theta \\
-\Delta\dot w &= Z_u\Delta u + Z_w\Delta w + Uq + Z_{\delta_e}\delta_e \\
-\dot q &= M_u\Delta u + M_w\Delta w + M_{\dot w}\Delta\dot w + M_q q + M_{\delta_e}\delta_e \\
-\Delta\dot\theta &= q
-\end{aligned}
+\frac{d\varepsilon}{d\alpha} = \frac{2 \times 4.11}{\pi \times 7.47} = 0.350,
+\qquad
+a' = 0.9 \times \frac{3.4}{16.2} \times 4.0 \times 0.650 = 0.491,
+\qquad
+a = 4.60
 ```
-
-The dimensional derivatives ($X_u = \partial X/\partial u/m$ and so on) follow from the non-dimensional coefficients; for example $Z_u = -2g/U$, $M_w = C_{m_\alpha}QS\bar c/(I_yU)$ and $M_q = C_{m_q}(\bar c/2U)QS\bar c/I_y$, with $Q = \tfrac{1}{2}\rho U^2$. The pitch-damping derivatives $C_{m_q} = \partial C_m/\partial(q\bar c/2U)$ and $C_{m_{\dot\alpha}} = \partial C_m/\partial(\dot\alpha\bar c/2U)$ come mostly from the tail: pitching changes its angle of attack, and the downwash takes time $l_t/U$ to reach it. The characteristic equation of the $4 \times 4$ system factors, for conventional aircraft, into two oscillatory modes with very different time scales.
-
-### Short-Period Mode
-
-A fast, usually well-damped oscillation in angle of attack and pitch rate at almost constant speed, with a period of one to a few seconds. Holding $u$ constant gives the approximation
-
-$$
-\omega_{sp} \approx \sqrt{\frac{Z_\alpha M_q}{U} - M_\alpha},
-\qquad \zeta_{sp} \approx - \frac{M_q + M_{\dot\alpha} + Z_\alpha/U}{2\omega_{sp}}
-$$
-
-with $Z_\alpha = UZ_w$, $M_\alpha = UM_w$, $M_{\dot\alpha} = UM_{\dot w}$. The stiffness is $-M_\alpha$, proportional to the static margin, and the damping comes from $M_q$ and $M_{\dot\alpha}$.
-
-### Phugoid Mode
-
-A slow, lightly damped exchange of speed and height at nearly constant angle of attack. Lanchester (1908) found its frequency from energy alone: if drag is ignored and $C_L$ stays constant, the total energy $\tfrac{1}{2}V^2 + gh$ per unit mass is conserved and the lift is $L = W(V/U)^2$. A height change $\Delta h$ changes $V^2$ by $-2g\Delta h$, so the vertical acceleration is
-
-$$
-\Delta\ddot
-h = \frac{L - W}{m} = g\left(\frac{V^2}{U^2} - 1\right) = -\frac{2g^2}{U^2}\Delta h
-$$
-
-which is a harmonic oscillator with
 
 ```math
-\omega_{ph} = \frac{\sqrt{2}\,g}{U},
-\qquad T_{ph} = \frac{\pi\sqrt{2}\,U}{g}
+h_n = 0.20 + \frac{0.491}{4.60} \times \frac{4.6}{1.49} = 0.20 + 0.33 = 0.53
 ```
 
-independent of the aircraft. Its damping is approximately $`\zeta_{ph} \approx -X_u/(2\omega_{ph}) = 1/(\sqrt{2}\,L/D)`$, small for an efficient aircraft.
+The tail carries only a tenth of the extra lift, and yet it moves the neutral point back by a third of the chord. With the centre of gravity at $h = 0.336$ the margin is 0.193 and $C_{m\alpha} = -0.89$ per radian. As a check, $0.89 \times 0.0349 \times 1853 \times 16.2 \times 1.49 = 1390$ N m for our gust, the number found above.
 
-![Longitudinal eigenvalues and responses of a light aircraft](../../../../scripts/algorithms/airplane_longitudinal_modes/airplane_longitudinal_modes.png)
+The formula answers the question of the suitcases. The neutral point lies $0.193 \times 1.49 = 0.29$ m behind the centre of gravity. If the load moves it further back than that, $C_{m\alpha}$ becomes positive and every disturbance grows. Designers keep a margin of 5 to 20% of the chord.
 
-For the light aircraft at 55 m/s ($C_{m_\alpha} = -0.89$, $C_{m_q} = -12.4$, $C_{m_{\dot\alpha}} = -5.2$, $I_y = 1825$ kg m²):
+## Balance Is Not Yet Stability
 
-| Mode | Eigenvalues (1/s) | $\omega_n$ (rad/s) | $\zeta$ | Period (s) | Approximation |
-| --- | --- | --- | --- | --- | --- |
-| Short period | $-4.07 \pm 3.83j$ | 5.59 | 0.73 | 1.64 | 5.59 rad/s, $\zeta = 0.73$ |
-| Phugoid | $-0.015 \pm 0.210j$ | 0.211 | 0.071 | 29.9 | Lanchester 0.252 rad/s, 24.9 s |
+To fly at a constant angle, the moment must also be *zero*. The right panel above plots $C_m$ against the angle of attack for three positions of the centre of gravity. A stable airplane has a falling line. If this line is to cross zero at an angle where the wing lifts, it must start above zero. The moment at zero lift, $C_{m0}$, must be positive.
 
-Panel (b) shows the short period dying out within about a second after a $-1^\circ$ elevator step; panel (c) shows the phugoid that follows, with speed and pitch attitude oscillating out of phase over a 30 s period while the aircraft settles to a slower trim. The short-period approximation is accurate to three digits. Lanchester's formula overestimates the phugoid frequency by 20% here; removing the pitch damping ($M_q = M_{\dot w} = 0$) from the full model recovers it to 0.1%, so the difference comes from coupling with the pitch dynamics.
+A cambered wing does the opposite. Its own moment is nose-down, $-0.05$ in our case. So the tail must be set to push *down* when the wing lifts nothing, at an angle about $3^\circ$ smaller than the wing. With this we get $C_{m0} = 0.06$. Look at any light aircraft from the side and you can see this difference.
 
-### Flying-Qualities Requirements
+The crossing point is moved with the elevator. A deflection $\delta_e$, counted positive with the trailing edge down, adds lift at the tail and a nose-down moment. For steady flight at a wanted $C_L$ both conditions must hold:
 
-Pilots tolerate a lightly damped phugoid because it is slow enough to correct by hand; the short period is too fast to fly against and must be well damped by the airframe or a stability augmentation system. The US military specification MIL-F-8785C, the basis of most later standards, requires for satisfactory (Level 1) flying qualities a short-period damping ratio of 0.35–1.30 in precision tasks such as landing (0.30–2.0 in cruise) and a phugoid damping ratio of at least 0.04.
+$$
+C_{L\alpha}\alpha + C_{L\delta}\delta_e = C_L,
+\qquad C_{m0} + C_{m\alpha}\alpha + C_{m\delta}\delta_e = 0
+$$
 
-## Lateral–Directional Stability
+with $\alpha$ counted from zero lift. With $C_{L\delta} = 0.43$ and $C_{m\delta} = -1.28$ per radian our aircraft needs $\delta_e = -0.5^\circ$ at 55 m/s ($C_L = 0.36$), and $-8.2^\circ$ at $C_L = 1.2$, close to the stall. To fly slowly the pilot has to pull.
 
-### Static Stability
+How much, depends on the static margin. If the small lift of the elevator is neglected, eliminating $\alpha$ gives
 
-Two derivatives with respect to sideslip $\beta$ (the angle between the velocity and the plane of symmetry, positive with the wind from the right) define the static behaviour:
+$$
+\frac{d\delta_e}{dC_L} \approx \frac{SM}{C_{m\delta}}
+$$
 
-| Derivative | Name | Stable sign | Main sources |
-| --- | --- | --- | --- |
-| $C_{n_\beta}$ | directional (weathercock) stability | $> 0$: the nose yaws into the relative wind | vertical tail; the fuselage is destabilizing |
-| $C_{l_\beta}$ | dihedral effect | $< 0$: sideslip produces a roll away from the slip | wing dihedral angle, sweepback, high wing position, fin above the CG |
+At the neutral point the elevator no longer has to move at all, and test pilots find it in flight by extrapolating to that condition. In the other direction there is a limit too. With the centre of gravity 10% of the chord further *forward*, $-14.5^\circ$ are needed at $C_L = 1.2$. Go on, and the elevator reaches its stop before the nose is up for landing. So stability sets the rear limit of the centre of gravity, and control the forward one.
 
-In a sideslip to the right, a wing with dihedral angle $\Gamma$ sees the right wing's angle of attack raised by about $\beta\Gamma$, so the right wing lifts more and the aircraft rolls left, away from the slip, which levels the wings.
+## Two Ways to Nod
 
-### Lateral–Directional Modes
+Static stability says in which direction the airplane starts to turn. It does not say what happens then. For that we need the equations of motion: two forces, one moment, and the four variables forward speed $u$, vertical speed $w$, pitch rate $q$ and pitch angle $\theta$, all as small deviations from steady flight. In matrix form $\dot{\mathbf x} = A\mathbf x$, and the eigenvalues of $A$ tell the story. For our aircraft they come in two pairs so different that they hardly know of each other.
 
-| Mode | Character | Typical time scale | Mainly governed by |
-| --- | --- | --- | --- |
-| Roll subsidence | non-oscillatory, heavily damped convergence of roll rate after an aileron input | time constant $\tau_r = -1/L_p$, well under 1 s | roll damping $L_p$ |
-| Spiral | slow non-oscillatory mode in bank and heading; slightly divergent on many aircraft | time to double or halve of tens of seconds or more | balance of $C_{l_\beta}$ against $C_{n_\beta}$ and the yaw-rate derivatives |
-| Dutch roll | oscillation combining yaw, sideslip and roll, the wing tips tracing ellipses | period of a few seconds | $C_{n_\beta}$ (stiffness), $C_{n_r}$ (damping), $C_{l_\beta}$ (coupling) |
+![Longitudinal eigenvalues, and the response to a small elevator step in the first seconds and over the following minutes](../../../../scripts/algorithms/airplane_longitudinal_modes/airplane_longitudinal_modes.png)
 
-The spiral mode is stable when $L_\beta N_r - N_\beta L_r > 0$ (Etkin and Reid), which favours a strong dihedral effect and a weak fin. The Dutch roll prefers the opposite: a large fin raises its frequency and damping, while a strong dihedral effect increases the rolling it couples into the oscillation and reduces its damping. Designers accept a slightly divergent spiral (which the pilot corrects without effort) to obtain a well-damped Dutch roll; swept-wing airliners, whose sweep gives a large dihedral effect, use a yaw damper for the Dutch roll.
+### The Short Period
 
-## Augmentation and Pilot-in-the-Loop Stability
+The fast pair is $-4.07 \pm 3.83i$ per second. The airplane swings about its centre of gravity like a weathervane, and in the middle panel this is over within a second. There is no time for the speed to change, so we may hold it fixed. What is left is an oscillator for the angle of attack:
 
-When the airframe alone does not meet the requirements, a stability augmentation system feeds measured rates back to the control surfaces (a pitch damper adds to $M_q$, a yaw damper to $N_r$). Fly-by-wire fighters go further and fly with negative static margin, which reduces trim drag and increases agility; the flight-control computer then supplies the missing stiffness. The pilot is also part of a closed loop: with a reaction delay, a high-gain pilot can destabilize an aircraft that is stable on its own, producing a pilot-induced oscillation ([Static and Dynamic Stability of Oscillating Systems](pecking.md)).
+```math
+\ddot\alpha + (4.12 + 1.73 + 2.30)\,\dot\alpha + (21.8 + 9.5)\,\alpha = 0
+```
 
-## Key Takeaways
+The spring is mostly the static margin: 21.8 s⁻² is $aSM$ turned into an angular acceleration. The three parts of the damping come from the tail, which is pushed up or down through the air as the airplane turns; from the downwash, which reaches the tail with a delay; and from the wing, whose lift moves the airplane away. The result is $\omega_n = \sqrt{31.3} = 5.6$ rad/s and a damping ratio $\zeta = 8.14/(2 \times 5.6) = 0.73$. A disturbance is halved in 0.17 s. The full equations give the same numbers to three digits.
 
-- Static longitudinal stability requires $C_{m_\alpha} < 0$; the CG must lie ahead of the neutral point, and $`C_{m_\alpha} = -a\,SM`$.
-- The neutral point is set by the tail volume, the tail-to-wing lift-slope ratio and the downwash gradient; the aft CG limit comes from stability, the forward limit from elevator power.
-- The trim elevator gradient $d\delta_e/dC_L = SM/C_{m_{\delta_e}}$ vanishes at the neutral point.
-- The short period is fast and well damped, with stiffness from the static margin and damping from $C_{m_q}$ and $C_{m_{\dot\alpha}}$; the phugoid is slow, lightly damped and close to Lanchester's $`\omega = \sqrt{2}\,g/U`$.
-- Laterally, $C_{n_\beta} > 0$ and $C_{l_\beta} < 0$ are required; dihedral helps the spiral mode but hurts the Dutch roll, and a fin does the opposite.
+### The Phugoid
+
+The slow pair is $-0.015 \pm 0.210i$. Look at the right panel. Speed and pitch angle swing for minutes, half a cycle every fifteen seconds, while the angle of attack stays practically constant.
+
+Lanchester explained this in 1908 without any matrix. Suppose the airplane is a little too fast. At constant angle of attack its lift is then larger than its weight, and it climbs. Climbing costs speed. Soon it is too slow, lifts too little, and sinks, gaining speed again. If drag and thrust cancel, the energy $\frac12V^2 + gh$ is constant, so at the height $\Delta h$ above the average $V^2 = U^2 - 2g\Delta h$. The lift goes with $V^2$, and therefore
+
+$$
+\Delta\ddot h = g\left(\frac{V^2}{U^2} - 1\right) = -\frac{2g^2}{U^2}\Delta h
+$$
+
+This is a pendulum with the frequency $`\omega = \sqrt2\,g/U`$ and the period
+
+```math
+T = \sqrt2\,\pi \frac{U}{g} = 0.453\, U \quad (U \text{ in m/s},\ T \text{ in s})
+```
+
+Mass, wing and shape have all dropped out. An airliner at 230 m/s takes 104 s for one swing. For our aircraft the formula gives 24.9 s, and the full equations 29.9 s. The angle of attack is not quite constant, and that accounts for the difference. The damping is feeble, 0.07, because only drag takes energy out of the motion. An aircraft with low drag has a weakly damped phugoid.
+
+A pilot corrects the phugoid without noticing. The short period is another matter. It is as fast as human reactions, and it has to be well damped by nature or by a computer. Military specifications (MIL-F-8785C) ask for a phugoid damping ratio of at least 0.04 for the best grade, but for the short period of roughly a third or more.
+
+## Moving the Centre of Gravity Back
+
+![Longitudinal eigenvalues as the static margin shrinks, and the largest growth rate against the static margin](../../../../scripts/algorithms/airplane_longitudinal_modes/airplane_margin_sweep.png)
+
+Here the centre of gravity is moved back step by step, from a margin of 30% (dark blue) to $`-10\%`$ (red). At first the short period only becomes slower: its two points slide down toward the axis. They meet at a margin of 6 to 7%, and the airplane no longer oscillates but returns lazily. One of the points then travels to the right.
+
+The right panel shows the fastest growth. In front of the neutral point it is negative, everything dies out. Behind it, it shoots up. At $`-5\%`$ a disturbance doubles in 3.2 s, at $`-10\%`$ in 1.4 s. A pilot can hold the first for a while. The second leaves no time to look out of the window.
+
+Some fighters are built this way on purpose. They turn faster and waste no lift on the tail, and a computer moves the control surfaces many times a second to replace the missing stability. What happens when it cannot move them fast enough is shown in [Static and Dynamic Stability of Oscillating Systems](pecking.md#when-the-elevator-is-too-slow).
+
+## Sideways
+
+Seen from above, the fin does for direction what the tailplane does for pitch. If the airplane slips to the right, the wind strikes the fin from the right and turns the nose into it. This is **weathercock stability**. The airplane has a second reaction, a roll, and it comes from the shape of the wing. With the tips raised by a dihedral angle $\Gamma$, a slip by an angle $\beta$ increases the angle of attack of the wing on the side of the slip by about $\beta\Gamma$. For $5^\circ$ each this is $0.4^\circ$. That wing lifts more, and the airplane rolls away from the slip. Swept wings, or a wing set high on the fuselage, do the same.
+
+Three motions follow. The first is simple. A rolling airplane is stopped by its own wings, because the wing going down meets the air at a larger angle. The roll rate dies out in about a tenth of a second here, and when the pilot holds the ailerons still, the airplane keeps a constant roll rate.
+
+![Sideslip and bank angle after a sideslip of five degrees, and the trade between spiral stability and Dutch-roll damping](../../../../scripts/algorithms/airplane_longitudinal_modes/airplane_lateral_modes.png)
+
+The second is the **Dutch roll**, on the left. After a slip the nose swings back, overshoots and swings again, and the dihedral makes the wings rock along in step, a quarter turn behind, like a skater. (The derivatives used here are representative of small aircraft, not measured on one type.) The period is 2.1 s and the damping ratio 0.22.
+
+The third is the **spiral**. After the Dutch roll has died out, look at the bank angle: $0.3^\circ$ remain, and they fade slowly, by half in 53 s. In a bank the airplane slips toward the low wing. The dihedral raises that wing, but the fin turns the nose into the slip, and the turn makes the *outer* wing faster, which steepens the bank. If the fin wins, the airplane tightens its turn by itself, very slowly at first. A pilot in cloud without a horizon may not feel it until it is too late.
+
+The right panel shows the dilemma. Each point is an airplane with a different dihedral effect. Without any, the Dutch roll is well damped but the spiral diverges, doubling in about 20 s. With more, the spiral becomes stable and the Dutch roll suffers. A larger fin moves the airplane the other way. Many aircraft are given a slightly unstable spiral, since pilots correct it without effort. Swept wings bring much dihedral effect, and airliners use a **yaw damper**, a small computer moving the rudder, to quiet the Dutch roll.
+
+All these results are for small deviations from steady flight with attached flow. A stalled or spinning airplane is a different animal.
 
 ## Related Scripts
 
-- [Longitudinal Modes of a Light Aircraft](../../../../scripts/algorithms/airplane_longitudinal_modes/): finds the short-period and phugoid modes of a representative 1100 kg light aircraft from its linearized longitudinal equations, compares them with the classical two-mode approximations, and shows how a pilot with a reaction delay can turn the well-damped short period into a pilot-induced oscillation.
-- [Static and Dynamic Stability Classification](../../../../scripts/plots/airplane_stability_classification/): draws the static picture of stability (a ball in a bowl, on a hill and on a flat surface) and the five free responses of a second-order system, from non-oscillatory convergence to monotonic divergence, together with their eigenvalues in the complex plane.
+- [Longitudinal Modes of a Light Aircraft](../../../../scripts/algorithms/airplane_longitudinal_modes/): computes the neutral point, the trim, both sets of modes and all figures of this note.
+- [Static and Dynamic Stability Classification](../../../../scripts/plots/airplane_stability_classification/): shows the five kinds of motion after a disturbance.
 
 ## Exercises
 
-**Exercise 1.** Using the sign conventions of this note (positive $\delta_e$ is trailing edge down, nose-up moments positive), what are the signs of $C_{m_{\delta_e}}$ and $C_{m_\alpha}$ for a conventional, statically stable aircraft with an aft tail? What elevator deflection sign is needed to trim at a higher angle of attack?
+**Exercise 1.** An aircraft has $S = 16$ m², $\bar c = 1.5$ m, a tail of 3.6 m² with $a_t = 4.3$, $\eta = 0.9$ and $d\varepsilon/d\alpha = 0.35$, placed 4.5 m behind the aerodynamic centre of the wing at $h_{ac} = 0.22$. The wing slope is 4.4. Find $h_n$. Where may the centre of gravity be at most, if a margin of 5% is wanted?
 
 <details>
 <summary>Answer</summary>
 
-Trailing-edge-down elevator increases the tail's lift, which acts behind the CG and pitches the nose down, so $C_{m_{\delta_e}} < 0$. Static stability requires $C_{m_\alpha} < 0$.
-
-From $\delta_e = -(C_{m_0} + C_{m_\alpha}\alpha)/C_{m_{\delta_e}}$: raising $\alpha$ makes $C_{m_0} + C_{m_\alpha}\alpha$ more negative, so $\delta_e$ becomes more negative. The elevator moves trailing edge up, which matches pulling back on the control column to fly slower.
+$a' = 0.9 \times (3.6/16) \times 4.3 \times 0.65 = 0.566$ and $a = 4.966$. Then $h_n = 0.22 + (0.566/4.966) \times 3 = 0.562$, and the rear limit is $h = 0.512$, or 0.77 m behind the leading edge of the mean chord.
 
 </details>
 
-**Exercise 2.** An aircraft has wing area $S = 16$ m² and mean aerodynamic chord $\bar c = 1.5$ m. Its horizontal tail has $S_t = 3.6$ m² and moment arm $l_t = 4.5$ m. With $\eta\tau = 0.45$ and $a_t = 4.3$ per radian, find the tail volume coefficient and the elevator control power $C_{m_{\delta_e}}$.
+**Exercise 2.** The neutral point of an aircraft is 0.62 m and its centre of gravity 0.45 m behind the leading edge of the mean chord of 1.5 m. The lift slope is 5.2. Find the static margin and $C_{m\alpha}$. A passenger of 80 kg moves back by 1.5 m in this 1200 kg aircraft. What is the margin now?
 
 <details>
 <summary>Answer</summary>
 
-```math
-V_H = \frac{S_t l_t}{S\bar c} = \frac{3.6 \times 4.5}{16 \times 1.5} = 0.675
-```
-
-```math
-C_{m_{\delta_e}} = -\eta\tau V_H a_t = -0.45 \times 0.675 \times 4.3 = -1.31 \text{ per rad}
-```
+$SM = 0.17/1.5 = 0.113$ and $C_{m\alpha} = -5.2 \times 0.113 = -0.59$. The centre of gravity moves by $80 \times 1.5/1200 = 0.10$ m, and the margin falls to $0.07/1.5 = 0.047$. More than half of it is gone.
 
 </details>
 
-**Exercise 3.** For the aircraft of Exercise 2, $C_{m_0} = 0.06$ and $C_{m_\alpha} = -1.0$ per radian. Find the elevator deflection needed to trim at $\alpha = 5^\circ$ (measured from zero lift).
+**Exercise 3.** An aircraft has $C_{m0} = 0.06$, $C_{m\alpha} = -1.0$ and $C_{m\delta} = -1.31$ per radian. Which elevator angle holds it at $\alpha = 5^\circ$ from zero lift? Which way does the pilot move the stick?
 
 <details>
 <summary>Answer</summary>
 
-$\alpha = 0.0873$ rad, so $C_{m_0} + C_{m_\alpha}\alpha = 0.06 - 0.0873 = -0.0273$.
-
-```math
-\delta_e = -\frac{-0.0273}{-1.31} = -0.0209 \text{ rad} = -1.20^\circ
-```
-
-That is $1.2^\circ$ trailing edge up, consistent with Exercise 1.
+$\delta_e = -(0.06 - 1.0 \times 0.0873)/(-1.31) = -0.0208$ rad $= -1.2^\circ$. The trailing edge goes up, which pushes the tail down. The pilot pulls.
 
 </details>
 
-**Exercise 4.** The neutral point is 0.62 m and the CG 0.45 m behind the leading edge of the mean aerodynamic chord ($\bar c = 1.5$ m). The aircraft lift-curve slope is 5.2 per radian. Find the static margin and $C_{m_\alpha}$. How far aft can the CG move if the static margin must stay at least 5%?
+**Exercise 4.** Model gliders are often built with a very light tail on a long boom. If the tail area is halved and the arm doubled, what happens to the neutral point, and what to the tail's part in the damping of the short period?
 
 <details>
 <summary>Answer</summary>
 
-```math
-SM = \frac{0.62 - 0.45}{1.5} = 0.113,
-\qquad
-C_{m_\alpha} = -5.2 \times 0.113 = -0.59 \text{ per rad}
-```
-
-For $SM \geq 0.05$: $x_{cg} \leq 0.62 - 0.05 \times 1.5 = 0.545$ m. The aft CG limit is 0.545 m, and loading must keep the CG ahead of it.
+The product of area and arm is unchanged, so $a'l_t$ stays the same and the neutral point hardly moves (through the small change of $a$ it moves back a little). The damping comes from the vertical speed of the tail, $ql_t$, which makes a force proportional to $S_tl_t$ and a moment proportional to $S_tl_t^2$. It doubles. A long tail damps better for the same margin.
 
 </details>
 
-**Exercise 5.** Use Lanchester's approximation to estimate the phugoid period at 60 m/s and at 230 m/s. Explain why pilots can easily control the phugoid but not a poorly damped short-period mode.
+**Exercise 5.** Estimate the phugoid period at 60 m/s and the height difference between the top and the bottom of a swing in which the speed varies between 55 and 65 m/s.
 
 <details>
 <summary>Answer</summary>
 
-```math
-T_{ph} \approx \frac{\pi\sqrt{2}\,U}{g} = \frac{4.443 \times 60}{9.81} = 27 \text{ s at } 60 \text{ m/s},
-\qquad
-104 \text{ s at } 230 \text{ m/s}
-```
-
-The phugoid is a slow exchange of height and speed at nearly constant angle of attack, so a pilot has plenty of time to correct it even when it is lightly damped. The short period involves angle of attack and pitch rate over about a second, comparable to human reaction times; trying to fly against it risks a pilot-induced oscillation, so it needs good natural damping ($C_{m_q}$) or a stability augmentation system.
+$T = 0.453 \times 60 = 27$ s. The energy gives $\Delta h = (65^2 - 55^2)/(2 \times 9.81) = 61$ m. That would be alarming close to the ground, but in 13 seconds a pilot can easily prevent it.
 
 </details>
 

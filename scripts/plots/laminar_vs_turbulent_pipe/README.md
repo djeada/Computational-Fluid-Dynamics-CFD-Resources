@@ -1,13 +1,12 @@
 # Laminar vs Turbulent Pipe Flow
 
-This script plots laminar and turbulent radial velocity profiles of pipe flow in side-by-side panels to show how much flatter the turbulent profile is. The laminar profile is the Hagen–Poiseuille parabola and the turbulent profile is the empirical 1/7 power law, with the same centreline velocity. Radius is on the vertical axis, running from the centreline at the top to the wall at the bottom, and velocity is on the horizontal axis.
+This script plots laminar and turbulent velocity profiles of pipe flow at the same flow rate to show how much flatter the turbulent profile is, and the share of the flow that each carries inside a given radius. The laminar profile is the Hagen–Poiseuille parabola and the turbulent profile is the empirical 1/7 power law.
 
 ## Overview
 
-- Evaluates both profiles at 200 radii from the centreline ($r = 0$) to the wall ($r = R = 1$) with $u_{\max} = 2$
-- Plots the laminar profile (blue) and turbulent profile (red) in separate panels with shared, inverted radius axes
-- Laminar annotations mark the centreline maximum and the no-slip condition at the wall
-- Turbulent annotations mark the flat core produced by turbulent mixing and the steep drop to zero at the wall
+- Evaluates both profiles across the pipe, scaled so that they have the same mean velocity.
+- Marks the mean velocity, which the laminar profile crosses at $r = 0.707R$ and the turbulent one at $r = 0.758R$.
+- Plots the fraction of the flow rate carried inside radius $r$ for both.
 
 ## Mathematical Background
 
@@ -49,10 +48,10 @@ Transition from laminar to turbulent pipe flow typically occurs in the range $23
 
 ## Implementation
 
-- `laminar_profile(r, pipe_radius, max_velocity)` and `turbulent_profile(r, pipe_radius, max_velocity)` evaluate the two formulas.
-- `plot_laminar_vs_turbulent(pipe_radius, max_velocity)` builds a 1 × 2 figure with `sharex=True, sharey=True`, inverts the shared radius axis, and places the annotations on the curves. It returns the figure.
-- Constants: `PIPE_RADIUS = 1`, `MAX_VELOCITY = 2`.
-- `main(argv=None)` handles the flags.
+- `laminar_profile(r, pipe_radius, max_velocity)` and `turbulent_profile(r, pipe_radius, max_velocity)` evaluate the two formulas for either sign of $r$.
+- `MEAN_TO_MAX` holds the exact ratios $1/2$ and $49/60$ used to match the flow rates.
+- `flow_share(s, regime)` is the exact integral of $`u\,r`$ from the axis to $r = sR$, divided by the total.
+- `plot_laminar_vs_turbulent(pipe_radius, mean_velocity)` draws both panels.
 
 ## Usage
 
@@ -68,9 +67,9 @@ python main.py --no-show --output out   # save laminar_vs_turbulent_pipe.png int
 
 ## Output
 
-The left panel shows the parabola, falling steadily from $u_{\max}$ on the centreline to zero at the wall. The right panel shows the turbulent profile: still above 90% of $u_{\max}$ halfway to the wall, then dropping sharply to zero in a thin region next to it.
+On the axis the laminar flow runs at twice the mean velocity, the turbulent flow at 1.22 times. The inner half of the radius carries 44% of the laminar and 29% of the turbulent flow.
 
-![Laminar vs. turbulent pipe flow profiles](laminar_vs_turbulent_pipe.png)
+![Laminar and turbulent pipe profiles at equal flow rate](laminar_vs_turbulent_pipe.png)
 
 ## Related Notes
 

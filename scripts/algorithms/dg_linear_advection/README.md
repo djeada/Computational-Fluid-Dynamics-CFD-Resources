@@ -8,8 +8,8 @@ This script solves the 1D periodic linear advection equation $`u_t + a\,u_x = 0`
 - Computes the volume integrals exactly with Gauss quadrature and couples elements only through the upwind flux at their faces.
 - Advances in time with SSP-RK3 and $`\Delta t = 0.5\,h/((2p + 1)|a|)`$; for $p \ge 2$ the convergence study reduces $\Delta t$ further so that the third-order time error does not hide the spatial order.
 - Projects the initial data with an $L^2$ projection and measures the $L^2$ error with 12-point Gauss quadrature per element.
-- Runs a smooth wave $\sin 2\pi x$ through one period on 4 to 256 elements for each $p$, and a Gaussian plus square pulse on 20 elements for $p = 1$ and $p = 3$.
-- Offers a central flux (`flux="central"`) for comparison; the tests use it to check that it conserves the discrete energy.
+- Runs a smooth wave $\sin 2\pi x$ through one period on 4 to 256 elements for each $p$, and a Gaussian plus square pulse with 80 unknowns, as 40 elements with $p = 1$ and 20 elements with $p = 3$.
+- Follows the energy of the pulses over five periods with the upwind and with a central flux (`flux="central"`); the tests check that the central flux conserves the discrete energy.
 
 ## Mathematical Background
 
@@ -35,27 +35,32 @@ For smooth solutions the upwind DG error is $O(h^{p+1})$ in $L^2$. The upwind fl
 - `legendre_values(xi, degree)` evaluates $P_0, \dots, P_p$; `volume_matrix(degree)` integrates $S_{mn}$.
 - `DGAdvection(n_elements, degree, speed, flux)` holds the mesh and operators. Its methods are `project`, `face_flux`, `rhs`, `stable_dt`, `ssp_rk3_step`, `advance`, `evaluate`, `l2_error`, `mass` and `energy`.
 - `convergence_study(degrees, n_values)` runs the smooth-wave refinement study; `observed_orders` computes the slopes.
-- Constants `ADVECTION_SPEED`, `DOMAIN_LENGTH`, `CFL_BASE`, `DEGREES`, `N_ELEMENTS_STUDY`, `N_ELEMENTS_PLOT` and `N_QUAD` set the experiment.
+- `energy_history(flux, degree, n_elements, n_periods)` records the energy of the pulses, with a small time step so that only the losses at the faces count.
+- Constants `ADVECTION_SPEED`, `DOMAIN_LENGTH`, `CFL_BASE`, `DEGREES`, `N_ELEMENTS_STUDY`, `UNKNOWNS_PLOT` and `N_QUAD` set the experiment.
 
 ## Usage
 
 ```bash
-python main.py                          # print the error tables and show the figure
-python main.py --no-show --output .     # save dg_linear_advection.png in the current directory
+python main.py                          # print the error tables and show the figures
+python main.py --no-show --output .     # save both figures in the current directory
 ```
 
 | Flag | Meaning |
 | --- | --- |
-| `--no-show` | Do not open a plot window |
-| `--output DIR` | Create `DIR` and save the figure as a PNG |
+| `--no-show` | Do not open plot windows |
+| `--output DIR` | Create `DIR` and save the figures as PNGs |
 
 ## Output
 
-On 256 elements the $L^2$ errors after one period are $5.3 \times 10^{-2}$ ($p = 0$), $2.6 \times 10^{-5}$ ($p = 1$), $5.1 \times 10^{-8}$ ($p = 2$) and $7.7 \times 10^{-11}$ ($p = 3$), with observed orders 0.95, 2.00, 3.00 and 4.00 on the last refinement. For the pulses on 20 elements the $L^2$ error is 0.177 for $p = 1$ and 0.086 for $p = 3$; the solution ranges over $[-0.087, 1.130]$ and $[-0.097, 1.098]$ instead of $[0, 1]$, the mass changes by less than $3 \times 10^{-15}$, and the upwind flux removes 20% ($p = 1$) and 3.5% ($p = 3$) of the energy $`\|u_h\|^2`$.
+On 256 elements the $L^2$ errors after one period are $5.3 \times 10^{-2}$ ($p = 0$), $2.6 \times 10^{-5}$ ($p = 1$), $5.1 \times 10^{-8}$ ($p = 2$) and $7.7 \times 10^{-11}$ ($p = 3$), with observed orders 0.95, 2.00, 3.00 and 4.00 on the last refinement. For the pulses with 80 unknowns the $L^2$ error is 0.124 for $p = 1$ and 0.086 for $p = 3$; the solution ranges over $[-0.072, 1.075]$ and $[-0.097, 1.098]$ instead of $[0, 1]$, the mass changes by less than $3 \times 10^{-15}$, and the upwind flux removes 10% ($p = 1$) and 3.5% ($p = 3$) of the energy $`\|u_h\|^2`$.
 
-![DG solutions after one period and convergence](dg_linear_advection.png)
+![DG solutions after one period](dg_linear_advection.png)
 
-Panels (a) and (b) show the pulses after one period with each element's polynomial drawn separately, so the jumps between elements are visible. With $p = 1$ (40 unknowns) the Gaussian has lost a third of its height; with $p = 3$ (80 unknowns) it is nearly exact, but the square pulse carries oscillations of about 10% next to each discontinuity, which a slope limiter would remove. Panel (c) shows each error curve parallel to its dotted $h^{p+1}$ reference line.
+Each element's polynomial is drawn separately, so the jumps between elements are visible. With straight lines the Gaussian falls to 0.87. With cubics and the same number of unknowns it stays at 0.99, but the square pulse carries oscillations of about 10% next to each discontinuity, which a slope limiter would remove.
+
+![Convergence and energy](dg_convergence.png)
+
+On the left, the error against the number of unknowns $K(p + 1)$. On the right, the energy of the pulses for $p = 3$: the central flux keeps it, and the upwind flux removes 4.3% in five periods, half of it in the first tenth of a period.
 
 ## Related Notes
 

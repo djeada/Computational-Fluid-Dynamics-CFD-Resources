@@ -1,236 +1,196 @@
 # Airfoil Design
 
-An airfoil is the cross-section of a wing, a tail surface, a propeller or a turbine blade. Its shape decides how much lift the wing produces at a given angle of attack, how much profile drag it pays, how its pitching moment behaves, how gently it stalls and how much room it leaves for spars and fuel. This note defines the geometry of an airfoil, gives the NACA four-digit equations as a concrete parametric family, explains the pressure distribution and the forms of stall, and summarizes the design trade-offs of thickness, camber, laminar flow, Reynolds number and high-lift devices. Airfoil analysis is also the standard first test case of a CFD code: a 2D section at a few angles of attack checks the mesh, the turbulence model and the transition treatment against wind-tunnel polars.
+Saw through the wing of a light aircraft and look at the cut. It is a long drop lying on its side, round in front, sharp behind, a little more curved above than below. For a chord of 1.5 m it is perhaps 18 cm thick. This shape is an **airfoil**, and it decides how much lift the wing gives, how much drag it pays, how it behaves when asked for too much, and whether there is room inside for a spar and the fuel.
 
-## Problem Statement
+Those wishes pull in different directions. A structural engineer wants the section thick, an engineer who thinks of drag wants it thin, and a pilot wants it to stall gently. This note first draws a section from three numbers, then reads the pressure on it, and from the pressure explains what each change of shape buys and what it costs.
 
-The analysis problem is: given the section geometry (coordinates of the upper and lower surfaces on a chord $c$), the angle of attack $\alpha$, the Reynolds number $Re = Vc/\nu$ and the Mach number $M$, find the pressure distribution $C_p(x)$, the section coefficients $c_l$, $c_d$ and $c_m$, and the angle and value of $c_{l,max}$.
+## A Shape from Three Numbers
 
-The design problem is the inverse: given the operating range of $c_l$, $Re$ and $M$, a minimum thickness for structure and fuel, and limits on pitching moment and stall behaviour, find a shape that minimizes drag or maximizes $c_l/c_d$ over that range.
+In the 1930s the American NACA tested airfoils systematically and gave them numbers that can still be read as a recipe. In **NACA 2412** the first digit says that the centre line is bent upward by 2% of the chord, the second that this bend, the **camber**, is largest at 40% of the chord, and the last two that the section is 12% thick.
 
-A first estimate assumes inviscid, incompressible, two-dimensional flow, governed by Laplace's equation for the velocity potential with zero normal velocity on the surface and the Kutta condition at the trailing edge ([Potential Flow](../../../fluid_mechanics/inviscid_flow/potential_flow.md)). Thin-airfoil theory linearizes it further; panel methods solve it for the exact shape. Drag, transition and stall require the boundary layer, either through a coupled viscous–inviscid method such as XFOIL or through RANS CFD.
+![A NACA 4412 section with its chord, camber line, thickness and nose circle, and four sections of different camber and thickness](../../../../scripts/plots/airfoil_profile/airfoil_profile.png)
 
-## Airfoil Geometry
+The upper picture shows the parts on a section with more camber. The straight line from nose to tail is the **chord** $c$, the dashed one halfway between the surfaces is the **camber line**. The lower picture separates the two: camber bends a section, thickness swells it.
 
-![Annotated NACA 4412 profile and comparison of four NACA sections](../../../../scripts/plots/airfoil_profile/airfoil_profile.png)
-
-| Feature | Definition |
-| --- | --- |
-| Chord line, chord $c$ | straight line from the leading edge to the trailing edge, and its length |
-| Mean camber line $z(x)$ | locus of points midway between the upper and lower surfaces, measured normal to itself |
-| Camber $m$ | maximum distance of the camber line from the chord line, as a fraction of $c$, at station $x = pc$ |
-| Thickness $t$ | maximum distance between upper and lower surfaces, as a fraction of $c$ |
-| Leading-edge radius $r_{LE}$ | radius of the circle fitted to the nose, centred on the camber-line tangent at $x = 0$ |
-| Trailing-edge angle | angle between the upper and lower surfaces at the trailing edge |
-
-The upper panel of the figure labels these on a NACA 4412. The lower panel separates the two main shape parameters: camber (0012, 2412, 4412) bends the section without thickening it, and thickness (4412 against 4421) blunts the nose and fattens the section without changing the camber line.
-
-## NACA Four-Digit Sections
-
-The NACA four-digit family (Jacobs, Ward and Pinkerton, 1933) defines a section by a code $MPXX$: maximum camber $m = M/100$, its position $p = P/10$ and thickness $t = XX/100$. With $\xi = x/c$ the camber line is two parabolas joined at $\xi = p$,
+Measure $\xi = x/c$ along the chord, and let $m$ be the camber, $p$ its position and $t$ the thickness, all as fractions of $c$. The camber line consists of two parabolas that meet with a horizontal tangent at $\xi = p$:
 
 ```math
-\frac{z}{c} = \begin{cases} \dfrac{m}{p^2}\left(2p\xi - \xi^2\right), & 0 \le \xi < p, \\[2mm] \dfrac{m}{(1-p)^2}\left(1 - 2p + 2p\xi - \xi^2\right), & p \le \xi \le 1, \end{cases}
+\frac{z}{c} = \begin{cases} \dfrac{m}{p^2}\left(2p\xi - \xi^2\right), & \xi < p \\[2mm] \dfrac{m}{(1-p)^2}\left(1 - 2p + 2p\xi - \xi^2\right), & \xi \ge p \end{cases}
 ```
 
-and the half-thickness is
+Half the thickness is a formula fitted to good airfoils of that time,
 
 ```math
 \frac{y_t}{c} = 5t\left(0.2969\sqrt{\xi} - 0.1260\,\xi - 0.3516\,\xi^2 + 0.2843\,\xi^3 - 0.1015\,\xi^4\right)
 ```
 
-which has its maximum $t/2$ at $\xi = 0.30$, a leading-edge radius $`r_{LE} = 1.1019\,t^2c`$ and a small trailing-edge thickness of $`0.021\,t\,c`$ (0.25% of the chord for $t = 0.12$); replacing $-0.1015$ by $-0.1036$ closes the trailing edge, which panel methods prefer. The surfaces are offset from the camber line along its normal: with $\theta = \arctan(dz/dx)$,
+The square root makes the nose round, with a radius of $`1.1019\,t^2c`$. The largest thickness lies at 30% of the chord. At $\xi = 1$ a gap of $`0.021\,t\,c`$ remains; panel methods prefer the last coefficient $-0.1036$, which closes it. The thickness is laid off at right angles to the camber line, whose slope is $\tan\theta = dz/dx$:
 
 $$
-x_{u,l} = x \mp y_t\sin\theta,
-\qquad y_{u,l} = z \pm y_t\cos\theta
+x = \xi c \mp y_t\sin\theta,
+\qquad y = z \pm y_t\cos\theta
 $$
 
-Thin-airfoil theory turns the camber line directly into the zero-lift angle and the moment about the quarter chord, which is the aerodynamic centre of every thin section:
+with the upper signs for the upper surface.
+
+One point by hand, for NACA 2412 at $\xi = 0.3$. The camber line is at $z/c = 0.125 \times (0.24 - 0.09) = 0.0188$ and its slope is $0.25 \times (0.4 - 0.3) = 0.025$, so $\theta = 1.43^\circ$. The bracket gives $0.1000$ and $y_t/c = 0.0600$, half of 12%. The upper surface is at $(0.2985,\ 0.0787)$ and the lower at $(0.3015,\ -0.0412)$. A few dozen such points and a file for the milling machine is ready.
+
+## Reading a Pressure Plot
+
+How the air flows around such a section can be computed with a [panel method](../../../fluid_mechanics/inviscid_flow/potential_flow.md#walls-and-panels). The result is best shown as the **pressure coefficient**
+
+$$
+C_p = \frac{p - p_\infty}{\tfrac12\rho V_\infty^2} = 1 -
+\left(\frac{V}{V_\infty}\right)^2
+$$
+
+It is 1 where the air comes to rest and 0 where it moves at flight speed. Negative values mean faster air and suction. By tradition suction is plotted upward, so that the upper surface of the wing is the upper curve.
+
+![Pressure on the two surfaces of a NACA 2412 at four degrees, and the difference between them along the chord](../../../../scripts/algorithms/airplane_thin_airfoil_and_polar/airplane_airfoil_pressure.png)
+
+At $\alpha = 4^\circ$ the air races around the nose and reaches $C_p = -1.4$, a speed of $\sqrt{2.4} = 1.56$ times that of flight. From there the pressure rises all the way to the tail. The shaded area between the curves is the lift coefficient, 0.74. Of this area 56% lies in the first third of the chord, and four fifths of the lift come from suction on the upper side. The wing hangs from the air more than it rests on it.
+
+The dashed curve in the right panel is thin-airfoil theory, which squeezes the section onto its camber line. For such a line the lift grows as $c_l = 2\pi(\alpha - \alpha_{L0})$, and two integrals over the camber line give the **zero-lift angle** and the moment about the quarter chord. With $\xi = \frac12(1 - \cos\theta)$,
 
 ```math
 \alpha_{L0} = -\frac{1}{\pi}\int_0^\pi \frac{dz}{dx}(\cos\theta - 1)\,d\theta,
 \qquad
-c_{m,c/4} = \frac{\pi}{4}(A_2 - A_1),
-\qquad
-x = \frac{c}{2}(1 - \cos\theta)
+c_{m,c/4} = \frac{1}{2}\int_0^\pi \frac{dz}{dx}\left(\cos 2\theta - \cos\theta\right)d\theta
 ```
 
-where $`A_n = (2/\pi)\int_0^\pi (dz/dx)\cos n\theta\,d\theta`$. Integrating the NACA camber lines gives
+(This $\theta$ is a coordinate along the chord, not the slope above.) For three well-known sections:
 
-| Section | $\alpha_{L0}$ (thin airfoil) | $c_{m,c/4}$ (thin airfoil) | $c_l$ at $\alpha = 0$ |
+| Section | $\alpha_{L0}$ | $c_{m,c/4}$ | $c_l$ at $\alpha = 0$ |
 | --- | --- | --- | --- |
 | NACA 0012 | $0^\circ$ | 0 | 0 |
 | NACA 2412 | $-2.08^\circ$ | $-0.053$ | 0.23 |
 | NACA 4412 | $-4.15^\circ$ | $-0.106$ | 0.46 |
 
-Both quantities are proportional to $m$ for a fixed $p$. Doubling the camber doubles the lift at zero incidence and the nose-down moment that the tail must balance. Later families refine the idea: the five-digit sections (such as NACA 23012) move the maximum camber forward for higher $c_{l,max}$ with small moments, and the six-series sections (such as NACA $63_2$-415) shape the thickness for long runs of laminar flow.
+Both numbers are proportional to the camber. Twice the camber gives twice the lift at $\alpha = 0$ and twice the moment that tries to push the nose down. A minus sign means nose-down, and the tailplane has to hold against it. The panel method, which knows the thickness, finds a moment of $-0.060$ for the 2412 and a lift slope about 10% above $2\pi$. In a real flow the boundary layer takes most of this back.
 
-## Pressure Distribution
+## The Point That Moves and the Point That Stays
 
-The pressure coefficient
-
-$$
-C_p = \frac{p - p_\infty}{\tfrac{1}{2}\rho V_\infty^2} = 1 -
-\left(\frac{V}{V_\infty}\right)^2
-$$
-
-(the second form for incompressible flow outside the boundary layer) equals 1 at the stagnation point near the nose and is negative wherever the surface flow is faster than the free stream. It is plotted with negative values up, so that the area between the upper- and lower-surface curves is the lift.
-
-![Panel-method pressure distribution on a NACA 2412 at 4 degrees](../../../../scripts/algorithms/airplane_thin_airfoil_and_polar/airplane_airfoil_pressure.png)
-
-At $4^\circ$ the NACA 2412 has a sharp suction peak ($C_p \approx -1.4$) just behind the leading edge, followed by a long region of rising pressure (the pressure recovery) to the trailing edge. The panel solution gives $c_l = 0.74$ and $c_{m,c/4} = -0.060$, against 0.67 and $-0.053$ from thin-airfoil theory; the difference is the effect of thickness, which raises the inviscid lift slope by about $`0.77\,t/c`$. Panel (b) shows the chordwise load $\Delta C_p = C_{p,l} - C_{p,u}$, which thin-airfoil theory makes infinite at the leading edge and the round nose of the real section keeps finite.
-
-The pressure recovery is an adverse pressure gradient for the boundary layer ([Boundary Layers](../../../fluid_mechanics/viscous_flow/boundary_layers.md)). Its steepness decides where the boundary layer goes turbulent and whether it separates, so most of airfoil design is the shaping of the upper-surface pressure distribution: a high suction peak gives lift but a hard recovery; a flat-topped distribution keeps the boundary layer laminar but limits the lift range.
-
-### Centre of Pressure and Aerodynamic Centre
-
-The resultant of the pressure forces acts at the **centre of pressure** $x_{cp}$, where the moment vanishes. It moves with angle of attack:
+Where along the chord does the lift act? Call $x_{cp}$ the **centre of pressure**, the point about which the pressures have no moment. The lift there must produce the known moment about the quarter chord, $-c_l(x_{cp}/c - \frac14) = c_{m,c/4}$, so
 
 $$
-\frac{x_{cp}}{c} = \frac{1}{4} - \frac{c_{m,c/4}}{c_l}
+\frac{x_{cp}}{c} = \frac14 - \frac{c_{m,c/4}}{c_l}
 $$
 
-For a cambered section with $c_{m,c/4} < 0$, it lies behind the quarter chord and moves forward as $c_l$ increases, and runs off to infinity as $c_l \to 0$. Stability analysis therefore uses the **aerodynamic centre**, the point about which the moment does not change with $\alpha$ (the quarter chord in thin-airfoil theory, typically $0.24$–$`0.26\,c`$ in practice), together with the constant moment $c_{m,ac}$ about it ([Airplane Stability](airplane_stability.md)).
+![Suction on the upper surface at four angles of attack, and the position of the centre of pressure against the lift coefficient](../../../../scripts/algorithms/airplane_thin_airfoil_and_polar/airplane_center_of_pressure.png)
 
-## Angle of Attack and Stall
+Follow the right panel from right to left. At $c_l = 0.74$ the lift acts at 33% of the chord. At $c_l = 0.26$ it has moved to 46%, and at small lift it leaves the wing altogether through the trailing edge. Nothing dramatic happens to the airplane. A vanishing force with a finite moment simply has no sensible point of action. Whoever builds a stability calculation on the centre of pressure must chase it through every flight condition.
 
-![NACA 2412 at 0, 8 and 16 degrees angle of attack](../../../../scripts/plots/airfoil_angle_attack/airfoil_angle_attack.png)
+There is a better way. The moment about the *quarter chord* does not change with the angle of attack at all, in thin-airfoil theory exactly and in reality to within a percent or two of the chord. This fixed point is the **aerodynamic centre**. Put the lift there, add the constant moment, and the books balance at every angle. [Airplane Stability and Control](airplane_stability.md) works this way throughout.
 
-The angle of attack is measured between the free stream and the chord line. A cambered section lifts at $\alpha = 0$ ($c_l = 0.23$ for NACA 2412), and thin-airfoil theory predicts $c_l$ rising linearly through 1.11 at $8^\circ$ and 1.98 at $16^\circ$. A real NACA 2412 at a Reynolds number of a few million reaches $c_{l,max} \approx 1.6$–$`1.7`$ near $16^\circ$ and then stalls. Three forms of stall are distinguished (McCullough and Gault, 1951):
+## Why Wings Stall
 
-| Type | Typical sections | Mechanism | Character |
+The left panel of the last figure explains the rest of airfoil design. As the angle of attack grows, the suction near the nose grows much faster than the lift. From $4^\circ$ to $12^\circ$ the lift rises by a factor of 2.3, but the peak from $-1.4$ to $-8.2$. The air there should move at three times the flight speed, and a few percent of the chord later it should be slow again.
+
+For the thin [boundary layer](../../../fluid_mechanics/viscous_flow/boundary_layers.md#separation) next to the surface this is a steep hill. It has lost speed by friction and has to run against rising pressure. At some angle it cannot. The flow leaves the surface, the suction collapses, and the wing **stalls**.
+
+![A NACA 2412 at three angles to the wind with the lift coefficient of thin-airfoil theory](../../../../scripts/plots/airfoil_angle_attack/airfoil_angle_attack.png)
+
+The theory without friction knows nothing of this. For the third picture, at $16^\circ$, it promises $c_l = 1.98$. Computed with friction at a Reynolds number of 1 million, the section reaches 1.58 at $16.5^\circ$ and no more. At 200 000 it stops at 1.33, at $14.3^\circ$. A designer who trusts the straight line lands too slowly.
+
+How a section stalls matters as much as when. McCullough and Gault described three ways in 1951. On thick sections, from about 12%, the separation starts at the tail and creeps forward, and the lift bends over gently. On sections of 9 to 12% a small bubble of separated laminar flow near the nose may burst, and the lift drops at once. On very thin sections a long bubble grows from the sharp nose, early and gently, with little lift in total. A pilot likes the first kind. Wings are often twisted a little, too, so that the root stalls before the tips, where the ailerons are.
+
+## Paying for Thickness
+
+Now the quarrel between the engineers can be put into numbers. Let us compare a NACA 2408, 2412 and 2418 at a Reynolds number of 3 million, using the panel method and a boundary-layer calculation on its pressures.
+
+| Section | Drag $c_d$ at $4^\circ$ | Lowest $C_p$ at $8^\circ$ | Bending stiffness of the skins |
 | --- | --- | --- | --- |
-| Trailing-edge stall | thick, $t/c \gtrsim 0.12$ | turbulent separation starts at the trailing edge and moves forward with $\alpha$ | gradual, rounded lift peak |
-| Leading-edge stall | moderately thin, $t/c \approx 0.09$–$`0.12`$ | a short laminar separation bubble near the nose bursts | abrupt loss of lift |
-| Thin-airfoil stall | very thin, sharp nose | a long leading-edge bubble grows steadily rearwards | early, gentle, low $c_{l,max}$ |
+| 2408 | 0.0072 | $-7.0$ | 0.44 |
+| 2412 | 0.0077 | $-4.0$ | 1 |
+| 2418 | 0.0082 | $-2.8$ | 2.25 |
 
-Gradual trailing-edge stall gives the pilot warning and is preferred for general aviation; wings are also twisted (washout) or given section changes along the span so that the root stalls before the tips and the ailerons keep working.
+The stiffness is that of two thin skins a distance $t$ apart, which goes with $t^2$. (It is relative to the 2412.) Going from 12% to 18% makes the wing 2.25 times as stiff for 6% more profile drag. Going to 8% saves another 6% in drag, but the nose is so sharp that its suction peak is three quarters higher, and the section will stall early. No wonder that slow aircraft have wings of 12 to 18%.
 
-## Design Trade-offs
+The bill changes near the speed of sound. A thick section accelerates the air more, and shock waves appear on it at a lower flight speed. Airliners therefore use sections of about 10 to 12% over most of the span, swept back, and with a flat top that keeps the peak speed low.
 
-| Parameter | Increasing it gives | At the cost of |
-| --- | --- | --- |
-| Thickness $t/c$ | lighter, stiffer spar for the same strength, more fuel volume, gentler stall, higher $c_{l,max}$ up to about 12–15% | higher profile drag, lower critical Mach number |
-| Camber $m$ | lift at low $\alpha$, higher $c_{l,max}$, $c_l/c_d$ peak at higher $c_l$ | more nose-down $c_{m,ac}$ (larger tail trim load), poor inverted flight |
-| Forward camber ($p$ small) | higher $c_{l,max}$ | sharper stall |
-| Leading-edge radius | tolerance to angle-of-attack changes, gentler stall | higher suction peak and drag at high speed |
-| Favourable pressure gradient over the front (laminar sections) | laminar boundary layer to 40–60% chord and a low-drag "bucket" in the polar | narrow $c_l$ range of low drag, sensitivity to roughness, insects and rain |
-| Flat upper surface (supercritical sections) | weaker shocks at transonic speed, higher drag-divergence Mach number | strong aft camber and nose-down moment |
-
-Symmetric sections ($m = 0$) have $\alpha_{L0} = 0$ and $c_{m,ac} = 0$; they are used where the load reverses (tail surfaces, aerobatic wings, helicopter rotors in part). Most wings use moderate camber (2–4%) chosen so that the cruise $c_l$ falls near the minimum-drag point of the polar.
+Camber is chosen by the lift the wing has to give most of the time. At its design lift a section should not need a high peak at the nose. For the light aircraft with $C_L = 0.36$ in cruise, 2% is a good choice. More camber raises the largest lift but also the nose-down moment, and it makes inverted flight laborious. Aerobatic aircraft and tailplanes, which must work in both directions, have none.
 
 ## Reynolds-Number Effects
 
-At fixed $\alpha$ the inviscid flow is independent of $Re$, but the boundary layer is not ([The Reynolds Number in Flight](reynolds_number.md)):
+A model of the wing with the same section does not behave the same. The pressure plot is almost the same, but the boundary layer on a small or slow wing is thicker and stays laminar for longer, and a laminar layer cannot climb the pressure hill. Drag goes up and the largest lift goes down. Below about half a million this becomes the main concern of the designer, and there are families of thin sections made for models and sailplanes that accept a separation bubble and keep it small. [The Reynolds Number in Flight](reynolds_number.md) follows this through ten million to one.
 
-- Profile drag falls with $Re$, roughly as skin friction does, because the boundary layer becomes relatively thinner.
-- $c_{l,max}$ and the stall angle rise with $Re$, as Abbott and von Doenhoff's polars at $Re = 3$, 6 and $9 \times 10^6$ show for most NACA sections, because a thinner, more energetic turbulent boundary layer resists separation longer.
-- Below about $Re = 5 \times 10^5$ the boundary layer stays laminar past the suction peak, separates and may reattach as a turbulent layer, forming a laminar separation bubble. The bubble adds drag and makes $c_l(\alpha)$ non-linear and hysteretic; below about $5 \times 10^4$ the flow may not reattach at all. Sections for model aircraft, small UAVs and sailplane tips (Eppler, Selig, Wortmann families) are thin and shaped to control the bubble, and turbulator strips are used to trip the boundary layer.
+Laminar sections turn the same effect to use. Their thickest point lies far back, so the air accelerates over the front half and the layer there stays laminar, with much less friction. The gain is real but delicate. Insects, rain or a badly fitted panel can undo it, and it is confined to a narrow range of lift.
 
-Wind-tunnel models run at a lower $Re$ than the aircraft, so their polars must be corrected, which is one of the main uses of CFD in aircraft design.
+## A Different Airfoil for Landing
 
-## High-Lift Devices
+A wing sized for cruise is too small for landing. Instead of a second wing the airplane carries devices that change the section. A flap adds camber at the rear. If it also slides backward (a Fowler flap), it adds chord. A slot between wing and flap lets fresh air through, which starts a new thin boundary layer on the flap. A slat does the same at the nose, where it also lowers the suction peak behind it.
 
-Cruise wings are sized for low drag at high speed, which leaves too little lift for take-off and landing. High-lift devices increase camber, chord or both, and re-energize the boundary layer through slots:
+| Device | Typical gain in largest $c_l$ (Raymer) |
+| --- | --- |
+| plain or split flap | 0.9 |
+| single-slotted flap | 1.3 |
+| Fowler flap | $`1.3\,c'/c`$ |
+| double-slotted flap | $`1.6\,c'/c`$ |
+| slat | $`0.4\,c'/c`$ |
+| Krueger flap | 0.3 |
 
-| Device | How it works | Approximate $\Delta c_{l,max}$ (Raymer) |
-| --- | --- | --- |
-| Plain flap | hinged rear portion adds camber | 0.9 |
-| Split flap | lower surface plate deflected | 0.9 |
-| Single-slotted flap | slot feeds high-energy air over the flap | 1.3 |
-| Fowler flap | moves aft as it deflects, adding chord $c'$ | $`1.3\,c'/c`$ |
-| Double-slotted flap | two elements, two slots | $`1.6\,c'/c`$ |
-| Leading-edge slat | slot at the nose lowers the suction peak on the main element | $`0.4\,c'/c`$ |
-| Krueger flap | hinged panel from the lower leading edge | 0.3 |
-
-Flaps shift the lift curve up and slightly reduce the stall angle; slats extend the lift curve to higher $\alpha$. Airliners combine slats with double- or triple-slotted Fowler flaps to reach landing $C_{L,max}$ of about 2.5–3.
-
-## Key Takeaways
-
-- A section is defined by its camber line and thickness distribution; the NACA four-digit equations give both from three numbers $m$, $p$, $t$.
-- Camber sets the zero-lift angle and the nose-down moment ($-2.08^\circ$ and $-0.053$ for NACA 2412 in thin-airfoil theory); thickness raises the inviscid lift slope slightly above $2\pi$.
-- Lift comes mostly from the suction on the forward upper surface; the adverse pressure gradient behind it controls transition, separation and stall.
-- The centre of pressure moves with $c_l$; the aerodynamic centre near the quarter chord does not, which makes it the reference for stability.
-- Thickness, camber and laminar-flow shaping trade drag against $c_{l,max}$, structure, moment and robustness; Reynolds number shifts all of them.
+Here $c'$ is the chord with the device extended. The values are for the section; a wing with flaps over a part of its span gains accordingly less. Flaps move the whole lift curve up, and the stall comes at a slightly smaller angle. Slats extend the curve to larger angles. That is why airliners approach with their noses so high, and why they need both.
 
 ## Related Scripts
 
-- [NACA 4-Digit Airfoil Profile](../../../../scripts/plots/airfoil_profile/): draws an annotated NACA 4-digit airfoil profile (NACA 4412 by default) from its four-digit designation, marking the chord line, the mean camber line, the maximum camber and thickness and the leading-edge radius, and compares it with sections of different camber and thickness.
-- [Airfoil Angle of Attack](../../../../scripts/plots/airfoil_angle_attack/): draws a NACA 2412 airfoil pitched nose-up about its leading edge to several angles of attack, $0^\circ$, $8^\circ$ and $16^\circ$ by default, relative to a free stream flowing left to right.
-- [Thin-Airfoil Theory, Panel Method and Drag Polar](../../../../scripts/algorithms/airplane_thin_airfoil_and_polar/): computes the lift of a NACA 4-digit airfoil with thin-airfoil theory and with a Hess–Smith panel method, then turns the section result into a finite-wing lift curve, a parabolic drag polar and the power-required curve of a light aircraft.
+- [NACA 4-Digit Airfoil Profile](../../../../scripts/plots/airfoil_profile/): draws any four-digit section with its construction lines.
+- [Thin-Airfoil Theory, Panel Method and Drag Polar](../../../../scripts/algorithms/airplane_thin_airfoil_and_polar/): computes the pressures, moments, centre of pressure and profile drag used here.
+- [Airfoil Angle of Attack](../../../../scripts/plots/airfoil_angle_attack/): shows a section at chosen angles with the lift of thin-airfoil theory.
 
 ## Exercises
 
-**Exercise 1.** A wing uses the NACA 2412 section with a chord of 1.5 m. Find the maximum camber and where it occurs, the maximum thickness and where it occurs, and the leading-edge radius.
+**Exercise 1.** A wing with a chord of 1.5 m has the section NACA 2412. Find the largest camber and thickness in millimetres, their positions, and the nose radius.
 
 <details>
 <summary>Answer</summary>
 
-- Maximum camber: 2% of 1.5 m = 30 mm, at 40% chord, 0.60 m behind the leading edge.
-- Maximum thickness: 12% of the chord = 180 mm, at 30% chord, 0.45 m behind the leading edge.
-- Leading-edge radius: $1.1019 \times 0.12^2 \times 1.5 = 0.0238$ m = 23.8 mm.
-
-A NACA 0012 of the same chord has the same thickness and nose radius, but its camber line coincides with the chord line.
+The camber is $0.02 \times 1500 = 30$ mm, 0.60 m behind the nose. The thickness is 180 mm, 0.45 m behind the nose. The nose radius is $1.1019 \times 0.12^2 \times 1500 = 23.8$ mm. Because it goes with $t^2$, an 8% section would have only 10.6 mm.
 
 </details>
 
-**Exercise 2.** Explain why a symmetrical airfoil produces no lift at zero angle of attack. Using thin-airfoil theory, estimate the lift coefficient of a NACA 0012 and of a NACA 2412 at $4^\circ$. Why do aerobatic aircraft often use symmetrical sections?
+**Exercise 2.** Verify $\alpha_{L0}$ of NACA 2412 by carrying out the integral. The slope is $(2m/p^2)(p - \xi)$ in front of $\xi = p$ and $(2m/(1-p)^2)(p - \xi)$ behind it.
 
 <details>
 <summary>Answer</summary>
 
-At $\alpha = 0$ the upper and lower surfaces of a symmetric section are mirror images, so the pressures on them are equal and the net normal force vanishes; equivalently, the Kutta condition is satisfied with zero circulation.
-
-- NACA 0012: $c_l = 2\pi \times 0.0698 = 0.44$.
-- NACA 2412: $c_l = 2\pi \times (4 + 2.08)\pi/180 = 0.67$.
-
-A symmetrical section behaves the same inverted as upright, so the aircraft handles alike in both. A cambered section flown inverted works at a large negative angle of attack, with lower maximum lift and more drag.
-
-</details>
-
-**Exercise 3.** Verify the zero-lift angle of the NACA 2412 by evaluating the integral for $\alpha_{L0}$ analytically. Use $dz/dx = (2m/p^2)(p - \xi)$ for $\theta < \theta_p$ and $(2m/(1-p)^2)(p - \xi)$ for $\theta > \theta_p$, with $\xi = (1 - \cos\theta)/2$ and $\cos\theta_p = 1 - 2p$.
-
-<details>
-<summary>Answer</summary>
-
-With $p - \xi = p - \tfrac{1}{2} + \tfrac{1}{2}\cos\theta$, each piece is a combination of $`\int(\cos\theta - 1)\,d\theta`$ and $`\int\cos\theta(\cos\theta - 1)\,d\theta`$, both elementary. For $m = 0.02$, $p = 0.4$: $\theta_p = \arccos(0.2) = 1.3694$ rad, and
+With $\xi = \frac12(1 - \cos\theta)$ we have $p - \xi = p - \frac12 + \frac12\cos\theta$, and the parabolas meet at $\cos\theta_p = 1 - 2p = 0.2$, $\theta_p = 1.3694$. The integrals needed are elementary:
 
 ```math
-\int_0^{\theta_p} = \frac{2m}{p^2}\left[(p - \tfrac12)(\sin\theta_p - \theta_p) + \tfrac12\left(\tfrac{\theta_p}{2} + \tfrac{\sin 2\theta_p}{4} - \sin\theta_p\right)\right] = -0.01490
+\int_0^{\theta_p}\!\! = \frac{2m}{p^2}\left[(p - \tfrac12)(\sin\theta_p - \theta_p) + \tfrac12\left(\tfrac{\theta_p}{2} + \tfrac{\sin 2\theta_p}{4} - \sin\theta_p\right)\right] = -0.01490
 ```
 
 ```math
-\int_{\theta_p}^{\pi} = \frac{2m}{(1-p)^2}\left[(p - \tfrac12)\left(-\pi - \sin\theta_p + \theta_p\right) + \tfrac12\left(\tfrac{\pi - \theta_p}{2} - \tfrac{\sin 2\theta_p}{4} + \sin\theta_p\right)\right] = 0.12879
+\int_{\theta_p}^{\pi}\!\! = \frac{2m}{(1-p)^2}\left[(p - \tfrac12)\left(\theta_p - \pi - \sin\theta_p\right) + \tfrac12\left(\tfrac{\pi - \theta_p}{2} - \tfrac{\sin 2\theta_p}{4} + \sin\theta_p\right)\right] = 0.12879
 ```
 
-so $\alpha_{L0} = -(1/\pi)(0.11390) = -0.03625$ rad $= -2.08^\circ$. The negative zero-lift angle means the section must be pitched nose-down by 2.08° to stop lifting.
+So $\alpha_{L0} = -0.11390/\pi = -0.03625$ rad $= -2.08^\circ$. Almost all of it comes from behind the point of greatest camber. That is why a small flap at the trailing edge is so effective.
 
 </details>
 
-**Exercise 4.** A wing has aspect ratio $AR = 8$ and span efficiency $e = 0.80$ and flies at $C_L = 0.5$. Winglets raise the effective $e$ to 0.85. Using $C_{D_i} = C_L^2/(\pi e AR)$, find the induced drag coefficient before and after, and the percentage reduction.
+**Exercise 3.** Estimate $c_l$ of NACA 0012 and NACA 2412 at $4^\circ$ from thin-airfoil theory. At which angle does an inverted 2412 give the same lift upward as an upright one at $4^\circ$?
 
 <details>
 <summary>Answer</summary>
 
-- Before: $C_{D_i} = 0.25/(\pi \times 0.80 \times 8) = 0.0124$.
-- After: $C_{D_i} = 0.25/(\pi \times 0.85 \times 8) = 0.0117$.
-
-The reduction is $`1 - 0.80/0.85 = 5.9\%`$ of the induced drag. Winglets act much like a modest increase in span, but they add weight and bending moment at the wing root, so the net benefit has to be checked against a simple span extension.
+$c_l = 2\pi \times 0.0698 = 0.44$ for the 0012 and $2\pi \times 6.08^\circ \times \pi/180^\circ = 0.67$ for the 2412. Inverted, the camber works against the lift, and the angle must be $6.08 + 2.08 = 8.2^\circ$. The 0012 needs $6.1^\circ$ either way up.
 
 </details>
 
-**Exercise 5.** For a cambered airfoil with $c_{m,ac} = -0.05$ about the quarter chord, find the centre of pressure at $c_l = 0.5$ and $c_l = 1.0$. Then explain why stability analyses do not use the centre of pressure as the point of action of lift.
+**Exercise 4.** For a section with $c_{m,c/4} = -0.05$, find the centre of pressure at $c_l = 1.0$, 0.5 and 0.05. What does the last result mean?
 
 <details>
 <summary>Answer</summary>
 
-$x_{cp}/c = 0.25 - c_{m,ac}/c_l$:
+$x_{cp}/c = 0.25 + 0.05/c_l$ gives 0.30, 0.35 and 1.25. The last point lies behind the trailing edge. There is no air pressing at that place. A small lift near the quarter chord together with a nose-down moment is equivalent to the same small lift acting further back.
 
-- At $c_l = 0.5$: $x_{cp}/c = 0.25 + 0.10 = 0.35$.
-- At $c_l = 1.0$: $x_{cp}/c = 0.25 + 0.05 = 0.30$.
+</details>
 
-The centre of pressure moves forward as lift increases and goes to infinity as $c_l \to 0$, so a moment balance written about it would need a different point at each flight condition. Writing the lift at the fixed aerodynamic centre plus a constant moment $c_{m,ac}$ is exactly equivalent and keeps the coefficients constant.
+**Exercise 5.** At $12^\circ$ the panel method finds $C_p = -8.2$ at the nose of the 2412. The aircraft flies at 55 m/s, and the speed of sound is 340 m/s. How fast is the air there, and can the flow still be treated as incompressible?
+
+<details>
+<summary>Answer</summary>
+
+$V = 55\sqrt{1 + 8.2} = 167$ m/s, a Mach number of 0.49. The usual limit is 0.3, so the density changes noticeably in a small region at the nose, although the airplane itself flies at Mach 0.16. (At $12^\circ$ and 55 m/s this aircraft would also be pulling a load factor of about 3.)
 
 </details>
 

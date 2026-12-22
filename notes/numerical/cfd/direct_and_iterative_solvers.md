@@ -1,273 +1,173 @@
 # Direct and Iterative Solvers
 
-Every implicit time step, every outer iteration of a steady solver and every Newton step ends in a linear system $A\boldsymbol{\phi} = \mathbf{b}$ with one unknown per cell and variable. Solving these systems usually takes most of the run time of a CFD code. This note describes the structure of the matrices that discretization produces, direct elimination including the Thomas algorithm, the classical stationary iterations, Krylov methods and preconditioning, and multigrid, and ends with a guide to choosing a solver.
+The method taught in school for solving linear equations, eliminating one unknown after the other, is exact, reliable and more than two thousand years old. Give it the pressure equation of a flow with ten million cells and it will ask for several terabytes of memory. CFD codes solve this equation many times per time step on ordinary computers, and they do it by guessing.
 
-How the nonlinear equations are reduced to linear ones is covered in [Dealing with Nonlinearity](dealing_with_nonlinearity.md), and how to judge when an iteration has converged in [Iterative Convergence](iterative_convergence.md).
+Guessing and improving sounds inferior to an exact method. This note explains why it wins, why the simplest way of improving a guess becomes hopeless on fine grids, and how one good idea, treating slow errors on a coarse grid, makes the cost proportional to the number of cells. How the nonlinear flow equations turn into linear ones in the first place is the subject of [Dealing with Nonlinearity](./dealing_with_nonlinearity.md).
 
-## Problem Statement
+## What the Matrix Looks Like
 
-Given a sparse matrix $A \in \mathbb{R}^{N \times N}$ and a right-hand side $\mathbf{b}$ from a finite-difference, finite-volume or finite-element discretization, find $\boldsymbol{\phi}$ such that
+Each discrete equation links a cell to its neighbours. For diffusion or pressure on a square grid with spacing $h$, the equation $-\nabla^2\varphi = f$ becomes
 
 $$
-A\boldsymbol{\phi} = \mathbf{b}
+4\varphi_P - \varphi_N - \varphi_S - \varphi_E - \varphi_W = h^2f_P
 $$
 
-to a prescribed accuracy, usually a relative residual $`\|\mathbf{b} - A\boldsymbol{\phi}\|/\|\mathbf{b}\| \le \varepsilon`$. Inside a nonlinear iteration $\varepsilon$ is moderate ($10^{-1}$ to $10^{-3}$), because the matrix changes at the next outer iteration anyway; for a pressure equation in a time-accurate projection method it is tight ($10^{-6}$ or below), because the error goes directly into the divergence of the velocity.
+Write all of them as $A\boldsymbol\varphi = \mathbf{b}$. With a million cells, $A$ has a million rows with five entries each. Everything else is zero, and storing only the entries that are not is the first rule of the trade.
 
-What makes the problem hard:
+The neighbours to the left and right are next to $P$ in the numbering. Those above and below are a whole grid row away. On an $n\times n$ grid the entries therefore reach out to a distance $b = n$ from the diagonal, the **bandwidth**. In three dimensions it is $n^2$.
 
-- $N$ ranges from $10^5$ to $10^9$, so dense methods are out of the question and even sparse direct methods run out of memory in 3D.
-- The condition number of discretized elliptic operators grows like $h^{-2}$, which slows most iterative methods as the mesh is refined.
-- Convection makes $A$ nonsymmetric; pure Neumann conditions on a pressure equation make it singular.
-- The solver must run in parallel on distributed memory, which rules out inherently sequential algorithms.
+What else matters is whether the matrix is **symmetric** and **positive definite**, as it is for diffusion and pressure, or not symmetric, as it is once convection is present. In the first case better methods exist.
 
-## Sparse Matrices from Discretization
+## Elimination, and What It Leaves Behind
 
-For the 1D Poisson equation $-\phi'' = f$ with Dirichlet ends, central differences give a tridiagonal matrix:
+If each unknown has only two neighbours, elimination is unbeatable. Take
 
 ```math
-\frac{1}{h^2}\begin{bmatrix}
-2 & -1 & & & \\
--1 & 2 & -1 & & \\
- & \ddots & \ddots & \ddots & \\
- & & -1 & 2 & -1 \\
- & & & -1 & 2
-\end{bmatrix}
-\begin{bmatrix} \phi_1 \\ \phi_2 \\ \vdots \\ \phi_{n-1} \\ \phi_n \end{bmatrix}
-=
-\begin{bmatrix} f_1 + \phi_0/h^2 \\ f_2 \\ \vdots \\ f_{n-1} \\ f_n + \phi_{n+1}/h^2 \end{bmatrix}
+\begin{bmatrix} 4 & -1 & 0 \\ -1 & 4 & -1 \\ 0 & -1 & 4 \end{bmatrix}
+\begin{bmatrix} \varphi_1 \\ \varphi_2 \\ \varphi_3 \end{bmatrix} =
+\begin{bmatrix} 2 \\ 4 \\ 10 \end{bmatrix}
 ```
 
-In 2D the five-point stencil on an $n \times n$ grid, numbered row by row, gives a block-tridiagonal matrix $A = (T \otimes I + I \otimes T)/h^2$ with $T = \mathrm{tridiag}(-1, 2, -1)$. Each row has five nonzeros, but the outer diagonals are $n$ positions away from the main diagonal: the **bandwidth** is $n = \sqrt{N}$. In 3D the seven-point stencil has bandwidth $n^2 = N^{2/3}$. On unstructured finite-volume meshes, row $P$ has one entry for the cell and one per face neighbour, and the bandwidth depends on the cell numbering (reverse Cuthill–McKee reordering reduces it).
+The first equation gives $\varphi_1 = 0.5 + 0.25\varphi_2$. Insert it into the second: $3.75\varphi_2 = 4.5 + \varphi_3$, so $\varphi_2 = 1.2 + 0.2667\varphi_3$. Insert that into the third: $3.7333\varphi_3 = 11.2$, so $\varphi_3 = 3$. Going back, $\varphi_2 = 2$ and $\varphi_1 = 1$.
 
-The properties that decide which solver works:
+One pass forward and one back, about eight operations per unknown. This is the **Thomas algorithm** for tridiagonal matrices. In general, with entries $a_i$, $d_i$, $c_i$ below, on and above the diagonal, the forward pass computes
 
-| Source of the matrix | Symmetric | Definite | Typical structure |
-| --- | --- | --- | --- |
-| Diffusion, pressure Poisson or pressure correction | yes | positive (semi-definite with pure Neumann conditions) | M-matrix, diagonally dominant |
-| Convection–diffusion with upwind convection | no | eigenvalues with positive real part | diagonally dominant M-matrix |
-| Convection–diffusion with central convection at high cell Péclet number | no | indefinite symmetric part possible | not diagonally dominant |
-| Newton Jacobian of the coupled Navier–Stokes equations | no | indefinite (saddle point for incompressible flow) | block structure, ill-conditioned |
+```math
+c'_i = \frac{c_i}{d_i - a_ic'_{i-1}},
+\qquad b'_i = \frac{b_i - a_ib'_{i-1}}{d_i - a_ic'_{i-1}}
+```
 
-For the model Poisson problem the eigenvalues are known exactly, and the condition number is
+and the backward pass $`\varphi_i = b'_i - c'_i\varphi_{i+1}`$. It needs no reordering of equations if the diagonal entry of each row is at least as large as the others together, which diffusion and upwind convection guarantee.
 
-$$
-\kappa(A) = \frac{\lambda_{\max}}{\lambda_{\min}} = \cot^2 \frac{\pi h}{2} \approx
-\frac{4}{\pi^2h^2}
-$$
+In two dimensions something unpleasant happens. Eliminate the unknown $P$ from the five-point equations. Its equation expresses $\varphi_P$ by its four neighbours, and each of the four now contains the other three. Cells that had nothing to do with each other have become coupled. New nonzero entries appear in the matrix. This is **fill-in**.
 
-in both 1D and 2D: halving the mesh spacing multiplies $\kappa$ by four.
+![Nonzero entries of a five-point matrix, of its factors, and of its factors after reordering](../../../scripts/algorithms/iterative_linear_solvers/matrix_fill_in.png)
 
-Matrices are stored in compressed sparse row (CSR) format or, in finite-volume codes, as one coefficient per face plus a diagonal (the $a_P$, $a_{nb}$ form of Patankar). Memory and work are then proportional to the number of nonzeros, $O(N)$.
+The matrix on the left belongs to a small grid of $15\times15$ cells and has 1065 entries. Elimination turns it into two triangular **factors**, $A = LU$. With row-by-row numbering (centre) nearly the whole band has filled up, 6553 entries. A cleverer order of elimination (right) halves that.
 
-## Direct Methods
+For a small grid this is no problem. But the filled band has about $n^2\times2n$ entries, while the matrix has $5n^2$, so the ratio grows with the grid. At $127\times127$ the script finds 80,137 entries in the matrix and 4.1 million in the factors, or 0.64 million after reordering. The work grows even faster, as $Nb^2$ for $N$ unknowns:
 
-### Gaussian Elimination and LU Factorization
-
-Gaussian elimination factorizes $A = LU$ with $L$ unit lower triangular and $U$ upper triangular, after which $L\mathbf{y} = \mathbf{b}$ and $U\boldsymbol{\phi} = \mathbf{y}$ are solved by forward and back substitution. For a dense matrix the factorization costs about $\tfrac{2}{3}N^3$ floating-point operations and the substitutions $2N^2$. Partial pivoting is needed for general matrices; for symmetric positive-definite or diagonally dominant matrices the factorization is stable without it (Cholesky, $A = LL^T$, at half the cost).
-
-For a banded matrix with half-bandwidth $b$, elimination does not create nonzeros outside the band, so the cost is $O(Nb^2)$ and the storage $O(Nb)$. Inside the band, however, the zeros between the diagonals fill in: the factors of the 2D five-point matrix are dense within the band. This **fill-in** is what limits direct methods:
-
-| Grid | $N$ | Bandwidth $b$ | Banded LU work $O(Nb^2)$ | Storage $O(Nb)$ |
+| Grid | Unknowns $N$ | Bandwidth | Entries of the factors | Work |
 | --- | --- | --- | --- | --- |
-| 1D, $n$ points | $n$ | 1 | $O(N)$ | $O(N)$ |
-| 2D, $n \times n$ | $n^2$ | $n$ | $O(N^2)$ | $O(N^{3/2})$ |
-| 3D, $n \times n \times n$ | $n^3$ | $n^2$ | $O(N^{7/3})$ | $O(N^{5/3})$ |
+| Line | $n$ | 1 | $N$ | $N$ |
+| Square | $n^2$ | $n$ | $N^{3/2}$ | $N^2$ |
+| Cube | $n^3$ | $n^2$ | $N^{5/3}$ | $N^{7/3}$ |
 
-Reordering with nested dissection reduces the 2D cost to $O(N^{3/2})$ work and $O(N\log N)$ storage, and the 3D cost to $O(N^2)$ work and $O(N^{4/3})$ storage (George, 1973). Modern sparse direct solvers (multifrontal and supernodal) are robust and fast for 2D problems and moderate 3D problems, and they are the method of choice when many right-hand sides share one matrix. For large 3D CFD problems the memory requirement rules them out, except on small subproblems such as coarse multigrid levels.
+A cube of $10^7$ cells has a bandwidth of 46,000. One factor contains $4.6\times10^{11}$ numbers, 3.7 terabytes. The best orderings (George, 1973) reduce the storage in three dimensions to order $N^{4/3}$ and the work to $N^2$, which moves the limit but does not remove it. Direct solvers are excellent for two-dimensional problems and for moderate three-dimensional ones, especially if many right-hand sides share one matrix.
 
-### Thomas Algorithm
+## Improving a Guess
 
-A tridiagonal system $a_i\phi_{i-1} + d_i\phi_i + c_i\phi_{i+1} = b_i$, $i = 1, \dots, n$ (with $a_1 = c_n = 0$) has no fill-in, and Gaussian elimination reduces to the Thomas algorithm, also called TDMA:
+Now forget about being exact. Start with zeros and let each cell correct its own value so that its own equation holds, using whatever its neighbours have at the moment. For the system above:
 
-1. Forward sweep: set $c'_1 = c_1/d_1$ and $b'_1 = b_1/d_1$, then for $i = 2, \dots, n$
+|  | $\varphi_1$ | $\varphi_2$ | $\varphi_3$ |
+| --- | --: | --: | --: |
+| Start | 0 | 0 | 0 |
+| Jacobi, 1st pass | 0.5 | 1 | 2.5 |
+| Jacobi, 2nd pass | 0.75 | 1.75 | 2.75 |
+| Gauss–Seidel, 1st pass | 0.5 | 1.125 | 2.7813 |
+| Gauss–Seidel, 2nd pass | 0.7813 | 1.8906 | 2.9727 |
+| Exact | 1 | 2 | 3 |
 
-   ```math
-   m_i = d_i - a_i c'_{i-1}, \qquad c'_i = \frac{c_i}{m_i}, \qquad b'_i = \frac{b_i - a_i b'_{i-1}}{m_i}
-   ```
+**Jacobi's method** uses the values of the previous pass throughout. **Gauss–Seidel** uses each new value as soon as it is known. Neither touches a zero of the matrix, so there is no fill-in and hardly any memory.
 
-2. Back substitution: $\phi_n = b'_n$, then for $i = n-1, \dots, 1$
-
-   ```math
-   \phi_i = b'_i - c'_i\,\phi_{i+1}
-   ```
-
-The cost is about $8n$ operations, and the algorithm is stable without pivoting when the matrix is diagonally dominant ($|d_i| \ge |a_i| + |c_i|$), as discretized diffusion and upwind convection matrices are.
-
-As a worked example, take $A = \mathrm{tridiag}(-1, 4, -1)$ with $n = 3$ and $\mathbf{b} = (2, 4, 10)$. The forward sweep gives $c'_1 = -0.25$, $b'_1 = 0.5$; $m_2 = 4 - 0.25 = 3.75$, $c'_2 = -0.2667$, $b'_2 = 4.5/3.75 = 1.2$; $m_3 = 4 - 0.2667 = 3.7333$, $b'_3 = 11.2/3.7333 = 3$. Back substitution gives $\phi_3 = 3$, $\phi_2 = 1.2 + 0.2667 \times 3 = 2$ and $\phi_1 = 0.5 + 0.25 \times 2 = 1$.
-
-Finite-volume codes use TDMA along grid lines inside line-by-line iterations (Patankar, 1980): each sweep solves the tridiagonal systems of all lines in one direction with the off-line neighbours taken from the latest iterate, alternating directions. In multidimensional ADI time stepping each half-step is a set of tridiagonal solves.
-
-## Stationary Iterative Methods
-
-### Splitting and Convergence
-
-Write $A = M - N$ with $M$ easy to invert. The iteration
+How quickly does the error disappear? Each pass multiplies the vector of errors by a fixed matrix $G$. After many passes only the slowest component is left, and it shrinks by a factor $\rho$ per pass, the **spectral radius** of $G$. To gain $m$ decimal digits takes
 
 $$
-M\boldsymbol{\phi}^{k+1} = N\boldsymbol{\phi}^k + \mathbf{b}
-\qquad \Longleftrightarrow
-\qquad \boldsymbol{\phi}^{k+1} = \boldsymbol{\phi}^k + M^{-1}\mathbf{r}^k, \quad
-\mathbf{r}^k = \mathbf{b} - A\boldsymbol{\phi}^k
+k \approx \frac{m\ln10}{-\ln\rho}
 $$
 
-has the exact solution as a fixed point, and its error $\mathbf{e}^k = \boldsymbol{\phi} - \boldsymbol{\phi}^k$ obeys
+passes. In the small example $\rho = 0.35$ for Jacobi and $0.125$ for Gauss–Seidel, and a few passes suffice. For the pressure equation on a grid with spacing $h$ in a unit square (Young, 1954)
+
+$$
+\rho_{Jacobi} = \cos\pi h \approx 1 - \tfrac12\pi^2h^2,
+\qquad \rho_{GS} = \cos^2\pi h
+$$
+
+On $127\times127$ cells $\rho_{Jacobi} = 0.99970$. Eight digits take more than 60,000 passes by this formula. Halving $h$ makes it four times as many, on four times as many cells.
+
+The cause can be understood without matrices. In one pass a cell hears only from its neighbours. News from the wall travels one cell per pass and is watered down on the way, like a rumour. This is diffusion, and diffusion across $n$ cells takes of order $n^2$ steps.
+
+**Over-relaxation** (SOR) helps. If each correction is enlarged by a factor $\omega$ between 1 and 2, and $\omega$ is chosen well, the number of passes grows only like $n$. The best value here is $\omega = 2/(1 + \sin\pi h)$, 1.91 for 63 cells per side. For less regular problems it is not known in advance.
+
+## Choosing the Direction of the Next Step
+
+Relaxation corrects each cell in isolation. One can also take a step for all cells together. After a pass, the **residual** $\mathbf{r} = \mathbf{b} - A\boldsymbol\varphi$ tells how badly each equation is violated. Go in that direction, but how far? And how to avoid undoing the previous step?
+
+For symmetric positive definite matrices the **conjugate gradient method** (CG; Hestenes and Stiefel, 1952) answers both questions. It keeps a search direction $\mathbf{p}$, and in each iteration
 
 ```math
-\mathbf{e}^{k+1} = G\,\mathbf{e}^k,
-\qquad G = M^{-1}N = I - M^{-1}A
+\alpha = \frac{\mathbf{r}^T\mathbf{r}}{\mathbf{p}^TA\mathbf{p}},
+\qquad \boldsymbol\varphi \leftarrow \boldsymbol\varphi + \alpha\mathbf{p},
+\qquad \mathbf{r}' = \mathbf{r} - \alpha A\mathbf{p},
+\qquad \mathbf{p} \leftarrow \mathbf{r}' + \frac{\mathbf{r}'^T\mathbf{r}'}{\mathbf{r}^T\mathbf{r}}\mathbf{p}
 ```
 
-The iteration converges for every initial guess if and only if the spectral radius $\rho(G) = \max_j|\lambda_j(G)| < 1$. Asymptotically the error is multiplied by $\rho$ per iteration, so reducing it by a factor $10^{-m}$ takes
+The step length $\alpha$ is the best possible in the direction $\mathbf{p}$. The last term turns the new direction so that all earlier progress is kept. After $k$ iterations the error is the smallest that can be had by combining $\mathbf{r}, A\mathbf{r}, A^2\mathbf{r}, \dots$ up to $k$ terms, a set of vectors called a **Krylov space**. The matrix is used only to multiply a vector.
+
+The number of iterations is governed by the **condition number** $\kappa$, the ratio of the largest to the smallest eigenvalue. For the pressure equation $\kappa \approx 4/(\pi h)^2$. The error falls at least as fast as
 
 $$
-k \approx \frac{m\ln 10}{-\ln\rho(G)}
+2\left(\frac{\sqrt\kappa - 1}{\sqrt\kappa + 1}\right)^k
 $$
 
-iterations. With $A = D - L - U$ (diagonal, strictly lower and strictly upper parts with the signs reversed), the classical methods are:
+which gives an iteration count proportional to $\sqrt\kappa$, that is to $n$. This equals the best SOR, and there is no parameter to tune.
 
-| Method | $M$ | Component form |
-| --- | --- | --- |
-| Jacobi | $D$ | $`\phi_i^{k+1} = \left(b_i - \sum_{j \ne i} a_{ij}\phi_j^k\right)/a_{ii}`$ |
-| Gauss–Seidel | $D - L$ | $`\phi_i^{k+1} = \left(b_i - \sum_{j < i} a_{ij}\phi_j^{k+1} - \sum_{j > i} a_{ij}\phi_j^k\right)/a_{ii}`$ |
-| SOR | $D/\omega - L$ | $`\phi_i^{k+1} = (1 - \omega)\phi_i^k + \omega\,\phi_i^{\mathrm{GS}}`$, with $\phi_i^{\mathrm{GS}}$ the Gauss–Seidel value |
+With convection the matrix is not symmetric and the short recursion no longer exists. **GMRES** (Saad and Schultz, 1986) keeps all previous directions and finds the smallest residual among them. Since this takes more and more memory, it is restarted every 20 to 100 iterations. **BiCGStab** (van der Vorst, 1992) gets by with little memory and accepts a bumpy convergence.
 
-Jacobi and Gauss–Seidel converge for strictly diagonally dominant matrices and Gauss–Seidel for all symmetric positive-definite ones. SOR converges for symmetric positive-definite matrices when $0 < \omega < 2$.
+All of them become much faster with a **preconditioner** $P$, a rough approximation of $A$ that is easy to solve. One applies the method to $P^{-1}A\boldsymbol\varphi = P^{-1}\mathbf{b}$, whose condition number is smaller. The diagonal of $A$ is the simplest choice and repairs bad scaling. An **incomplete factorization** (ILU) performs elimination but throws away all fill-in; it typically reduces the count several times over, though it still grows with $n$. The best preconditioner for pressure is the method of the next section.
 
-### The Model Poisson Problem
+## Multigrid: Let the Coarse Grid Do It
 
-For the five-point Poisson matrix with $h = 1/(n+1)$ the spectral radii are known (Young, 1954):
+Look again at relaxation, but at the shape of the error and not only its size.
 
-```math
-\rho_J = \cos\pi h \approx 1 - \frac{\pi^2h^2}{2}, \qquad
-\rho_{GS} = \rho_J^2 = \cos^2\pi h, \qquad
-\omega_{\mathrm{opt}} = \frac{2}{1 + \sin\pi h}, \qquad
-\rho_{\mathrm{SOR}} = \omega_{\mathrm{opt}} - 1 \approx 1 - 2\pi h
-```
+![An error with two wavelengths under weighted Jacobi, and the damping factor of every mode](../../../scripts/algorithms/iterative_linear_solvers/multigrid_smoothing.png)
 
-To reduce the error by $10^{-8}$, Jacobi needs about $3.7/h^2$ iterations, Gauss–Seidel half as many, and optimal SOR about $2.9/h$. Each refinement of the grid by a factor two multiplies the Jacobi and Gauss–Seidel count by four and the SOR count by two.
+The initial error is the sum of a long wave and a short one. After a single pass the short wave is nearly gone. After ten passes the long wave is almost untouched. Relaxation is a very good smoother and a very poor solver.
 
-The reason is visible in the error modes. The eigenvector $\sin(p\pi x)\sin(q\pi y)$ of the Jacobi iteration has the eigenvalue $\tfrac{1}{2}(\cos p\pi h + \cos q\pi h)$, which is close to 1 for smooth modes ($p, q$ small) and small for oscillatory ones. Jacobi and Gauss–Seidel remove local, oscillatory error in a few sweeps and then crawl, because each sweep only moves information one cell. That observation is the starting point of multigrid.
+The right panel shows the factor per pass for all wavelengths. The version used here goes only $\omega = 2/3$ of Jacobi's way. All waves in the shaded half are reduced to a third or less in each pass. Plain Jacobi (red) lacks this property; it leaves the shortest wave as it is, with the sign reversed.
 
-## Krylov Subspace Methods
+Now comes the idea. After a few passes the remaining error is smooth, and a smooth function does not need a fine grid. Transfer the problem for the error to a grid with twice the spacing. There, waves look shorter in terms of cells, and half of those that were slow are now fast. In addition a pass costs a quarter of the work in two dimensions, an eighth in three.
 
-Krylov methods build the iterate from the space
+**Three unknowns by hand.** Take $-\varphi'' = f$ on four intervals with $\varphi = 0$ at both ends and $h^2f = 1$. The equations are $-\varphi_{i-1} + 2\varphi_i - \varphi_{i+1} = 1$, with the solution $(1.5,\ 2,\ 1.5)$.
 
-```math
-\mathcal{K}_k(A, \mathbf{r}^0) = \mathrm{span}\left\{\mathbf{r}^0, A\mathbf{r}^0,
-A^2\mathbf{r}^0, \dots, A^{k-1}\mathbf{r}^0\right\}
-```
+1. *Smooth.* One pass of weighted Jacobi from zero, $\varphi_i \leftarrow \varphi_i + \tfrac23\cdot\tfrac12r_i$, gives $(\tfrac13, \tfrac13, \tfrac13)$.
+2. *Residual.* What is left of each equation: $(\tfrac23, 1, \tfrac23)$.
+3. *Go to the coarse grid.* It has one unknown, in the middle. Its right-hand side is a weighted mean of the residuals, $\tfrac14\cdot\tfrac23 + \tfrac12\cdot1 + \tfrac14\cdot\tfrac23 = \tfrac56$.
+4. *Solve there.* With twice the spacing the equation is $2e = 4\times\tfrac56$, so $e = \tfrac53$.
+5. *Come back.* The middle point receives $\tfrac53$, its neighbours by interpolation half of it, $\tfrac56$. The new solution is $(1.167,\ 2,\ 1.167)$.
 
-and pick, at each step, the best approximation in $\boldsymbol{\phi}^0 + \mathcal{K}_k$ in some norm. They need only matrix–vector products and inner products, so they work with any sparse format and parallelize well.
+The middle is exact, and the largest error has fallen from 2 to 0.33. Three passes of weighted Jacobi alone would have given $(0.741,\ 0.926,\ 0.741)$ and an error of 1.07.
 
-### Conjugate Gradients
+On a real grid step 4 is not solved but treated by the same recipe, on a still coarser grid, and so on down to a few cells. The path down and up again is called a **V-cycle**. All coarse grids together cost only $\tfrac14 + \tfrac1{16} + \dots = \tfrac13$ of the finest one.
 
-For symmetric positive-definite $A$, the conjugate gradient method (Hestenes and Stiefel, 1952) minimises the energy norm $`\|\mathbf{e}\|_A = \sqrt{\mathbf{e}^TA\mathbf{e}}`$ over $\boldsymbol{\phi}^0 + \mathcal{K}_k$ with short recurrences:
+![Residual histories on 63 × 63 unknowns, and iteration counts on four grids](../../../scripts/algorithms/iterative_linear_solvers/iterative_linear_solvers.png)
 
-1. $\mathbf{r}^0 = \mathbf{b} - A\boldsymbol{\phi}^0$, $\mathbf{p}^0 = \mathbf{r}^0$.
+The figure and the table compare the methods for a random source term. All runs stop when the residual has fallen by $10^{-8}$.
 
-2. For $k = 0, 1, \dots$ until $`\|\mathbf{r}^{k+1}\| \le \varepsilon\|\mathbf{b}\|`$:
-
-   ```math
-   \alpha_k = \frac{\mathbf{r}^{k\,T}\mathbf{r}^k}{\mathbf{p}^{k\,T}A\mathbf{p}^k},\quad
-   \boldsymbol{\phi}^{k+1} = \boldsymbol{\phi}^k + \alpha_k\mathbf{p}^k,\quad
-   \mathbf{r}^{k+1} = \mathbf{r}^k - \alpha_k A\mathbf{p}^k,\quad
-   \beta_k = \frac{\mathbf{r}^{k+1\,T}\mathbf{r}^{k+1}}{\mathbf{r}^{k\,T}\mathbf{r}^k},\quad
-   \mathbf{p}^{k+1} = \mathbf{r}^{k+1} + \beta_k\mathbf{p}^k
-   ```
-
-Each iteration costs one matrix–vector product, two inner products and three vector updates. The error satisfies
-
-```math
-\|\mathbf{e}^k\|_A \le
-2\left(\frac{\sqrt{\kappa} - 1}{\sqrt{\kappa} + 1}\right)^k\|\mathbf{e}^0\|_A
-```
-
-so about $`\tfrac{1}{2}\sqrt{\kappa}\,\ln(2/\varepsilon)`$ iterations reduce the error by $\varepsilon$. For the Poisson problem $\sqrt{\kappa} \propto 1/h$, the same growth as optimal SOR, but without a parameter to tune; with a good preconditioner the count drops much further.
-
-### Nonsymmetric Systems: GMRES and BiCGStab
-
-GMRES (Saad and Schultz, 1986) minimises $`\|\mathbf{r}^k\|_2`$ over $\boldsymbol{\phi}^0 + \mathcal{K}_k$. The residual decreases monotonically, and in exact arithmetic it terminates in at most $N$ steps, but it has to store an orthonormal basis of the Krylov space, so memory and work grow with $k$. In practice it is restarted every $m$ iterations, GMRES($m$), with $m$ between 20 and 100, at the price of possible stagnation. It is the usual inner solver of Newton–Krylov methods.
-
-BiCGStab (van der Vorst, 1992) uses short recurrences with two matrix–vector products per iteration and fixed memory. Its residual history is irregular and it can break down, but it is often faster than restarted GMRES on convection–diffusion matrices and is widely used in segregated finite-volume codes for the momentum and transport equations.
-
-## Preconditioning
-
-A preconditioner $P \approx A$ that is cheap to apply transforms the system into one with a smaller condition number or more clustered eigenvalues, for example $P^{-1}A\boldsymbol{\phi} = P^{-1}\mathbf{b}$. The Krylov method then needs only products with $A$ and solves with $P$. Common choices:
-
-| Preconditioner | Construction | Effect |
-| --- | --- | --- |
-| Jacobi (diagonal) | $P = D$ | removes badly scaled rows from variable coefficients or cell sizes; no gain for the constant-coefficient Poisson matrix |
-| Incomplete LU, ILU(0) | LU factorization that keeps only the nonzero pattern of $A$ | several times fewer iterations; $\kappa(P^{-1}A)$ still grows like $h^{-2}$ |
-| Incomplete Cholesky, IC(0) | the symmetric analogue for SPD matrices | used with CG for pressure equations |
-| Multigrid (geometric or algebraic) | one V-cycle as $P^{-1}$ | iteration count nearly independent of $h$ |
-| Block Jacobi or additive Schwarz | ILU or direct solve on each processor's subdomain | the standard parallel preconditioner; weakens as the number of subdomains grows |
-
-ILU and Gauss–Seidel are inherently sequential, so parallel codes apply them per subdomain. A good preconditioner for the coupled Navier–Stokes Jacobian has to respect its block structure, for example by approximating the pressure Schur complement.
-
-## Multigrid
-
-### Smoothing and Coarse-Grid Correction
-
-Multigrid (Brandt, 1977; Briggs, Henson and McCormick, 2000) uses the two observations from the stationary methods. A few sweeps of a relaxation method, the **smoother**, remove the oscillatory part of the error and leave a smooth error. A smooth error can be represented on a coarser grid, where it looks more oscillatory and is again reduced efficiently, and where the work is smaller.
-
-For weighted Jacobi on the 1D Poisson matrix with $n$ intervals, the mode $\sin(k\pi x)$ is multiplied per sweep by
-
-$$
-\lambda_k(\omega) = 1 - 2\omega\sin^2 \frac{k\pi}{2n}
-$$
-
-With $\omega = 2/3$, every mode with $n/2 \le k < n$, which the grid of spacing $2h$ cannot represent, is reduced at least by a factor 3 per sweep, while the smoothest mode is reduced by only $1 - O(h^2)$. Plain Jacobi ($\omega = 1$) does not damp the highest modes at all. Red-black Gauss–Seidel is an even better smoother for the Poisson equation.
-
-### Two-Grid Cycle and V-Cycle
-
-A two-grid cycle for $A_h\boldsymbol{\phi}_h = \mathbf{b}_h$ is:
-
-1. Pre-smooth: apply $\nu_1$ sweeps of the smoother to $\boldsymbol{\phi}_h$.
-2. Compute the residual $`\mathbf{r}_h = \mathbf{b}_h - A_h\boldsymbol{\phi}_h`$ and restrict it, $`\mathbf{r}_{2h} = I_h^{2h}\mathbf{r}_h`$ (full weighting averages each coarse point with its fine neighbours, with weights $\tfrac{1}{4}, \tfrac{1}{8}, \tfrac{1}{16}$ in 2D).
-3. Solve the coarse error equation $`A_{2h}\mathbf{e}_{2h} = \mathbf{r}_{2h}`$.
-4. Interpolate and correct: $`\boldsymbol{\phi}_h \leftarrow \boldsymbol{\phi}_h + I_{2h}^h\mathbf{e}_{2h}`$ (bilinear interpolation).
-5. Post-smooth with $\nu_2$ sweeps.
-
-The **V-cycle** solves step 3 by applying the same cycle recursively on the coarse grid, down to a grid small enough for a direct solve. In 2D the coarse grids have $\tfrac{1}{4}, \tfrac{1}{16}, \dots$ of the fine-grid points, so a V-cycle costs at most $1/(1 - 1/4) = 4/3$ times the work of the fine-grid smoothing and residual computation ($8/7$ in 3D). Because the convergence factor per cycle is bounded independently of $h$ (about 0.1 for the Poisson equation with red-black Gauss–Seidel), the total work to reach a fixed tolerance is $O(N)$. Full multigrid, which starts on the coarsest grid and interpolates each converged solution to the next finer grid as an initial guess, reaches the discretization error in $O(N)$ work.
-
-Geometric multigrid needs a hierarchy of grids. Algebraic multigrid (AMG) builds the coarse levels from the matrix entries alone, which makes it applicable to unstructured meshes. It is the default pressure solver or preconditioner in many CFD codes (GAMG in OpenFOAM, for example). For strongly anisotropic problems, such as high-aspect-ratio boundary-layer cells, point smoothers fail and line smoothers or semi-coarsening are needed. Multigrid is also used directly on the nonlinear equations (the full approximation scheme), which is how many compressible steady-state solvers accelerate pseudo-time marching.
-
-### Measured Iteration Counts
-
-![Residual histories, iterations against grid size and weighted-Jacobi smoothing for the 2D Poisson equation](../../../scripts/algorithms/iterative_linear_solvers/iterative_linear_solvers.png)
-
-The figure solves the 2D Poisson equation with a random source to a relative residual of $10^{-8}$. The iteration counts are:
-
-| $N$ per direction | $\kappa$ | Jacobi | Gauss–Seidel | SOR ($\omega_{\mathrm{opt}}$) | CG | Multigrid V(2,1) |
-| --- | --- | --- | --- | --- | --- | --- |
+| $n$ | $\kappa$ | Jacobi | Gauss–Seidel | SOR | CG | Multigrid |
+| --: | --: | --: | --: | --: | --: | --: |
 | 15 | 103 | 813 | 389 | 51 | 49 | 7 |
-| 31 | 414 | 3040 | 1556 | 106 | 99 | 7 |
-| 63 | 1659 | 12121 | 6156 | 217 | 194 | 7 |
-| 127 | 6640 | 46436 | 23564 | 435 | 388 | 7 |
+| 31 | 414 | 3,040 | 1,556 | 106 | 99 | 7 |
+| 63 | 1,659 | 12,121 | 6,156 | 217 | 194 | 7 |
+| 127 | 6,640 | 46,436 | 23,564 | 435 | 388 | 7 |
 
-Jacobi and Gauss–Seidel scale like $N^2 \propto \kappa$, SOR and CG like $N \propto \sqrt{\kappa}$, and multigrid needs the same seven cycles on every grid. Panels (c) and (d) show the smoothing property behind that result.
+Read the columns from top to bottom. When $n$ doubles, Jacobi and Gauss–Seidel need four times as many iterations, SOR and CG twice as many, and multigrid the same seven. (Jacobi's 46,436 is less than the 60,000 estimated above, because the residual hides the slowest component, as the note on [Iterative Convergence](./iterative_convergence.md) explains.) Seven cycles with three smoothing passes each are about as much work as 40 passes of Gauss–Seidel. On the finest grid of the table that is a factor of 600, and it quadruples each time $n$ doubles.
 
-## Which Solver
+**Limits.** The weak point of multigrid is error that relaxation does not smooth. In the flat cells of a boundary layer the coupling across the layer is thousands of times stronger than along it, and relaxation smooths only in the strong direction. The remedy is to solve whole lines of cells with the Thomas algorithm, or to coarsen in one direction only. On unstructured meshes there is no obvious coarse grid. **Algebraic multigrid** (AMG) builds one from the size of the matrix entries. It is the default for pressure in many codes; OpenFOAM calls its solver GAMG.
 
-| Problem | Recommended solver | Remarks |
-| --- | --- | --- |
-| Tridiagonal systems: 1D problems, line relaxation, ADI | Thomas algorithm | $O(N)$, exact |
-| Small or 2D problems, many right-hand sides, very ill-conditioned matrices | sparse direct LU or Cholesky | robust; memory grows quickly in 3D |
-| Pressure or pressure-correction equation (SPD), large | CG preconditioned with AMG or IC, or AMG/GAMG as the solver | the most expensive linear solve of incompressible codes; needs tight tolerance in time-accurate projection methods |
-| Momentum, energy and turbulence equations in segregated solvers (nonsymmetric, diagonally dominant) | a few Gauss–Seidel or ILU-preconditioned BiCGStab iterations | solved loosely, relative tolerance about 0.1, since the coefficients change every outer iteration |
-| Newton or coupled-solver Jacobians (nonsymmetric, indefinite, ill-conditioned) | restarted GMRES with ILU, block or AMG preconditioning | see Newton–Krylov in [Dealing with Nonlinearity](dealing_with_nonlinearity.md) |
-| Massively parallel runs | Krylov methods with AMG or domain-decomposition preconditioners | avoid global sequential sweeps |
+## What to Use
 
-The stationary methods (Jacobi, Gauss–Seidel, SOR) are rarely used as solvers on their own; they survive as smoothers inside multigrid and as cheap approximate solvers for well-conditioned transport equations. How linear solves fit into SIMPLE-type outer iterations is described in [Pressure–Velocity Coupling](../fvm/pressure_velocity_coupling.md).
+| Problem | Good choice |
+| --- | --- |
+| One-dimensional problems, lines of cells | Thomas algorithm |
+| Small or two-dimensional problems, many right-hand sides | Sparse direct solver |
+| Pressure | Multigrid, or CG with multigrid or incomplete factorization as preconditioner |
+| Momentum, temperature, turbulence quantities one at a time | A few passes of Gauss–Seidel, or BiCGStab with ILU |
+| Coupled systems from Newton's method | GMRES with ILU or multigrid by blocks |
 
-## Key Takeaways
+The second to last row needs so little because the time step or the relaxation factor strengthens the diagonal, which makes these systems similar to the $3\times3$ example. Pressure has no such help. Information in it really does cross the whole domain, and that is where the computing time goes.
 
-- Discretization produces sparse matrices with a few nonzeros per row; their bandwidth and fill-in make direct elimination $O(N^2)$ or worse in 2D and 3D, except for tridiagonal systems, where the Thomas algorithm costs $O(N)$.
-- A stationary iteration converges if and only if the spectral radius of its iteration matrix is below 1; for Poisson problems $\rho \to 1$ as $h \to 0$, giving $O(h^{-2})$ iterations for Jacobi and Gauss–Seidel and $O(h^{-1})$ for optimal SOR.
-- CG needs $O(\sqrt{\kappa})$ iterations for SPD matrices; GMRES and BiCGStab handle nonsymmetric ones; preconditioning is what makes Krylov methods practical.
-- Relaxation smooths the error and the coarse grid removes the smooth remainder, so multigrid converges in a number of cycles independent of $h$, at $O(N)$ cost.
-- Inside nonlinear iterations, solve the linear systems only as accurately as the outer iteration needs.
+Do not solve more accurately than needed. Inside a nonlinear iteration the matrix will change in a moment, and a reduction of the residual by a factor of 10 is often enough. The pressure in an unsteady incompressible calculation is an exception. Whatever error is left there becomes mass that appears or disappears, and tolerances of $10^{-6}$ are usual. How to judge what is enough is the subject of [Iterative Convergence](./iterative_convergence.md).
 
 ## Related Scripts
 
@@ -282,75 +182,60 @@ The stationary methods (Jacobi, Gauss–Seidel, SOR) are rarely used as solvers 
 
 ## Exercises
 
-**Exercise 1.** Apply two iterations of Jacobi and of Gauss–Seidel, both starting from $\boldsymbol{\phi} = \mathbf{0}$, to $A\boldsymbol{\phi} = \mathbf{b}$ with $`A = \begin{bmatrix} 4 & -1 & 0 \\ -1 & 4 & -1 \\ 0 & -1 & 4 \end{bmatrix}`$ and $\mathbf{b} = (2, 4, 10)$. The exact solution is $(1, 2, 3)$.
+**Exercise 1.** Solve the system with diagonal 3, off-diagonals $-1$ and right-hand side $(1, 2, 7)$ with the Thomas algorithm. Then do two passes of Gauss–Seidel from zero.
 
 <details>
 <summary>Answer</summary>
 
-Jacobi (all updates use the previous iterate):
+Forward: $c'_1 = -0.3333$, $b'_1 = 0.3333$. Then the pivot is $3 - 0.3333 = 2.6667$, $c'_2 = -0.375$, $b'_2 = 2.3333/2.6667 = 0.875$. Then the pivot is $2.625$ and $b'_3 = 7.875/2.625 = 3$.
 
-- $\boldsymbol{\phi}^{(1)} = (0.5, 1, 2.5)$
-- $\boldsymbol{\phi}^{(2)} = (0.75, 1.75, 2.75)$
+Back: $\varphi_3 = 3$, $\varphi_2 = 0.875 + 0.375\times3 = 2$, $\varphi_1 = 0.3333 + 0.3333\times2 = 1$.
 
-Gauss–Seidel (each update uses the newest values):
-
-- $\boldsymbol{\phi}^{(1)} = (0.5, 1.125, 2.78125)$
-- $\boldsymbol{\phi}^{(2)} = (0.78125, 1.890625, 2.97265625)$
-
-After two iterations Gauss–Seidel is noticeably closer to $(1, 2, 3)$. The Thomas algorithm in the note solves the same system exactly in one pass.
+Gauss–Seidel: $(0.3333,\ 0.7778,\ 2.5926)$, then $(0.5926,\ 1.7284,\ 2.9095)$.
 
 </details>
 
-**Exercise 2.** For the matrix of Exercise 1 the Jacobi iteration matrix has spectral radius $\rho_J = \tfrac{1}{2}\cos(\pi/4)$, and $\rho_{GS} = \rho_J^2$. How many iterations does each need to reduce the error by $10^6$? For a 1D Poisson problem with $h = 0.01$, $\rho_J = \cos(\pi h)$. How many Jacobi iterations are needed there?
+**Exercise 2.** A bar is divided into 100 intervals and its steady temperature is computed with Jacobi's method, $\rho = \cos\pi h$ with $h = 0.01$. How many passes reduce the error by a factor of a million? How many does an unsteady implicit step need, where the iteration matrix has $\rho = \dfrac{2r\cos\pi h}{1 + 2r}$ with $r = 1$?
 
 <details>
 <summary>Answer</summary>
 
-$\rho_J \approx 0.354$ and $\rho_{GS} = 0.125$. The iteration count is $k = \ln(10^{-6})/\ln\rho$:
+$\rho = 0.999507$ and $13.816/0.0004936 = 27{,}990$ passes.
 
-- Jacobi: $k \approx 13.3$, so 14 iterations.
-- Gauss–Seidel: $k \approx 6.6$, so 7 iterations.
-
-For Poisson with $h = 0.01$: $\rho_J = \cos(0.0314) \approx 0.99951$, so $k \approx 28{,}000$.
-
-Strongly diagonally dominant matrices, such as those of implicit time steps with small $\Delta t$, converge fast. Discretized elliptic operators have $\rho \to 1$ as the grid is refined, which is why CFD codes use preconditioned Krylov methods or multigrid for them.
+With $r = 1$: $\rho = 0.6663$ and $13.816/0.4060 = 34$ passes. The time step makes the diagonal strong. Each cell depends mostly on its own past and hardly on distant cells.
 
 </details>
 
-**Exercise 3.** Estimate the time and memory to solve a dense system with $N = 10^5$ unknowns by LU decomposition on hardware doing $10^{10}$ floating-point operations per second. Compare with 1000 iterations of an iterative method on a sparse matrix with 5 nonzeros per row, counting only the matrix–vector products. Then estimate the banded-LU work for a $316 \times 316$ five-point grid ($N \approx 10^5$).
+**Exercise 3.** Compare the work of banded elimination, about $2Nb^2$ operations, with that of seven V-cycles on $127\times127$ and on $1023\times1023$ unknowns. Count a V-cycle as 60 operations per unknown.
 
 <details>
 <summary>Answer</summary>
 
-Dense LU: $\tfrac{2}{3}(10^5)^3 \approx 6.7 \times 10^{14}$ operations, about $6.7 \times 10^4$ s or 18.5 h. The matrix alone needs $10^{10} \times 8$ bytes $= 80$ GB.
+On $127^2 = 16{,}129$ unknowns: $2\times16129\times127^2 = 5.2\times10^8$ against $7\times60\times16129 = 6.8\times10^6$, a factor of 77.
 
-Sparse iterative: $2 \times 5 \times 10^5 = 10^6$ operations per product (a multiply and an add per nonzero), times 1000, is $10^9$ operations, about 0.1 s of arithmetic. Real timings are dominated by memory access, but the gap is still several orders of magnitude, and the memory is a few megabytes.
-
-Banded LU with $b = 316$: about $2Nb^2 \approx 2 \times 10^5 \times 10^5 = 2 \times 10^{10}$ operations, 2 s, and $Nb \approx 3.2 \times 10^7$ stored entries (250 MB). Exploiting the band makes the direct solve practical in 2D; in 3D the same $N$ ($46^3$ cells) would have $b \approx 2150$ and need about 46 times more work.
+On $1023^2 = 1.05\times10^6$ unknowns: $2.2\times10^{12}$ against $4.4\times10^8$, a factor of 5000.
 
 </details>
 
-**Exercise 4.** The $63 \times 63$ Poisson matrix has $\kappa = 1659$. Use the CG error bound to estimate the number of iterations for a reduction of $10^{-8}$, and compare with the 194 iterations measured by the script. Do the same for optimal SOR, whose measured count is 217.
+**Exercise 4.** Use the CG bound to estimate the number of iterations that reduce the error by $10^{-8}$ on the $63\times63$ grid, $\kappa = 1659$. Compare with the table. Why is the bound pessimistic?
 
 <details>
 <summary>Answer</summary>
 
-CG: $`\tfrac{1}{2}\sqrt{1659}\,\ln(2 \times 10^8) = 20.4 \times 19.1 \approx 389`$ iterations. The measured 194 is half the bound: the bound assumes the worst distribution of eigenvalues, while CG adapts to the actual spectrum and the measured quantity is the residual, not the $A$-norm of the error.
+For large $\kappa$ the bound is $2e^{-2k/\sqrt\kappa}$, so $`k = \tfrac12\sqrt\kappa\,\ln(2\times10^8) = \tfrac12\times40.7\times19.1 = 389`$.
 
-SOR: $\omega_{\mathrm{opt}} = 2/(1 + \sin(\pi/64)) = 1.9065$, $\rho = 0.9065$, so $k = \ln 10^{-8}/\ln 0.9065 \approx 188$. The measured 217 is somewhat higher because the SOR iteration matrix at $\omega_{\mathrm{opt}}$ is not diagonalizable and its error first grows before decaying at the rate $\rho$.
+The table has 194. The bound assumes the worst possible spread of eigenvalues between the smallest and the largest. CG adapts to the eigenvalues that are actually there. In addition, the script monitors the residual, which is not the same as the error.
 
 </details>
 
-**Exercise 5.** A 3D multigrid solver uses coarsening by two in each direction. Show that a V-cycle costs at most $8/7$ of the work done on the finest grid. If one V-cycle reduces the error by a factor 0.1, how many cycles and how much work, in units of fine-grid sweeps, are needed to reduce the error by $10^{-8}$ on a grid of $256^3$ cells, with 3 smoothing sweeps per level? Compare with Gauss–Seidel, $\rho_{GS} = \cos^2(\pi h)$ with $h = 1/257$.
+**Exercise 5.** A user makes the cells at the wall ten times flatter, and the multigrid solver that needed 7 cycles now needs 80. What happened? Name a remedy.
 
 <details>
 <summary>Answer</summary>
 
-Each coarse grid has $1/8$ of the points of the next finer one, so the work is at most $1 + 1/8 + 1/64 + \dots = 1/(1 - 1/8) = 8/7$ times the fine-grid work.
+In a cell with height $\Delta y$ and length $\Delta x$, the coupling across is $(\Delta x/\Delta y)^2$ times as strong as along the wall. Flattening the cells tenfold makes this ratio a hundred times larger.
 
-Eight cycles give $10^{-8}$. With 3 sweeps per level (plus a residual and transfer of about one sweep), each cycle costs about $4 \times 8/7 \approx 4.6$ fine-grid sweeps, so the total is about 37 sweep-equivalents.
-
-Gauss–Seidel: $-\ln\rho_{GS} \approx \pi^2h^2 = 1.49 \times 10^{-4}$, so $k \approx 18.4/1.49 \times 10^{-4} \approx 1.2 \times 10^5$ sweeps, more than 3000 times the multigrid work.
+Relaxation then smooths the error only across the layer. Along the wall it stays rough, and the coarse grid cannot represent it. Remedies are line relaxation, which solves each column of cells across the layer exactly, coarsening across the layer only, or using multigrid as a preconditioner for CG, which deals well with a few stubborn components.
 
 </details>
 

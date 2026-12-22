@@ -7,7 +7,8 @@ fluid node and the (virtual) solid node. A uniform body force with Guo et al.
 the exact parabola for several relaxation times tau. The figure shows the
 profiles, the second-order decrease of the L2 error with resolution, and the
 tau-dependent wall slip of BGK bounce-back, which vanishes at
-tau = 1/2 + sqrt(3/16).
+tau = 1/2 + sqrt(3/16). A second figure follows the start-up of the same channel from
+rest against the exact transient solution.
 """
 
 import sys
@@ -20,6 +21,7 @@ from numba import njit
 # Allow execution with `python main.py` from any working directory.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from _common import create_parser, finish_figures  # noqa: E402
+from _plotting import C, use_note_style  # noqa: E402
 
 # D2Q9 lattice in lattice units (dx = dt = 1), counter-clockwise ordering:
 # 0 rest, 1-4 axis directions (E, N, W, S), 5-8 diagonals (NE, NW, SW, SE).
@@ -42,6 +44,8 @@ RESOLUTIONS = (8, 16, 32, 64, 128)  # channel widths H of the convergence study
 CONVERGENCE_TAUS = (0.8, 1.0, 1.5)
 SCAN_WIDTH = 16  # channel width of the slip-versus-tau scan
 SCAN_TAUS = (0.51, 0.6, 0.7, 0.8, 0.9, 1.0, 1.2, 1.4, 1.6, 1.8, 2.0)
+STARTUP_WIDTH, STARTUP_TAU = 16, 0.8  # channel started from rest
+STARTUP_TIMES = (0.02, 0.08, 0.2, 1.0)  # in units of H^2 / nu
 MAGIC_TAU = 0.5 + np.sqrt(3.0 / 16.0)  # (tau - 1/2)^2 = 3/16: exact wall location
 
 
@@ -62,16 +66,18 @@ def equilibrium(rho, ux, uy):
 
 
 @njit(cache=False)
-def advance(f, tau, force, n_steps, cx, cy, w, opposite):
+def advance(f, tau, force, n_steps, cx, cy, w, opposite, tau_minus):
     """Advance populations f (9, nx, ny) by n_steps collide-and-stream updates.
 
-    BGK collision with the Guo forcing term for a body force density (force, 0),
+    Two-relaxation-time collision (BGK when tau_minus = tau) with the Guo forcing term for a body force density (force, 0),
     push streaming that is periodic in x, and half-way bounce-back at the walls
     below y = 0 and above y = ny - 1: a population that would leave the fluid
     returns to the node it left, in the opposite direction, one step later.
     """
     q, nx, ny = f.shape
     f_new = np.empty_like(f)
+    departure = np.empty(q)
+    source = np.empty(q)
     for _ in range(n_steps):
         for x in range(nx):
             for y in range(ny):
@@ -88,13 +94,17 @@ def advance(f, tau, force, n_steps, cx, cy, w, opposite):
                 for i in range(q):
                     cu = cx[i] * ux + cy[i] * uy
                     feq = w[i] * rho * (1.0 + 3.0 * cu + 4.5 * cu * cu - 1.5 * usq)
-                    source = (
-                        (1.0 - 0.5 / tau)
-                        * w[i]
-                        * (3.0 * (cx[i] - ux) + 9.0 * cu * cx[i])
-                        * force
-                    )
-                    post = f[i, x, y] - (f[i, x, y] - feq) / tau + source
+                    departure[i] = f[i, x, y] - feq
+                    source[i] = w[i] * (3.0 * (cx[i] - ux) + 9.0 * cu * cx[i]) * force
+                for i in range(q):
+                    j = opposite[i]
+                    # Parts that are even and odd under reversal of the velocity.
+                    even = 0.5 * (departure[i] + departure[j])
+                    odd = 0.5 * (departure[i] - departure[j])
+                    s_even = 0.5 * (source[i] + source[j])
+                    s_odd = 0.5 * (source[i] - source[j])
+                    post = f[i, x, y] - even / tau - odd / tau_minus
+                    post += (1 - 0.5 / tau) * s_even + (1 - 0.5 / tau_minus) * s_odd
                     y_target = y + cy[i]
                     if y_target < 0 or y_target >= ny:
                         f_new[opposite[i], x, y] = post  # half-way bounce-back
@@ -131,7 +141,14 @@ def macroscopic(f, force):
     return rho, ux
 
 
-def simulate_channel(width, tau, u_max=U_MAX, nx=NX, decay_times=DECAY_TIMES):
+def tau_minus_for(tau, magic=3.0 / 16.0):
+    """Second relaxation time that gives (tau - 1/2)(tau_minus - 1/2) = magic."""
+    return 0.5 + magic / (tau - 0.5)
+
+
+def simulate_channel(
+    width, tau, u_max=U_MAX, nx=NX, decay_times=DECAY_TIMES, tau_minus=None
+):
     """Run the channel to steady state; return y, LBM profile, exact profile, steps.
 
     The populations start at equilibrium with the exact profile, and the run
@@ -153,9 +170,37 @@ def simulate_channel(width, tau, u_max=U_MAX, nx=NX, decay_times=DECAY_TIMES):
         VELOCITIES[:, 1].copy(),
         WEIGHTS,
         OPPOSITE,
+        tau if tau_minus is None else tau_minus,
     )
     _, u = macroscopic(f, force)
     return y, u.mean(axis=0), u_exact, n_steps
+
+
+def exact_startup(y, width, tau, force, step, terms=60):
+    """Channel started from rest: the parabola minus a decaying sine series."""
+    nu = viscosity(tau)
+    u = exact_profile(y, width, tau, force)
+    for n in range(1, 2 * terms, 2):
+        amplitude = 4 * force * width**2 / (nu * (np.pi * n) ** 3)
+        decay = np.exp(-nu * (np.pi * n / width) ** 2 * step)
+        u = u - amplitude * np.sin(np.pi * n * y / width) * decay
+    return u
+
+
+def simulate_startup(width=STARTUP_WIDTH, tau=STARTUP_TAU, times=STARTUP_TIMES):
+    """Start the fluid from rest; return the driving force and {step: velocity}."""
+    force = driving_force(width, tau)
+    # Populations whose half-force velocity is zero: the fluid is at rest at t = 0.
+    rest = np.full((1, width), -0.5 * force)
+    f = equilibrium(np.ones((1, width)), rest, np.zeros((1, width)))
+    lattice = (VELOCITIES[:, 0].copy(), VELOCITIES[:, 1].copy(), WEIGHTS, OPPOSITE, tau)
+    profiles, done = {}, 0
+    for time in times:
+        step = round(time * width**2 / viscosity(tau))
+        f = advance(f, tau, force, step - done, *lattice)
+        done = step
+        profiles[step] = macroscopic(f, force)[1][0]
+    return force, profiles
 
 
 def relative_l2_error(u, u_exact):
@@ -189,75 +234,92 @@ def observed_orders(errors, widths=RESOLUTIONS):
     return np.log(errors[..., :-1] / errors[..., 1:]) / np.log(widths[1:] / widths[:-1])
 
 
-def make_figure(profiles, errors, slips):
+def make_figure(profiles, u_trt, errors, slips):
     """Three panels: profiles, error versus resolution, slip versus tau."""
-    fig, axes = plt.subplots(1, 3, figsize=(13.5, 4.6))
-    colors = plt.cm.tab10.colors
+    fig, axes = plt.subplots(1, 3, figsize=(14, 4.8))
+    colors = (C.blue, C.aqua, C.orange)
 
     ax = axes[0]
-    y_fine = np.linspace(0.0, PROFILE_WIDTH, 200)
-    ax.plot(
-        y_fine / PROFILE_WIDTH,
-        4 * y_fine * (PROFILE_WIDTH - y_fine) / PROFILE_WIDTH**2,
-        "k-",
-        linewidth=1.5,
-        label="exact",
-    )
-    for color, (tau, (y, u, _)) in zip(colors, profiles.items()):
+    y_fine = np.linspace(0.0, 1.0, 200)
+    ax.plot(y_fine, 4 * y_fine * (1 - y_fine), color=C.ink, lw=1.3, label="exact")
+    for color, marker, (tau, (y, u, _)) in zip(colors, "os^", profiles.items()):
         ax.plot(
             y / PROFILE_WIDTH,
             u / U_MAX,
-            "o",
+            marker,
             color=color,
-            markersize=7,
-            label=rf"LBM, $\tau = {tau:g}$",
+            ms=7,
+            label=rf"$\tau = {tau:g}$",
         )
-    ax.set_xlabel(r"Wall-normal position $y / H$ [-]", fontsize=11)
-    ax.set_ylabel(r"Velocity $u / u_{\max}$ [-]", fontsize=11)
-    ax.set_title(f"(a) Steady profiles, H = {PROFILE_WIDTH} nodes", fontsize=12)
-    ax.set_xlim(0, 1)
-    ax.set_ylim(0, 1.25)
-    ax.legend(fontsize=10, loc="lower center")
-    ax.grid(alpha=0.3)
+    ax.plot(y / PROFILE_WIDTH, u_trt / U_MAX, "x", color=C.red, ms=8, mew=2,
+            label=r"$\tau = 2$, two rates")  # fmt: skip
+    ax.set(
+        xlabel=r"distance from the wall $y/H$",
+        ylabel=r"velocity $u/u_{max}$",
+        title=rf"Large $\tau$ makes the walls slip ($H = {PROFILE_WIDTH}$)",
+        xlim=(0, 1),
+        ylim=(0, 1.25),
+    )
+    ax.legend(loc="lower center", fontsize=10)
 
     ax = axes[1]
     widths = np.array(RESOLUTIONS, dtype=float)
-    for color, tau, err in zip(colors, CONVERGENCE_TAUS, errors):
-        ax.loglog(widths, err, "o-", color=color, label=rf"$\tau = {tau:g}$")
-    reference = 0.4 * errors[1, 0] * (widths / widths[0]) ** -2
-    ax.loglog(widths, reference, "k--", linewidth=1, label="slope $-2$")
-    ax.set_xlabel("Channel width H [nodes]", fontsize=11)
-    ax.set_ylabel(r"Relative $L_2$ error [-]", fontsize=11)
-    ax.set_title("(b) Convergence with resolution", fontsize=12)
-    ax.legend(fontsize=10)
-    ax.grid(alpha=0.3, which="both")
+    for color, marker, tau, err in zip(colors, "os^", CONVERGENCE_TAUS, errors):
+        ax.loglog(widths, err, marker + "-", color=color, label=rf"$\tau = {tau:g}$")
+    reference = 0.35 * errors[1, 0] * (widths / widths[0]) ** -2
+    ax.loglog(widths, reference, "--", color=C.gray, lw=1.2, label="slope $-2$")
+    ax.set(
+        xlabel="channel width H [nodes]",
+        ylabel=r"relative $L_2$ error",
+        title="Second order at every $\\tau$",
+    )
+    ax.set_xticks(RESOLUTIONS, [str(w) for w in RESOLUTIONS])
+    ax.minorticks_off()
+    ax.legend(fontsize=11)
 
     ax = axes[2]
     tau_fine = np.linspace(0.505, 2.0, 300)
-    ax.plot(
-        tau_fine,
-        predicted_slip(tau_fine, 1.0) * viscosity(tau_fine),
-        "k-",
-        linewidth=1.5,
-        label=r"$(16\Lambda - 3)/24$",
-    )
-    ax.plot(SCAN_TAUS, slips, "o", color=colors[0], markersize=7, label="LBM, H = 16")
-    ax.axhline(0.0, color="0.5", linewidth=0.8)
-    ax.axvline(MAGIC_TAU, color=colors[3], linestyle=":", linewidth=1.5)
+    theory = predicted_slip(tau_fine, 1.0) * viscosity(tau_fine)
+    ax.plot(tau_fine, theory, color=C.ink, lw=1.3, label=r"$(16\Lambda - 3)/24$")
+    ax.plot(SCAN_TAUS, slips, "o", color=C.blue, ms=7, label="computed, H = 16")
+    ax.axhline(0.0, color=C.gray, lw=0.8)
+    ax.plot(MAGIC_TAU, 0, "o", color=C.red, ms=9, zorder=3)
     ax.annotate(
-        rf"$\tau = 1/2 + \sqrt{{3/16}} \approx {MAGIC_TAU:.3f}$",
-        xy=(MAGIC_TAU, 0.0),
-        xytext=(0.52, 0.55),
-        fontsize=10,
-        color=colors[3],
-        arrowprops={"arrowstyle": "->", "color": colors[3]},
+        rf"no slip at $\tau = {MAGIC_TAU:.3f}$",
+        xy=(MAGIC_TAU, 0.02),
+        xytext=(0.6, 0.55),
+        color=C.red,
+        arrowprops={"arrowstyle": "->", "color": C.red},
     )
-    ax.set_xlabel(r"Relaxation time $\tau$ [-]", fontsize=11)
-    ax.set_ylabel(r"Wall slip $u_s\,\nu / g$ [-]", fontsize=11)
-    ax.set_title(r"(c) Bounce-back slip, $\Lambda = (\tau - 1/2)^2$", fontsize=12)
-    ax.legend(fontsize=10, loc="upper left")
-    ax.grid(alpha=0.3)
+    ax.set(
+        xlabel=r"relaxation time $\tau$",
+        ylabel=r"wall slip $u_s\,\nu/g$",
+        title="The slip follows the theory",
+    )
+    ax.legend(loc="upper left", fontsize=11)
+    fig.tight_layout()
+    return fig
 
+
+def plot_startup(force, startup):
+    """Velocity profiles at four times after the force is switched on."""
+    y = node_positions(STARTUP_WIDTH)
+    y_fine = np.linspace(0, STARTUP_WIDTH, 200)
+    fig, ax = plt.subplots(figsize=(8.5, 4.6))
+    colors = (C.aqua, C.violet, C.orange, C.blue)
+    for color, (step, u) in zip(colors, startup.items()):
+        exact = exact_startup(y_fine, STARTUP_WIDTH, STARTUP_TAU, force, step)
+        ax.plot(exact / U_MAX, y_fine, color=color, lw=1.6)
+        ax.plot(u / U_MAX, y, "o", color=color, ms=6, label=f"{step} steps")
+    ax.plot([], [], color=C.gray, lw=1.6, label="exact")
+    ax.set(
+        xlabel=r"velocity $u/u_{max}$",
+        ylabel="height y [nodes]",
+        title="Moving and mixing populations gives viscous flow",
+        ylim=(0, STARTUP_WIDTH),
+        xlim=(0, 1.32),
+    )
+    ax.legend(loc="center right", fontsize=11)
     fig.tight_layout()
     return fig
 
@@ -265,6 +327,7 @@ def make_figure(profiles, errors, slips):
 def main(argv=None):
     parser = create_parser(__doc__)
     args = parser.parse_args(argv)
+    use_note_style()
 
     profiles = {}
     for tau in PROFILE_TAUS:
@@ -275,6 +338,14 @@ def main(argv=None):
             f"{relative_l2_error(u, u_exact):.3e}"
         )
 
+    y, u_trt, u_exact, _ = simulate_channel(
+        PROFILE_WIDTH, PROFILE_TAUS[-1], tau_minus=tau_minus_for(PROFILE_TAUS[-1])
+    )
+    print(
+        f"tau = {PROFILE_TAUS[-1]:g} with a second relaxation time (Lambda = 3/16): "
+        f"relative L2 error {relative_l2_error(u_trt, u_exact):.1e}"
+    )
+
     errors = convergence_study()
     orders = observed_orders(errors)
     for tau, err, order in zip(CONVERGENCE_TAUS, errors, orders):
@@ -283,6 +354,15 @@ def main(argv=None):
             + ", ".join(f"{e:.2e}" for e in err)
             + "; observed orders "
             + ", ".join(f"{p:.3f}" for p in order)
+        )
+
+    force, startup = simulate_startup()
+    for step, u in startup.items():
+        exact = exact_startup(
+            node_positions(STARTUP_WIDTH), STARTUP_WIDTH, STARTUP_TAU, force, step
+        )
+        print(
+            f"start-up, step {step}: largest error {np.abs(u - exact).max() / U_MAX:.1e}"
         )
 
     slips = slip_scan()
@@ -300,7 +380,12 @@ def main(argv=None):
     )
 
     finish_figures(
-        {"lbm_poiseuille_validation.png": make_figure(profiles, errors, slips)},
+        {
+            "lbm_poiseuille_validation.png": make_figure(
+                profiles, u_trt, errors, slips
+            ),
+            "lbm_channel_startup.png": plot_startup(force, startup),
+        },
         output=args.output,
         show=not args.no_show,
     )

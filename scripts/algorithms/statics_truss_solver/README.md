@@ -1,16 +1,14 @@
 # Plane Truss Solver
 
-This script solves a plane pin-jointed truss by the method of joints and by the direct stiffness method. The method of joints is assembled for all joints at once into a square linear system in the member forces and reactions, which is solvable only for a determinate truss; the stiffness method solves for the joint displacements and works for indeterminate trusses as well. The example is a six-panel Pratt truss under five equal bottom-chord loads, checked three ways, and a cross-braced version of it that is six times indeterminate.
+Solves a plane pin-jointed truss by the method of joints and by the direct stiffness method, finds the free motion of a mechanism, and draws the forces. The method of joints is assembled for all joints at once into a square linear system, which is solvable only for a determinate truss; the stiffness method solves for the joint displacements and works for indeterminate trusses as well.
 
 ## Overview
 
-- Builds a rectangular Pratt truss of `N_PANELS = 6` panels, 3 m wide and 3 m deep, with a pin at the left end, a roller at the right end and 20 kN downward at each interior bottom joint.
-- Classifies the truss from the count $m + r - 2j$ and the rank of the equilibrium matrix as determinate, indeterminate or unstable.
-- Solves the joint equilibrium equations for the 25 member forces and 3 reactions with one `numpy.linalg.solve`.
-- Assembles the global stiffness matrix from bar elements with $E = 200$ GPa and $A = 2000$ mm², solves for the free displacements and recovers member forces and reactions.
-- Checks the midspan deflection with the unit-load (virtual work) method, $\Delta = \sum N n L/(EA)$.
-- Adds the second diagonal to every panel and solves the resulting indeterminate truss by the stiffness method only.
-- Draws the member forces with a diverging colormap and line widths scaled by magnitude, the deflected shape, and the cross-braced truss.
+- Classifies a truss from the count $m + r - 2j$ and the rank of the equilibrium matrix as determinate, indeterminate or unstable.
+- Solves all joint equations with one linear solve, and the same truss again with bar stiffness matrices.
+- Checks a deflection with the unit-load method, $\Delta = \sum N n L/(EA)$.
+- Main example: a Pratt truss of six 3 m panels, 3 m deep, 20 kN at each inner bottom joint, $E = 200$ GPa, $A = 2000$ mm², with and without crossed diagonals.
+- Small examples: a three-bar truss, a four-panel truss cut in two, a hinged square that folds, and a beam on a strut.
 
 ## Mathematical Background
 
@@ -46,32 +44,45 @@ For a determinate truss the displacement of joint $k$ in direction $d$ is
 
 where $N_e$ are the member forces under the real loads and $n_e$ those under a unit load at joint $k$ in direction $d$. It is the principle of complementary virtual work and must agree with the stiffness method.
 
+### Mechanisms
+
+The transpose of the equilibrium matrix maps joint movements to bar elongations and support movements. If its null space is not empty, there is a motion that stretches nothing, and the truss folds.
+
 ## Implementation
 
 - `pratt_truss(n_panels, panel, height, load, cross_braced)` returns the joint coordinates, the member list, the support dictionary `{joint: (fix_x, fix_y)}` and the joint loads.
 - `member_geometry(nodes, members)` returns member lengths and unit vectors; `restrained_dofs(supports)` lists the global degrees of freedom held by supports.
 - `equilibrium_matrix(nodes, members, supports)` assembles $\mathbf{A}$ and `classify_truss(...)` returns the degree $m + r - 2j$, the rank deficiency and the classification.
 - `method_of_joints(nodes, members, supports, loads)` solves the determinate system and raises `ValueError` otherwise.
-- `element_stiffness(unit, length, ea)` and `direct_stiffness(nodes, members, supports, loads, ea)` implement the stiffness method.
+- `element_stiffness(unit, length, ea)` and `direct_stiffness(nodes, members, supports, loads, ea)` implement the stiffness method. A mechanism raises `ValueError`: its stiffness matrix is singular, and round-off would otherwise turn it into displacements of any size.
 - `unit_load_deflection(nodes, members, supports, loads, joint, direction, ea)` applies the unit-load method using two calls of `method_of_joints`.
-- `make_figure(...)` draws the three panels; `draw_forces` dashes members whose force is zero to round-off.
+- `triangle_truss()` and `bridge_truss()` return the small examples; `mechanism_motion(nodes, members, supports)` returns the joint motion that stretches no bar, or `None`.
+- `draw_forces` colours and scales members by force and dashes those that carry nothing.
 - Constants `N_PANELS`, `PANEL_WIDTH`, `TRUSS_HEIGHT`, `JOINT_LOAD`, `YOUNG_MODULUS` and `MEMBER_AREA` set the example.
 
 ## Usage
 
 ```bash
-python main.py                          # print the results and show the figure
-python main.py --no-show --output .     # save statics_truss_solver.png in the current directory
+python main.py                          # print the results and show the figures
+python main.py --no-show --output .     # save the figures in the current directory
 ```
 
 | Flag | Meaning |
 | --- | --- |
 | `--no-show` | Do not open a plot window |
-| `--output DIR` | Create `DIR` and save the figure as a PNG |
+| `--output DIR` | Create `DIR` and save the figures as PNGs |
 
 ## Output
 
-The script prints:
+![Pratt truss member forces, deflected shape and cross-braced version](statics_truss_solver.png)
+
+![A three-bar truss and the force triangle of its loaded joint](truss_triangle.png)
+
+![A truss cut in two for the method of sections](truss_section.png)
+
+![A hinged square folding, and held by a diagonal](truss_mechanism.png)
+
+![A beam on a strut taken apart](beam_and_strut.png)
 
 ```text
 Pratt truss: j = 14, m = 25, r = 3, determinate
@@ -82,14 +93,11 @@ midspan deflection: stiffness -7.759 mm, unit load -7.759 mm
 cross-braced: m = 31, indeterminate (degree 6), midspan deflection -5.904 mm, largest diagonal 37.9 kN
 ```
 
-![Pratt truss member forces, deflected shape and cross-braced version](statics_truss_solver.png)
-
-Panel (a) labels every member force in kN: the chords carry the bending of the truss as a couple and peak at midspan ($-90$ kN top, $+80$ kN bottom), the diagonals are in tension and the verticals in compression, as in every Pratt truss under gravity load. The end bottom-chord members and the midspan vertical are zero-force members. Panel (b) shows the deflected shape from the stiffness method magnified 46 times over the undeformed truss. Panel (c) is the cross-braced truss: the shear in each panel is now shared by two diagonals, one in tension and one in compression, so the largest diagonal force drops from 70.7 kN to 37.9 kN and the midspan deflection from 7.76 mm to 5.90 mm.
+The second diagonals share the shear of each panel, so the largest diagonal force drops from 70.7 to 37.9 kN.
 
 ## Related Notes
 
 - [Trusses, Frames and Machines](../../../notes/applied_mechanics/statics/trusses_frames.md)
 - [Structural Analysis](../../../notes/applied_mechanics/statics/structural_analysis.md)
 - [Virtual Work and Stability of Equilibrium](../../../notes/applied_mechanics/statics/virtual_work.md)
-- [Rigid Body Equilibrium](../../../notes/applied_mechanics/statics/rigid_body_equilibrium.md)
 - [The Finite Element Method](../../../notes/numerical/fem/intro.md)

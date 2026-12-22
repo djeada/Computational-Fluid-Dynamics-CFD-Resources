@@ -11,9 +11,11 @@ full-Sommerfeld solution, checked against its closed form); the long bearing
 with the Reynolds (Swift-Stieber) cavitation condition, posed as the linear
 complementarity problem P >= 0 and solved by a primal-dual active-set method;
 and the finite bearing with L/D = 1 under the same condition. The script plots
-pressure against angle for several eccentricity ratios, the Sommerfeld number
-against eccentricity ratio for each model together with the short-bearing
-(Ocvirk) formula and the Raimondi-Boyd design table, and the 2D pressure field.
+pressure against angle for the three models, the Sommerfeld number against the
+eccentricity ratio together with the short-bearing (Ocvirk) formula and the
+Raimondi-Boyd design table, the film pressure drawn around the journal of a
+worked example, and the friction coefficient against the bearing characteristic.
+A last figure shows the load-life rule and the scatter of rolling bearings.
 """
 
 import sys
@@ -21,20 +23,37 @@ from pathlib import Path
 
 import matplotlib.pyplot as plt
 import numpy as np
-from matplotlib.ticker import MaxNLocator
+from scipy.interpolate import PchipInterpolator
+from scipy.optimize import brentq
 from scipy.sparse import coo_matrix
 from scipy.sparse.linalg import spsolve
 
 # Allow execution with `python main.py` from any working directory.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from _common import create_parser, finish_figures  # noqa: E402
+from _plotting import BLUES, C, use_note_style  # noqa: E402
 
 N_THETA = 144  # grid points around the bearing
 N_AXIAL = 41  # grid points across the length of the finite bearing (incl. edges)
 LENGTH_OVER_DIAMETER = 1.0  # L/D of the finite bearing
 PROFILE_ECCENTRICITIES = (0.2, 0.4, 0.6, 0.8)  # eps = e/c of the pressure plots
 CURVE_ECCENTRICITIES = (0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 0.97)
-FIELD_ECCENTRICITY = 0.6  # eps of the 2D pressure field
+FIELD_ECCENTRICITY = 0.6  # eps of the pressure profiles compared in the figure
+
+# Journal bearing of the worked example.
+EXAMPLE = {
+    "radius": 0.040,  # R (m)
+    "length": 0.080,  # L (m)
+    "clearance": 60e-6,  # c (m)
+    "viscosity": 0.025,  # mu (Pa s)
+    "speed": 20.0,  # N (rev/s)
+    "load": 10_000.0,  # W (N)
+}
+
+# Rolling bearings: ISO 281 load-life exponents, and the Weibull slope used there.
+LIFE_EXPONENT = {"ball": 3.0, "roller": 10.0 / 3.0}
+WEIBULL_SLOPE = 1.5
+RATING = 29.1  # dynamic load rating C of the deep groove ball bearing (kN)
 
 # Raimondi and Boyd (1958), full 360 deg journal bearing, L/D = 1:
 # eccentricity ratio, Sommerfeld number, attitude angle (deg).
@@ -221,118 +240,258 @@ def curves():
     return eps, long_full, long_rey, np.array(finite)
 
 
-def make_figure(curve_data):
-    fig, axes = plt.subplots(2, 2, figsize=(13, 9), constrained_layout=True)
-    colors = ("tab:blue", "tab:orange", "tab:green", "tab:red")
-    fine = np.linspace(0, 2 * np.pi, 721)
+def eccentricity(sommerfeld):
+    """Eccentricity ratio of the finite bearing at a given Sommerfeld number."""
 
-    ax = axes[0, 0]
-    for e, col in zip(PROFILE_ECCENTRICITIES, colors, strict=True):
-        ax.plot(
-            np.degrees(fine),
-            sommerfeld_pressure(fine, e),
-            color=col,
-            label=rf"$\varepsilon$ = {e}",
+    def residual(eps):
+        theta, zeta, p = solve_finite(eps)
+        s, _ = sommerfeld_and_attitude(
+            theta, p, 2 * LENGTH_OVER_DIAMETER, zeta[1] - zeta[0]
         )
-        theta, p = solve_long(e, cavitation=False)
-        ax.plot(np.degrees(theta[::4]), p[::4], "o", color=col, ms=3.5)
-    ax.plot([], [], "k-", label="closed form")
-    ax.plot([], [], "ko", ms=3.5, label="finite differences")
-    ax.axhline(0, color="0.5", lw=0.8)
-    ax.set_title("(a) Long bearing without cavitation (full Sommerfeld)")
-    ax.set_ylabel(r"$P = p\,c^2/(\mu\omega R^2)$")
+        return np.log(s / sommerfeld)
 
-    ax = axes[0, 1]
-    for e, col in zip(PROFILE_ECCENTRICITIES, colors, strict=True):
-        theta, p = solve_long(e)
-        ax.plot(np.degrees(theta), p, color=col, label=rf"$\varepsilon$ = {e}, long")
-        theta, zeta, pf = solve_finite(e)
-        ax.plot(np.degrees(theta), pf[zeta.size // 2], color=col, ls="--")
-    ax.plot([], [], "k--", label="L/D = 1, mid-plane")
-    ax.set_title("(b) Reynolds cavitation condition, P ≥ 0")
-    ax.set_ylabel(r"$P = p\,c^2/(\mu\omega R^2)$")
-    for ax in axes[0]:
-        ax.set_xlabel(r"angle from maximum film $\theta$ (deg)")
-        ax.set_xlim(0, 360)
-        ax.set_xticks(range(0, 361, 60))
-        ax.grid(alpha=0.3)
-        ax.legend(fontsize=9, loc="upper left")
+    return brentq(residual, 0.05, 0.97, xtol=1e-5)
 
-    ax = axes[1, 0]
-    eps, long_full, long_rey, finite = curve_data
-    e_fine = np.linspace(0.05, 0.97, 200)
-    ax.semilogy(
-        e_fine,
-        sommerfeld_number_full(e_fine),
-        color="tab:blue",
-        label="long, full Sommerfeld (closed form)",
+
+def friction_variable(eps):
+    """(S, (R/c) f, (R/c) f by Petroff) of the finite bearing, friction on the journal.
+
+    The shear stress mu omega R / h + (h / 2R) dp/dtheta is integrated around the
+    whole journal, as if the ruptured part of the film were still full of oil.
+    """
+    theta, zeta, p = solve_finite(eps)
+    l_over_r, dzeta = 2 * LENGTH_OVER_DIAMETER, zeta[1] - zeta[0]
+    s, _ = sommerfeld_and_attitude(theta, p, l_over_r, dzeta)
+    ws = load_components(theta, p, dzeta)[1] / l_over_r
+    force = 2 * np.pi / np.sqrt(1 - eps**2) + 0.5 * eps * abs(ws)
+    return s, force * np.pi * s, 2 * np.pi**2 * s
+
+
+def rating_life(load, rating=RATING, kind="ball"):
+    """L10 in millions of revolutions; load and rating in the same unit."""
+    return (rating / np.asarray(load, dtype=float)) ** LIFE_EXPONENT[kind]
+
+
+def survival(life_ratio, slope=WEIBULL_SLOPE):
+    """Fraction of bearings still running at life_ratio = L / L10 (Weibull)."""
+    return 0.9 ** (np.asarray(life_ratio, dtype=float) ** slope)
+
+
+def reliability_factor(reliability, slope=WEIBULL_SLOPE):
+    """a1 = L / L10 at which the given fraction survives (Weibull)."""
+    return (np.log(reliability) / np.log(0.9)) ** (1 / slope)
+
+
+def make_figure(curve_data):
+    """Pressure around the film for three models; the design chart S(eps)."""
+    fig, (ax, bx) = plt.subplots(1, 2, figsize=(12, 5))
+    eps0 = FIELD_ECCENTRICITY
+    fine = np.linspace(0, 2 * np.pi, 721)
+    ax.plot(
+        np.degrees(fine),
+        sommerfeld_pressure(fine, eps0),
+        color=C.gray,
+        ls="--",
+        label="long, oil that can be pulled",
     )
-    ax.semilogy(
-        eps,
-        long_full[:, 0],
-        "o",
-        color="tab:blue",
-        ms=5,
-        mfc="none",
-        label="long, full Sommerfeld (FD)",
+    theta, p = solve_long(eps0)
+    ax.plot(np.degrees(theta), p, color=C.orange, label="long, film ruptures")
+    theta, zeta, field = solve_finite(eps0)
+    ax.plot(
+        np.degrees(theta),
+        field[zeta.size // 2],
+        color=C.blue,
+        label="$L = D$, film ruptures",
     )
-    ax.semilogy(
-        eps,
-        long_rey[:, 0],
-        "s-",
-        color="tab:orange",
-        ms=5,
-        label="long, Reynolds condition (FD)",
+    ax.axhline(0, color=C.ink, lw=1)
+    ax.axvline(180, color=C.gray, lw=1, ls=":")
+    ax.text(183, -7.6, "thinnest film", color=C.gray)
+    ax.set(
+        xlim=(0, 360),
+        ylim=(-8, 12),
+        xticks=range(0, 361, 60),
+        xlabel="angle from the thickest film [deg]",
+        ylabel=r"$p\,c^2/(\mu\omega R^2)$",
+        title="Oil pushes, but it does not pull",
     )
-    ax.semilogy(
-        eps,
-        finite[:, 0],
-        "^-",
-        color="tab:green",
-        ms=6,
-        label="L/D = 1, Reynolds condition (FD)",
-    )
-    ax.semilogy(
-        e_fine, sommerfeld_number_short(e_fine, LENGTH_OVER_DIAMETER),
-        color="tab:purple", ls="--", label="short bearing (Ocvirk), L/D = 1",
-    )  # fmt: skip
+    ax.legend(loc="upper left")
+
+    eps, _, long_rey, finite = curve_data
+    fine = np.linspace(0.08, 0.97, 200)
+    short = sommerfeld_number_short(fine, LENGTH_OVER_DIAMETER)
+    bx.semilogy(eps, long_rey[:, 0], color=C.orange, label="infinitely long")
+    bx.semilogy(eps, finite[:, 0], color=C.blue, label="$L = D$")
+    bx.semilogy(fine, short, color=C.violet, ls="--", label="short-bearing formula")
     rb = RAIMONDI_BOYD_LD1
-    ax.semilogy(
-        rb[:, 0], rb[:, 1], "kx", ms=8, mew=2, label="Raimondi–Boyd table, L/D = 1"
+    bx.semilogy(rb[:, 0], rb[:, 1], "x", color=C.ink, ms=9, mew=2.2)
+    bx.semilogy([], [], "x", color=C.ink, ms=9, mew=2.2, label="Raimondi and Boyd")
+    bx.set(
+        xlim=(0, 1),
+        ylim=(1e-3, 10),
+        xlabel=r"eccentricity ratio $\varepsilon$",
+        ylabel="Sommerfeld number $S$",
+        title="More load, smaller S, nearer the wall",
     )
-    ax.set_xlabel(r"eccentricity ratio $\varepsilon = e/c$")
-    ax.set_ylabel(r"Sommerfeld number $S = (\mu N / P)(R/c)^2$")
-    ax.set_title("(c) Load capacity: lower S means more load at given speed")
-    ax.set_xlim(0, 1)
-    ax.grid(alpha=0.3, which="both")
-    ax.legend(fontsize=8.5, loc="lower left")
+    bx.legend(loc="lower left")
+    fig.tight_layout()
+    return fig
 
-    ax = axes[1, 1]
-    theta, zeta, p = solve_finite(FIELD_ECCENTRICITY)
-    th = np.degrees(np.append(theta, 2 * np.pi))
-    z_all = np.concatenate(
-        ([zeta[0] - (zeta[1] - zeta[0])], zeta, [zeta[-1] + (zeta[1] - zeta[0])])
+
+def example_bearing(data=None):
+    """Operating state of the example: S, eps, attitude (deg), h_min (m), peak pressure (Pa)."""
+    d = EXAMPLE if data is None else data
+    mean = d["load"] / (2 * d["radius"] * d["length"])
+    s = d["viscosity"] * d["speed"] / mean * (d["radius"] / d["clearance"]) ** 2
+    eps = eccentricity(s)
+    theta, zeta, p = solve_finite(eps)
+    _, attitude = sommerfeld_and_attitude(
+        theta, p, 2 * LENGTH_OVER_DIAMETER, zeta[1] - zeta[0]
     )
-    p_all = np.zeros((z_all.size, th.size))
-    p_all[1:-1, :-1] = np.maximum(p, 0.0)
-    p_all[1:-1, -1] = p_all[1:-1, 0]
-    levels = MaxNLocator(16).tick_values(0.0, p_all.max())
-    cs = ax.contourf(
-        th, z_all / (2 * LENGTH_OVER_DIAMETER), p_all, levels=levels, cmap="viridis"
+    omega = 2 * np.pi * d["speed"]
+    scale = d["viscosity"] * omega * (d["radius"] / d["clearance"]) ** 2
+    return {
+        "s": s,
+        "eps": eps,
+        "attitude": attitude,
+        "h_min": d["clearance"] * (1 - eps),
+        "theta": theta,
+        "zeta": zeta,
+        "pressure": p * scale,
+        "friction": friction_variable(eps)[1] * d["clearance"] / d["radius"],
+    }
+
+
+def plot_film():
+    """Film pressure around the journal of the example, and over its unrolled surface."""
+    state = example_bearing()
+    theta, zeta, p = state["theta"], state["zeta"], state["pressure"] / 1e6
+    fig, (ax, bx) = plt.subplots(1, 2, figsize=(12, 5.6), width_ratios=[1, 1.15])
+    # Journal turns counter-clockwise, load down. The thinnest film lies at the
+    # attitude angle past the bottom, in the direction of rotation.
+    thin = -np.pi / 2 + np.radians(state["attitude"])
+    angle = thin + np.pi + theta  # theta = 0 at the thickest film
+    clearance = 0.18  # drawn clearance / journal radius
+    centre = clearance * state["eps"] * np.array([np.cos(thin), np.sin(thin)])
+    circ = np.linspace(0, 2 * np.pi, 400)
+    bore = 1 + clearance
+    ax.fill(1.7 * np.cos(circ), 1.7 * np.sin(circ), color=C.light)
+    ax.fill(bore * np.cos(circ), bore * np.sin(circ), color="#fff3d6")
+    ax.fill(
+        centre[0] + np.cos(circ), centre[1] + np.sin(circ), color="white", ec=C.gray
     )
-    fig.colorbar(cs, ax=ax, label=r"$P = p\,c^2/(\mu\omega R^2)$")
-    ax.set_xlabel(r"angle from maximum film $\theta$ (deg)")
-    ax.set_ylabel("axial position z / L")
-    ax.set_xticks(range(0, 361, 60))
-    ax.set_title(
-        rf"(d) Pressure field, L/D = {LENGTH_OVER_DIAMETER:g}, $\varepsilon$ = {FIELD_ECCENTRICITY}"
+    middle = p[zeta.size // 2]
+    outward = np.array([np.cos(angle), np.sin(angle)])
+    foot = centre[:, None] + outward
+    for k in range(0, theta.size, 4):
+        if middle[k] > 0.15:
+            length = 0.45 * middle[k] / middle.max()
+            start = foot[:, k] - length * outward[:, k]
+            ax.plot(*np.array([start, foot[:, k]]).T, color=C.blue, lw=1.6)
+    inner = foot - 0.45 * middle / middle.max() * outward
+    ax.plot(*inner[:, middle > 0], color=C.blue)
+    ax.plot(0, 0, "+", color=C.ink, ms=14, mew=2)
+    ax.plot(*centre, "o", color=C.blue, ms=7)
+    arrow = {"arrowstyle": "-|>", "color": C.red, "lw": 3, "mutation_scale": 18}
+    ax.annotate("", (centre[0], 0.62), (centre[0], 1.65), arrowprops=arrow)
+    ax.text(centre[0] + 0.08, 1.3, "10 kN", color=C.red)
+    turn = np.linspace(np.radians(150), np.radians(205), 40)
+    ax.plot(0.75 * np.cos(turn), 0.75 * np.sin(turn), color=C.ink, lw=1.6)
+    spin = arrow | {"color": C.ink, "lw": 1.6}
+    end = 0.75 * np.array([[np.cos(a), np.sin(a)] for a in turn[[-3, -1]]])
+    ax.annotate("", end[1], end[0], arrowprops=spin)
+    ax.set(xlim=(-1.75, 1.75), ylim=(-1.75, 1.75), aspect="equal")
+    ax.set_title("The pressure that carries 10 kN")
+    ax.axis("off")
+
+    dz = zeta[1] - zeta[0]
+    axial = 40 * np.concatenate(([zeta[0] - dz], zeta, [zeta[-1] + dz]))
+    field = np.pad(np.maximum(p, 0), ((1, 1), (0, 0)))
+    levels = np.arange(0, 4.6, 0.5)
+    filled = bx.contourf(np.degrees(theta), axial, field, levels=levels, cmap=BLUES)
+    fig.colorbar(filled, ax=bx, label="film pressure [MPa]")
+    bx.axvline(180, color=C.gray, ls=":", lw=1.2)
+    bx.set(
+        xlabel="angle from the thickest film [deg]",
+        ylabel="position along the shaft [mm]",
+        xticks=range(0, 360, 60),
+        title="Unrolled: zero at the ends",
     )
+    bx.grid(False)
+    fig.tight_layout()
+    return fig
+
+
+def plot_friction():
+    """Friction coefficient against mu N / P for R/c = 1000, with Petroff's law."""
+    ratio = 1000.0
+    eps = np.array([0.02, 0.05, *CURVE_ECCENTRICITIES, 0.98])
+    s, f, petroff = np.array([friction_variable(e) for e in eps]).T
+    hersey = s / ratio**2
+    fig, ax = plt.subplots(figsize=(9, 5))
+    ax.loglog(hersey, petroff / ratio, color=C.orange, ls="--", label="Petroff's law")
+    ax.loglog(hersey, f / ratio, color=C.blue, label="computed, full film")
+    x = np.array([8e-11, 3e-10, 7e-10, 1.4e-9, 2.6e-9, hersey[-1] * 1.02])
+    y = np.array([0.1, 0.095, 0.06, 0.012, 0.0014, f[-1] / ratio])
+    smooth = PchipInterpolator(np.log(x), np.log(y))
+    x = np.geomspace(x[0], x[-1], 200)
+    y = np.exp(smooth(np.log(x)))
+    ax.loglog(x, y, color=C.gray, ls=":", label="sketch, surfaces touch")
+    ax.axvspan(5e-11, x[-1], color=C.red, alpha=0.06)
+    ax.set(
+        xlim=(5e-11, 1e-5),
+        ylim=(2e-4, 1),
+        xlabel=r"$\mu N/P$",
+        ylabel="friction coefficient",
+        title="Least friction just before the surfaces touch",
+    )
+    ax.legend(loc="upper right")
+    fig.tight_layout()
+    return fig
+
+
+def plot_life():
+    """Rating life against load; survival of a group of identical bearings."""
+    fig, (ax, bx) = plt.subplots(1, 2, figsize=(12, 4.7))
+    load = np.geomspace(1.5, 15, 100)
+    for kind, color in (("ball", C.blue), ("roller", C.orange)):
+        hours = rating_life(load, kind=kind) * 1e6 / (60 * 1800)
+        ax.loglog(load, hours, color=color, label=kind)
+    for value, text in ((5.70, "1230 h"), (2.85, "9860 h")):
+        hours = rating_life(value) * 1e6 / (60 * 1800)
+        ax.plot(value, hours, "o", color=C.ink, zorder=5)
+        ax.text(value * 0.95, hours * 0.62, text, ha="right")
+    ax.set(
+        xlim=(1.5, 15),
+        ylim=(50, 1e5),
+        xticks=(2, 5, 10),
+        xticklabels=("2", "5", "10"),
+        xlabel="equivalent load [kN]",
+        ylabel="rating life at 1800 rpm [h]",
+        title="Half the load, eight times the life",
+    )
+    ax.minorticks_off()
+    ax.legend(loc="upper right")
+    ratio = np.linspace(0, 12, 400)
+    bx.plot(ratio, 100 * survival(ratio), color=C.blue)
+    median = reliability_factor(0.5)
+    for x, y, text in ((1, 90, "$L_{10}$"), (median, 50, f"{median:.1f} $L_{{10}}$")):
+        bx.plot(x, y, "o", color=C.ink, zorder=5)
+        bx.text(x + 0.3, y + 1, text)
+    bx.set(
+        xlim=(0, 12),
+        ylim=(0, 102),
+        xlabel="life / rating life",
+        ylabel="bearings still running [%]",
+        title="Identical bearings, very different lives",
+    )
+    fig.tight_layout()
     return fig
 
 
 def main(argv=None):
     parser = create_parser(__doc__)
     args = parser.parse_args(argv)
+    use_note_style()
 
     for e in PROFILE_ECCENTRICITIES:
         theta, p = solve_long(e, cavitation=False)
@@ -351,8 +510,25 @@ def main(argv=None):
             f"{sommerfeld_number_short(e, LENGTH_OVER_DIAMETER):.4f}"
         )
 
+    state = example_bearing()
+    print(
+        f"example: S = {state['s']:.4f}, eps = {state['eps']:.3f}, attitude "
+        f"{state['attitude']:.1f} deg, h_min = {1e6 * state['h_min']:.1f} um, "
+        f"peak pressure {state['pressure'].max() / 1e6:.2f} MPa"
+    )
+    power = state["friction"] * EXAMPLE["load"] * EXAMPLE["radius"]
+    power *= 2 * np.pi * EXAMPLE["speed"]
+    print(f"example: friction coefficient {state['friction']:.5f}, {power:.0f} W")
+    for reliability in (0.95, 0.99, 0.5):
+        print(f"a1({reliability}) = {reliability_factor(reliability):.3f}")
+
     finish_figures(
-        {"bearings_journal_reynolds.png": make_figure(data)},
+        {
+            "bearings_journal_reynolds.png": make_figure(data),
+            "journal_film.png": plot_film(),
+            "journal_friction.png": plot_friction(),
+            "bearing_life.png": plot_life(),
+        },
         output=args.output,
         show=not args.no_show,
     )

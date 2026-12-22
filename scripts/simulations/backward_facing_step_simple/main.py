@@ -45,7 +45,7 @@ class Params:
     """Geometry, flow and solver settings; lengths in units of the inlet height."""
 
     nx: int = 240  # pressure cells in x
-    ny: int = 80  # pressure cells in y
+    ny: int = 81  # pressure cells in y; a multiple of 3 puts a cell face at y = h
     Re: float = 200.0  # Reynolds number rho*U_avg*H/mu
     H: float = 1.0  # inlet channel height
     h: float = 0.5  # step height
@@ -601,7 +601,8 @@ def main(argv=None):
         "--ny",
         type=positive_int,
         default=Params.ny,
-        help="pressure cells across the channel (default: %(default)s)",
+        help="pressure cells across the channel; use a multiple of 3 so that the "
+        "step is exactly h = 0.5 high (default: %(default)s)",
     )
     args = parser.parse_args(argv)
 

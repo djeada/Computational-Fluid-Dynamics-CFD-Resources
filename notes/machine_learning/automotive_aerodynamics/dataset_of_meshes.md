@@ -1,216 +1,141 @@
 # Building and Validating a Mesh Dataset
 
-A surrogate trained on hundreds of CFD cases inherits any difference in how those cases were meshed. If one design gets a finer wake or a worse prism layer than its neighbours, the change in its drag becomes a label the model tries to learn. This note covers how to make a set of meshes that is good cell by cell and consistent across designs: geometry checks before meshing, cell quality metrics with their usual limits, consistency and outlier checks over the whole dataset, post-run $y^+$ and mesh-independence checks, coverage statistics of the accepted designs, and the storage and HPC costs of the campaign. The sampling of the designs is covered in [Design of Experiments and Dataset Construction](datasets.md), and the meshing rules themselves in [Generating CFD Training Data](generating_cfd_datasets.md).
+Meshing one car is a craft. An engineer looks at every corner, refines here, repairs there, and after a few days the mesh is good. Now there are 500 cars, and they must be meshed by tomorrow. Nobody will look at them.
 
-## Problem Statement
+This is a different task, and it has a different aim. A single mesh should be good. A dataset of meshes should above all be *equally* good. If car 317 has a coarser wake than car 316, their drags differ for a reason that has nothing to do with the cars, and the model will learn it. This note shows how to measure the quality of cells, how to move a mesh along with a changing shape, how to thin out surfaces, and how to find the bad meshes among 500 without looking at them all.
 
-A design of experiments gives $N$ parameter vectors $\mathbf{p}_1, \dots, \mathbf{p}_N \in [0, 1]^d$. Each is turned into a surface geometry $S_i$ and then into a volume mesh $`\mathcal{M}_i = G(S_i;\, R)`$ by a meshing procedure $G$ with a fixed set of rules $R$ (cell sizes, refinement regions, prism layers). For each mesh compute quality metrics $q_m(c)$ for every cell $c$ and accept the mesh when
+## What Makes a Cell Bad
 
-```math
-\max_{c \in \mathcal{M}_i} q_m(c) \le \tau_m \quad \text{for every metric } m,
-```
+The solver computes the flux through the face between two cells from the values at their centres. The gradient normal to the face is approximated by
 
-with limits $\tau_m$ that depend on the solver. The dataset is acceptable when, in addition,
+$$
+\frac{\partial\varphi}{\partial n} \approx \frac{\varphi_N - \varphi_P}{|\mathbf{d}|}
+$$
 
-- the discretization error $\delta_{\mathrm{disc}}(\mathbf{p})$ of the labels is small and varies smoothly with $\mathbf{p}$, which requires $R$ to adapt to the geometry in the same way for every design;
-- the accepted designs $`\{\mathbf{p}_i : \mathcal{M}_i \text{ accepted}\}`$ still cover the design space;
-- the meshes, solutions and fields fit the compute and storage budget.
+where $\mathbf{d}$ joins the centres. This is right if $\mathbf{d}$ is perpendicular to the face. If the angle between $\mathbf{d}$ and the face normal is $\theta$, the difference measures the gradient in a slanted direction. A correction from neighbouring gradients repairs it, with the size of $\tan\theta$ relative to the main part. At $\theta = 20°$ that is 36%. At $70°$ it is 270%: the correction is then larger than what it corrects, and the solution begins to oscillate. This is why solvers warn above about $65$ to $70°$. The angle is called *non-orthogonality*.
 
-The hard part is that the meshes are generated automatically from morphed geometry, nobody inspects most of them, and a mesh can pass every cell-level check while still differing from its neighbours in a way that changes the forces.
-
-## Geometry Checks Before Meshing
-
-Errors in the surface are cheaper to catch before meshing than after a failed or wrong run.
-
-- Watertightness: in a closed, manifold triangulation every edge is shared by exactly two faces. Count the edges with one or more than two adjacent faces; both counts must be zero.
-- Topology: for a closed orientable surface of genus $g$ the Euler characteristic is $V - E + F = 2 - 2g$, with $V$, $E$, $F$ the numbers of vertices, edges and faces. A morph should not change $g$ relative to the baseline; a change means that a gap has closed or a hole has opened.
-- Orientation: with outward normals the signed volume $V_S = \tfrac{1}{6}\sum_{\text{faces}} \mathbf{x}_a \cdot (\mathbf{x}_b \times \mathbf{x}_c)$ is positive, where $\mathbf{x}_a, \mathbf{x}_b, \mathbf{x}_c$ are the vertices of each triangle in order.
-- Self-intersections and small gaps: a morph can push two surfaces through each other or close a gap below the target surface cell size, which the mesher then resolves differently from case to case.
-- Fidelity to CAD: the two-sided Hausdorff distance $`d_H(S_i, S_{\mathrm{CAD}}) = \max\{\sup_{\mathbf{x} \in S_i} d(\mathbf{x}, S_{\mathrm{CAD}}),\ \sup_{\mathbf{y} \in S_{\mathrm{CAD}}} d(\mathbf{y}, S_i)\}`$ should stay below a tolerance tied to the surface cell size.
-
-## Cell Quality Metrics
-
-The table summarises the metrics most finite-volume solvers report, with typical limits. The limits are guidance, not universal rules; take the actual values from the solver's documentation and from experience with the baseline. More detail and tool commands are in [Mesh Quality Assessment](../../../practice/mesh_generation/mesh_quality.md).
-
-| Metric | Definition | Ideal | Typical limit | What goes wrong |
-| --- | --- | --- | --- | --- |
-| Aspect ratio | Longest over shortest edge or cell dimension | 1 | about 20 to 100 in the core; much higher in prism layers aligned with the wall | Slow convergence and gradient errors when the stretching is not aligned with the flow |
-| Equiangle skewness | Deviation of the cell angles from those of the ideal element | 0 | 0.85 maximum, average well below 0.3 | Interpolation errors, divergence |
-| Non-orthogonality | Angle between the face normal and the line joining the two cell centres | $0^\circ$ | $65^\circ$ to $70^\circ$ maximum | Diffusion-flux error, needs non-orthogonal correctors |
-| Face skewness | Distance from the face centre to where the centre-to-centre line crosses the face, relative to the centre distance | 0 | about 4 in OpenFOAM's checkMesh | Face-interpolation error |
-| Volume ratio | Ratio of the volumes of neighbouring cells | 1 | about 5 to 10, except graded prism layers | Truncation error at size jumps |
-| Jacobian determinant | $\det(\partial\mathbf{x}/\partial\boldsymbol\xi)$ of the element map, or its scaled form | 1 (scaled) | must be positive; scaled values below about 0.2 are often flagged | Inverted or degenerate elements |
-
-### Equiangle Skewness
-
-For an element whose ideal interior angle is $\theta_{\mathrm{ideal}}$ ($60^\circ$ for triangles and tetrahedral faces, $90^\circ$ for quadrilaterals and hexahedra),
+*Skewness* asks for the shape. For a cell with a largest angle $\theta_{\max}$ and a smallest $\theta_{\min}$, with the ideal angle $\theta_e$ (60° for triangles, 90° for quadrilaterals),
 
 ```math
-S_{\mathrm{eq}} = \max\left(\frac{\theta_{\max} - \theta_{\mathrm{ideal}}}{180^\circ - \theta_{\mathrm{ideal}}},\ \frac{\theta_{\mathrm{ideal}} - \theta_{\min}}{\theta_{\mathrm{ideal}}}\right)
+\mathrm{skewness} = \max\left(\frac{\theta_{\max} - \theta_e}{180^\circ - \theta_e},\ \frac{\theta_e - \theta_{\min}}{\theta_e}\right)
 ```
 
-where $\theta_{\max}$ and $\theta_{\min}$ are the largest and smallest angles of the cell. It ranges from 0 for an ideal element to 1 for a degenerate one.
+It is 0 for the ideal cell and 1 for a flat one.
 
-### Non-Orthogonality
+**Example.** A triangle with angles $30°$, $30°$ and $120°$ has $(120 - 60)/120 = 0.5$ and $(60 - 30)/60 = 0.5$, so its skewness is $0.5$. A right triangle with $90°$, $60°$, $30°$ has $0.25$ and $0.5$, and also gets $0.5$. The number does not distinguish them.
 
-For a face $f$ shared by cells with centres $\mathbf{x}_P$ and $\mathbf{x}_N$, with $\mathbf{d} = \mathbf{x}_N - \mathbf{x}_P$ and face normal $\mathbf{n}_f$,
+The *aspect ratio*, long side to short side, is no defect in itself. Near a wall the velocity changes a thousand times faster across the flow than along it, and cells with a ratio of several hundred are right there. In the wake they would be wrong.
+
+The *signed volume* is the one measure without tolerance. If a corner has been pushed through the opposite side, the volume becomes negative, and the equations for this cell are meaningless. Most solvers stop.
+
+## Moving a Mesh
+
+For cars that differ only by [morphing](deformation_parameters.md), one mesh can be moved along with the surface instead of being made anew. All cars then have the same cells with the same neighbours. This is a great advantage: the difference between two cars is not disturbed by a different arrangement of cells, and fields can be compared point by point.
+
+What must not happen is seen on the left.
+
+![A mesh with only the surface moved, and one carried along by radial basis functions; quality of the worst cell; deviation of a thinned profile](../../../scripts/algorithms/vehicle_profile_morphing/mesh_under_morphing.png)
+
+The roof of an invented car profile was raised by $0.20$ m. If only the surface points move, they run through the first layer of cells, which is $0.07$ m thick. 33 cells are turned inside out, shown in red. On the right the displacement was continued into the surroundings with radial basis functions, equal to that of the roof at the roof and zero at the outer boundary. Not one cell is inverted, and the worst cell of the whole mesh is as good as before.
+
+The colour shows the quality of a triangle, its area divided by the sum of the squared sides, scaled so that 1 is equilateral and negative is inverted. The lower left panel follows the worst cell while the roof rises. Without carrying the mesh along, the first cell flips when the control points have risen by about $0.1$ m, where the surface has moved by just the thickness of the layer. In a real mesh the first layer is not 7 cm but a fraction of a millimetre thick. There, moving only the surface is never an option.
+
+Carrying the mesh along works as long as shapes are related. A new part, a gap that closes, or a roof that becomes an estate needs a new mesh.
+
+## How Many Points on a Surface?
+
+Meshes for training are often much coarser than those for simulation. A surface with 5 million faces is thinned to 50,000. What gets lost?
+
+A chord of length $s$ across an arc of radius $R$ misses it by the height
+
+$$
+e \approx \frac{s^2}{8R}
+$$
+
+**Example.** On a roof with $R = 5$ m a deviation of 1 mm allows points $s = \sqrt{8 \cdot 5 \cdot 0.001} = 0.20$ m apart. On the edge of a boot lid with $R = 10$ mm it allows 9 mm. Even spacing must satisfy the edge everywhere, or lose it. Equal errors need spacings proportional to $\sqrt R$.
+
+The lower right panel tests this on the profile. With 50 points the largest deviation is 22 mm if they are evenly spaced and $3.4$ mm if they follow the curvature. Both curves fall with the square of the number of points. To halve the error takes 1.4 times as many points on a curve, and twice as many on a surface. Tools for thinning surfaces, such as the method of Garland and Heckbert (1997), distribute the points in this spirit.
+
+For the drag the edges count twice, because there the flow separates. A tail with a rounded edge has a different wake from one with a sharp edge. If the network sees a thinned surface on which both look the same, it cannot tell them apart, however long it is trained.
+
+## Finding the Bad One Among 500
+
+For every mesh write one line into a table: number of cells, number of surface faces, layers achieved, largest non-orthogonality, largest skewness, smallest volume, surface area, frontal area. Then search the table and not the pictures.
+
+There are two kinds of tests. *Absolute* limits hold for every mesh: no negative volume, non-orthogonality below 70°. *Relative* ones ask whether a mesh is like the others. For this the mean and standard deviation are unsuitable, because the outliers inflate them. Use the median $m$ and the median absolute deviation, and call a value suspicious if
 
 ```math
-\theta_f = \arccos\left(\frac{\mathbf{d} \cdot \mathbf{n}_f}{\|\mathbf{d}\|\,\|\mathbf{n}_f\|}\right)
+z = \frac{|x - m|}{1.4826\;\mathrm{median}\,|x_i - m|} > 3.5
 ```
 
-The two-point gradient $`(\phi_N - \phi_P)/\|\mathbf{d}\|`$ only approximates the normal gradient at the face when $\theta_f = 0$. The remaining part is treated explicitly as a correction, which becomes large and destabilising as $\theta_f$ approaches $90^\circ$.
+The factor $1.4826$ makes the denominator equal to the standard deviation for normally distributed values.
 
-### Jacobian
+**Example.** Seven meshes have $20.1, 20.4, 19.8, 20.0, 20.3, 13.2, 20.2$ million cells. The median is $20.1$. The deviations are $0, 0.3, 0.3, 0.1, 0.2, 6.9, 0.1$ with the median $0.2$, and the sixth mesh has $z = 6.9/0.297 = 23$. It is certainly wrong; perhaps a refinement box was missed. With the mean, $19.14$, and the standard deviation, $2.63$, the same mesh would have had $5.94/2.63 = 2.3$ and would have passed a limit of 3.
 
-Each element is the image of a reference element under a map $\mathbf{x}(\boldsymbol\xi)$. The Jacobian $J = \partial \mathbf{x}/\partial \boldsymbol\xi$ must have $\det J > 0$ everywhere in the element; $\det J \le 0$ at any corner means the element is degenerate or inverted. The scaled Jacobian at a corner of a hexahedron is the determinant of the three unit edge vectors leaving that corner, which lies in $[-1, 1]$. For a quadrilateral corner with angle $\theta$ it equals $\sin\theta$, so a $30^\circ$ corner gives 0.5.
+A smooth trend is not an outlier. A longer car has more cells. Plot the number of cells against each design parameter. A line is fine. A jump means that a rule in the mesher has switched, for instance from six wall layers to five, and that the drag has a jump at the same place.
 
-## Consistency Across the Dataset
+And if a mesh fails, do not just leave it out. Failures cluster: at the steepest windows, the lowest ground clearance. The dataset then has a hole exactly where the flow is interesting ([Datasets](datasets.md#the-runs-that-failed) shows the damage). Repair, or at least record.
 
-Each mesh can pass the cell-level limits while the dataset as a whole is still inconsistent. Consistency is a property of the meshing rules and is checked statistically.
+## After the First Runs
 
-- Use the same mesher, cell types, surface and volume refinement levels, and prism-layer specification (first height, growth ratio, number of layers) for every design.
-- Attach refinement regions to the geometry (bounding box, named patches) so that they move with the morph.
-- Record per-mesh statistics: cell count, maximum and mean of each quality metric, the number of cells over each limit, the prism-layer coverage (fraction of the wall area where all layers were added), and the minimum cell size.
-- Flag outliers. The cell count should vary smoothly with $\mathbf{p}$. A robust test flags mesh $i$ when $`|N_i - \mathrm{median}(N)| > 3 \times 1.4826\,\mathrm{MAD}(N)`$, where $\mathrm{MAD}$ is the median absolute deviation and the factor 1.4826 makes it consistent with the standard deviation for normally distributed data. A sudden jump usually means a refinement rule triggered differently or prism layers collapsed.
-- Regress the quality statistics on $\mathbf{p}$. A strong dependence of maximum skewness or of prism-layer coverage on one parameter shows where the rules will break near the edge of the range.
+Some properties of a mesh show only in the solution.
 
-## Checks After the Runs
+*Distance of the first cell.* Wall functions want $y^+$ of about 30 to 300 at the first cell centre, and resolved walls want about 1. The value depends on the wall shear stress and thus on the car. Draw the distribution over the surface for each car, and not only its mean. A mean of 50 can hide a roof at 100 and a wake region at 5. How to estimate it beforehand is in [Turbulence Modeling in CFD](../../numerical/cfd/turbulence_modeling.md#the-first-cell).
 
-### $y^+$ Distribution
+*Dependence on the mesh.* A [grid study](generating_cfd_datasets.md#grid-convergence-study) on the baseline says how large the error is there. What the dataset needs to know is whether the error is *the same* on other cars. Take five to ten cars from the corners of the design space and compute them on a finer mesh too. If the finer mesh shifts all of them by $+4$ to $+5$ counts, fine. If it shifts them by $-3$ to $+9$, then these 12 counts are noise in the labels that no training can remove. Refine where the shift varies.
 
-The near-wall resolution is only known after the solution exists. For each case compute the area-weighted distribution of $y^+$ over the vehicle surface and the fraction of the wall area inside the target band,
+*The empty test.* Mesh the baseline twice, with a slightly shifted starting point of the mesher, and compute both. The difference in drag is what the mesh alone does. No difference between two cars smaller than this means anything. It costs one extra run and is worth more than most quality measures.
 
-```math
-\eta_{y^+} = \frac{\sum_{f \in \text{wall}} A_f\, \mathbf{1}\left[y^+_{\mathrm{lo}} \le y^+_f \le y^+_{\mathrm{hi}}\right]}{\sum_{f \in \text{wall}} A_f},
-```
+## What to Store
 
-where $A_f$ is the area of wall face $f$ and $\mathbf{1}[\cdot]$ is 1 when the condition holds. For a wall-resolved mesh the band might be $y^+ \le 1$ to 2; for wall functions, $30 \le y^+ \le 300$. The value of $\eta_{y^+}$ should be high and similar across all cases. A design with much faster underbody flow, for example at low ground clearance, can push $y^+$ out of the band locally and should be flagged.
-
-### Mesh Independence on a Subset
-
-Mesh independence cannot be shown for every case, but it must be shown for a representative subset: the baseline plus designs at the extremes of the space, especially those with the most separation. Run each on three systematically refined meshes and compute the grid convergence index, as described in [Generating CFD Training Data](generating_cfd_datasets.md#grid-convergence-study). If the GCI differs strongly between designs, the discretization error is not uniform across the dataset and the mesh rules need refinement where it is largest.
-
-### Validation and Visual Inspection
-
-A small subset, typically 5 to 10% of the cases, should be compared with wind-tunnel data or higher-fidelity simulations where these exist. A consistent offset in $C_d$ across the subset is a systematic error that the surrogate will learn; it can be documented, but a large one indicates a problem with the setup (boundary conditions, $y^+$, the turbulence model) that should be fixed before the dataset is used. Visual inspection of a random sample of meshes and solutions catches problems that statistics miss, such as a refinement box missing a mirror or an unexpected recirculation zone.
-
-## Coverage of the Design Space
-
-Failed or rejected meshes remove points from the design, and the removed points are rarely random. After the quality gate, recompute the coverage statistics on the accepted set:
-
-- the marginal histograms of each parameter and the 2D projections;
-- a discrepancy measure, such as the centred $L_2$ discrepancy, compared with that of the planned design;
-- the minimum pairwise distance, which detects near-duplicates;
-- the fill distance $`h_X = \sup_{\mathbf{p} \in [0,1]^d} \min_i \|\mathbf{p} - \mathbf{p}_i\|`$, the radius of the largest empty ball, estimated by evaluating the inner minimum at a large random set of probe points;
-- the rejection rate in each region of the design space.
-
-![design space distribution](../../../scripts/plots/design_space_distribution/design_space_distribution.png)
-
-The figure shows the planned 512-point scrambled Sobol design in four normalised parameters as a scatter matrix. The marginal histograms of the Sobol design are perfectly flat (32 points in each of 16 bins), while a random design of the same size ranges from 21 to 43 per bin. Each 2D projection has a centred discrepancy of about 0.0018, against 0.015 to 0.023 for the random design. Repeating the same plot for the accepted subset shows immediately whether rejected meshes have opened a gap, for example in the corner of low ground clearance and steep diffuser angle.
-
-## Storage and HPC Scaling
-
-The campaign cost is the sum over cases of meshing and solver time, and it is dominated by the solver. For a steady RANS case, solver time scales roughly with the number of cells times the number of iterations. Memory is often of order 1 to 2 GB per million cells for an incompressible RANS solver, which sets the minimum number of nodes per case.
-
-The cases are independent, so the campaign is embarrassingly parallel across designs. If one case on $n_c$ cores takes $t(n_c)$ hours, a cluster with $P$ cores completes the campaign of $N$ cases in about
-
-```math
-T_{\mathrm{campaign}} \approx \frac{N\, n_c\, t(n_c)}{P}
-```
-
-hours. The product $`n_c\, t(n_c)`$ is the cost in core-hours per case, which grows with $n_c$ as the parallel efficiency falls. The campaign therefore finishes soonest when each case runs on the smallest core count that fits in memory and gives an acceptable turnaround, with many cases running side by side.
-
-Storage grows with cells, fields and cases. A full-resolution volume field in double precision takes $8 N_{\mathrm{cells}} n_{\mathrm{fields}}$ bytes per case, plus the mesh. A dataset should keep three tiers: the full solutions archived (or at least the meshes, settings and restart data needed to regenerate them), the surface and selected volume fields at production resolution, and the decimated training representation described in [Design of Experiments and Dataset Construction](datasets.md#data-decimation).
-
-## Key Takeaways
-
-- Check the geometry before meshing: watertight, correct genus, outward normals, no self-intersections, close to CAD.
-- Gate every mesh on skewness, non-orthogonality, aspect ratio, volume ratio and a positive Jacobian, using solver-specific limits.
-- Consistency across designs matters as much as quality per cell; record mesh statistics and flag outliers with a robust test.
-- Check the area-weighted $y^+$ distribution of every solution and the mesh independence of a representative subset.
-- Recompute coverage statistics after rejecting meshes, because rejections cluster in difficult regions of the design space.
-- Run many cases at modest core counts; parallel efficiency, not turnaround per case, sets the campaign time.
+Raw meshes are large. A hundred million cells with seven fields in single precision take $100 \times 10^6 \times 7 \times 4 = 2.8$ GB, without coordinates and connections, and 500 cars take $1.4$ TB. If all cars share one topology, the connections need to be stored only once. Keep in any case the surface with its fields, the parameter values, the table of measures, the versions and settings of all programs, and enough to make the rest again.
 
 ## Related Scripts
 
-- [Design Space Distribution via Sobol Sequences](../../../scripts/plots/design_space_distribution/): draws a four-dimensional scrambled Sobol design of 512 geometry variants and shows all of its 2D projections and 1D marginals in a scatter matrix, with the discrepancy of each projection compared against a random design of the same size.
-- [Sampling Strategies Comparison](../../../scripts/plots/sampling_strategies_comparison/): compares random, Latin hypercube and scrambled Sobol designs of the same size in a 2D design space, showing their point layouts, their 1D marginal histograms and how their centred $L_2$ discrepancy falls with the number of samples.
-- [Grid Convergence Index](../../../scripts/algorithms/grid_convergence_index/): estimates discretization error from three meshes with Richardson extrapolation and the grid convergence index (GCI), following the procedure of Celik et al. (2008).
+- [Vehicle Profile Morphing](../../../scripts/algorithms/vehicle_profile_morphing/): moves the mesh, measures its cells and thins out the profile.
+- [Grid Convergence Index](../../../scripts/algorithms/grid_convergence_index/): estimates the discretization error from three meshes.
+- [Design Space Distribution via Sobol Sequences](../../../scripts/plots/design_space_distribution/): checks that the planned designs cover the parameter space.
+- [Sampling Strategies Comparison](../../../scripts/plots/sampling_strategies_comparison/): compares sampling plans.
 
 ## Exercises
 
-**Exercise 1.** A triangular surface cell has interior angles $30^\circ$, $60^\circ$ and $90^\circ$. A second triangle has angles $8^\circ$, $52^\circ$ and $120^\circ$. Compute the equiangle skewness of each and decide whether either exceeds the limit of 0.85.
+1. Compute the skewness and the quality $4\sqrt3A/\sum s^2$ of a right triangle with legs 1 and 1, and with legs 1 and 10.
 
-<details>
-<summary>Answer</summary>
+   <details><summary>Answer</summary>
 
-For triangles $\theta_{\mathrm{ideal}} = 60^\circ$.
+   Legs 1 and 1: angles 90°, 45°, 45°, skewness $\max(0.25, 0.25) = 0.25$. The quality is $4\sqrt3 \cdot 0.5/(1 + 1 + 2) = 0.866$. Legs 1 and 10: the smallest angle is 5.71°, skewness $0.905$, quality $4\sqrt3 \cdot 5/202 = 0.171$.
 
-First cell: $(90 - 60)/(180 - 60) = 0.25$ and $(60 - 30)/60 = 0.5$, so $S_{\mathrm{eq}} = 0.5$. It is acceptable.
+   </details>
 
-Second cell: $(120 - 60)/120 = 0.5$ and $(60 - 8)/60 = 0.867$, so $S_{\mathrm{eq}} \approx 0.87$, which exceeds 0.85. The small $8^\circ$ angle, not the obtuse angle, sets the value.
+2. The edge of a mirror has a radius of 5 mm and turns by 90°. How many flat pieces are needed for a deviation of at most $0.1$ mm? How large is the largest angle between neighbouring pieces?
 
-</details>
+   <details><summary>Answer</summary>
 
-**Exercise 2.** Two cell centres are at $\mathbf{x}_P = (0, 0, 0)$ and $\mathbf{x}_N = (1, 0.4, 0)$ (in mm), and the shared face has normal $\mathbf{n}_f = (1, 0, 0)$. Compute the non-orthogonality angle. What lateral offset of $\mathbf{x}_N$ would give $71^\circ$?
+   $s = \sqrt{8 \cdot 5 \cdot 0.1} = 2$ mm. The arc has the length $5\pi/2 = 7.85$ mm, so 4 pieces. The angle between neighbours is $90°/4 = 22.5°$. For a smooth pressure on the edge one would take more. The deviation alone is not the whole criterion.
 
-<details>
-<summary>Answer</summary>
+   </details>
 
-$\theta_f = \arccos(1/\sqrt{1 + 0.4^2}) = \arctan(0.4) \approx 21.8^\circ$, which is acceptable.
+3. Eight meshes have maximum non-orthogonalities of $61, 63, 62, 64, 62, 63, 69, 62$ degrees. Is the seventh an outlier by the median rule? Does it violate a limit of 70°? What do you do?
 
-For $71^\circ$ the offset must be $\tan 71^\circ \approx 2.9$ times the normal distance: $\mathbf{x}_N = (1, 2.9, 0)$ gives $\theta_f \approx 71.0^\circ$, above the usual limit of about $70^\circ$. Such faces appear where a refinement level changes next to a surface at an angle to the background grid.
+   <details><summary>Answer</summary>
 
-</details>
+   The median is $62.5$, the deviations are $1.5, 0.5, 0.5, 1.5, 0.5, 0.5, 6.5, 0.5$ with the median $0.5$. So $z = 6.5/0.741 = 8.8$. It is an outlier although it is permitted. Look at where the worst cell is. One cell far from the car is harmless; a wedge behind the wheel is not.
 
-**Exercise 3.** A prism layer starts with a first cell height $h_1 = 2 \times 10^{-5}$ m and grows with ratio 1.2 over 15 layers. The surface cells are 4 mm wide. Find the total thickness and the aspect ratios of the first and last layers, and say whether they are a problem.
+   </details>
 
-<details>
-<summary>Answer</summary>
+4. On a finer mesh the drag of six cars changes by $+4.1, +3.8, +4.4, +4.0, +9.7, +3.9$ counts. What do you conclude for the dataset?
 
-```math
-H = h_1 \frac{1.2^{15} - 1}{0.2} = 2 \times 10^{-5} \times \frac{1.2^{15} - 1}{0.2} \approx 1.44 \times 10^{-3}\ \mathrm{m}
-```
+   <details><summary>Answer</summary>
 
-The last layer is $h_1 \times 1.2^{14} \approx 2.57 \times 10^{-4}$ m thick.
+   Five cars share a bias of about 4 counts, which is harmless for comparisons and could even be added as a correction. The fifth is different by 6 counts. It probably has a feature, such as a separation, that the coarse mesh does not resolve. Find out what sets it apart, refine there for *all* cars, and repeat the test.
 
-The aspect ratios are $4 \times 10^{-3}/2 \times 10^{-5} = 200$ for the first layer and $4 \times 10^{-3}/2.57 \times 10^{-4} \approx 15.6$ for the last. A ratio of 200 is normal in a wall-aligned prism layer. The more important check is the jump from the 0.26 mm last layer to the 4 mm core cells, a factor of about 15, which should be reduced with more layers or a transition zone.
-
-</details>
-
-**Exercise 4.** Nine meshes of a dataset have cell counts (in millions) 18.2, 18.5, 17.9, 18.8, 18.4, 24.6, 18.1, 18.6 and 18.3. Apply the median-absolute-deviation test of the note. Which mesh is flagged, and what would you look for?
-
-<details>
-<summary>Answer</summary>
-
-The median is 18.4. The absolute deviations are 0.2, 0.1, 0.5, 0.4, 0, 6.2, 0.3, 0.2 and 0.1, whose median is 0.2. The threshold is $3 \times 1.4826 \times 0.2 \approx 0.89$ million.
-
-Only the mesh with 24.6 million cells deviates by more (6.2 million, about 21 robust standard deviations). A jump of a third in cell count from a small change in the design usually means that a refinement region was triggered differently, for example a proximity refinement in a narrowed gap, or that a feature was captured at a finer surface level. Compare its refinement regions and its quality statistics with those of its neighbours in the design space before accepting it.
-
-</details>
-
-**Exercise 5.** A campaign has 300 cases of 40 million cells. On 128 cores a case takes 16 h; on 512 cores it takes 5 h. The cluster has 2048 cores. Estimate the campaign time for both choices, and the raw storage for five double-precision volume fields per case.
-
-<details>
-<summary>Answer</summary>
-
-On 128 cores: $300 \times 128 \times 16/2048 = 300$ h, with 16 cases running at once.
-
-On 512 cores: $300 \times 512 \times 5/2048 = 375$ h, with 4 cases running at once.
-
-Each case is faster on 512 cores, but the cost per case rises from 2048 to 2560 core-hours because the parallel efficiency is lower, so the campaign takes 25% longer.
-
-Storage: $40 \times 10^6 \times 5 \times 8 = 1.6$ GB per case, or 480 GB for the campaign, before the mesh and restart files are counted.
-
-</details>
+   </details>
 
 ## References
 
-- Thompson, J. F., Soni, B. K., & Weatherill, N. P. (Eds.), *Handbook of Grid Generation*, CRC Press, 1999.
-- Knupp, P. M., "Algebraic mesh quality metrics", *SIAM Journal on Scientific Computing*, 23(1), 193–218, 2001.
-- Jasak, H., *Error Analysis and Estimation for the Finite Volume Method with Applications to Fluid Flows*, PhD thesis, Imperial College London, 1996.
-- Ferziger, J. H., Perić, M., & Street, R. L., *Computational Methods for Fluid Dynamics*, 4th ed., Springer, 2020.
-- Roache, P. J., *Verification and Validation in Computational Science and Engineering*, Hermosa Publishers, 1998.
-- Hampel, F. R., "The influence curve and its role in robust estimation", *Journal of the American Statistical Association*, 69(346), 383–393, 1974.
-- Sobol', I. M., "On the distribution of points in a cube and the approximate evaluation of integrals", *USSR Computational Mathematics and Mathematical Physics*, 7(4), 86–112, 1967.
+- A. de Boer, M. S. van der Schoot and H. Bijl, "Mesh deformation based on radial basis function interpolation", *Computers & Structures* 85(11–14), 784–795, 2007.
+- J. H. Ferziger, M. Perić and R. L. Street, *Computational Methods for Fluid Dynamics*, 4th ed., Springer, 2020.
+- M. Garland and P. S. Heckbert, "Surface simplification using quadric error metrics", *Proceedings of SIGGRAPH 97*, 209–216, 1997.
+- F. R. Hampel, "The influence curve and its role in robust estimation", *Journal of the American Statistical Association* 69(346), 383–393, 1974.
+- H. Jasak, *Error Analysis and Estimation for the Finite Volume Method with Applications to Fluid Flows*, PhD thesis, Imperial College London, 1996.
+- P. M. Knupp, "Algebraic mesh quality metrics", *SIAM Journal on Scientific Computing* 23(1), 193–218, 2001.

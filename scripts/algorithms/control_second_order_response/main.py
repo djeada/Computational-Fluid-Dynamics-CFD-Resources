@@ -4,8 +4,9 @@ Simulates G(s) = wn^2 / (s^2 + 2 zeta wn s + wn^2) for several damping ratios,
 measures rise time (10-90 %), peak time, percentage overshoot and 2 % settling
 time from the computed responses, compares them with the closed-form formulas
 M_p = exp(-pi zeta / sqrt(1 - zeta^2)), t_p = pi / w_d and t_s = 4 / (zeta wn),
-and draws the pole locations in the s-plane with lines of constant damping
-ratio and circles of constant natural frequency.
+and draws the responses beside the pole locations. A last figure compares a
+gravity-drained tank, whose outflow grows with the square root of the level,
+with the first-order model obtained by linearizing it.
 """
 
 import sys
@@ -14,17 +15,25 @@ from pathlib import Path
 import matplotlib.pyplot as plt
 import numpy as np
 from scipy import signal
+from scipy.integrate import solve_ivp
 
 # Allow execution with `python main.py` from any working directory.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from _common import create_parser, finish_figures  # noqa: E402
+from _plotting import C, use_note_style  # noqa: E402
 
 OMEGA_N = 2.0  # natural frequency (rad/s)
-ZETAS = (0.1, 0.3, 0.5, 0.7, 1.0, 2.0)  # damping ratios plotted
-ANNOTATED_ZETA = 0.3  # response whose specifications are drawn on panel (a)
+ZETAS = (0.1, 0.3, 0.5, 0.7, 1.0, 2.0)  # damping ratios of the printed table
+PLOTTED = ((0.1, C.red), (0.3, C.orange), (0.7, C.blue), (2.0, C.violet))
+ANNOTATED_ZETA = 0.3  # response whose specifications are annotated
 SETTLING_BAND = 0.02  # settling tolerance (fraction of the final value)
 T_END = 20.0  # simulated time (s)
 N_TIME = 20001  # time samples (dt = 1 ms)
+
+# Gravity-drained tank, A dh/dt = q - k_v sqrt(h).
+TANK_AREA = 1.0  # A (m^2)
+TANK_LEVEL = 1.0  # operating level (m)
+TANK_FLOW = 0.01  # inflow that holds the operating level (m^3/s)
 
 
 def second_order_system(zeta, omega_n=OMEGA_N):
@@ -40,21 +49,32 @@ def step_response(zeta, omega_n=OMEGA_N, t_end=T_END, n=N_TIME):
 
 
 def _crossing_time(t, y, level):
-    """First time at which y reaches level, by linear interpolation."""
-    i = int(np.argmax(y >= level))
+    """First time at which y reaches level, by linear interpolation (NaN if never)."""
+    reached = y >= level
+    if not reached.any():
+        return np.nan
+    i = int(np.argmax(reached))
     if i == 0:
         return t[0]
     return t[i - 1] + (level - y[i - 1]) * (t[i] - t[i - 1]) / (y[i] - y[i - 1])
 
 
 def step_metrics(t, y, y_final=1.0, band=SETTLING_BAND):
-    """Rise time (10-90 %), peak time, overshoot (fraction) and settling time."""
+    """Rise time (10-90 %), peak time, overshoot (fraction) and settling time.
+
+    A quantity that the simulated window is too short to show is NaN.
+    """
     rise = _crossing_time(t, y, 0.9 * y_final) - _crossing_time(t, y, 0.1 * y_final)
     k_peak = int(np.argmax(y))
     overshoot = max(0.0, (y[k_peak] - y_final) / y_final)
     peak_time = t[k_peak] if overshoot > 0 else np.nan
     outside = np.nonzero(np.abs(y - y_final) > band * abs(y_final))[0]
-    settling = t[outside[-1] + 1] if outside.size else t[0]
+    if not outside.size:
+        settling = t[0]
+    elif outside[-1] + 1 < len(t):
+        settling = t[outside[-1] + 1]
+    else:
+        settling = np.nan  # still outside the band at the end
     return {
         "rise_time": rise,
         "peak_time": peak_time,
@@ -95,154 +115,165 @@ def zeta_from_overshoot(mp):
     return a / np.sqrt(np.pi**2 + a**2)
 
 
+def tank_resistance(level=TANK_LEVEL, flow=TANK_FLOW):
+    """R = 2 h / q (s/m^2), the inverse slope of the outflow curve at the operating point."""
+    return 2.0 * level / flow
+
+
+def tank_step(flow_change, t):
+    """Level (m) after a step in the inflow: (exact, linearized) at the times t (s)."""
+    valve = TANK_FLOW / np.sqrt(TANK_LEVEL)
+
+    def rate(_, h):
+        return (TANK_FLOW + flow_change - valve * np.sqrt(np.maximum(h, 0.0))) / (
+            TANK_AREA
+        )
+
+    exact = solve_ivp(
+        rate, (t[0], t[-1]), [TANK_LEVEL], t_eval=t, rtol=1e-9, atol=1e-11
+    ).y[0]
+    r = tank_resistance()
+    linear = TANK_LEVEL + r * flow_change * (1 - np.exp(-t / (TANK_AREA * r)))
+    return exact, linear
+
+
 def make_figure(results):
-    colors = plt.cm.tab10(np.arange(len(ZETAS)))
-    fig, axes = plt.subplots(2, 2, figsize=(13, 10))
-
-    # (a) step responses with the specifications of one curve annotated
-    ax = axes[0, 0]
-    for color, zeta in zip(colors, ZETAS):
+    """Step responses for four damping ratios beside the poles that cause them."""
+    fig, (ax, plane) = plt.subplots(1, 2, figsize=(12, 5), width_ratios=[1.45, 1])
+    for zeta, color in PLOTTED:
         t, y = results[zeta]["t"], results[zeta]["y"]
-        ax.plot(t, y, color=color, lw=1.8, label=rf"$\zeta = {zeta}$")
-    m = results[ANNOTATED_ZETA]["metrics"]
-    t, y = results[ANNOTATED_ZETA]["t"], results[ANNOTATED_ZETA]["y"]
-    t10 = _crossing_time(t, y, 0.1)
-    t90 = _crossing_time(t, y, 0.9)
-    ax.axhspan(1 - SETTLING_BAND, 1 + SETTLING_BAND, color="0.85", zorder=0)
-    ax.plot([t10, t90], [0.1, 0.9], "ko", ms=5)
-    for tk, level in ((t10, 0.1), (t90, 0.9)):
-        ax.plot([tk, tk], [0.0, level], "k:", lw=1.0)
-    ax.annotate(
-        "",
-        xy=(t90, 0.04),
-        xytext=(t10, 0.04),
-        arrowprops={"arrowstyle": "<->", "color": "k"},
-    )
-    ax.text(
-        t90 + 0.15,
-        0.06,
-        f"$t_r$ = {m['rise_time']:.2f} s (10-90 %)",
-        fontsize=10,
-    )
-    ax.plot(m["peak_time"], 1 + m["overshoot"], "kv", ms=7)
-    ax.annotate(
-        f"$M_p$ = {100 * m['overshoot']:.1f} % at $t_p$ = {m['peak_time']:.2f} s"
-        rf" ($\zeta$ = {ANNOTATED_ZETA})",
-        xy=(m["peak_time"], 1 + m["overshoot"]),
-        xytext=(6.0, 1.62),
-        fontsize=10,
-        arrowprops={"arrowstyle": "->", "color": "k"},
-    )
-    ax.axvline(m["settling_time"], color="k", ls=":", lw=1.2)
-    ax.text(
-        m["settling_time"] + 0.2,
-        0.6,
-        rf"$t_s$ = {m['settling_time']:.2f} s ($\zeta$ = {ANNOTATED_ZETA}, 2 % band)",
-        fontsize=10,
-    )
-    ax.set_xlim(0, 12)
-    ax.set_ylim(0, 1.85)
-    ax.set_xlabel("Time $t$ (s)", fontsize=11)
-    ax.set_ylabel("Output $y(t)$ for a unit step", fontsize=11)
-    ax.set_title(rf"(a) Step responses, $\omega_n$ = {OMEGA_N:g} rad/s", fontsize=12)
-    ax.legend(fontsize=10, ncol=2, loc="lower right")
-    ax.grid(alpha=0.3)
-
-    # (b) overshoot: formula against simulation
-    ax = axes[0, 1]
-    zz = np.linspace(0.01, 1.0, 300)
-    ax.plot(zz, 100 * overshoot_formula(zz), "k-", lw=1.5, label="Formula")
-    for color, zeta in zip(colors, ZETAS):
-        ax.plot(
-            zeta,
-            100 * results[zeta]["metrics"]["overshoot"],
-            "o",
-            color=color,
-            ms=9,
-        )
-    ax.plot([], [], "o", color="0.4", ms=9, label="Measured from simulation")
-    ax.set_xlabel(r"Damping ratio $\zeta$", fontsize=11)
-    ax.set_ylabel("Percentage overshoot $M_p$ (%)", fontsize=11)
-    ax.set_title(
-        r"(b) $M_p = e^{-\pi\zeta/\sqrt{1-\zeta^2}}$ against simulation", fontsize=12
-    )
-    ax.set_xlim(0, 2.1)
-    ax.legend(fontsize=10)
-    ax.grid(alpha=0.3)
-
-    # (c) settling and peak times: estimates against simulation
-    ax = axes[1, 0]
-    zz = np.linspace(0.05, 2.1, 400)
-    ax.plot(
-        zz,
-        settling_time_estimate(zz),
-        "k-",
-        lw=1.5,
-        label=r"$4/|\mathrm{Re}\,p|$ of the slowest pole",
-    )
-    zu = zz[zz < 0.99]
-    ax.plot(zu, peak_time_formula(zu), "k--", lw=1.5, label=r"$\pi/\omega_d$")
-    for color, zeta in zip(colors, ZETAS):
-        mm = results[zeta]["metrics"]
-        ax.plot(zeta, mm["settling_time"], "s", color=color, ms=8)
-        ax.plot(zeta, mm["rise_time"], "^", color=color, ms=8)
-        if np.isfinite(mm["peak_time"]):
-            ax.plot(zeta, mm["peak_time"], "o", color=color, ms=8, mfc="none")
-    ax.plot([], [], "s", color="0.4", label="$t_s$ measured")
-    ax.plot([], [], "o", color="0.4", mfc="none", label="$t_p$ measured")
-    ax.plot([], [], "^", color="0.4", label="$t_r$ measured")
-    ax.set_xlabel(r"Damping ratio $\zeta$", fontsize=11)
-    ax.set_ylabel("Time (s)", fontsize=11)
-    ax.set_title("(c) Settling, peak and rise times", fontsize=12)
-    ax.set_xlim(0, 2.1)
-    ax.set_ylim(0, 22)
-    ax.legend(fontsize=10)
-    ax.grid(alpha=0.3)
-
-    # (d) s-plane
-    ax = axes[1, 1]
-    radius = 8.0
-    for zeta_line in (0.1, 0.3, 0.5, 0.7, 0.9):
-        angle = np.arccos(zeta_line)
-        for sign in (1, -1):
-            ax.plot(
-                [0, -radius * np.cos(angle)],
-                [0, sign * radius * np.sin(angle)],
-                color="0.6",
-                lw=0.8,
-            )
-        r_label = min(3.25 / np.sin(angle), 7.7 / np.cos(angle))
-        ax.text(
-            -r_label * np.cos(angle),
-            r_label * np.sin(angle),
-            rf"$\zeta$={zeta_line}",
-            fontsize=9,
-            color="0.35",
-            ha="center",
-            va="center",
-            bbox={"fc": "white", "ec": "none", "pad": 0.5},
-        )
-    theta = np.linspace(np.pi / 2, 3 * np.pi / 2, 200)
-    for wn in (1.0, 2.0, 3.0):
-        ax.plot(wn * np.cos(theta), wn * np.sin(theta), color="0.6", lw=0.8, ls="--")
-        ax.text(0.08, wn, rf"$\omega_n$={wn:g}", fontsize=9, color="0.35", va="center")
-    for color, zeta in zip(colors, ZETAS):
+        ax.plot(t, y, color=color, label=rf"$\zeta$ = {zeta}")
         p = poles(zeta)
-        ax.plot(
-            p.real, p.imag, "x", color=color, ms=10, mew=2.5, label=rf"$\zeta = {zeta}$"
-        )
-    ax.axhline(0, color="k", lw=0.8)
-    ax.axvline(0, color="k", lw=0.8)
-    ax.set_xlim(-8, 1)
-    ax.set_ylim(-3.5, 3.5)
-    ax.set_aspect("equal")
-    ax.set_xlabel(r"Real part $\sigma$ (1/s)", fontsize=11)
-    ax.set_ylabel(r"Imaginary part $\omega$ (rad/s)", fontsize=11)
-    ax.set_title(
-        "(d) Poles, constant-$\\zeta$ rays, constant-$\\omega_n$ arcs", fontsize=12
+        plane.plot(p.real, p.imag, "x", color=color, ms=11, mew=3, zorder=5)
+    ax.axhline(1.0, color=C.gray, lw=1, ls=":")
+    ax.set(
+        xlim=(0, 12),
+        ylim=(0, 1.85),
+        xlabel="time [s]",
+        ylabel="output for a unit step",
+        title="The same speed, four amounts of damping",
     )
-    ax.legend(fontsize=9, loc="lower left", ncol=2)
+    ax.legend(loc="upper right", ncol=2)
 
+    theta = np.linspace(np.pi / 2, 3 * np.pi / 2, 200)
+    plane.plot(
+        OMEGA_N * np.cos(theta), OMEGA_N * np.sin(theta), color=C.gray, lw=1.2, ls="--"
+    )
+    for zeta in (0.3, 0.7):
+        angle = np.arccos(zeta)
+        for sign in (1, -1):
+            plane.plot(
+                [0, -3 * np.cos(angle)],
+                [0, sign * 3 * np.sin(angle)],
+                color=C.gray,
+                lw=1,
+            )
+    plane.text(-1.15, 2.95, "0.3", color=C.gray, ha="center")
+    plane.text(-2.45, 2.3, "0.7", color=C.gray, ha="center")
+    plane.text(-2.2, -2.75, r"circle: $\omega_n$ = 2 rad/s", color=C.gray, ha="right")
+    plane.axhline(0, color=C.gray, lw=0.8)
+    plane.axvline(0, color=C.ink, lw=1.2)
+    plane.set(
+        xlim=(-8, 0.8),
+        ylim=(-3.4, 3.4),
+        xlabel="real part [1/s]",
+        ylabel="imaginary part [rad/s]",
+        title="Where their poles lie",
+    )
+    fig.tight_layout()
+    return fig
+
+
+def plot_specifications(results):
+    """One response with its specifications marked, and the settling-time staircase."""
+    fig, (ax, bx) = plt.subplots(1, 2, figsize=(12, 4.8), width_ratios=[1.35, 1])
+    zeta = ANNOTATED_ZETA
+    t, y, m = (results[zeta][key] for key in ("t", "y", "metrics"))
+    ax.axhspan(1 - SETTLING_BAND, 1 + SETTLING_BAND, color=C.light, zorder=0)
+    ax.plot(t, y, color=C.blue)
+    t10, t90 = _crossing_time(t, y, 0.1), _crossing_time(t, y, 0.9)
+    ax.plot([t10, t90], [0.1, 0.9], "o", color=C.ink, zorder=5)
+    both = {"arrowstyle": "<->", "color": C.orange, "lw": 1.8}
+    both |= {"shrinkA": 0, "shrinkB": 0}
+    ax.plot([t10, t10], [0, 0.1], [t90, t90], [0, 0.9], ls=":", color=C.gray, lw=1.2)
+    ax.annotate("", (t10, 0.05), (t90, 0.05), arrowprops=both)
+    ax.text(t90 + 0.12, 0.02, f"rise time {m['rise_time']:.2f} s", color=C.orange)
+    tp, top = m["peak_time"], 1 + m["overshoot"]
+    ax.annotate("", (tp, 1.0), (tp, top), arrowprops=both)
+    ax.text(tp + 0.45, 1.3, f"overshoot {100 * m['overshoot']:.0f}%", color=C.orange)
+    ts = m["settling_time"]
+    ax.plot([ts, ts], [0, 1.02], ls=":", color=C.gray, lw=1.2)
+    ax.annotate("", (0, 0.3), (ts, 0.3), arrowprops=both)
+    ax.text(ts - 0.1, 0.35, f"settling time {ts:.2f} s", color=C.orange, ha="right")
+    ax.text(9.9, 1.05, "2% band", color=C.gray, ha="right")
+    ax.set(
+        xlim=(0, 10),
+        ylim=(0, 1.5),
+        xlabel="time [s]",
+        ylabel="output for a unit step",
+        title=rf"What is read from a step response ($\zeta$ = {zeta})",
+    )
+
+    ratios = np.linspace(0.2, 1.0, 321)
+    time = np.linspace(0, 30, 6001)  # omega_n t
+    measured = [
+        step_metrics(*step_response(z, 1.0, time[-1], time.size))["settling_time"]
+        for z in ratios
+    ]
+    bx.plot(ratios, measured, color=C.blue, label="measured")
+    bx.plot(ratios, 4 / ratios, color=C.orange, ls="--", label=r"$4/\zeta$")
+    best = int(np.argmin(measured))
+    bx.plot(ratios[best], measured[best], "o", color=C.ink, zorder=5)
+    bx.annotate(
+        rf"fastest: $\zeta$ = {ratios[best]:.2f}",
+        (ratios[best], measured[best]),
+        (0.62, 1.3),
+        arrowprops={"arrowstyle": "-", "color": C.gray},
+    )
+    bx.set(
+        xlim=(0.2, 1),
+        ylim=(0, 21),
+        xlabel=r"damping ratio $\zeta$",
+        ylabel=r"settling time $\times\ \omega_n$",
+        title="Settling time moves in jumps",
+    )
+    bx.legend(loc="upper right")
+    fig.tight_layout()
+    return fig
+
+
+def plot_tank():
+    """The tank: outflow curve with its tangent, and two inflow steps."""
+    fig, (ax, bx) = plt.subplots(1, 2, figsize=(12, 4.8), width_ratios=[1, 1.3])
+    h = np.linspace(0, 2, 300)
+    valve = TANK_FLOW / np.sqrt(TANK_LEVEL)
+    tangent = TANK_FLOW + (h - TANK_LEVEL) / tank_resistance()
+    ax.plot(h, 1e3 * valve * np.sqrt(h), color=C.blue, label="valve")
+    ax.plot(h, 1e3 * tangent, color=C.orange, ls="--", label="tangent")
+    ax.plot(TANK_LEVEL, 1e3 * TANK_FLOW, "o", color=C.ink, zorder=5)
+    ax.set(
+        xlim=(0, 2),
+        ylim=(0, 16),
+        xlabel="level [m]",
+        ylabel="outflow [L/s]",
+        title="A straight line for a curve",
+    )
+    ax.legend(loc="lower right")
+    t = np.linspace(0, 1500, 601)
+    for change, y_text in ((0.1, 1.27), (-0.5, 0.42)):
+        exact, linear = tank_step(change * TANK_FLOW, t)
+        label = change > 0
+        bx.plot(t, exact, color=C.blue, label="exact" if label else None)
+        bx.plot(t, linear, color=C.orange, ls="--", label="linear" if label else None)
+        bx.text(1480, y_text, f"inflow {100 * change:+.0f}%", ha="right")
+    bx.set(
+        xlim=(0, 1500),
+        ylim=(0, 1.6),
+        xlabel="time [s]",
+        ylabel="level [m]",
+        title="Good for a small step, wrong for a large one",
+    )
+    bx.legend(loc="upper left", ncol=2)
     fig.tight_layout()
     return fig
 
@@ -250,6 +281,7 @@ def make_figure(results):
 def main(argv=None):
     parser = create_parser(__doc__)
     args = parser.parse_args(argv)
+    use_note_style()
 
     results = {}
     print(f"Second-order system, wn = {OMEGA_N} rad/s")
@@ -267,9 +299,20 @@ def main(argv=None):
             f"  {m['settling_time']:7.3f}  {settling_time_estimate(zeta):11.3f}"
         )
 
-    fig = make_figure(results)
+    print(f"tank: R = {tank_resistance():.0f} s/m^2")
+    for change in (0.1, -0.5):
+        exact, linear = tank_step(change * TANK_FLOW, np.array([0.0, 200.0, 5000.0]))
+        print(
+            f"  inflow {100 * change:+.0f} %: level after 200 s {exact[1]:.3f} m "
+            f"(linear {linear[1]:.3f}), final {exact[2]:.3f} m (linear {linear[2]:.3f})"
+        )
+
     finish_figures(
-        {"control_second_order_response.png": fig},
+        {
+            "control_second_order_response.png": make_figure(results),
+            "step_specifications.png": plot_specifications(results),
+            "tank_linearization.png": plot_tank(),
+        },
         output=args.output,
         show=not args.no_show,
     )

@@ -17,6 +17,7 @@ import numpy as np
 # Allow execution with `python main.py` from any working directory.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from _common import create_parser, finish_figures  # noqa: E402
+from _plotting import C, use_note_style  # noqa: E402
 
 SEED = 0
 N_SAMPLES = 10_000  # number of samples M
@@ -68,45 +69,41 @@ def project(data, phi):
 def plot_time_series(t, data, window=PLOT_WINDOW):
     keep = t <= t[0] + window
     fig, ax = plt.subplots(figsize=(11, 4.5))
-    ax.plot(t[keep], data[0, keep], color="tab:blue", lw=1.3, label=r"$u'_a$")
-    ax.plot(t[keep], data[1, keep], color="tab:orange", lw=1.3, label=r"$u'_b$")
-    ax.axhline(0.0, color="0.5", lw=0.8)
+    ax.plot(t[keep], data[0, keep], color=C.blue, lw=1.3, label=r"$u'_a$")
+    ax.plot(t[keep], data[1, keep], color=C.orange, lw=1.3, label=r"$u'_b$")
+    ax.axhline(0.0, color=C.gray, lw=0.8)
     ax.set_xlabel("t [s]")
     ax.set_ylabel("u' [m/s]")
-    ax.set_title(
-        f"Longitudinal velocity fluctuations at probes a and b (first {window} s)"
-    )
+    ax.set_title("Two nearby probes: shared slow swings, private fast ones")
     ax.legend(loc="upper right")
-    ax.grid(alpha=0.3)
     return fig
 
 
 def _cloud_axes(ax, data, title):
-    ax.scatter(data[0], data[1], s=4, alpha=0.25, color="tab:blue", label="samples")
+    ax.scatter(data[0], data[1], s=4, alpha=0.25, color=C.blue, label="samples")
     ax.set_xlabel(r"$u'_a$ [m/s]")
     ax.set_ylabel(r"$u'_b$ [m/s]")
     ax.set_title(title)
     ax.set_aspect("equal", adjustable="datalim")
-    ax.grid(alpha=0.3)
 
 
 def plot_scatter(data):
     fig, ax = plt.subplots(figsize=(8, 7))
-    _cloud_axes(ax, data, "Joint distribution of $u'_a$ and $u'_b$")
-    ax.legend(loc="upper left")
+    _cloud_axes(ax, data, "A tilted cloud: the probes agree more often than not")
+    ax.legend(loc="upper left", markerscale=2)
     return fig
 
 
 def plot_projection(data, phi):
     coeff, points = project(data, phi)
     fig, ax = plt.subplots(figsize=(8, 7))
-    _cloud_axes(ax, data, r"Samples projected on the trial direction $\phi$")
+    _cloud_axes(ax, data, r"Each sample reduced to its shadow on the line $\phi$")
     ax.scatter(
         points[0],
         points[1],
         s=6,
         alpha=0.6,
-        color="tab:red",
+        color=C.orange,
         zorder=3,
         label=rf"$a_j\phi$ (variance {coeff.var(ddof=1):.2f} m$^2$/s$^2$)",
     )
@@ -115,12 +112,12 @@ def plot_projection(data, phi):
     ax.plot(
         line * phi[0],
         line * phi[1],
-        color="black",
+        color=C.ink,
         lw=0.8,
         zorder=2,
         label=rf"$\phi=({phi[0]:.3f}, {phi[1]:.3f})$",
     )
-    ax.legend(loc="upper left")
+    ax.legend(loc="upper left", markerscale=2)
     return fig
 
 
@@ -128,6 +125,7 @@ def main(argv=None):
     parser = create_parser(__doc__)
     args = parser.parse_args(argv)
 
+    use_note_style()
     t, data = generate_fluctuations()
     cov = covariance(data)
     coeff, _ = project(data, PHI)

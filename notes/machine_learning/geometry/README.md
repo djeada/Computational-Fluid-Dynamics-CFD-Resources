@@ -1,15 +1,8 @@
 # Machine Learning on Geometry and Meshes
 
-The pre-processing end of the CFD pipeline: learning compact representations of CAD shapes and predicting the meshes needed to simulate them.
+Before a flow can be computed or predicted, the shape has to become numbers and the space around it has to be divided into cells. These two notes ask what can be learned about either step.
 
-## Table of Contents
+1. [Machine Learning on CAD Geometry](ml_on_cad.md): turning shapes into short lists of numbers, why two shapes can be close to each other and have very different flows, and how to check that a generated shape can be meshed.
+2. [Machine Learning for Mesh Generation](ml_with_meshes.md): where the cells should be, how the solver finds out by itself, and when a learned guess saves it the trouble.
 
-### 1. [ML on CAD](./ml_on_cad.md)
-
-Representing CAD geometry for learning, latent shape spaces, classification and generation of new shapes.
-
-### 2. [ML with Meshes](./ml_with_meshes.md)
-
-Predicting mesh sizing fields from geometry so that goal-oriented adaptation does not need an adjoint solve for every new shape.
-
-For conventional meshing practice, see [Mesh Generation](../../../practice/mesh_generation/README.md).
+They can be read in either order. For meshing by conventional means, see [Mesh Generation](../../../practice/mesh_generation/README.md).

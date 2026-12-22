@@ -1,319 +1,253 @@
 # Finite Element Method
 
-The finite element method (FEM) approximates the solution of a boundary-value problem by a piecewise polynomial on a mesh of elements, chosen so that the residual of the equation is orthogonal to every function in the same piecewise polynomial space. It starts from the weak (integral) form of the equation rather than from the equation at points, which gives it three properties that finite differences lack: unstructured meshes of triangles and tetrahedra fit arbitrary geometry, derivative boundary conditions enter without special stencils, and the error can be bounded rigorously in terms of how well the polynomial space can approximate the exact solution.
+Hang a cable between two posts and load it. It takes the shape that minimizes its energy. Now suppose that the cable may not bend freely but consists of a few straight rods with hinges. It will still find the shape of least energy, only among fewer possibilities.
 
-FEM dominates structural mechanics and heat conduction, and in fluid dynamics it is used for incompressible and viscous flows, free-surface and fluid–structure problems, and as the basis of the high-order discontinuous Galerkin methods described in [High-Order Methods](../high_order/intro.md). This note works through the method on the 1D Poisson equation, states the error estimates, sketches the 2D version, and summarizes what changes for incompressible flow. The function spaces and the well-posedness theory behind the weak form are in [Weak Formulation of a Reaction–Diffusion Equation](./weak_formulation_pde.md). Throughout, the unknown is $u$ and the basis functions are $\phi_i$.
+That is the finite element method in one picture. Finite differences replace *derivatives* by differences. Finite volumes balance *fluxes*. Finite elements restrict the *solution* to simple pieces and then ask for the best one that can be built from them. "Best" has an exact meaning, and this gives the method the most complete theory of the three. The pieces can be triangles or bricks of any size, which made it the standard tool of structural mechanics.
 
-## Problem Statement
+This note builds the method in one dimension, solves a problem by hand, measures the error, and looks at what goes wrong when it meets fluid flow.
 
-The model problem is the 1D Poisson equation with one Dirichlet and one Neumann condition,
+## From an Equation to an Average
 
-```math
--\frac{d}{dx}\left(\kappa\, \frac{du}{dx}\right) = f \quad \text{on } (0, L),
+Take a cable with tension $1$ under a load $f(x)$, or heat conduction with a source $f(x)$. Both lead to the same equation:
+
+$$
+-u'' = f \quad \text{for } 0 < x < 1,
 \qquad u(0) = 0,
-\qquad \kappa\, \frac{du}{dx}(L) = g
-```
+\qquad u'(1) = g
+$$
 
-with a conductivity $\kappa(x) \ge \kappa_0 > 0$, a source $f$ and a boundary flux $g$. Its weak form reads: find $u \in V$ such that
+The left end is fixed, and at the right end the slope is given.
+
+A chain of straight pieces cannot satisfy this. Its second derivative is zero inside each piece and infinite at the hinges. So ask for less. Multiply the equation by a *test function* $v(x)$ and demand only that both sides agree on average, $`-\int u''v\,dx = \int fv\,dx`$. Then integrate by parts to move one derivative over to $v$:
 
 ```math
-a(u, v) = \ell(v) \quad \text{for all } v \in V,
+\int_0^1u'v'\, dx - \left[u'v\right]_0^1 = \int_0^1fv\, dx
+```
+
+Now only first derivatives appear, and a kinked function is a legitimate candidate. The boundary term takes care of itself. At the left end $u$ is known, so nothing needs to be tested there, and we choose $v(0) = 0$. At the right end $u' = g$ is known and can be inserted. The result is the **weak form**: find $u$ with $u(0) = 0$ such that
+
+```math
+\int_0^1u'v'\, dx = \int_0^1fv\, dx + g\, v(1)
+\qquad \text{for all } v \text{ with } v(0) = 0
+```
+
+Note how differently the two boundary conditions enter. The given value is built into the choice of functions and is called *essential*. The given slope appears in the equation and is called *natural*. If you simply forget the boundary term, the program still runs. It has then solved the problem with $u'(1) = 0$. The companion note, [Weak Formulation of a Reaction–Diffusion Equation](weak_formulation_pde.md), looks at this step more closely.
+
+## Hats
+
+Divide the interval into *elements* and use functions that are straight on each of them. Every such function is a sum of **hat functions** $\phi_i$. The hat number $i$ is $1$ at node $i$, falls linearly to $0$ at the two neighbouring nodes, and is zero everywhere else:
+
+```math
+u_h(x) = \sum_jU_j\,\phi_j(x)
+```
+
+The coefficient $U_j$ is simply the value at node $j$.
+
+![Three scaled hat functions that add up to the finite element solution, and the error of linear and quadratic elements](../../../scripts/algorithms/fem_1d_poisson/fem_1d_poisson.png)
+
+On the left, three shaded hats add up to the orange chain. The exact solution here is $e^x\sin\pi x$. On the right you see the errors. Quadratic elements, which are parabolas with an additional node in the middle, are far better on the same four elements.
+
+There are as many unknowns $U_j$ as hats, so we need equally many equations. **Galerkin's method** takes the hats themselves as test functions. With $v = \phi_i$ the weak form becomes a linear system:
+
+```math
+\sum_jK_{ij}U_j = F_i,
+\qquad K_{ij} = \int_0^1\phi_i'\phi_j'\, dx,
+\qquad F_i = \int_0^1f\phi_i\, dx + g\,\phi_i(1)
+```
+
+$K$ is the *stiffness matrix* and $F$ the *load vector*, names from structural mechanics. Hats that do not overlap give zero, so each row of $K$ has only three entries.
+
+## One Element at a Time
+
+Nobody computes these integrals node by node. A program loops over the elements. On an element of length $h$ only two hats are nonzero, with the slopes $-1/h$ and $+1/h$. Their integrals fill a small matrix, and for constant $f$ each of the two nodes receives half of the element's load:
+
+```math
+K^e = \frac1h\begin{pmatrix} 1 & -1 \\ -1 & 1 \end{pmatrix},
 \qquad
-a(u, v) = \int_0^L \kappa\,u'\,v'\,dx,
+F^e = \frac{fh}{2}\begin{pmatrix} 1 \\ 1 \end{pmatrix}
+```
+
+*Assembly* adds these small matrices into the large one at the positions given by the node numbers. The loop is the same for triangles, bricks and curved elements. For quadratic elements with the nodes at $0$, $h/2$ and $h$,
+
+```math
+K^e = \frac{1}{3h}\begin{pmatrix} 7 & -8 & 1 \\ -8 & 16 & -8 \\ 1 & -8 & 7 \end{pmatrix},
 \qquad
-\ell(v) = \int_0^L f\,v\,dx + g\,v(L)
+F^e = \frac{fh}{6}\begin{pmatrix} 1 \\ 4 \\ 1 \end{pmatrix}
 ```
 
-where $V$ is the space of functions with square-integrable first derivatives that vanish at $x = 0$. The finite element problem replaces $V$ by a finite-dimensional subspace $V_h$ of piecewise polynomials of degree $p$ on a mesh of size $h$. It is solved when the error $u - u_h$, measured in the energy norm $`\|v\|_a = a(v, v)^{1/2}`$ or in $L^2$, is below a tolerance and falls as $O(h^p)$ or $O(h^{p+1})$ under refinement. The difficulties are building $V_h$ on complex geometry, integrating and assembling the element contributions efficiently, choosing spaces that remain stable for constrained problems such as incompressible flow, and controlling the oscillations of the standard method when convection dominates.
+If the coefficients vary, the integrals are computed numerically at a few *Gauss points*. A rule with $q$ points is exact for polynomials up to degree $2q - 1$.
 
-## From Strong to Weak Form
+### By Hand
 
-Multiply the equation by a test function $v \in V$ and integrate over the domain:
+Solve $-u'' = 1$ with $u(0) = 0$ and $u'(1) = 0$ on two elements of length $\frac12$. Each element contributes
 
 ```math
--\int_0^L (\kappa u')'\,v\,dx = \int_0^L f\,v\,dx
+K^e = \begin{pmatrix} 2 & -2 \\ -2 & 2 \end{pmatrix},
+\qquad
+F^e = \begin{pmatrix} \frac14 \\ \frac14 \end{pmatrix}
 ```
 
-Integration by parts moves one derivative from $u$ to $v$:
+The middle node belongs to both, so its entries add up:
 
 ```math
-\int_0^L \kappa\,u'\,v'\,dx - \Big[\kappa\,u'\,v\Big]_0^L = \int_0^L f\,v\,dx
+\begin{pmatrix} 2 & -2 & 0 \\ -2 & 4 & -2 \\ 0 & -2 & 2 \end{pmatrix}
+\begin{pmatrix} U_0 \\ U_1 \\ U_2 \end{pmatrix} =
+\begin{pmatrix} \frac14 \\ \frac12 \\ \frac14 \end{pmatrix}
 ```
 
-The boundary term is handled by the two boundary conditions in different ways. At $x = 0$ the value of $u$ is prescribed, so $v$ is required to vanish there and the term drops out. At $x = L$ the flux $\kappa u'(L) = g$ is prescribed, so the term becomes $`g\,v(L)`$ and moves to the right-hand side. This gives the weak form of the problem statement.
+$U_0 = 0$ is known. Its row is dropped, and two equations remain:
 
-| Condition | Example | Where it enters | Name |
+$$
+4U_1 - 2U_2 = \tfrac12,
+\qquad - 2U_1 + 2U_2 = \tfrac14
+$$
+
+Adding them gives $U_1 = \frac38$, and then $U_2 = \frac12$. The exact solution is $u = x - \frac12x^2$, with $u(\frac12) = \frac38$ and $u(1) = \frac12$. Both values are exact.
+
+This is no accident. For $-u'' = f$ in one dimension, linear elements are exact at the nodes for every load, as long as its integrals are. The script finds $9\times10^{-16}$ on four elements. It is a peculiarity of this equation. It is lost when the conductivity varies within an element, and in two dimensions.
+
+## How Good Is It?
+
+Subtract the discrete equations from the exact ones, both with the same test function $v_h$ from the space of chains:
+
+```math
+\int_0^1(u - u_h)'\, v_h'\, dx = 0
+\qquad \text{for all } v_h
+```
+
+The error is *orthogonal* to everything the method can represent, like the perpendicular dropped from a point onto a plane. And the foot of the perpendicular is the closest point. So $u_h$ is the best approximation of $u$ in the space, if the distance is measured by
+
+```math
+\| w\|_a^2 = \int_0^1w'^2\, dx
+```
+
+This is the energy from the opening picture. It turns a difficult question about a method into an easy one about functions: how well can a chain of straight pieces follow a given curve? For smooth $u$ and pieces of degree $p$, the answer is that the slope is off by about $h^p$ and the value by about $h^{p+1}$:
+
+```math
+\|(u - u_h)'\| \le C\, h^p,
+\qquad \| u - u_h\| \le C\, h^{p+1}
+```
+
+![Convergence for a smooth solution, and for one with an infinite slope](../../../scripts/algorithms/fem_1d_poisson/fem_convergence.png)
+
+The left panel confirms this. On 128 elements, linear elements have an error of $8.5\times10^{-5}$ and quadratic ones $1.0\times10^{-7}$, with twice as many unknowns.
+
+The constant $C$ contains higher derivatives of $u$, and here lies the limit of the theory. On the right, the solution $x^{3/4} - x$ starts with an infinite slope at $x = 0$, as solutions do at sharp inward corners. On equal elements the error of the slope falls only as $h^{1/4}$. To halve it, one needs 16 times as many elements. Elements of higher degree would not help, for a parabola is no better at following an infinite slope. What helps is the mesh. With nodes at $x_i = (i/n)^5$, crowded towards the corner, the full first order comes back. On 256 elements the error is $0.003$ instead of $0.089$. This is why finite element programs refine adaptively.
+
+## Triangles
+
+In two dimensions the hat becomes a pyramid, $1$ at one node and falling to $0$ along all triangles around it. On a triangle with the corners $(x_k, y_k)$ and the area $A$ its slope is constant:
+
+```math
+\nabla\phi_1 = \frac{1}{2A}\begin{pmatrix} y_2 - y_3 \\ x_3 - x_2 \end{pmatrix},
+\qquad
+K^e_{ij} = A\,\nabla\phi_i\cdot\nabla\phi_j
+```
+
+and the same for the other corners in cyclic order. Take the triangle with the corners $(0, 0)$, $(h, 0)$ and $(0, h)$. The three gradients are $(-1, -1)/h$, $(1, 0)/h$ and $(0, 1)/h$, the area is $h^2/2$, and
+
+```math
+K^e = \frac12\begin{pmatrix} 2 & -1 & -1 \\ -1 & 1 & 0 \\ -1 & 0 & 1 \end{pmatrix}
+```
+
+If all squares of a grid are cut into such triangles, the assembled row of an inner node reads $4, -1, -1, -1, -1$. That is the five-point formula of [finite differences](../fdm/intro.md), multiplied by $h^2$. On regular meshes the methods meet. The difference shows on irregular ones, where the element loop does not change at all.
+
+The shape of the triangles matters. When one angle approaches $180^\circ$, the error of the slope grows without bound. See [Mesh Quality](../../../practice/mesh_generation/mesh_quality.md).
+
+## What Changes in Fluid Flow
+
+The cable has an energy to minimize. A flow in general has not, and two difficulties follow.
+
+### Convection
+
+Add convection: $`Pe\,u' = u''`$, with $u = 1$ at the inlet and $u = 0$ at the outlet. $Pe$ is the Péclet number of the whole duct.
+
+![The plain Galerkin method and streamline upwinding at high Péclet number](../../../scripts/algorithms/fem_1d_poisson/fem_convection.png)
+
+With $Pe = 50$ on ten elements the plain method overshoots to $1.43$. On equal linear elements it gives exactly the equations of central differencing, and it fails under the same condition, when the cell Péclet number $`Pe\,h`$ (here $5$) exceeds $2$. The integral form does not protect against it.
+
+The remedy of Brooks and Hughes (1982) is to tilt the test functions, so that each node listens more to its upstream side. The test function becomes $`v + \tau\,\mathbf{u}\cdot\nabla v`$ with a time $\tau \approx h/(2|\mathbf{u}|)$. This is called *SUPG*, for streamline upwind Petrov–Galerkin. It acts like diffusion along the streamlines only, so there is no smearing across them as in [simple upwinding](../fvm/convection_schemes.md). And because the whole equation is multiplied by the tilted function, not just the convection term, the exact solution still satisfies it, and the accuracy is not lost. In this one-dimensional case, with the optimal $\tau$, the values at the nodes are exact.
+
+### Pressure
+
+In incompressible flow the pressure enforces $\nabla\cdot\mathbf{u} = 0$, one condition for each pressure unknown. If there are too many of them, the velocity has no freedom left, or some pressure patterns go unnoticed, just like the [checkerboard](../fvm/pressure_velocity_coupling.md) of finite volumes. The velocity space must be rich enough for the pressure space. The precise statement is the *inf–sup condition*: for every pressure $q$ there must be a velocity $\mathbf{v}$ whose divergence notices it,
+
+```math
+\max_{\mathbf{v}} \frac{\int q\,\nabla\cdot\mathbf{v}\,dV}{\|\nabla\mathbf{v}\|} \ge
+\beta\,\| q\|
+```
+
+with a constant $\beta > 0$ that does not shrink as the mesh is refined.
+
+| Velocity | Pressure | Stable? | Error of the velocity gradient |
 | --- | --- | --- | --- |
-| Value prescribed | $u(0) = u_0$ | in the space: trial functions satisfy it, test functions vanish there | essential (Dirichlet) |
-| Flux prescribed | $\kappa u'(L) = g$ | in the right-hand side through the boundary term | natural (Neumann) |
-| Flux proportional to value | $\kappa u'(L) = \beta(u_\infty - u(L))$ | $\beta u(L) v(L)$ in $a$, $\beta u_\infty v(L)$ in $\ell$ | natural (Robin) |
+| linear | linear | no |  |
+| linear | constant | no |  |
+| linear plus a bubble in each element (MINI) | linear | yes | $O(h)$ |
+| quadratic (Taylor–Hood) | linear | yes | $O(h^2)$ |
 
-The weak form needs only first derivatives of $u$, so a continuous, piecewise linear function with kinks at the nodes is an admissible solution. A classical solution of the strong form also satisfies the weak form, and a weak solution that happens to be twice differentiable satisfies the strong form.
+The first line is the most convenient to program. It can be used if a stabilizing term is added to the continuity equation (Hughes, Franca and Balestra 1986), which does what Rhie–Chow interpolation does for finite volumes.
 
-## The Galerkin Method
+## When to Use Finite Elements
 
-Let $V_h \subset V$ be spanned by basis functions $\phi_1, \dots, \phi_n$ and write $u_h = \sum_j U_j\phi_j$. Requiring the weak form for every $v \in V_h$, which is the same as requiring it for each basis function $v = \phi_i$, gives $n$ linear equations:
-
-```math
-\sum_{j=1}^{n} a(\phi_j, \phi_i)\,U_j = \ell(\phi_i), \quad i = 1, \dots, n
-\qquad\Longleftrightarrow\qquad
-K\,U = F, \quad K_{ij} = a(\phi_j, \phi_i), \quad F_i = \ell(\phi_i)
-```
-
-$K$ is the stiffness matrix and $F$ the load vector. Because $a$ is symmetric and coercive here, $K$ is symmetric positive definite. Subtracting the discrete equations from the continuous ones gives **Galerkin orthogonality**,
-
-```math
-a(u - u_h, v_h) = 0 \quad \text{for all } v_h \in V_h
-```
-
-so the error is orthogonal to the approximation space in the energy inner product, and $u_h$ is the best approximation of $u$ from $V_h$ in the energy norm. Equivalently, $u_h$ minimizes the energy functional $J(v) = \tfrac12 a(v, v) - \ell(v)$ over $V_h$ (the Ritz method).
-
-## Basis Functions
-
-Split $[0, L]$ into elements $[x_{e}, x_{e+1}]$ of length $h_e$. The piecewise linear (P1) space uses one **hat function** per node,
-
-```math
-\phi_i(x) =
-\begin{cases}
-(x - x_{i-1})/h_{i-1} & x_{i-1} \le x \le x_i \\
-(x_{i+1} - x)/h_i & x_i \le x \le x_{i+1} \\
-0 & \text{otherwise}
-\end{cases}
-```
-
-with $\phi_i(x_j) = \delta_{ij}$, so the coefficient $U_i$ is the nodal value $u_h(x_i)$. Each hat function overlaps only its two neighbours, which makes $K$ tridiagonal.
-
-The piecewise quadratic (P2) space adds a node at the midpoint of each element. On the reference element $\xi \in [0, 1]$ with nodes at $\xi = 0, 1/2, 1$, the shape functions are
-
-```math
-N_0 = 2\left(\xi - \tfrac12\right)(\xi - 1), \qquad N_{1/2} = 4\xi(1 - \xi), \qquad N_1 = 2\xi\left(\xi - \tfrac12\right)
-```
-
-A vertex function is built from two such pieces and spans two elements; a midpoint function lives on one element only. Higher degrees add more nodes per element in the same way.
-
-![Basis functions, a coarse-mesh solution and the convergence of P1 and P2 elements](../../../scripts/algorithms/fem_1d_poisson/fem_1d_poisson.png)
-
-Panels (a) and (b) show the P1 hat functions and the P2 vertex and midpoint functions. Panel (c) solves $-u'' = f$ with exact solution $e^x\sin\pi x$ on four elements: the P1 solution is exact at the nodes and linear between them, and the P2 solution is close to the exact curve everywhere. Panel (d) is discussed under the error estimates below.
-
-## Element Matrices and Assembly
-
-The integrals in $K$ and $F$ are sums of contributions from each element, and on each element only the shape functions of that element's nodes are non-zero. The element of length $h$ is mapped to the reference element by $x = x_e + h\xi$, so $`dx = h\,d\xi`$ and $d/dx = h^{-1}d/d\xi$. For constant $\kappa$ and $f$:
-
-```math
-K^e_{P1} = \frac{\kappa}{h}\begin{pmatrix} 1 & -1 \\ -1 & 1 \end{pmatrix},
-\qquad
-F^e_{P1} = \frac{fh}{2}\begin{pmatrix} 1 \\ 1 \end{pmatrix},
-\qquad
-M^e_{P1} = \frac{h}{6}\begin{pmatrix} 2 & 1 \\ 1 & 2 \end{pmatrix}
-```
-
-```math
-K^e_{P2} = \frac{\kappa}{3h}\begin{pmatrix} 7 & -8 & 1 \\ -8 & 16 & -8 \\ 1 & -8 & 7 \end{pmatrix},
-\qquad
-F^e_{P2} = fh\begin{pmatrix} 1/6 \\ 2/3 \\ 1/6 \end{pmatrix}
-```
-
-where $`M^e_{ij} = \int\phi_i\phi_j\,dx`$ is the element mass matrix needed for time-dependent problems. For variable coefficients the integrals are evaluated by Gauss quadrature on the reference element; a rule with $q$ points integrates polynomials of degree $2q - 1$ exactly.
-
-Assembly adds each element's contributions into the global positions given by the element's node numbers:
-
-1. Set $K = 0$ and $F = 0$.
-2. For each element $e$, with global node numbers $\mathrm{dofs}(e)$:
-   1. compute $K^e$ and $F^e$ on the reference element;
-   2. add $K^e_{ab}$ to $`K_{\mathrm{dofs}(e)_a,\,\mathrm{dofs}(e)_b}`$ and $`F^e_a`$ to $`F_{\mathrm{dofs}(e)_a}`$ for all local indices $a, b$.
-3. Add the natural boundary terms to $F$ (and Robin terms to $K$).
-4. Impose the essential conditions and solve $KU = F$.
-
-The loop is the same in 1D, 2D and 3D; only the element type, the quadrature rule and the connectivity change. Essential conditions are imposed either by eliminating the known unknowns (move their columns to the right-hand side and delete their rows) or by replacing their rows with identity rows; the first keeps $K$ symmetric.
-
-### Worked Example
-
-Solve $-u'' = 1$ on $(0, 1)$ with $u(0) = 0$ and $u'(1) = 0$ using two P1 elements ($h = 1/2$). Each element contributes $`K^e = 2\begin{pmatrix} 1 & -1 \\ -1 & 1\end{pmatrix}`$ and $F^e = (1/4, 1/4)$, so
-
-```math
-K = \begin{pmatrix} 2 & -2 & 0 \\ -2 & 4 & -2 \\ 0 & -2 & 2 \end{pmatrix},
-\qquad
-F = \begin{pmatrix} 1/4 \\ 1/2 \\ 1/4 \end{pmatrix}
-```
-
-The natural condition $u'(1) = 0$ adds nothing. Eliminating the Dirichlet node 0 leaves
-
-```math
-4U_1 - 2U_2 = \frac12, \qquad -2U_1 + 2U_2 = \frac14
-```
-
-so $U_1 = 3/8$ and $U_2 = 1/2$. The exact solution $u = x - x^2/2$ gives $u(1/2) = 3/8$ and $u(1) = 1/2$: the nodal values are exact. A single P2 element reproduces the quadratic exact solution everywhere.
-
-## A Priori Error Estimates
-
-Suppose $a$ is continuous, $`|a(u, v)| \le M\|u\|_{H^1}\|v\|_{H^1}`$, and coercive, $`a(v, v) \ge \alpha\|v\|^2_{H^1}`$ (for the model problem $M$ and $\alpha$ depend on $\kappa$ and the domain). Galerkin orthogonality then gives **Céa's lemma**,
-
-```math
-\| u - u_h\|_{H^1} \le \frac{M}{\alpha}\,\inf_{v_h \in V_h}\| u - v_h\|_{H^1}
-```
-
-The Galerkin solution is as good as the best approximation from $V_h$, up to the constant $M/\alpha$. Choosing $v_h$ as the interpolant of $u$ and using polynomial interpolation estimates gives, for $u \in H^{p+1}$ and degree-$`p`$ elements,
-
-```math
-\| u - u_h\|_{H^1} \le C\,h^{p}\,| u|_{H^{p+1}},
-\qquad
-\| u - u_h\|_{L^2} \le C\,h^{p+1}\,| u|_{H^{p+1}}
-```
-
-The extra power in $L^2$ comes from a duality argument (the Aubin–Nitsche trick), which needs the adjoint problem to be regular, as it is on convex or smooth domains. The constants do not depend on $h$ but grow with the derivatives of $u$, so the rates appear only once the mesh resolves the solution. Near singularities (re-entrant corners, point loads) $u$ is not in $H^{p+1}$ and the rates drop; local mesh refinement restores them.
-
-Panel (d) of the figure confirms the rates for $e^x\sin\pi x$. On 128 elements the P1 errors are $8.53 \times 10^{-5}$ in $L^2$ and $3.45 \times 10^{-2}$ in the $H^1$ seminorm, the P2 errors $1.04 \times 10^{-7}$ and $8.60 \times 10^{-5}$, with observed orders 2.00, 1.00, 3.00 and 2.00. In 1D the P1 nodal values are exact whenever the load integrals are exact, because the Green's function of the operator with its source at a node lies in $V_h$; the script finds a maximum nodal error of $9 \times 10^{-16}$. This superconvergence does not carry over to 2D.
-
-## Two Dimensions: Triangles
-
-In 2D the domain is covered by triangles, and the P1 basis function of node $i$ is linear on each triangle, 1 at node $i$ and 0 at all other nodes. On a triangle with vertices $(x_1, y_1), (x_2, y_2), (x_3, y_3)$ and area $A$, the local shape functions are the barycentric coordinates $\lambda_1, \lambda_2, \lambda_3$, whose gradients are constant:
-
-```math
-\nabla\lambda_1 = \frac{1}{2A}\begin{pmatrix} y_2 - y_3 \\ x_3 - x_2 \end{pmatrix}
-\quad \text{(and cyclically)},
-\qquad
-K^e_{ij} = \int_{T}\kappa\,\nabla\lambda_i\cdot\nabla\lambda_j\,dA = \kappa A\,\nabla\lambda_i\cdot\nabla\lambda_j
-```
-
-For the Laplacian on a uniform mesh of right triangles (each square of side $h$ cut along one diagonal), the assembled stiffness matrix row of an interior node is $4$ on the diagonal and $-1$ for the four horizontal and vertical neighbours: exactly the [five-point finite-difference Laplacian](../fdm/intro.md#the-five-point-laplacian-in-2d) multiplied by $h^2$. The two methods differ in the load vector and in how they extend to unstructured meshes. Quadrilateral elements use bilinear (Q1) or biquadratic (Q2) shape functions on a reference square mapped to each element, and curved boundaries are fitted with isoparametric elements, which use the shape functions themselves to describe the geometry.
-
-## Finite Elements for Incompressible Flow
-
-For steady Stokes flow, $-\nu\nabla^2\mathbf{u} + \nabla p = \mathbf{f}$ and $\nabla\cdot\mathbf{u} = 0$ in $\Omega$ with $\mathbf{u} = \mathbf{0}$ on the boundary, the weak form is: find $\mathbf{u} \in [H^1_0(\Omega)]^d$ and $p \in L^2_0(\Omega)$ (pressure with zero mean) such that
-
-```math
-\nu\int_\Omega \nabla\mathbf{u} : \nabla\mathbf{v}\,d\Omega - \int_\Omega p\,\nabla\cdot\mathbf{v}\,d\Omega = \int_\Omega \mathbf{f}\cdot\mathbf{v}\,d\Omega,
-\qquad
-\int_\Omega q\,\nabla\cdot\mathbf{u}\,d\Omega = 0
-```
-
-for all test functions $\mathbf{v}$ and $q$. With velocity and pressure bases the discrete system has the saddle-point form
-
-```math
-\begin{pmatrix} A & B^{T} \\ B & 0 \end{pmatrix}
-\begin{pmatrix} U \\ P \end{pmatrix}
-=
-\begin{pmatrix} F \\ 0 \end{pmatrix}
-```
-
-where $A$ is the vector Laplacian and $B$ the discrete divergence. The zero block means that coercivity no longer guarantees a solution. The velocity and pressure spaces $V_h$ and $Q_h$ must satisfy the **inf–sup** (Ladyzhenskaya–Babuška–Brezzi, LBB) condition
-
-```math
-\inf_{q_h \in Q_h}\ \sup_{\mathbf{v}_h \in V_h} \frac{\int_\Omega q_h\,\nabla\cdot\mathbf{v}_h\,d\Omega}{| \mathbf{v}_h|_{H^1}\,\| q_h\|_{L^2}} \ge \beta > 0
-```
-
-with $\beta$ independent of $h$. It says that the velocity space must be rich enough to "see" every pressure mode through the divergence. If it fails, $B^T$ has a non-trivial null space and the pressure shows spurious checkerboard modes, or the velocity locks.
-
-| Pair | Velocity | Pressure | Inf–sup stable | Velocity error ($H^1$) |
-| --- | --- | --- | --- | --- |
-| P1–P1 | continuous linear | continuous linear | no | — |
-| P1–P0 | continuous linear | piecewise constant | no (locks or checkerboards) | — |
-| MINI | linear plus cubic bubble | continuous linear | yes | $O(h)$ |
-| Taylor–Hood P2–P1 | continuous quadratic | continuous linear | yes | $O(h^2)$ |
-| Crouzeix–Raviart | non-conforming linear | piecewise constant | yes | $O(h)$ |
-
-Taylor–Hood is the standard choice: the velocity error is $O(h^2)$ in $H^1$ and the pressure error $O(h^2)$ in $L^2$ for smooth solutions.
-
-Equal-order pairs are convenient in implementation, so stabilized methods add terms that restore stability. Pressure-stabilizing Petrov–Galerkin (PSPG) adds the momentum residual weighted by $\tau\nabla q$ to the continuity equation, which circumvents the inf–sup condition for P1–P1. For the Navier–Stokes equations the convection term $(\mathbf{u}\cdot\nabla\mathbf{u}, \mathbf{v})$ is added; when convection dominates (element Péclet or Reynolds number $|\mathbf{u}|h/(2\nu) > 1$) the standard Galerkin method oscillates like central differences, and the streamline-upwind Petrov–Galerkin method (SUPG) replaces the test function by $`\mathbf{v} + \tau\,\mathbf{u}\cdot\nabla\mathbf{v}`$. This adds diffusion along streamlines only, and because the added term is weighted by the residual the method stays consistent. The parameter $\tau$ is of order $h/(2|\mathbf{u}|)$. The nonlinear system is solved by Picard or Newton iteration (see [Dealing with Nonlinearity](../cfd/dealing_with_nonlinearity.md)), and the saddle-point systems by block-preconditioned Krylov methods. The finite volume counterparts of these issues, staggered grids and Rhie–Chow interpolation, are in [Pressure–Velocity Coupling](../fvm/pressure_velocity_coupling.md).
-
-## Pitfalls
-
-- Imposing a Neumann condition as if it were essential, or forgetting the boundary term, silently solves a different problem. Natural conditions must appear in the load vector.
-- Under-integrated element matrices (too few Gauss points) can make $K$ singular or introduce hourglass modes; over-integration only costs time.
-- Equal-order velocity–pressure elements without stabilization give pressure oscillations that do not disappear under refinement.
-- The standard Galerkin method is unstable for convection-dominated transport on meshes that do not resolve boundary layers; SUPG or a similar stabilization is needed.
-- Optimal rates need a smooth solution and a good mesh. Highly distorted elements degrade the constants in the error estimates; see [Mesh Quality](../../../practice/mesh_generation/mesh_quality.md).
-- A pure Neumann problem determines $u$ only up to a constant, and it has a solution only if the source and the prescribed boundary fluxes balance (for $-u'' = f$ on $(0, 1)$, $`\int_0^1 f\,dx = u'(0) - u'(1)`$). Fix one value or add a zero-mean constraint.
-
-## Key Takeaways
-
-- Multiplying by a test function and integrating by parts gives the weak form; values are imposed in the function space (essential), fluxes appear in the load vector (natural).
-- The Galerkin method makes the residual orthogonal to the approximation space and gives a symmetric positive-definite system $KU = F$ for symmetric coercive problems.
-- Element matrices are computed on a reference element and assembled through the connectivity; the same loop works in any dimension.
-- Céa's lemma reduces error analysis to approximation theory: degree-$`p`$ elements converge as $h^p$ in $H^1$ and $h^{p+1}$ in $L^2$.
-- Incompressible flow needs inf–sup stable velocity–pressure pairs such as Taylor–Hood P2–P1, or stabilization (PSPG, SUPG).
+They are at their best for solids, heat, slow viscous flow and problems that combine these, on complicated shapes and with an error one can estimate. For flows with strong convection or shocks, finite volumes are more common. They conserve mass and momentum in each cell, while continuous finite elements satisfy a balance only in a weighted sense around each node. The [discontinuous Galerkin method](../high_order/intro.md) combines the two ideas.
 
 ## Related Scripts
 
 - [1D Poisson Equation With Finite Elements](../../../scripts/algorithms/fem_1d_poisson/): solves the 1D Poisson equation $-u'' = f$ on $(0, 1)$ with homogeneous Dirichlet conditions by the Galerkin finite element method with linear (P1) and quadratic (P2) Lagrange elements, and confirms the a priori error estimates: the $L^2$ error falls as $h^{p+1}$ and the $H^1$ error as $h^p$.
 - [Discontinuous Galerkin Linear Advection](../../../scripts/algorithms/dg_linear_advection/): solves the 1D periodic linear advection equation $`u_t + a\,u_x = 0`$ with the discontinuous Galerkin (DG) method, using Legendre polynomials of degree $p = 0$ to 3 in every element, an upwind numerical flux and the three-stage SSP Runge–Kutta method, and confirms that the error falls as $h^{p+1}$.
 - [Axial Bar Finite Elements](../../../scripts/algorithms/materials_axial_bar_fem/): solves statically indeterminate axial bars with two-node finite elements and checks them against the hand solution from equilibrium and compatibility.
-- [Plane Truss Solver](../../../scripts/algorithms/statics_truss_solver/): solves a plane pin-jointed truss by the method of joints and by the direct stiffness method.
+- [Plane Truss Solver](../../../scripts/algorithms/statics_truss_solver/): Solves a plane pin-jointed truss by the method of joints and by the direct stiffness method, finds the free motion of a mechanism, and draws the forces.
 - [Shear and Moment Diagrams of Beams](../../../scripts/algorithms/beams_shear_moment_diagrams/): solves statically determinate and indeterminate beams with Euler–Bernoulli finite elements and draws the load, shear-force, bending-moment and deflection diagrams with their extreme values.
 
 ## Exercises
 
-**Exercise 1.** On an element $[x_a, x_b]$ of length $h$, the linear shape functions are $\phi_1 = (x_b - x)/h$ and $\phi_2 = (x - x_a)/h$. Compute the element stiffness matrix $K^e$ for $\kappa = 1$ and the load vector $F^e$ for a constant $f$.
+**Exercise 1.** Solve $-u'' = 1$ with $u(0) = u(1) = 0$ on three equal elements, and compare the nodal values with $u = \frac12x(1 - x)$. What is the largest error between the nodes?
 
 <details>
 <summary>Answer</summary>
 
-$\phi_1' = -1/h$ and $\phi_2' = 1/h$, so $`K^e_{ij} = \int_{x_a}^{x_b}\phi_i'\phi_j'\,dx`$ gives:
+With $1/h = 3$ and $F_i = \frac13$ at the inner nodes: $6U_1 - 3U_2 = \frac13$ and $-3U_1 + 6U_2 = \frac13$, so $U_1 = U_2 = \frac19$. The exact values are $\frac12 \times \frac13 \times \frac23 = \frac19$.
 
-- diagonal entries $K^e_{11} = K^e_{22} = 1/h$;
-- off-diagonal entries $K^e_{12} = K^e_{21} = -1/h$.
-
-Since $`\int\phi_i\,dx = h/2`$, the load vector is $F^e_1 = F^e_2 = fh/2$.
+Between two nodes the exact solution is a parabola with $u'' = -1$ above its chord. The largest distance is $h^2/8 = \frac{1}{72} = 0.0139$. In the middle element, for example, $u(\frac12) = 0.125$ and the chord is at $0.111$.
 
 </details>
 
-**Exercise 2.** Solve $-u'' = 1$ on $[0, 1]$ with $u(0) = u(1) = 0$ using three equal linear elements ($h = 1/3$). Assemble the global $4 \times 4$ system, apply the boundary conditions, solve for the interior nodal values, and compare with the exact solution $u = x(1 - x)/2$.
+**Exercise 2.** The conductivity of a rod is $\kappa(x) = 1 + x$. Compute the stiffness matrix of the linear element from $x = 0.5$ to $x = 1$, with $`K^e_{ij} = \int\kappa\,\phi_i'\phi_j'\,dx`$.
 
 <details>
 <summary>Answer</summary>
 
-Adding the element contributions (each $1/h = 3$) gives a tridiagonal global stiffness matrix:
-
-- rows 0 and 3: $3, -3$;
-- rows 1 and 2: $-3, 6, -3$.
-
-The global load vector is $F = (1/6, 1/3, 1/3, 1/6)$. Deleting the rows and columns of the Dirichlet nodes 0 and 3 leaves
-
-```math
-6U_1 - 3U_2 = \frac{1}{3},
-\qquad - 3U_1 + 6U_2 = \frac{1}{3}
-```
-
-so $U_1 = U_2 = 1/9$. The exact value is $u(1/3) = \frac{1}{3}\cdot\frac{2}{3}/2 = 1/9$. The nodal values are exact, as expected for P1 elements in 1D, while between the nodes the approximation is piecewise linear.
+The slopes are $\pm2$, and $`\int_{0.5}^1(1 + x)\,dx = 0.875`$. All entries are $\pm4 \times 0.875 = \pm3.5$. A linear element sees only the mean conductivity, $1.75$, divided by $h$.
 
 </details>
 
-**Exercise 3.** For a variable coefficient $\kappa(x) = 1 + x$, compute $K^e$ for the linear element $[0.5, 1]$.
+**Exercise 3.** In the hand example, replace the condition at the right end by $u'(1) = 1$. Which entry changes, and what is the solution?
 
 <details>
 <summary>Answer</summary>
 
-The shape-function derivatives are $\pm 1/h$ with $h = 0.5$, so every entry equals $`\pm\frac{1}{h^2}\int_{0.5}^{1}(1 + x)\,dx`$. The integral is $0.5 + (1 - 0.25)/2 = 0.875$, and dividing by $h^2 = 0.25$ gives 3.5.
-
-$K^e$ has diagonal entries $3.5$ and off-diagonal entries $-3.5$. For linear elements, $K^e$ is the constant-coefficient matrix with $\kappa$ replaced by its element average ($0.875/0.5 = 1.75$, and $1.75/h = 3.5$).
+Only the last load, by $`g\,\phi_2(1) = 1`$: it becomes $\frac54$. From $4U_1 - 2U_2 = \frac12$ and $-2U_1 + 2U_2 = \frac54$ follow $U_1 = \frac78$ and $U_2 = \frac32$. The exact solution is $u = 2x - \frac12x^2$, with the same values.
 
 </details>
 
-**Exercise 4.** Compute the P1 stiffness matrix of the Laplacian on the right triangle with vertices $(0, 0)$, $(h, 0)$, $(0, h)$. Explain why the result does not depend on $h$.
+**Exercise 4.** For $u = e^x\sin\pi x$ the errors on 128 elements are $8.531\times10^{-5}$ (linear) and $1.037\times10^{-7}$ (quadratic). How many elements and unknowns does each type need for an error of $10^{-6}$?
 
 <details>
 <summary>Answer</summary>
 
-The area is $A = h^2/2$. From the gradient formula, $\nabla\lambda_1 = (-1, -1)/h$, $\nabla\lambda_2 = (1, 0)/h$ and $\nabla\lambda_3 = (0, 1)/h$. Then $`K^e_{ij} = A\,\nabla\lambda_i\cdot\nabla\lambda_j`$:
+Linear: the error must fall by $85.3$, so $n = 128\sqrt{85.3} = 1183$ elements and $1182$ unknowns.
 
-```math
-K^e = \frac{1}{2}\begin{pmatrix} 2 & -1 & -1 \\ -1 & 1 & 0 \\ -1 & 0 & 1 \end{pmatrix}
-```
-
-The gradients scale as $1/h$ and the area as $h^2$, so in 2D the stiffness entries are scale-invariant. Assembling this matrix over a uniform mesh of such triangles gives the five-point stencil $(4, -1, -1, -1, -1)$; the $h^{-2}$ of the finite-difference formula reappears on the load side, where $F_i \approx h^2 f_i$.
+Quadratic: it may grow by $9.64$, so $n = 128/9.64^{1/3} = 60.1$, rounded up to $61$ elements with $2 \times 61 - 1 = 121$ unknowns. That is a tenth of the unknowns. The script confirms both: $9.99\times10^{-7}$ and $9.58\times10^{-7}$.
 
 </details>
 
-**Exercise 5.** For $-u'' = f$ with $u = e^x\sin\pi x$, the script finds L² errors of $8.531 \times 10^{-5}$ (P1) and $1.037 \times 10^{-7}$ (P2) on 128 elements. Use the error estimates to predict how many elements, and how many unknowns, each needs for an $L^2$ error of $10^{-6}$.
+**Exercise 5.** Count unknowns and constraints on a large square grid of $n \times n$ squares, each cut into two triangles, for velocity linear and pressure constant per triangle. Why can this pair not work?
 
 <details>
 <summary>Answer</summary>
 
-For P1, $e = C_1h^2$ with $C_1 = 8.531 \times 10^{-5} \times 128^2 = 1.398$. Then $`h = (10^{-6}/1.398)^{1/2} = 8.46 \times 10^{-4}`$, so about 1183 elements and 1182 interior unknowns. The script gives $9.99 \times 10^{-7}$ on 1183 elements.
-
-For P2, $e = C_2h^3$ with $C_2 = 1.037 \times 10^{-7} \times 128^3 = 0.2175$. Then $h = (10^{-6}/0.2175)^{1/3} = 0.0166$, so 61 elements and $2 \times 61 - 1 = 121$ interior unknowns. The script gives $9.58 \times 10^{-7}$ on 61 elements.
-
-The quadratic elements need ten times fewer unknowns for the same accuracy, and the advantage grows as the tolerance tightens.
+There are about $n^2$ nodes with two velocity components each: $2n^2$ unknowns. There are $2n^2$ triangles, and each imposes one condition $\nabla\cdot\mathbf{u} = 0$. The constraints use up all the freedom of the velocity, and hardly anything is left to satisfy the momentum equation. The velocity *locks*.
 
 </details>
 

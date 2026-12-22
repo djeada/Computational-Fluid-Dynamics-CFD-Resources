@@ -1,14 +1,11 @@
-"""High-cycle fatigue of a steel shaft: S-N curve, mean-stress diagram and Miner's rule.
+"""High-cycle fatigue of a steel shaft: S-N curve, mean stress, Miner's rule, crack growth.
 
-Panel (a) is the stress-life (S-N) line between 10^3 and 10^6 cycles for a
-polished specimen and for the machined shaft after the Marin factors, with the
-endurance limit beyond the knee. Panel (b) is the Haigh diagram with the
-Goodman, Gerber and Soderberg lines and the first-cycle yield line, an
-operating point and its safety factor along a radial load line. Panels (c)
-and (d) apply rainflow counting (ASTM E1049) to a seeded random stress
-history, convert every counted cycle to an equivalent fully reversed
-amplitude with the Goodman relation and sum the damage with the
-Palmgren-Miner rule.
+The first figure shows the stress-life line between 10^3 and 10^6 cycles for a
+polished specimen and for the machined shaft after the Marin factors, and the Haigh
+diagram with the Goodman, Gerber, Soderberg and yield lines. The second applies
+rainflow counting (ASTM E1049) to a seeded random stress history, converts every
+cycle to an equivalent fully reversed amplitude with the Goodman relation and sums
+the damage with the Palmgren-Miner rule. The third integrates the Paris law.
 """
 
 import sys
@@ -16,10 +13,12 @@ from pathlib import Path
 
 import matplotlib.pyplot as plt
 import numpy as np
+from scipy.optimize import brentq
 
 # Allow execution with `python main.py` from any working directory.
-sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from _common import create_parser, finish_figures  # noqa: E402
+sys.path.append(str(Path(__file__).resolve().parents[2]))
+from _common import create_parser, finish_figures
+from _plotting import C, use_note_style
 
 MPA = 1.0e6
 S_UT = 600.0 * MPA  # ultimate tensile strength (Pa)
@@ -38,11 +37,24 @@ HISTORY_MEAN = 60.0 * MPA  # mean of the random stress history (Pa)
 HISTORY_SCALE = 115.0 * MPA  # standard deviation of the peaks about the mean (Pa)
 SEED = 7
 
+# Crack growth in ferrite-pearlite steel (Barsom and Rolfe), da/dN in m/cycle, K in MPa sqrt(m)
+PARIS_C, PARIS_M = 6.9e-12, 3.0
+PARIS_KIC = 60.0  # fracture toughness, illustrative (MPa sqrt(m))
+CRACK_Y = 1.12  # geometry factor of a small edge crack
+
+# Illustrative strain-life constants of a steel
+SIGMA_F, B_FATIGUE = 1000.0, -0.09  # (MPa), (-)
+EPS_F, C_FATIGUE = 0.6, -0.6
+E_STEEL = 200e3  # (MPa)
+
 
 def marin_factors(s_ut=S_UT, d=DIAMETER):
-    """Surface (machined), size (rotating, 2.79 <= d <= 51 mm), load, temperature, reliability."""
+    """Surface (machined), size (rotating bending), load, temperature, reliability."""
+    mm = d * 1e3
+    if not 2.79 <= mm <= 254:
+        raise ValueError("the size factor is defined for diameters of 2.79 to 254 mm")
     k_a = SURFACE_A * (s_ut / MPA) ** SURFACE_B
-    k_b = 1.24 * (d * 1e3) ** -0.107
+    k_b = 1.24 * mm**-0.107 if mm <= 51 else 1.51 * mm**-0.157
     return {"k_a": k_a, "k_b": k_b, "k_c": 1.0, "k_d": 1.0, "k_e": K_RELIABILITY}
 
 
@@ -106,8 +118,13 @@ def safety_yield(sa, sm, s_y=S_Y):
 
 
 def goodman_equivalent_amplitude(sa, sm, s_ut=S_UT):
-    """Fully reversed amplitude with the same Goodman damage (tensile mean only)."""
-    return np.asarray(sa) / (1.0 - np.maximum(np.asarray(sm), 0.0) / s_ut)
+    """Fully reversed amplitude with the same Goodman damage (tensile mean only).
+
+    Infinite if the mean stress alone reaches the ultimate strength.
+    """
+    left = 1.0 - np.maximum(np.asarray(sm, dtype=float), 0.0) / s_ut
+    with np.errstate(divide="ignore"):
+        return np.where(left > 0, np.asarray(sa) / left, np.inf)
 
 
 def turning_points(series):
@@ -172,187 +189,145 @@ def random_history(n=HISTORY_REVERSALS, seed=SEED):
     return HISTORY_MEAN + sign * size
 
 
+def crack_growth(a_i, stress_range, steps=400):
+    """Return (cycles, depth in m) of an edge crack from a_i to fracture (R = 0).
+
+    Integrates da/dN = C (Y range sqrt(pi a))^m exactly; stress in MPa. The depth at
+    fracture follows from K_Ic = Y range sqrt(pi a), with sigma_max = range.
+    """
+    a_f = (PARIS_KIC / (CRACK_Y * stress_range)) ** 2 / np.pi
+    if a_i >= a_f:
+        raise ValueError("the crack is already longer than the critical depth")
+    depth = np.geomspace(a_i, a_f, steps)
+    p = 1.0 - PARIS_M / 2.0
+    rate = PARIS_C * (CRACK_Y * stress_range * np.sqrt(np.pi)) ** PARIS_M
+    return (depth**p - a_i**p) / (rate * p), depth
+
+
+def strain_amplitude(reversals, mean_stress=0.0):
+    """Strain-life curve with Morrow's mean-stress term; reversals = 2 N."""
+    elastic = (SIGMA_F - mean_stress) / E_STEEL * reversals**B_FATIGUE
+    return elastic + EPS_F * reversals**C_FATIGUE
+
+
+def strain_life(amplitude, mean_stress=0.0):
+    """Cycles to failure at a strain amplitude, by bisection in log(2N)."""
+
+    def gap(log_reversals):
+        return strain_amplitude(10.0**log_reversals, mean_stress) - amplitude
+
+    return 0.5 * 10.0 ** brentq(gap, 0.0, 14.0)
+
+
 def plot_sn(ax, s_e_prime, s_e):
     n = np.logspace(3, 8, 400)
-    ax.loglog(
-        n,
-        fatigue_strength(n, s_e_prime) / MPA,
-        color="tab:blue",
-        lw=2.2,
-        label=f"polished specimen, $S'_e$ = {s_e_prime / MPA:.0f} MPa",
-    )
-    ax.loglog(
-        n,
-        fatigue_strength(n, s_e) / MPA,
-        color="tab:orange",
-        lw=2.2,
-        label=f"machined shaft, $S_e$ = {s_e / MPA:.0f} MPa",
-    )
-    f = fatigue_strength_fraction()
-    ax.plot(N_LOW, f * S_UT / MPA, "o", color="k")
-    ax.annotate(
-        f"$f S_{{ut}}$ = {f * S_UT / MPA:.0f} MPa (f = {f:.3f})",
-        (N_LOW, f * S_UT / MPA),
-        xytext=(10, 8),
-        textcoords="offset points",
-        fontsize=10,
-    )
-    ax.axvline(N_KNEE, color="0.5", lw=0.8, ls="--")
+    ax.loglog(n, fatigue_strength(n, s_e_prime) / MPA, label="polished specimen")
+    ax.loglog(n, fatigue_strength(n, s_e) / MPA, label="machined shaft")
+    for limit, color in ((s_e_prime, C.blue), (s_e, C.orange)):
+        ax.text(
+            1e8, 1.04 * limit / MPA, f"{limit / MPA:.0f} MPa", ha="right", color=color
+        )
     amp = EXAMPLE_AMPLITUDE
     life = cycles_to_failure(amp, s_e)
-    ax.plot([1e3, life, life], [amp / MPA, amp / MPA, 30], ":", color="tab:red")
-    ax.annotate(
-        f"$\\sigma_{{ar}}$ = {amp / MPA:.0f} MPa: N = {life:.2e}",
-        (life, amp / MPA),
-        xytext=(8, 8),
-        textcoords="offset points",
-        color="tab:red",
-        fontsize=10,
-    )
-    a, b = basquin_constants(s_e)
-    ax.text(
-        2e6,
-        0.7 * s_e / MPA,
-        f"shaft: $S_f$ = {a / MPA:.0f} $N^{{{b:.4f}}}$ MPa",
-        fontsize=10,
-    )
+    ax.plot([1e3, life, life], [amp / MPA, amp / MPA, 100], ":", color=C.gray, lw=1.5)
+    ax.plot(life, amp / MPA, "o", color=C.orange, ms=8)
+    ax.text(1.2 * life, 110, f"{round(float(life), -4):.0f} cycles", color=C.gray)
     ax.set(
         xlim=(1e3, 1e8),
         ylim=(100, 700),
-        xlabel="cycles to failure N",
-        ylabel="fully reversed stress amplitude (MPa)",
-        title="(a) Stress-life (S-N) curves",
+        xlabel="cycles to failure",
+        ylabel="stress amplitude [MPa]",
+        title="Fully reversed stress",
     )
     ticks = [100, 150, 200, 300, 400, 500, 600]
     ax.set_yticks(ticks, [str(t) for t in ticks])
     ax.minorticks_off()
-    ax.legend(loc="upper right", fontsize=9)
-    ax.grid(True, which="both", lw=0.5, alpha=0.4)
+    ax.legend(loc="upper right")
 
 
 def plot_haigh(ax, s_e):
     sm = np.linspace(0, S_UT, 300)
-    ax.plot(
-        sm / MPA, s_e * (1 - sm / S_UT) / MPA, color="tab:blue", lw=2.2, label="Goodman"
+    lines = (
+        ("Gerber", sm, s_e * (1 - (sm / S_UT) ** 2), C.aqua),
+        ("Goodman", sm, s_e * (1 - sm / S_UT), C.blue),
+        ("Soderberg", sm, s_e * (1 - sm / S_Y), C.violet),
+        ("yield", sm, S_Y - sm, C.red),
     )
-    ax.plot(
-        sm / MPA,
-        s_e * (1 - (sm / S_UT) ** 2) / MPA,
-        color="tab:orange",
-        lw=2.2,
-        label="Gerber",
-    )
-    sm_s = np.linspace(0, S_Y, 200)
-    ax.plot(
-        sm_s / MPA,
-        s_e * (1 - sm_s / S_Y) / MPA,
-        color="tab:green",
-        lw=2.2,
-        label="Soderberg",
-    )
-    ax.plot(
-        [0, S_Y / MPA],
-        [S_Y / MPA, 0],
-        "--",
-        color="tab:red",
-        lw=1.5,
-        label="yield (Langer)",
-    )
+    for name, x, y, color in lines:
+        keep = y >= 0
+        style = "--" if name == "yield" else "-"
+        ax.plot(x[keep] / MPA, y[keep] / MPA, style, color=color, label=name)
     sa, smo = OPERATING_AMPLITUDE, OPERATING_MEAN
-    n_g = safety_goodman(sa, smo, s_e)
-    ax.plot([0, 1.8 * smo / MPA], [0, 1.8 * sa / MPA], ":", color="k", lw=1)
-    ax.plot(smo / MPA, sa / MPA, "o", color="k", ms=8)
-    ax.plot(n_g * smo / MPA, n_g * sa / MPA, "x", color="tab:blue", ms=9, mew=2)
-    text = (
-        f"operating point ($\\sigma_m$, $\\sigma_a$) = ({smo / MPA:.0f}, {sa / MPA:.0f}) MPa\n"
-        f"Goodman n = {n_g:.2f}, Gerber n = {safety_gerber(sa, smo, s_e):.2f}\n"
-        f"Soderberg n = {safety_soderberg(sa, smo, s_e):.2f}, yield n = {safety_yield(sa, smo):.2f}"
-    )
-    ax.annotate(
-        text,
-        (smo / MPA, sa / MPA),
-        xytext=(0.4, 0.56),
-        textcoords="axes fraction",
-        fontsize=10,
-        arrowprops={"arrowstyle": "->", "color": "0.3"},
-    )
+    n = safety_goodman(sa, smo, s_e)
+    ax.plot([0, n * smo / MPA], [0, n * sa / MPA], ":", color=C.ink, lw=1.5)
+    ax.plot(smo / MPA, sa / MPA, "o", color=C.ink, ms=8)
+    ax.plot(n * smo / MPA, n * sa / MPA, "o", mfc="white", mec=C.blue, mew=2, ms=8)
+    ax.text(smo / MPA - 12, sa / MPA + 5, "working stress", ha="right")
     ax.set(
-        xlim=(0, S_UT / MPA * 1.02),
-        ylim=(0, S_Y / MPA * 1.02),
-        xlabel=r"mean stress $\sigma_m$ (MPa)",
-        ylabel=r"stress amplitude $\sigma_a$ (MPa)",
-        title=f"(b) Haigh diagram, $S_{{ut}}$ = {S_UT / MPA:.0f} MPa, $S_y$ = {S_Y / MPA:.0f} MPa",
+        xlim=(0, 610),
+        ylim=(0, 270),
+        xlabel="mean stress [MPa]",
+        ylabel="stress amplitude [MPa]",
+        title="A steady pull lowers what is allowed",
     )
-    ax.legend(loc="upper right", fontsize=9)
-    ax.grid(True, lw=0.5, alpha=0.5)
+    ax.legend(loc="upper right")
 
 
-def plot_history(ax, history):
+def plot_rainflow(history, amp, counts, damage, s_e):
+    """Part of the random history, its counted cycles and the damage they do."""
+    fig, axes = plt.subplots(1, 3, figsize=(13, 4.2))
     shown = 60
-    ax.plot(
-        np.arange(shown),
-        history[:shown] / MPA,
-        color="tab:blue",
-        marker="o",
-        ms=3,
-        lw=1,
+    axes[0].plot(np.arange(shown), history[:shown] / MPA, lw=1.4)
+    axes[0].axhline(HISTORY_MEAN / MPA, color=C.gray, lw=1, ls="--")
+    axes[0].set(
+        xlabel="reversal",
+        ylabel="stress [MPa]",
+        title=f"Synthetic history, {shown} of {history.size}",
     )
-    ax.axhline(
-        HISTORY_MEAN / MPA,
-        color="0.4",
-        lw=0.8,
-        ls="--",
-        label=f"mean {HISTORY_MEAN / MPA:.0f} MPa",
-    )
-    ax.set(
-        xlabel="reversal number",
-        ylabel=r"stress $\sigma$ (MPa)",
-        title=f"(c) First {shown} of {history.size} reversals of the random block",
-    )
-    ax.legend(loc="upper right", fontsize=9)
-    ax.grid(True, lw=0.5, alpha=0.5)
+    bins = np.linspace(0, amp.max() / MPA * 1.0001, 15)
+    share = 100 * damage / damage.sum()
+    for ax, weights, color, label, title in (
+        (axes[1], counts, C.blue, "cycles per block", "Most cycles are small"),
+        (axes[2], share, C.orange, "share of the damage [%]", "The damage is not"),
+    ):
+        ax.hist(amp / MPA, bins, weights=weights, color=color, rwidth=0.88)
+        ax.axvline(s_e / MPA, color=C.red, lw=1.5, ls="--")
+        ax.set(xlabel="equivalent amplitude [MPa]", ylabel=label, title=title)
+        ax.text(s_e / MPA + 5, 0.9 * ax.get_ylim()[1], "$S_e$", color=C.red)
+    fig.tight_layout()
+    return fig
 
 
-def plot_damage(ax, amp, counts, damage, total, s_e):
-    bins = np.linspace(0, amp.max() / MPA * 1.02, 16)
-    hist, _ = np.histogram(amp / MPA, bins=bins, weights=counts)
-    dmg, _ = np.histogram(amp / MPA, bins=bins, weights=damage)
-    centers = 0.5 * (bins[1:] + bins[:-1])
-    width = 0.9 * (bins[1] - bins[0])
-    ax.bar(
-        centers, hist, width=width, color="tab:blue", alpha=0.7, label="counted cycles"
+def plot_crack(stress_range=200.0):
+    """Growth of an edge crack to fracture for three initial depths."""
+    fig, (left, right) = plt.subplots(1, 2, figsize=(11.5, 4.4))
+    for a_i, color in ((0.5e-3, C.aqua), (1e-3, C.blue), (2e-3, C.orange)):
+        cycles, depth = crack_growth(a_i, stress_range)
+        label = f"{1e3 * a_i:g} mm at the start"
+        left.plot(cycles / 1e3, 1e3 * depth, color=color, label=label)
+        left.plot(cycles[-1] / 1e3, 1e3 * depth[-1], "x", color=C.red, ms=10, mew=3)
+    left.set(
+        xlabel="thousand cycles",
+        ylabel="crack depth [mm]",
+        ylim=(0, 27),
+        title=f"Slow, slow, then fast: range {stress_range:.0f} MPa",
     )
-    ax.set(
-        xlabel=r"Goodman-equivalent amplitude $\sigma_{ar}$ (MPa)",
-        ylabel="cycles per block",
+    left.legend(loc="upper left", fontsize=10)
+    cycles, depth = crack_growth(1e-3, stress_range)
+    k_range = CRACK_Y * stress_range * np.sqrt(np.pi * depth)
+    right.semilogy(100 * cycles / cycles[-1], 1e9 * PARIS_C * k_range**PARIS_M)
+    right.set(
+        xlabel="life used up [%], 1 mm at the start",
+        ylabel="growth per cycle [nm]",
+        title="From nanometres to micrometres",
     )
-    ax.axvline(
-        s_e / MPA,
-        color="tab:red",
-        lw=1.2,
-        ls="--",
-        label=f"$S_e$ = {s_e / MPA:.0f} MPa",
-    )
-    twin = ax.twinx()
-    twin.plot(
-        centers, 100 * dmg / total, "s-", color="tab:orange", label="share of damage"
-    )
-    twin.set_ylabel("share of block damage (%)")
-    ax.set_title(
-        f"(d) Rainflow + Miner: D = {total:.2e} per block, life = {1 / total:.0f} blocks"
-    )
-    lines = ax.get_legend_handles_labels()
-    lines2 = twin.get_legend_handles_labels()
-    ax.legend(
-        lines[0] + lines2[0], lines[1] + lines2[1], loc="upper center", fontsize=9
-    )
-    ax.grid(True, lw=0.5, alpha=0.5)
+    fig.tight_layout()
+    return fig
 
 
 def main(argv=None):
-    parser = create_parser(__doc__)
-    args = parser.parse_args(argv)
-
+    args = create_parser(__doc__).parse_args(argv)
+    use_note_style()
     s_e_prime, s_e = endurance_limits()
     for name, value in marin_factors().items():
         print(f"{name} = {value:.3f}")
@@ -372,19 +347,24 @@ def main(argv=None):
         f"rainflow: {counts.sum():.1f} cycles per block, Miner damage {total:.3e}, "
         f"life {1 / total:.0f} blocks"
     )
+    for a_i in (0.5e-3, 1e-3, 2e-3):
+        growth, depth = crack_growth(a_i, 200.0)
+        print(
+            f"crack from {1e3 * a_i:g} mm: {growth[-1]:.3g} cycles to "
+            f"{1e3 * depth[-1]:.1f} mm"
+        )
+    print(f"strain amplitude 0.5 %: {strain_life(0.005):.0f} cycles")
 
-    fig, axes = plt.subplots(2, 2, figsize=(13, 10))
-    plot_sn(axes[0, 0], s_e_prime, s_e)
-    plot_haigh(axes[0, 1], s_e)
-    plot_history(axes[1, 0], history)
-    plot_damage(axes[1, 1], amp, counts, damage, total, s_e)
+    fig, axes = plt.subplots(1, 2, figsize=(12.5, 4.8))
+    plot_sn(axes[0], s_e_prime, s_e)
+    plot_haigh(axes[1], s_e)
     fig.tight_layout()
-
-    finish_figures(
-        {"fatigue_sn_and_goodman.png": fig},
-        output=args.output,
-        show=not args.no_show,
-    )
+    figures = {
+        "fatigue_sn_and_goodman.png": fig,
+        "fatigue_rainflow_damage.png": plot_rainflow(history, amp, counts, damage, s_e),
+        "fatigue_crack_growth.png": plot_crack(),
+    }
+    finish_figures(figures, output=args.output, show=not args.no_show)
 
 
 if __name__ == "__main__":

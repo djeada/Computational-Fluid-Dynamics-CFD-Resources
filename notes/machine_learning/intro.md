@@ -1,285 +1,167 @@
 # Introduction to Machine Learning for CFD
 
-A CFD solver maps a geometry, boundary conditions and flow parameters to a discrete flow field at a cost of minutes to days per case. Machine learning (ML) builds approximate maps from data, either to replace part of that chain, to accelerate it, or to extract information from its output. This note states where ML can enter the CFD pipeline, defines the learning paradigms by the objective each one minimises, matches common CFD tasks to methods, and lists the limitations that decide whether an ML model can be trusted.
+A simulation of a car takes a night. The wind tunnel is booked for next month, the designer has forty variants, and a computer somewhere holds the results of three hundred earlier runs. Must the solver start from nothing each time? It seems wasteful. Those three hundred runs surely contain something about the new variants.
 
-The rest of this section builds on it: [Neural Networks](fundamentals/neural_networks.md) and [Training and Validation](fundamentals/training_and_validation.md) cover the general machinery, and the notes in `neural_networks/`, `flow/`, `geometry/` and `automotive_aerodynamics/` apply it. The [section index](README.md) gives a reading order.
+*Machine learning* is the attempt to use them. Instead of deriving the answer from equations, we choose a formula with free parameters and adjust these until the formula reproduces known answers. Then we hope that it also holds for new ones. Everything interesting is in this hope. This note explains what kinds of tasks can be learned, where they occur in CFD, and when the hope is justified.
 
-## Problem Statement
+## Learning Is Fitting
 
-A steady CFD analysis evaluates a solution operator
+**Example.** Four runs with a spoiler in the positions $x = 1, 2, 3, 4$ gave the drag coefficients $0.34, 0.31, 0.30, 0.27$. We choose the formula $\hat y = wx + b$ and look for the $w$ and $b$ that make the sum of squared errors as small as possible.
 
-$$
-\mathcal{S}: (\Omega, \mathbf{p}) \mapsto (\mathbf{u}, p),
-\qquad \mathbf{y} = \mathcal{Q}(\mathbf{u}, p)
-$$
-
-where $\Omega$ is the geometry, $\mathbf{p} \in \mathbb{R}^d$ collects the operating and design parameters (Reynolds number, angle of attack, shape parameters), $(\mathbf{u}, p)$ are the velocity and pressure fields on the mesh, and $\mathcal{Q}$ extracts quantities of interest $\mathbf{y}$ such as $C_d$, $C_L$ or a surface pressure distribution. One evaluation of $\mathcal{S}$ costs $C$ (core-hours).
-
-Given a dataset of $N$ solved cases $`\mathcal{D} = \{(\mathbf{x}_i, \mathbf{y}_i)\}_{i=1}^N`$, where $\mathbf{x}_i$ is a numerical description of $`(\Omega_i, \mathbf{p}_i)`$, supervised ML seeks a parametric model $`f_{\boldsymbol\theta}`$ that minimises the empirical risk
+The means are $\bar x = 2.5$ and $\bar y = 0.305$. The slope is the sum of the products of the deviations divided by the sum of squares:
 
 $$
-\boldsymbol\theta^\star = \arg\min_{\boldsymbol\theta} \mathcal{L}(\boldsymbol\theta),
-\qquad \mathcal{L}(\boldsymbol\theta) = \frac{1}{N} \sum_{i=1}^{N}
-\ell\big(f_{\boldsymbol\theta}(\mathbf{x}_i), \mathbf{y}_i\big) + \lambda
-R(\boldsymbol\theta)
+w = \frac{\sum(x_i - \bar x)(y_i - \bar y)}{\sum(x_i - \bar x)^2} = \frac{-0.11}{5} = -0.022,
+\qquad b = \bar y - w\bar x = 0.36
 $$
 
-with a pointwise loss $\ell$ (for example the squared error), a regulariser $R$ and its weight $\lambda$. What is actually wanted is small error on cases not in $\mathcal{D}$, at an evaluation cost $c \ll C$.
+The errors at the four points are at most $0.006$. For the position $x = 2.5$ the formula says $0.305$, and we would believe it.
 
-Three things make this hard in CFD:
+This is machine learning, complete with training data, a model, a loss and a prediction. A neural network differs in having thousands of parameters instead of two, and in that the minimum has to be found step by step instead of by a formula ([Neural Networks](fundamentals/neural_networks.md)).
 
-- Data are expensive. $N$ is often $10^2$ to $10^3$ cases, while the outputs can have $10^6$ or more degrees of freedom.
-- Inputs are awkward. Geometries and meshes have no fixed-length vector representation, so $\mathbf{x}$ must be constructed (shape parameters, point clouds, graphs, signed-distance fields).
-- The model must respect physics it was never told about: conservation, symmetries, boundary conditions, and the right behaviour outside the sampled parameter range.
+Now ask for $x = 5$. The formula says $0.25$, without hesitation. But no spoiler was ever tested there. Perhaps the flow separates, and the drag jumps. Nothing in the four numbers can tell us, and nothing in the formula warns us.
 
-If every query would otherwise be one CFD run, a surrogate trained on $N$ runs with training cost $T$ pays off after $Q^\star$ queries, where
+## Inside and Outside
 
-$$
-N C + T + Q^\star c = Q^\star C \quad\Rightarrow\quad Q^\star = \frac{N C + T}{C - c}
-$$
+The next figure shows the same problem with a richer model. The drag of a car depends on the slant angle of its rear window. The curve used here is invented but has the well-known shape: the drag rises, reaches a peak near $30^\circ$, and falls when the flow separates. The samples end at $25^\circ$.
 
-ML is therefore attractive for many-query tasks (optimisation, uncertainty propagation, real-time control) and rarely for a single analysis.
+![A line, a quadratic and a Gaussian process fitted to samples below 25 degrees, and their predictions up to 40 degrees](../../scripts/plots/ml_learning_paradigms/learning_beyond_the_data.png)
 
-## Where ML Enters the CFD Pipeline
+Look at the gray region first. The three models, a line, a quadratic and a Gaussian process, are nearly the same there. Their errors are $0.006$, $0.003$ and $0.003$.
 
-| Pipeline stage | Task | Role of the ML model | Notes |
-| --- | --- | --- | --- |
-| Pre-processing | Geometry parameterisation, CAD feature recognition, shape generation | Learn a low-dimensional latent description of shapes; classify CAD features | [ML on CAD](geometry/ml_on_cad.md) |
-| Pre-processing | Mesh sizing and adaptation | Predict a target cell-size field from geometry instead of solving adjoint problems | [ML with Meshes](geometry/ml_with_meshes.md) |
-| Solver | Turbulence and wall-model closures | Replace or correct the Reynolds-stress or eddy-viscosity model inside RANS/LES | [ML Turbulence Closures](flow/ml_turbulence_closures.md) |
-| Solver | Acceleration | Better initial guesses, learned coarse-grid corrections, learned time steppers | [Flow Dynamics](flow/flow_dynamics.md) |
-| Solver | Surrogate replacement | Map $\mathbf{p}$ or $\Omega$ directly to $\mathbf{y}$ or to the full field | [Neural Networks in Aerodynamics](neural_networks/intro.md), [Neural Operators](neural_networks/neural_operators.md) |
-| Post-processing | Feature extraction | Find coherent structures, regimes and low-dimensional coordinates | [Flow Feature Extraction](flow/feature_extraction.md) |
-| Post-processing | Reconstruction | Super-resolve coarse fields, fill gaps, denoise PIV, estimate fields from sparse sensors | [Super-Resolution](flow/superresolution_and_flow_cleansing.md), [PIV](flow/particle_image_velocimetry.md) |
-| Design and control loops | Optimisation, active learning, flow control | Cheap objective evaluations inside an optimiser; policies for actuators | [Optimization](flow/optimization.md) |
+To the right they go separate ways. The quadratic continues upwards and is wrong by $0.11$ at $40^\circ$. The Gaussian process, better known to engineers as [kriging](../numerical/surrogates/kriging.md), returns to the mean of the data. The line happens to come out best, with an error of $0.025$ against $0.051$ and $0.034$. This is luck. It says nothing in favour of lines.
 
-In pre- and post-processing, an ML error affects only one step and is easy to check. Inside the solver, errors feed back into the next iteration or time step, so a closure that is accurate on frozen data (a priori) can still make the coupled simulation diverge (a posteriori). A surrogate that replaces the solver gives up the solver's guarantees completely and must be validated against CFD on held-out cases.
+No amount of skill in fitting could have predicted the peak, because no sample had seen it. Only the Gaussian process shows some doubt: its band widens. Even so, at $30^\circ$ the truth lies on the very edge of the band. A wide band means "I do not know" and should be read that way.
 
-## Learning Paradigms
+This is the main limitation of the whole field. A learned model interpolates between what it has seen. Separation, transition and shocks are exactly the events where the behaviour changes, and a model that has not been trained on both sides of such an event will not foresee it.
 
-The paradigms differ in what data are available and what objective is minimised. Figure 1 shows one example of each of the first three, computed on synthetic flow data.
+## Kinds of Learning
 
-![Supervised regression with a Gaussian process, logistic-regression classification of laminar and turbulent samples, and k-means clustering of wake features](../../scripts/plots/ml_learning_paradigms/ml_learning_paradigms.png)
+![Regression of drag, classification of laminar and turbulent flow, and clustering of wakes into three groups](../../scripts/plots/ml_learning_paradigms/ml_learning_paradigms.png)
 
-*Figure 1. Left: a Gaussian process fitted to 25 noisy $`C_d`$ samples, with its 95 % predictive band widening where samples are sparse. Centre: logistic regression learns a linear boundary in the $`(\log_{10} Re_x, Tu)`$ plane close to the rule that generated the labels. Right: k-means groups unlabelled $`(\overline{C_d}, C_L')`$ samples into three regimes without being told that regimes exist.*
+*Regression* (left) predicts a number, or many numbers, such as a pressure field. The examples come with the right answers, and the loss is usually the squared error.
 
-### Supervised Learning
+*Classification* (centre) predicts a label. Here each point is a boundary layer, described by the Reynolds number and the turbulence of the free stream, and it is either laminar or turbulent. The model computes a score $s = \mathbf{w}^T\mathbf{x} + b$ and turns it into a probability $1/(1 + e^{-s})$. Where $s = 0$ the probability is one half, and this is the orange line. It is close to the rule that generated the data (dashed), though the two groups overlap. Points on the wrong side are unavoidable: the labels themselves are noisy near the boundary.
 
-Supervised learning uses labelled pairs $(\mathbf{x}_i, \mathbf{y}_i)$ and minimises the empirical risk of the Problem Statement. The loss depends on the output type.
+Both of these are called *supervised*, because somebody supplied the answers. Often there are none.
 
-In regression the output is continuous ($\mathbf{y} \in \mathbb{R}^m$: $C_d$, a pressure distribution, a velocity field) and the default loss is the squared error
+*Clustering* (right) looks for groups in data without labels. Each point is a wake with its mean drag and the strength of its lift fluctuations. The method *k-means* repeats two steps: assign each point to the nearest group centre, then move each centre to the mean of its points.
 
-$$
-\mathcal{L}(\boldsymbol\theta) = \frac{1}{N} \sum_{i=1}^{N} \lVert
-f_{\boldsymbol\theta}(\mathbf{x}_i) - \mathbf{y}_i \rVert_2^2
-$$
+**Example.** Five wakes have lift fluctuations of $0.02, 0.05, 0.12, 0.30, 0.34$. We want two groups and start with the first two values as centres. Only $0.02$ is closest to the first centre, so the new centres are $0.02$ and $0.2025$. Now $0.05$ changes sides, and the centres become $0.035$ and $0.253$. Next $0.12$ changes sides, which gives $0.063$ and $0.32$. After that nothing changes. The groups are the three weak and the two strong wakes.
 
-Minimising it is maximum-likelihood estimation under Gaussian noise. Linear regression $f(\mathbf{x}) = \mathbf{w}^T\mathbf{x} + b$, Gaussian-process regression ([kriging](../numerical/surrogates/kriging.md)), [radial basis functions](../numerical/surrogates/radial_basis_functions.md) and neural networks all fit this template.
+We told the method that there are two groups. It would have found two in any data, even without any structure. Whether the groups mean something is for us to decide.
 
-Gaussian-process regression is worth stating explicitly because it returns an uncertainty along with the prediction. With kernel $k(\mathbf{x}, \mathbf{x}')$, kernel matrix $`K_{ij} = k(\mathbf{x}_i, \mathbf{x}_j)`$, noise variance $`\sigma_n^2`$, training outputs $`\mathbf{y}`$ and $`\mathbf{k}_\ast`$ the vector of $k(\mathbf{x}^\ast, \mathbf{x}_i)$, the prediction at a new point $\mathbf{x}^\ast$ is Gaussian with
+Another task without labels is to describe large data by a few numbers. [Proper orthogonal decomposition](../numerical/pod/pod_intro.md) does this with a linear formula, an autoencoder with a neural network ([Flow Feature Extraction](flow/feature_extraction.md)).
 
-$$
-\mu^\ast = \mathbf{k}_\ast^T (K + \sigma_n^2 I)^{-1} \mathbf{y},
-\qquad \sigma^{\ast 2} = k(\mathbf{x}^\ast, \mathbf{x}^\ast) - \mathbf{k}_\ast^T
-(K + \sigma_n^2 I)^{-1} \mathbf{k}_\ast
-$$
+*Reinforcement learning* is of a different kind. There are no data to begin with. A controller tries an action, such as blowing through a slot, the flow responds, and the controller receives a reward, say the drag it has saved. It is told how good the result was, but not what would have been better. It must find out by trying, over thousands of attempts, each of which is a simulation. Rabault et al. (2019) reduced the drag of a cylinder in a two-dimensional laminar flow in this way.
 
-The variance grows away from the data, which is what adaptive sampling and Bayesian optimisation exploit (Figure 1, left).
+## Where It Enters CFD
 
-In classification the output is one of $K$ classes (laminar or turbulent, attached or separated, a mesh cell flagged for refinement or not). The model outputs class probabilities $\hat{y}_{ik}$ and the loss is the cross-entropy
+Learned models appear at every stage of a simulation. They differ most in what happens when they are wrong.
 
-$$
-\mathcal{L}(\boldsymbol\theta) = -\frac{1}{N} \sum_{i=1}^{N} \sum_{k=1}^{K} y_{ik} \log
-\hat{y}_{ik}
-$$
+*Before the solver*, they can describe shapes with a few numbers ([ML on CAD](geometry/ml_on_cad.md)) or suggest where the mesh should be fine ([ML with Meshes](geometry/ml_with_meshes.md)). A bad suggestion costs accuracy or time, but the solver still solves the right equations.
 
-with $y_{ik} = 1$ if sample $i$ belongs to class $k$ and 0 otherwise. Logistic regression is the two-class linear case, $\hat{y} = 1/(1 + e^{-(\mathbf{w}^T\mathbf{x} + b)})$, with decision boundary $\mathbf{w}^T\mathbf{x} + b = 0$ (Figure 1, centre). Support vector machines, decision trees, random forests, k-nearest neighbours and neural networks are the usual nonlinear alternatives.
+*Inside the solver*, they can replace the turbulence model ([ML Turbulence Closures](flow/ml_turbulence_closures.md)) or correct a coarse time step ([Flow Dynamics](flow/flow_dynamics.md)). Here errors feed back. The model changes the flow, and the changed flow is the next input of the model. A closure that is accurate on stored data can make the simulation diverge.
 
-### Unsupervised Learning
+*Instead of the solver*, they map a design directly to forces or fields: [neural surrogates](neural_networks/intro.md), [neural operators](neural_networks/neural_operators.md) and [graph networks](neural_networks/graph_neural_networks.md). This is where the largest savings are, and nothing guards the result. Mass need not be conserved.
 
-Unsupervised learning has only inputs $`\{\mathbf{x}_i\}`$ and looks for structure. Each method is defined by its objective:
+*After the solver*, they find structures in fields, sharpen coarse data, or clean up [measured images](flow/particle_image_velocimetry.md). The danger here is a picture that looks right. A network trained to add small vortices will add them, whether they were there or not ([Super-Resolution](flow/superresolution_and_flow_cleansing.md)).
 
-- k-means clustering minimises the within-cluster sum of squares over cluster assignments $c_i$ and centroids $\boldsymbol\mu_j$:
+## How Much Physics?
 
-  ```math
-  J = \sum_{i=1}^{N} \lVert \mathbf{x}_i - \boldsymbol\mu_{c_i} \rVert_2^2 .
-  ```
+A model that knows nothing but examples needs many of them. Knowledge that we already have can be put in at several places.
 
-- Proper orthogonal decomposition (POD, equivalently PCA) finds the rank-$`r`$ orthonormal basis $\Phi \in \mathbb{R}^{n \times r}$ that minimises the projection error of mean-subtracted snapshots, $`\sum_i \lVert \mathbf{x}_i - \Phi\Phi^T\mathbf{x}_i \rVert_2^2`$. See [POD](../numerical/pod/pod_intro.md).
+The cheapest is the *input*. If the drag coefficient depends only on the Reynolds number, a model that receives speed, length and viscosity separately has to discover this from data. A model that receives $Re$ gets it for free, and with it all combinations that were never run. The *output* can also be chosen well: a network that predicts a stream function $\psi$ and sets $u = \partial\psi/\partial y$, $v = -\partial\psi/\partial x$ conserves mass in two dimensions, however badly it is trained.
 
-- An autoencoder replaces the linear maps of POD by a nonlinear encoder $g_{\boldsymbol\phi}$ and decoder $h_{\boldsymbol\psi}$ and minimises $`\sum_i \lVert \mathbf{x}_i - h_{\boldsymbol\psi}(g_{\boldsymbol\phi}(\mathbf{x}_i)) \rVert_2^2`$.
+The equations can also enter the *loss*. The network is then punished for violating them at chosen points. This is the idea of [physics-informed networks](neural_networks/pinns.md). The equations hold only as well as the training has succeeded.
 
-- Density estimation and generative models (Gaussian mixtures, variational autoencoders, GANs, diffusion models) maximise the likelihood of the data, or a surrogate of it, to learn $p(\mathbf{x})$ and sample new fields or shapes.
+The strongest form keeps the *solver* and learns only a part of it. Conservation then comes from the scheme (Um et al., 2020; Kochkov et al., 2021).
 
-In CFD these are used to identify flow regimes, build reduced coordinates for reduced-order models, compress datasets, detect anomalies and generate plausible geometries.
+## Is It Worth It?
 
-### Semi-Supervised and Self-Supervised Learning
-
-When only $N_\ell$ samples are labelled and $N_u \gg N_\ell$ are not (a few wind-tunnel measurements and many cheap CFD fields; a few annotated PIV snapshots and thousands of raw ones), semi-supervised learning adds an unlabelled term:
+A surrogate has to be paid for before it answers its first question. If one simulation costs $C$, the model needs $N$ of them and the training costs $T$, then it has cost as much as
 
 $$
-\mathcal{L}(\boldsymbol\theta) = \frac{1}{N_\ell} \sum_{i=1}^{N_\ell}
-\ell\big(f_{\boldsymbol\theta}(\mathbf{x}_i), \mathbf{y}_i\big) + \frac{\lambda}{N_u}
-\sum_{j=1}^{N_u} \ell_u\big(f_{\boldsymbol\theta}, \mathbf{x}_j\big)
+Q^\star = \frac{NC + T}{C}
 $$
 
-where $\ell_u$ requires something that holds without labels: consistent predictions under perturbations or symmetry transformations of $\mathbf{x}_j$, low entropy of predicted classes, or agreement with a pseudo-label. A physics-informed residual term (see [PINNs](neural_networks/pinns.md)) plays the same role, with the governing equations providing the unlabelled constraint.
+direct simulations. With 220 runs of 500 core-hours each and 100 core-hours of training, $Q^\star = 220$. For forty variants it would be cheaper to run them all, and the answers would be better. For ten thousand evaluations in an uncertainty study the surrogate is 45 times cheaper. The note on [neural surrogates](neural_networks/intro.md) looks at this more closely.
 
-Self-supervised learning creates labels from the inputs themselves. A typical pretext task masks part of a field and trains the network to reconstruct it, $`\ell = \lVert (1 - M) \odot (h(M \odot \mathbf{x}) - \mathbf{x}) \rVert^2`$ with a binary mask $M$. The pretrained network is then fine-tuned on the few labelled cases.
+The three hundred old runs from the beginning are a different matter. They have been paid for already. But were they made with the same mesh, the same turbulence model and the same reference area? In practice this question takes more time than the learning.
 
-### Reinforcement Learning
+## A Sensible Order
 
-Reinforcement learning (RL) is a separate paradigm, not a form of semi-supervised learning. There is no fixed dataset: an agent chooses actions, the environment (here a flow simulation or experiment) responds, and the data depend on the agent's own policy. The setting is a Markov decision process with states $s_t$ (sensor readings), actions $a_t$ (jet velocity, flap angle), transition dynamics given by the flow, and a scalar reward $r_t$ (for example $-C_d$ minus an actuation penalty). A policy $\pi_{\boldsymbol\theta}(a \mid s)$ is trained to maximise the expected discounted return
-
-$$
-J(\boldsymbol\theta) = \mathbb{E}_{\pi_{\boldsymbol\theta}}
-\left[\sum_{t=0}^{\infty} \gamma^t r_t \right],
-\qquad 0 \le \gamma < 1
-$$
-
-The reward says how good an outcome was, not what the correct action would have been, which is the difference from supervised learning. Value-based methods learn the action value $Q(s, a)$; tabular Q-learning updates it with
-
-$$
-Q(s_t, a_t) \leftarrow Q(s_t, a_t) + \alpha
-\left[r_t + \gamma \max_{a'} Q(s_{t+1}, a') - Q(s_t, a_t) \right]
-$$
-
-where $\alpha$ is the learning rate. Policy-gradient and actor-critic methods (PPO, SAC) optimise $J$ directly and are the usual choice for continuous actuation; deep RL replaces tables by neural networks. RL for active flow control (Rabault et al., 2019) and for shape optimisation needs many episodes, so the environment is usually a coarse or reduced model.
-
-## Matching CFD Tasks to Methods
-
-| CFD task | ML task type | Typical methods | Note |
-| --- | --- | --- | --- |
-| $C_d$, $C_L$ from a few design parameters | Supervised regression, small $N$ | Gaussian process / kriging, RBF, polynomial, small MLP | [Surrogates](../numerical/surrogates/intro.md), [Neural Networks](fundamentals/neural_networks.md) |
-| Surface or volume fields on a fixed mesh | Supervised regression, high-dimensional output | POD + regression of coefficients, CNN, autoencoder | [Neural Networks in Aerodynamics](neural_networks/intro.md) |
-| Fields on varying unstructured meshes | Supervised regression on graphs or point clouds | Graph neural networks, PointNet-type models | [Graph Neural Networks](neural_networks/graph_neural_networks.md) |
-| Solution operator for a parametric PDE | Operator learning | DeepONet, Fourier neural operator | [Neural Operators](neural_networks/neural_operators.md) |
-| PDE solution with little or no data | Physics-regularised regression | Physics-informed neural networks | [PINNs](neural_networks/pinns.md) |
-| RANS/LES closure correction | Supervised regression inside the solver | Tensor-basis networks, random forests, symbolic regression | [ML Turbulence Closures](flow/ml_turbulence_closures.md) |
-| Laminar/turbulent or attached/separated detection | Supervised classification | Logistic regression, SVM, random forest, CNN | [Flow Feature Extraction](flow/feature_extraction.md) |
-| Coherent structures, regime identification | Unsupervised learning | POD, k-means, spectral clustering, autoencoders | [Flow Feature Extraction](flow/feature_extraction.md), [POD](../numerical/pod/pod_intro.md) |
-| Time evolution of a flow | System identification | DMD, Koopman, SINDy, RNN, neural ODE | [Flow Dynamics](flow/flow_dynamics.md) |
-| Coarse-to-fine reconstruction, PIV denoising | Supervised (or self-supervised) image regression | CNN, U-Net, GAN | [Super-Resolution](flow/superresolution_and_flow_cleansing.md), [PIV](flow/particle_image_velocimetry.md) |
-| Shape optimisation | Surrogate-based optimisation, active learning | Bayesian optimisation, GP + expected improvement, evolutionary search on a surrogate | [Optimization](flow/optimization.md), [Adaptive Sampling](../numerical/surrogates/adaptive_sampling.md) |
-| Active flow control | Reinforcement learning | PPO, SAC, deep Q-networks | [Optimization](flow/optimization.md) |
-| Mesh sizing from geometry | Supervised regression on geometry | CNN, graph networks | [ML with Meshes](geometry/ml_with_meshes.md) |
-
-The first row matters more than its length suggests. With $10^1$ to $10^2$ samples and a handful of parameters, a Gaussian process or RBF model is usually more accurate than a neural network and also gives an error estimate. Neural networks earn their cost when the input or output is high-dimensional and $N$ is large.
-
-## Integrating Physics
-
-ML models for CFD can be ordered by how much of the physics they carry:
-
-| Approach | What the model learns | Physics enforced | Data needed | Behaviour outside the data |
-| --- | --- | --- | --- | --- |
-| Pure data-driven | $f_{\boldsymbol\theta}: \mathbf{x} \mapsto \mathbf{y}$ from examples | None beyond the choice of inputs | Most | Unconstrained; can violate conservation |
-| Physics in the inputs and architecture | Same map, with nondimensional inputs, symmetry-equivariant layers, divergence-free outputs | Invariances by construction | Less | Symmetries hold everywhere |
-| Physics-informed loss | $f_{\boldsymbol\theta}$ penalised by the PDE residual | Equations approximately, through the loss | Few or none | Residual is small only where it was enforced |
-| Hybrid solver in the loop | A correction or closure inside a conventional solver | Discrete conservation from the solver | Moderate, plus solver runs during training | Solver keeps the flow physical; closure errors can still accumulate |
-
-The physics-informed loss for a residual operator $\mathcal{R}$ (for example the steady incompressible Navier-Stokes equations with kinematic viscosity $\nu$) evaluated at collocation points $\mathbf{x}_j$ is
-
-```math
-\mathcal{L}(\boldsymbol\theta) = \frac{1}{N} \sum_{i=1}^{N} \lVert f_{\boldsymbol\theta}(\mathbf{x}_i) - \mathbf{y}_i \rVert^2 + \frac{\lambda}{M} \sum_{j=1}^{M} \lVert \mathcal{R}[f_{\boldsymbol\theta}](\mathbf{x}_j) \rVert^2, \qquad \mathcal{R}[\mathbf{u}, p] = \begin{pmatrix} (\mathbf{u}\cdot\nabla)\mathbf{u} + \nabla p - \nu \nabla^2 \mathbf{u} \\ \nabla \cdot \mathbf{u} \end{pmatrix}.
-```
-
-A divergence-free velocity can instead be built in: in 2D, predicting a stream function $\psi_{\boldsymbol\theta}$ and setting $u = \partial\psi/\partial y$, $v = -\partial\psi/\partial x$ satisfies $\nabla\cdot\mathbf{u} = 0$ exactly. In the hybrid approach a learned term $`\mathbf{c}_{\boldsymbol\theta}`$ corrects a coarse solver step, $`\mathbf{u}^{n+1} = \mathcal{S}_{\Delta}(\mathbf{u}^n) + \mathbf{c}_{\boldsymbol\theta}(\mathbf{u}^n)`$, and is trained through several unrolled solver steps so that it learns to correct its own accumulated error (Um et al., 2020; Kochkov et al., 2021).
-
-Moving down the table trades flexibility and training simplicity for physical consistency and data efficiency.
-
-## Limitations
-
-ML models interpolate. A model is reliable only inside the region of input space covered by its training data, and in more than a few dimensions almost every new point lies outside the convex hull of the samples. Separation onset, transition and shock formation are exactly where the response changes character, and they are poorly predicted unless the training set resolves them. Out-of-distribution checks (see [Training and Validation](fundamentals/training_and_validation.md)) should run alongside every prediction.
-
-The training data are themselves CFD results with modelling and discretisation errors. A surrogate cannot be more accurate than its data, and if the data come from one turbulence model, the surrogate learns that model's errors too. Generating $N$ cases costs $N C$ before any learning starts, and the break-even count $Q^\star$ above is often larger than the number of queries a project actually has.
-
-CFD has verification tools: mesh-convergence studies, residual monitoring, conservation checks. A neural network has none of these built in. Its error on a new case is unknown unless the model reports an uncertainty (GP variance, ensembles) and that uncertainty has been checked for calibration. Conservation, positivity of $k$ and $\varepsilon$, and realisability of Reynolds stresses are not guaranteed unless they are built into the architecture.
-
-Results are also fragile in ways that solvers are not. They depend on random seeds, data splits, preprocessing and hyperparameters, and published accuracies are often reported on random splits that leak information between training and test cases. A model is only as credible as its validation protocol.
-
-## Workflow for an ML-for-CFD Project
-
-1. State the task as in the Problem Statement: inputs, outputs, the accuracy required (in drag counts, percent of dynamic pressure, etc.), the range of validity, and how many queries the model must serve. Compare $Q^\star$ with that number before generating data.
-2. Fix the CFD setup (solver, turbulence model, mesh strategy, convergence criteria) and keep it identical across the dataset. Sample the design space with a space-filling plan ([sampling](../numerical/surrogates/one_stage_sampling.md)) and estimate the CFD's own discretisation error, which sets the floor for useful surrogate accuracy.
-3. Choose a split that matches the intended use: unseen geometries need a split by geometry, future times need a split in time.
-4. Start with a baseline (mean predictor, linear regression, GP or POD with interpolation) and move to neural networks only if the baseline is not accurate enough.
-5. Report test-set errors in physical units, the worst-case error and an uncertainty estimate. Then confirm the model inside its application (an optimisation loop, a coupled solver run) against full CFD for the final candidates.
-
-## Key Takeaways
-
-- ML enters CFD at four places: geometry and mesh preparation, inside the solver (closures, acceleration), as a replacement for the solver (surrogates), and in post-processing and design or control loops.
-- Supervised learning minimises a loss against labels, unsupervised learning minimises an objective on the inputs alone (k-means, POD, reconstruction), semi- and self-supervised learning combine a few labels with constraints on unlabelled data, and reinforcement learning maximises an expected return through interaction.
-- For few samples and few parameters, Gaussian processes and RBF models are usually the right first choice. Neural networks pay off for high-dimensional inputs or outputs and large datasets.
-- Physics can be added through inputs, architecture, loss terms or a solver in the loop, trading flexibility for consistency.
-- A surrogate pays for its training data only after $Q^\star = (NC + T)/(C - c)$ queries.
-- Extrapolation, data cost and the absence of built-in error estimates are the main limitations; credible models come with group-aware splits, uncertainty estimates and checks against CFD.
+1. Write down what goes in, what comes out, how accurate it must be, and how often it will be asked. Compare the last number with $Q^\star$.
+2. Fix the solver settings, and estimate the error of the simulations themselves. The model cannot be better than its data. It learns the errors of the turbulence model as faithfully as the physics.
+3. Decide how the model will be tested before training it. New cars in use mean new cars in the test ([Training and Validation](fundamentals/training_and_validation.md)).
+4. Start with something simple: the mean, a line, kriging. With a few inputs and up to a few hundred runs, kriging is hard to beat and reports its uncertainty.
+5. Move to a neural network when the simple model is demonstrably not good enough. That is most likely when inputs or outputs are fields and the data are many.
+6. Confirm the final design with the solver.
 
 ## Related Scripts
 
-- [Learning Paradigms on Flow Data](../../scripts/plots/ml_learning_paradigms/): Three panels contrast supervised regression, supervised classification and unsupervised clustering on synthetic flow data, each computed in numpy.
-- [Kriging Interpolation](../../scripts/algorithms/kriging_interpolation/): This script builds an ordinary kriging model of the Forrester function $y(x) = (6x-2)^2 \sin(12x-4)$ from nine equally spaced samples with a compactly supported cubic correlation function, estimates the correlation parameter $\theta$ by maximum likelihood, and compares the predictor and its $\pm 2\hat{s}$ band for $\theta$ below, at and above the estimate.
-- [Bias-Variance Trade-off](../../scripts/plots/bias_variance_tradeoff/): Polynomial fits of increasing degree to 20 noisy samples show underfitting, overfitting, a U-shaped validation curve and the Monte Carlo split of the error into bias², variance and noise.
+- [Learning Paradigms on Flow Data](../../scripts/plots/ml_learning_paradigms/): regression, classification and clustering on synthetic data, the models beyond their data, and the break-even cost.
+- [Kriging Interpolation](../../scripts/algorithms/kriging_interpolation/): the simple model to try first.
+- [Bias-Variance Trade-off](../../scripts/plots/bias_variance_tradeoff/): what happens when a model has too many parameters.
 
 ## Exercises
 
-**Exercise 1.** Classify each task as supervised regression, supervised classification, semi-supervised, unsupervised or reinforcement learning: (a) predicting $C_L$ from angle of attack using 500 CFD runs; (b) labelling snapshots as laminar or turbulent using 2,000 labelled examples; (c) grouping 10,000 unlabelled PIV snapshots into recurring flow states; (d) 50 wind-tunnel labels plus 5,000 unlabelled CFD fields; (e) learning a jet-actuation policy that maximises a drag-reduction reward.
+**Exercise 1.** What kind of learning is each of these? (a) The lift of a wing from 500 runs at different angles of attack. (b) Deciding whether a snapshot is laminar or turbulent, from 2000 labelled examples. (c) Finding recurring states in 10 000 snapshots. (d) Choosing the strength of a jet, step by step, to reduce drag.
 
 <details>
 <summary>Answer</summary>
 
-(a) Supervised regression, because the output is continuous. (b) Supervised classification, because the labels are discrete. (c) Unsupervised clustering, because there are no labels. (d) Semi-supervised, with a few labels and many unlabelled samples. (e) Reinforcement learning: the agent chooses actions, the flow responds, and the only feedback is a reward. There is no label giving the correct action.
+(a) Regression. (b) Classification. (c) Clustering, since nobody has said what the states are. (d) Reinforcement learning, since the feedback is a reward and not the correct action.
 
 </details>
 
-**Exercise 2.** Four CFD runs of a spoiler setting $x = 1, 2, 3, 4$ give $C_d = 0.34, 0.31, 0.30, 0.27$. Fit $\hat{y} = w x + b$ by least squares and predict $C_d$ at $x = 5$. Why is this prediction risky?
+**Exercise 2.** A fifth run of the spoiler, at $x = 5$, gives $0.33$. Fit the line again. How large is the error at $x = 5$ now, and what does this say about the model?
 
 <details>
 <summary>Answer</summary>
 
-The means are $\bar{x} = 2.5$ and $\bar{y} = 0.305$. Then $\sum (x_i - \bar{x})(y_i - \bar{y}) = -0.11$ and $\sum (x_i - \bar{x})^2 = 5$, so $w = -0.022$ and $b = 0.305 + 0.022 \times 2.5 = 0.36$.
+Now $\bar x = 3$ and $\bar y = 0.31$. The sum of products is $(-2)(0.03) + 0 + 0 + (1)(-0.04) + (2)(0.02) = -0.06$ and the sum of squares is $10$, so $w = -0.006$ and $b = 0.328$.
 
-The prediction at $x = 5$ is $0.36 - 0.022 \times 5 = 0.25$.
-
-The point $x = 5$ lies outside the training range. Drag cannot keep falling linearly: at some spoiler setting the flow separates and the trend may reverse. The prediction should be confirmed with CFD.
+The line gives $0.298$ at $x = 5$, which is $0.032$ too low. At the other points it is now also wrong by up to $0.034$. A single point outside the old range has spoiled the fit everywhere, because a line cannot fall and rise. The model has to change and not only its parameters.
 
 </details>
 
-**Exercise 3.** A Gaussian process uses the kernel $k(x, x') = \exp(-(x - x')^2/2)$, noise variance $\sigma_n^2 = 0.01$ and a single training point $(x, y) = (0, 1)$. Compute the predictive mean and variance at $x^\ast = 1$ and at $x^\ast = 3$.
+**Exercise 3.** A Gaussian process with mean 0, variance 1 and the correlation $e^{-h^2/2}$ has seen a single sample, $y = 1$ at $x = 0$, with a noise variance of $0.01$. Then the prediction is $k/1.01$ with the variance $1 - k^2/1.01$, where $k$ is the correlation between the sample and the new point. Evaluate both at $x = 1$ and $x = 3$.
 
 <details>
 <summary>Answer</summary>
 
-With one training point, $K + \sigma_n^2 = 1 + 0.01 = 1.01$ and $k(x^\ast, x^\ast) = 1$.
+At $x = 1$, $k = 0.607$. The prediction is $0.60$ with the variance $0.64$.
 
-At $x^\ast = 1$: $k_\ast = e^{-0.5} = 0.6065$, so $\mu^\ast = 0.6065/1.01 = 0.601$ and $\sigma^{\ast 2} = 1 - 0.6065^2/1.01 = 0.636$.
-
-At $x^\ast = 3$: $k_\ast = e^{-4.5} = 0.0111$, so $\mu^\ast = 0.011$ and $\sigma^{\ast 2} = 0.9999$.
-
-Far from the data the GP returns to its prior (mean 0, variance 1) and its variance says so. That is the property adaptive sampling uses to decide where to run the next CFD case.
+At $x = 3$, $k = 0.011$. The prediction is $0.01$ with the variance $0.9999$. The model has returned to what it assumed before it saw any data, and it says that it knows nothing.
 
 </details>
 
-**Exercise 4.** In Q-learning for flow control, the current estimate is $Q(s, a) = 0.5$. Taking action $a$ gives reward $r = 1$ and leads to a state whose best action value is $\max_{a'} Q(s', a') = 0.8$. With learning rate $\alpha = 0.1$ and discount $\gamma = 0.9$, apply one update.
+**Exercise 4.** In reinforcement learning, $Q(s, a)$ is the reward expected in the long run if action $a$ is taken in state $s$. After each trial it is corrected by a fraction $\alpha$ of the difference between the new evidence and the old value:
+
+$$
+Q(s, a) \leftarrow Q(s, a) + \alpha\left[r + \gamma\max_{a'}Q(s', a') - Q(s, a)\right]
+$$
+
+Here $r$ is the reward, $s'$ the next state, and $\gamma < 1$ makes later rewards count less. Update $Q = 0.5$ for $r = 1$, a best next value of $0.8$, $\alpha = 0.1$ and $\gamma = 0.9$. A wake responds to a jet only after about 20 steps. Which weight does a reward 20 steps ahead have for $\gamma = 0.9$ and for $\gamma = 0.99$?
 
 <details>
 <summary>Answer</summary>
 
-```math
-Q \leftarrow 0.5 + 0.1\,(1 + 0.9 \times 0.8 - 0.5) = 0.5 + 0.1 \times 1.22 = 0.622
-```
+The new value is $0.5 + 0.1(1 + 0.72 - 0.5) = 0.622$.
 
-A discount close to 1 makes the agent value long-term drag reduction. That matters in flow control, where the effect of an actuation on the wake appears only after a convective delay.
+The weights are $0.9^{20} = 0.12$ and $0.99^{20} = 0.82$. With $\gamma = 0.9$ the controller hardly notices what it does to the wake. The discount must fit the time the flow needs to respond.
 
 </details>
 
-**Exercise 5.** One CFD run of a car costs $C = 500$ core-hours. A surrogate needs 200 training runs and 20 test runs, $T = 100$ core-hours of training, and negligible evaluation cost. (a) After how many queries does the surrogate break even? (b) A Monte Carlo uncertainty study needs $10^4$ evaluations. By what factor does the surrogate reduce its cost?
+**Exercise 5.** Repeat the k-means example with the starting centres $0.30$ and $0.34$. Are the final groups the same?
 
 <details>
 <summary>Answer</summary>
 
-(a) The data cost is $220 \times 500 = 110{,}000$ core-hours, so $Q^\star = (110{,}000 + 100)/500 = 220.2$. The surrogate pays off from the 221st query; a study with 50 design evaluations should use CFD directly.
+The points $0.02, 0.05, 0.12, 0.30$ go to the first centre and $0.34$ to the second. The new centres are $0.1225$ and $0.34$, with the midpoint $0.231$. Now $0.30$ moves to the second group, and the centres are $0.063$ and $0.32$. Nothing changes after that, so the groups are the same.
 
-(b) Direct Monte Carlo costs $10^4 \times 500 = 5 \times 10^6$ core-hours. The surrogate route costs $110{,}100$ core-hours, a factor of $5 \times 10^6 / 110{,}100 = 45$ less, provided the surrogate's error is small compared with the input uncertainty being propagated.
+This is not guaranteed. In general k-means ends in a grouping that depends on the start, so it is run several times and the result with the smallest sum of squares is kept.
 
 </details>
 

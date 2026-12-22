@@ -22,6 +22,7 @@ from scipy.optimize import least_squares
 # Allow execution with `python main.py` from any working directory.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from _common import create_parser, finish_figures  # noqa: E402
+from _plotting import C, use_note_style  # noqa: E402
 
 KAPPA = 0.41  # von Karman constant
 B = 5.2  # log-law intercept
@@ -129,48 +130,43 @@ def build_closures():
 
 
 def make_figure(y, u_ref, damping_ref, y_train, closures, solutions, table_rows):
-    colours = ("tab:red", "tab:blue", "tab:orange")
+    colours = (C.red, C.blue, C.orange)
     fig, axs = plt.subplots(2, 2, figsize=(13, 9.5))
 
     ax = axs[0, 0]
-    ax.semilogx(y, damping_ref, color="k", linewidth=2.5, label="reference (data)")
-    ax.semilogx(y_train[::3], implied_closure(y_train[::3])[2], "ko", ms=4)
+    ax.semilogx(y, damping_ref, color=C.ink, linewidth=2.5, label="reference (data)")
+    ax.semilogx(y_train[::3], implied_closure(y_train[::3])[2], "o", color=C.ink, ms=4)
     for colour, (name, damping) in zip(colours, closures.items()):
         ax.semilogx(y, damping(y), "--", color=colour, linewidth=1.8, label=name)
-    ax.axvspan(*TRAIN_RANGE, color="0.9", zorder=0)
+    ax.axvspan(*TRAIN_RANGE, color="#f1f1f1", zorder=0)
     ax.text(10, 1.32, "training range", ha="center", fontsize=10)
     ax.set_ylim(0, 1.45)
     ax.set_xlabel("$y^+$")
     ax.set_ylabel(r"damping $D = \ell^+ / (\kappa y^+)$")
     ax.set_title("(a) A priori: fitted damping functions")
-    ax.legend(fontsize=9, loc="upper left", bbox_to_anchor=(0.0, 0.9))
-    ax.grid(True, which="both", alpha=0.3)
 
     ax = axs[0, 1]
-    ax.semilogx(y, u_ref, color="k", linewidth=2.5, label="reference (Spalding)")
+    ax.semilogx(y, u_ref, color=C.ink, linewidth=2.5, label="reference (Spalding)")
     for colour, (name, u) in zip(colours, solutions.items()):
         ax.semilogx(y, u, "--", color=colour, linewidth=1.8, label=name)
-    ax.semilogx(y[y < 12], y[y < 12], ":", color="0.5", label="$u^+ = y^+$")
+    ax.semilogx(y[y < 12], y[y < 12], ":", color=C.gray, label="$u^+ = y^+$")
     log_y = y[y > 20]
-    ax.semilogx(log_y, np.log(log_y) / KAPPA + B, "-.", color="0.5", label="log law")
-    ax.axvspan(*TRAIN_RANGE, color="0.9", zorder=0)
+    ax.semilogx(log_y, np.log(log_y) / KAPPA + B, "-.", color=C.gray, label="log law")
+    ax.axvspan(*TRAIN_RANGE, color="#f1f1f1", zorder=0)
     ax.set_ylim(0, 30)
     ax.set_xlabel("$y^+$")
     ax.set_ylabel("$u^+$")
     ax.set_title("(b) A posteriori: RANS solution $u^+(y^+)$")
-    ax.legend(fontsize=9, loc="upper left")
-    ax.grid(True, which="both", alpha=0.3)
+    ax.legend(fontsize=10, loc="upper left")
 
     ax = axs[1, 0]
     for colour, (name, u) in zip(colours, solutions.items()):
         ax.loglog(y, np.abs(u - u_ref) + 1e-6, color=colour, linewidth=1.8, label=name)
-    ax.axvspan(*TRAIN_RANGE, color="0.9", zorder=0)
+    ax.axvspan(*TRAIN_RANGE, color="#f1f1f1", zorder=0)
     ax.set_ylim(1e-3, 30)
     ax.set_xlabel("$y^+$")
     ax.set_ylabel(r"$|u^+ - u^+_\mathrm{ref}|$")
     ax.set_title("(c) A posteriori velocity error")
-    ax.legend(fontsize=9, loc="lower right")
-    ax.grid(True, which="both", alpha=0.3)
 
     ax = axs[1, 1]
     ax.axis("off")
@@ -202,6 +198,7 @@ def parse_args(argv=None):
 
 def main(argv=None):
     args = parse_args(argv)
+    use_note_style()
 
     y = np.geomspace(0.1, Y_PLUS_MAX, 300)
     u_ref = reference_u_plus(y)

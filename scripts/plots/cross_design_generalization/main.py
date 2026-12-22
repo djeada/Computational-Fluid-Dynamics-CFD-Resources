@@ -20,6 +20,7 @@ import numpy as np
 # Allow execution with `python main.py` from any working directory.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from _common import create_parser, finish_figures  # noqa: E402
+from _plotting import BLUES, C, use_note_style  # noqa: E402
 
 SEED = 1
 NOISE_STD = 0.002  # std of the label noise on C_d (2 drag counts)
@@ -38,7 +39,7 @@ MODELS = {
     "Model 2 (train Y)": ("Y",),
     "Model 3 (train X+Y)": ("X", "Y"),
 }
-MODEL_COLORS = ("tab:blue", "tab:orange", "tab:green")
+MODEL_COLORS = (C.blue, C.orange, C.aqua)
 
 
 def true_cd(p):
@@ -145,9 +146,9 @@ def make_figure(data, models, table):
     g = np.linspace(0, 1, 151)
     G1, G2 = np.meshgrid(g, g)
     Z = true_cd(np.column_stack((G1.ravel(), G2.ravel()))).reshape(G1.shape)
-    cf = ax.contourf(G1, G2, Z, levels=20, cmap="cividis")
+    cf = ax.contourf(G1, G2, Z, levels=20, cmap=BLUES)
     fig.colorbar(cf, ax=ax, label="Ground-truth $C_d$")
-    styles = {"X": ("o", "white"), "Y": ("^", "tab:red")}
+    styles = {"X": ("o", C.yellow), "Y": ("^", C.red)}
     for f, (marker, color) in styles.items():
         (a1, b1), (a2, b2) = FAMILIES[f][0]
         ax.add_patch(
@@ -162,13 +163,14 @@ def make_figure(data, models, table):
             )
         )
         p_tr, p_te = data[f]["train"][0], data[f]["test"][0]
+        ax.grid(False)
         ax.scatter(
             p_tr[:, 0],
             p_tr[:, 1],
             marker=marker,
             s=36,
             color=color,
-            edgecolor="k",
+            edgecolor="white",
             linewidth=0.5,
             label=f"family {f}, train ({len(p_tr)})",
         )
@@ -203,18 +205,17 @@ def make_figure(data, models, table):
                 marker=m,
                 s=45,
                 color=color,
-                edgecolor="k",
+                edgecolor="white",
                 linewidth=0.4,
                 label=f"{name}: RMSE {table[name][f] / DRAG_COUNT:.1f} counts",
             )
-        ax.plot([lo, hi], [lo, hi], color="0.4", linewidth=1)
+        ax.plot([lo, hi], [lo, hi], color=C.gray, linewidth=1)
         ax.set_xlim(lo, hi)
         ax.set_ylim(lo, hi)
         ax.set_aspect("equal")
         ax.set_xlabel("Reference $C_d$ (test set)", fontsize=11)
         ax.set_ylabel("Predicted $C_d$", fontsize=11)
         ax.set_title(f"{label} Parity plot on family {f} test designs", fontsize=12)
-        ax.grid(True, linestyle="--", linewidth=0.5, alpha=0.6)
         ax.legend(fontsize=9, loc="lower right")
 
     ax = axes[1, 1]
@@ -226,7 +227,7 @@ def make_figure(data, models, table):
         ax.bar_label(bars, fmt="%.1f", fontsize=9, padding=2)
     ax.axhline(
         NOISE_STD / DRAG_COUNT,
-        color="k",
+        color=C.ink,
         linestyle=":",
         linewidth=1.2,
         label="label noise (std)",
@@ -234,9 +235,8 @@ def make_figure(data, models, table):
     ax.set_yscale("log")
     ax.set_xticks(x, [f"test on family {f}" for f in FAMILIES], fontsize=11)
     ax.set_ylabel("Test RMSE (drag counts, log scale)", fontsize=11)
-    ax.set_title("(d) In-distribution vs cross-design error", fontsize=12)
+    ax.set_title("(d) An unseen family multiplies the error", fontsize=12)
     ax.legend(fontsize=9, loc="upper left")
-    ax.grid(True, axis="y", which="both", linestyle="--", linewidth=0.5, alpha=0.6)
     ax.set_ylim(0.5, ax.get_ylim()[1] * 3)
 
     fig.suptitle(
@@ -249,6 +249,7 @@ def make_figure(data, models, table):
 def main(argv=None):
     parser = create_parser(__doc__)
     args = parser.parse_args(argv)
+    use_note_style()
 
     data = make_datasets()
     models, table = train_models(data)

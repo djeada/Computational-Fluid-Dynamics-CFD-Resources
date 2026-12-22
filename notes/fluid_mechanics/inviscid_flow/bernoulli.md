@@ -1,496 +1,179 @@
 # Bernoulli's Equation
 
-## Derivation and Physical Meaning
+Hold a strip of paper below your lips and blow over it: it rises. Water speeds up in a narrow part of a pipe, and there its pressure is lower, not higher, as many people would guess. Both surprise us because we think of pressure as something that a fast stream exerts. It helps to turn the reasoning around. A parcel that speeds up must have been pushed from behind harder than from the front. So the pressure must be lower where it is going.
 
-### Starting from Euler's Equation
+Bernoulli's equation puts this into numbers. It is Newton's law for a frictionless fluid, integrated once along the path of the flow, and it turns a pressure reading into a speed.
 
-For inviscid, incompressible flow, Euler's momentum equation is:
+## From Newton to Bernoulli
 
-$$
-\frac{\partial \vec{V}}{\partial t} +
-(\vec{V} \cdot \nabla)\vec{V} = -\frac{1}{\rho}\nabla p + \vec{g}
-$$
+Follow a small parcel of length $ds$ and cross-section $dA$ along a streamline, in steady flow without friction. Its mass is $`\rho\,ds\,dA`$. Two forces act along its path. The pressure behind exceeds the pressure in front by $-\frac{dp}{ds}ds$, which gives the force $`-\frac{dp}{ds}\,ds\,dA`$. If the path climbs, with $z$ the height, gravity pulls back with $`\rho g\frac{dz}{ds}\,ds\,dA`$.
 
-### Steady Flow Along a Streamline
-
-For steady flow ($\frac{\partial \vec{V}}{\partial t} = 0$), taking the dot product with $d\vec{s}$ along a streamline:
+The flow is steady, so the parcel accelerates only because it moves to places where the speed is different: its acceleration is $V\frac{dV}{ds}$. Newton's law, divided by the volume, reads
 
 $$
-(\vec{V} \cdot \nabla)\vec{V} \cdot d\vec{s} = -\frac{1}{\rho}\nabla p \cdot d\vec{s} +
-\vec{g} \cdot d\vec{s}
+\rho V \frac{dV}{ds} = -\frac{dp}{ds} - \rho g \frac{dz}{ds}
 $$
 
-Since $\vec{V} \cdot \nabla = V \frac{\partial}{\partial s}$ along a streamline, and $`\vec{g} \cdot d\vec{s} = -g \, dz`$ with $z$ measured upward:
+Since $`V\,dV = d(\frac12V^2)`$, each term is a complete derivative if $\rho$ is constant. Integrate along the streamline:
 
 $$
-V \frac{\partial V}{\partial s} ds = -\frac{1}{\rho} \frac{\partial p}{\partial s} ds -
-g \frac{\partial z}{\partial s} ds
+p + \tfrac12\rho V^2 + \rho gz = \text{constant along a streamline}
 $$
 
-This simplifies to:
+This is **Bernoulli's equation**. All three terms are pressures. The first is the *static* pressure, what a gauge moving with the fluid would read. The second is the **dynamic pressure**. The sum of these two is the **stagnation pressure**, found where the fluid has been brought to rest.
 
-$$
-V dV = -\frac{dp}{\rho} - g dz
-$$
+Divided by $\rho$, each term becomes an energy per unit mass: $\frac12V^2$ is kinetic, $gz$ potential, and $p/\rho$ is the work that the pressure does in pushing a kilogram through. So the equation also says that no mechanical energy is lost. Divided by $\rho g$ the terms are heights, which hydraulic engineers call *heads*.
 
-Integrating along the streamline:
+The constant may differ from one streamline to the next. If the flow is irrotational, as it is when the fluid comes from a uniform region and has met no friction since, the constant is the same everywhere. The reason is given in the note on [potential flow](./potential_flow.md).
 
-$$
-\int V dV = -\int \frac{dp}{\rho} - g \int dz
-$$
+## Measuring Speed: The Pitot Tube
 
-For constant density:
-
-$$
-\frac{1}{2}V^2 = -\frac{p}{\rho} - gz + C
-$$
-
-Rearranging:
-
-$$
-\frac{p}{\rho} + \frac{1}{2}V^2 + gz = \text{constant along streamline}
-$$
-
-## Forms of Bernoulli's Equation
-
-### Pressure Form
-
-$$
-p_1 + \frac{1}{2}\rho V_1^2 + \rho g z_1 = p_2 + \frac{1}{2}\rho V_2^2 + \rho g z_2
-$$
-
-### Head Form (Hydraulics)
-
-$$
-\frac{p_1}{\rho g} + \frac{V_1^2}{2g} + z_1 = \frac{p_2}{\rho g} + \frac{V_2^2}{2g} +
-z_2
-$$
-
-where:
-
-- $\frac{p}{\rho g}$ = **pressure head**
-- $\frac{V^2}{2g}$ = **velocity head**
-- $z$ = **elevation head**
-
-### Energy Form
-
-$$
-\frac{p}{\rho} + \frac{1}{2}V^2 + gz = \text{constant}
-$$
-
-This represents mechanical energy per unit mass.
-
-## Physical Interpretation
-
-### Energy Conservation
-
-Bernoulli's equation is essentially conservation of mechanical energy for a fluid particle:
-
-- **Pressure energy**: $\frac{p}{\rho}$ (energy due to pressure forces)
-- **Kinetic energy**: $\frac{1}{2}V^2$ (energy due to motion)
-- **Potential energy**: $gz$ (energy due to gravity)
-
-### Trade-offs
-
-- **High velocity** → **low pressure** (venturi effect)
-- **Low velocity** → **high pressure** (stagnation)
-- **High elevation** → **low pressure** (hydrostatic effect)
-
-## Applications
-
-### 1. Pitot Tube
-
-Measures flow velocity by comparing static and stagnation pressures.
-
-**Configuration**:
-
-- Point 1: Free stream ($V_1 = V$, $p_1 = p$)
-- Point 2: Stagnation point ($V_2 = 0$, $p_2 = p_0$)
-
-**Analysis**:
-
-$$
-p + \frac{1}{2}\rho V^2 = p_0
-$$
+Point an open tube into the wind and connect it to a pressure gauge. The air inside is at rest, so the gauge reads the stagnation pressure $p_0$. A small hole in the side of the tube, where the air passes at its full speed, reads the static pressure $p$. The difference is the dynamic pressure, so
 
 $$
 V = \sqrt{\frac{2(p_0 - p)}{\rho}}
 $$
 
-where $p_0$ is the stagnation pressure.
+**Example.** A reading of $500\ \text{Pa}$ in air of $1.225\ \text{kg/m}^3$ means $V = \sqrt{1000/1.225} = 28.6\ \text{m/s}$, or $103\ \text{km/h}$. Note the square root: at a tenth of that speed the difference is a hundredth, $5\ \text{Pa}$, which is why Pitot tubes are poor at measuring light winds.
 
-### 2. Venturi Meter
+## Measuring Flow: The Venturi Meter
 
-Measures flow rate using pressure difference across a constriction.
-
-**Setup**:
-
-- Section 1: Large diameter $D_1$, area $A_1$
-- Section 2: Small diameter $D_2$, area $A_2$ (throat)
-
-**Analysis**:
-From continuity: $V_1 A_1 = V_2 A_2$
+Narrow a pipe and measure how much the pressure drops. [Continuity](../governing_equations/continuity.md) gives the speed in the throat, $V_2 = V_1A_1/A_2$. Bernoulli between the two sections of a horizontal pipe gives $p_1 - p_2 = \frac12\rho(V_2^2 - V_1^2)$. Eliminate $V_2$:
 
 $$
-V_2 = V_1 \frac{A_1}{A_2}
+V_1 = \sqrt{\frac{2(p_1 - p_2)}{\rho\left[(A_1/A_2)^2 - 1\right]}},
+\qquad Q = A_1V_1
 $$
 
-From Bernoulli (assuming horizontal):
+**Example.** A water pipe of $100\ \text{mm}$ narrows to $50\ \text{mm}$ and the pressure drops by $20\ \text{kPa}$. The area ratio is $4$, so
 
 $$
-p_1 + \frac{1}{2}\rho V_1^2 = p_2 + \frac{1}{2}\rho V_2^2
+V_1 = \sqrt{\frac{2 \times 20000}{998 \times (16 - 1)}} = 1.63\ \text{m/s},
+\qquad V_2 = 6.54\ \text{m/s},
+\qquad Q = 12.8\ \text{L/s}
 $$
 
-Solving for $V_1$:
+![Diameter, speed and pressure along a Venturi tube](../../../scripts/plots/bernoulli_venturi_siphon_pitot/bernoulli_venturi.png)
+
+The three panels share the axis along the tube. Where the bore is halved, the speed is four times as high, and the pressure curve is the speed curve squared and turned upside down. In this frictionless calculation the pressure recovers completely. A real meter gets back most of it but not all, and only if it widens gently as drawn here. In a sudden widening the slow fluid near the wall cannot move against the rising pressure, and the flow [separates](../viscous_flow/boundary_layers.md).
+
+Friction makes a real Venturi meter pass slightly less than the formula says, by a *discharge coefficient* of about $0.98$. For a plate with a sharp-edged hole the coefficient is about $0.61$. There the jet continues to contract after the hole, and its narrowest section, not the hole, is what counts.
+
+## A Tank and a Siphon
+
+Let water run out of a hole at depth $h$ below the surface of a wide tank. At the surface and in the free jet the pressure is atmospheric, and the surface hardly moves. What remains of Bernoulli's equation is $\rho gh = \frac12\rho V^2$:
 
 $$
-V_1 = \sqrt{\frac{2(p_1 - p_2)}{\rho\left[\left(\frac{A_1}{A_2}\right)^2 - 1\right]}}
+V = \sqrt{2gh}
 $$
 
-Volume flow rate:
+This is **Torricelli's law**. It is the speed of a stone dropped from the same height, because in both cases the potential energy $gh$ turns into $\frac12V^2$. At a depth of $2\ \text{m}$ it is $6.26\ \text{m/s}$.
+
+A **siphon** carries water over the rim of the tank through a tube that ends lower than the surface, by a height $H$. Going from the surface to the outlet, Bernoulli again gives $V = \sqrt{2gH}$. The height of the crest does not appear. But the pressure at the crest does depend on it. In a tube of constant bore the speed is the same everywhere, so at height $z$ above the surface
 
 $$
-Q = A_1 V_1 = A_1
-\sqrt{\frac{2(p_1 - p_2)}{\rho\left[\left(\frac{A_1}{A_2}\right)^2 - 1\right]}}
+p = p_{atm} - \tfrac12\rho V^2 - \rho gz = p_{atm} - \rho g(z + H)
 $$
 
-### 3. Orifice Flow
+![A siphon and the absolute pressure along its tube](../../../scripts/plots/bernoulli_venturi_siphon_pitot/bernoulli_siphon.png)
 
-Flow through a small opening in a tank.
+Here the outlet is $3\ \text{m}$ below the surface, the speed is $7.67\ \text{m/s}$, and the crest is $2\ \text{m}$ above. The pressure at the crest is $101.3 - 998 \times 9.81 \times 5/1000 = 52.4\ \text{kPa}$. Look at the left end of the curve too: just inside the inlet, half a metre under water, the pressure is well below atmospheric, because the water has already been accelerated.
 
-**Analysis**:
-
-- Point 1: Free surface ($V_1 \approx 0$, $p_1 = p_{atm}$, $z_1 = h$)
-- Point 2: Orifice exit ($p_2 = p_{atm}$, $z_2 = 0$)
+There is a limit. When the pressure reaches the vapour pressure, $2.34\ \text{kPa}$ at $20\ ^\circ\text{C}$, the water boils and the column breaks. So the crest can be at most
 
 $$
-p_{atm} + 0 + \rho g h = p_{atm} + \frac{1}{2}\rho V_2^2 + 0
+h_{max} = \frac{p_{atm} - p_{vap}}{\rho g} - H = 10.1 - 3 = 7.1\ \text{m}
 $$
 
-**Torricelli's law**:
+above the surface. The figure of $10.1\ \text{m}$ that is often quoted applies to a siphon that barely flows. The same effect in pumps and on ship propellers is called **cavitation**. The bubbles collapse violently when the pressure recovers, and pit the metal.
+
+## Pressure on a Wing
+
+For flow around a body, compare a point on the surface with the undisturbed stream. Height differences do not matter in air over such distances. Dividing by the dynamic pressure of the stream gives the **pressure coefficient**
 
 $$
-V_2 = \sqrt{2gh}
-$$
-
-The actual flow rate through an orifice of area $A$ includes the discharge coefficient $C_d$:
-
-$$
-Q_{actual} = C_d A \sqrt{2gh}
-$$
-
-### 4. Siphon
-
-Flow over an obstacle using atmospheric pressure.
-
-**Critical point**: Top of siphon where pressure is lowest.
-**Constraint**: Pressure cannot drop below vapor pressure.
-
-**Maximum height**:
-
-$$
-h_{max} = \frac{p_{atm} - p_{vapor}}{\rho g}
-$$
-
-For water at 20 °C ($p_{vapor} \approx 2.34$ kPa): $h_{max} \approx 10.1$ m (neglecting velocity head and losses).
-
-### 5. Airfoil Pressure Distribution
-
-For flow over an airfoil (inviscid theory):
-
-$$
-p = p_\infty + \frac{1}{2}\rho(V_\infty^2 - V^2)
-$$
-
-**Coefficient of pressure**:
-
-$$
-C_p = \frac{p - p_\infty}{\frac{1}{2}\rho V_\infty^2} = 1 -
+C_p = \frac{p - p_\infty}{\frac12\rho V_\infty^2} = 1 -
 \left(\frac{V}{V_\infty}\right)^2
 $$
 
-- $C_p = 1$ at stagnation points
-- $C_p < 0$ where $V > V_\infty$ (upper surface)
-- $C_p > 0$ where $V < V_\infty$ (lower surface)
+It is $1$ at a stagnation point, $0$ where the local speed equals that of the stream, and negative where the air is faster. A wing lifts because the air is on average faster over its upper side. *Why* it is faster is a separate question, which Bernoulli's equation does not answer. The popular explanation that the air above has a longer way to go and must catch up is wrong: it does not catch up, it arrives first. The answer involves [circulation](./potential_flow.md).
 
-## Limitations and Corrections
+## Where It Stops Working
 
-### 1. Viscous Effects
+The derivation made four assumptions, and each one fails somewhere.
 
-Real fluids have viscosity, leading to:
-
-- **Energy losses** due to friction
-- **Boundary layer effects**
-- **Flow separation**
-
-**Modified Bernoulli equation**:
+**No friction.** In a boundary layer, in a wake and in a long pipe, mechanical energy turns into heat. For pipes one keeps the equation and adds the loss as a head $h_L$:
 
 $$
 \frac{p_1}{\rho g} + \frac{V_1^2}{2g} + z_1 = \frac{p_2}{\rho g} + \frac{V_2^2}{2g} +
 z_2 + h_L
 $$
 
-where $h_L$ is the head loss.
+In a $100\ \text{mm}$ water pipe at $2\ \text{m/s}$ the loss equals the whole dynamic pressure after about $5\ \text{m}$. For the Venturi above, $0.6\ \text{m}$ long, friction is a small correction. For a street main it is everything. The [pipe note](../internal_flow/pipes.md) shows how to find $h_L$.
 
-### 2. Compressibility Effects
-
-For compressible flow, density varies. Modified form:
+**Constant density.** For a gas at high speed, $\int dp/\rho$ must be integrated with the density that belongs to each pressure. If no heat is exchanged this gives
 
 $$
-\int \frac{dp}{\rho} + \frac{1}{2}V^2 + gz = \text{constant}
+\frac{\gamma}{\gamma-1} \frac{p}{\rho} + \tfrac12V^2 + gz = \text{constant}
 $$
 
-For **isentropic flow** of an ideal gas:
+![Error of the incompressible Pitot formula against Mach number](../../../scripts/plots/bernoulli_venturi_siphon_pitot/bernoulli_pitot_error.png)
+
+The curve shows how much a Pitot tube overestimates the speed if the simple formula is used with the true density. At Mach $0.3$ the error is $`1.1\%`$, at $0.5$ it is $`3.2\%`$, and at Mach $0.85$, an airliner's cruise, $`9.3\%`$. Beyond Mach $1$ a shock wave stands in front of the tube and the formula fails altogether.
+
+**Steady flow.** If the flow changes with time, a parcel also accelerates where it is. For irrotational flow with the velocity potential $\phi$, defined by $\mathbf{v} = \nabla\phi$, the result is
 
 $$
-\frac{\gamma}{\gamma-1} \frac{p}{\rho} + \frac{1}{2}V^2 = \text{constant}
+\frac{\partial\phi}{\partial t} + \frac{p}{\rho} + \tfrac12V^2 + gz = f(t)
 $$
 
-### 3. Unsteady Effects
+the same at every point at any one moment. It is the starting point for the theory of water waves.
 
-For unsteady flow, add acceleration term:
+**No machinery on the way.** A pump or a fan adds energy, a turbine removes it. The equation cannot be applied from one side of a propeller to the other. In a frame that rotates with angular speed $\Omega$, one may still use it with the relative speed, provided $-\frac12\Omega^2r^2$ is added to account for the centrifugal force.
 
-$$
-\frac{\partial \phi}{\partial t} + \frac{p}{\rho} + \frac{1}{2}V^2 + gz = f(t)
-$$
+One more trap has to do with streamlines. The paper strip is often explained by saying that the jet is fast, and therefore its pressure is low. But the still air below the paper never was on the same streamline as the breath, so the equation cannot compare the two. The pressure in a straight free jet is in fact atmospheric. The strip rises because the jet *curves* along the paper, and a curved stream needs lower pressure on its inner side.
 
-where $\phi$ is the velocity potential.
+## Related Scripts
 
-### 4. Rotating Reference Frame
-
-In rotating systems, add centrifugal and Coriolis effects:
-
-$$
-\frac{p}{\rho} + \frac{1}{2}V_{rel}^2 + gz - \frac{1}{2}\Omega^2 r^2 = \text{constant}
-$$
-
-## Engineering Applications
-
-### Hydraulic Systems
-
-**Pipeline design**:
-
-- Pump sizing using energy balance
-- Pressure drop calculations
-- Cavitation prediction
-
-**Open channel flow**:
-
-- Specific energy concept
-- Critical flow conditions
-- Hydraulic jumps
-
-### Aerodynamics
-
-**Wind tunnel testing**:
-
-- Pressure measurements
-- Velocity calibration
-- Force calculations
-
-**Aircraft performance**:
-
-- Stall speed calculations
-- Pressure altitude effects
-- Pitot-static systems
-
-### Process Engineering
-
-**Flow measurement**:
-
-- Venturi meters
-- Orifice plates
-- Flow nozzles
-
-**Pump and turbine analysis**:
-
-- Head calculations
-- Efficiency definitions
-- Performance curves
-
-## Experimental Verification
-
-### Pressure Measurements
-
-**Static pressure taps**:
-
-- Flush with surface
-- Minimal flow disturbance
-- Connected to manometers or transducers
-
-**Pitot probes**:
-
-- Measure stagnation pressure
-- Combine with static pressure for velocity
-- Corrections for viscous effects
-
-### Velocity Measurements
-
-**Pitot-static tubes**:
-
-$$
-V = \sqrt{\frac{2(p_0 - p)}{\rho}}
-$$
-
-**Hot-wire anemometry**:
-
-- Measures velocity directly
-- High frequency response
-- Calibration using Bernoulli principle
-
-### Flow Visualization
-
-**Smoke/dye injection**:
-
-- Visualize streamlines
-- Confirm inviscid assumptions
-- Identify separation regions
-
-## Problem-Solving Strategy
-
-### 1. Identify the Flow Type
-
-- Steady vs. unsteady
-- Compressible vs. incompressible
-- Viscous vs. inviscid
-- Internal vs. external
-
-### 2. Choose Reference Points
-
-- Select two points along a streamline
-- Ensure Bernoulli assumptions are valid
-- Include all relevant energy terms
-
-### 3. Apply Conservation Laws
-
-- **Continuity equation**: $\rho_1 A_1 V_1 = \rho_2 A_2 V_2$
-- **Bernoulli equation**: Energy balance
-- **Force balance**: If needed for pressure forces
-
-### 4. Account for Losses
-
-- Friction losses in pipes
-- Form losses at fittings
-- Separation losses at expansions
-
-### 5. Check Results
-
-- Physical reasonableness
-- Units consistency
-- Limiting cases
-
-## Common Mistakes
-
-1. **Applying between different streamlines** without justification
-2. **Ignoring viscous effects** in high Reynolds number flows
-3. **Using incompressible form** for high Mach number flows
-4. **Neglecting elevation changes** in vertical flows
-5. **Assuming steady flow** for rapidly changing conditions
-
-## Advanced Topics
-
-### Generalized Bernoulli Equation
-
-For irrotational flow (not necessarily steady):
-
-$$
-\frac{\partial \phi}{\partial t} + \frac{p}{\rho} + \frac{1}{2}|\nabla \phi|^2 +
-gz = F(t)
-$$
-
-### Crocco's Theorem
-
-For steady, inviscid flow without body forces, with specific entropy $s$ and total enthalpy $h_0 = h + \frac{1}{2}V^2$:
-
-$$
-T \nabla s = \nabla h_0 + \vec{\omega} \times \vec{V}
-$$
-
-Relates vorticity to entropy gradients in compressible flow.
-
-### Kelvin's Circulation Theorem
-
-For inviscid, barotropic flow:
-
-$$
-\frac{D\Gamma}{Dt} = 0
-$$
-
-Circulation is conserved following fluid particles.
-
-Bernoulli's equation remains one of the most useful tools in fluid mechanics, providing insight into the fundamental trade-offs between kinetic, potential, and pressure energy in flowing fluids. Understanding its derivation, applications, and limitations is essential for any engineer working with fluid systems.
+- [Bernoulli's Equation at Work: Venturi, Siphon and Pitot Tube](../../../scripts/plots/bernoulli_venturi_siphon_pitot/): Applies the Bernoulli equation to a Venturi meter, a siphon and a Pitot tube and plots pressure and speed along the way.
+- [Flow Rate Through a Circular Pipe](../../../scripts/plots/flow_rate_pipe/): computes the volumetric flow rate $Q = \pi r^2 v$ of a circular pipe and draws the slug of fluid that passes a section in a quarter of a second.
+- [Potential Flow by Superposition and Conformal Mapping](../../../scripts/algorithms/potential_flow_superposition/): Builds plane potential flows from a uniform stream, a source, a vortex and a doublet, and maps the flow past a cylinder onto a Joukowski airfoil.
 
 ## Exercises
 
-**Exercise 1.** A Pitot-static tube in air ($\rho = 1.225$ kg/m³) reads $p_0 - p = 500$ Pa. What is the airspeed?
+**Exercise 1.** At one point on a wing in a 50 m/s airstream ($\rho = 1.225$ kg/m³) the local speed is 65 m/s. Find $C_p$ and the pressure relative to the stream. What average pressure difference does an airliner of 70 t need on wings of 122 m²?
 
 <details>
 <summary>Answer</summary>
 
-$V = \sqrt{2(p_0 - p)/\rho} = \sqrt{1000/1.225} = 28.6$ m/s.
+$C_p = 1 - 1.3^2 = -0.69$. The dynamic pressure is $\frac12(1.225)(50^2) = 1531$ Pa, so $p - p_\infty = -1057$ Pa. The airliner needs $70000 \times 9.81/122 = 5630$ Pa, less than 6% of an atmosphere.
 
 </details>
 
-**Exercise 2.** At one point on a wing in a $V_\infty = 50$ m/s airstream ($\rho = 1.225$ kg/m³), the local speed is $V = 1.3V_\infty$. Find $C_p$ and $p - p_\infty$.
+**Exercise 2.** A tank with cross-section 1 m² is filled to 2 m above a sharp-edged hole of 2 cm diameter ($C_d = 0.61$). Find the initial flow rate and the time until the water reaches the hole.
 
 <details>
 <summary>Answer</summary>
 
-$C_p = 1 - (V/V_\infty)^2 = 1 - 1.69 = -0.69$.
-
-The dynamic pressure is $\frac{1}{2}\rho V_\infty^2 = 1531$ Pa, so $p - p_\infty = -0.69 \times 1531 = -1057$ Pa, a suction.
+$Q = 0.61 \times 3.14\times10^{-4} \times 6.26 = 1.20\times10^{-3}$ m³/s. The level obeys $`A_t\,dh/dt = -C_dA\sqrt{2gh}`$. Separating, $\sqrt{h}$ falls linearly, and the tank is empty after $t = \frac{A_t}{C_dA}\sqrt{\frac{2h_0}{g}} = \frac{1}{1.916\times10^{-4}} \times 0.639 = 3330$ s, about 56 minutes. This is twice as long as it would take at the initial rate.
 
 </details>
 
-**Exercise 3.** A tank drains through a sharp-edged orifice of diameter 2 cm located $h = 2$ m below the free surface. Find the ideal jet speed, the ideal flow rate, and the actual flow rate with $C_d = 0.61$.
+**Exercise 3.** Water flows at 3 m/s through a horizontal pipe at 150 kPa absolute. The pipe has a constriction. At what ratio of areas does the water start to boil in it (vapour pressure 2.34 kPa, $\rho = 998$ kg/m³)?
 
 <details>
 <summary>Answer</summary>
 
-- Jet speed: $V = \sqrt{2gh} = \sqrt{2 \times 9.81 \times 2} = 6.26$ m/s.
-- Orifice area: $A = \pi(0.01)^2 = 3.14 \times 10^{-4}$ m².
-- Ideal flow rate: $Q = AV = 1.97 \times 10^{-3}$ m³/s.
-- Actual flow rate: $Q_{actual} = C_d A\sqrt{2gh} = 1.20 \times 10^{-3}$ m³/s, or 1.20 L/s.
+$\frac12\rho V_2^2 = 150000 - 2340 + \frac12(998)(9) = 152150$ Pa, so $V_2 = 17.5$ m/s and $A_1/A_2 = 5.82$. A constriction to 41% of the diameter is enough. A partly closed valve easily does this, which is the hissing one hears.
 
 </details>
 
-**Exercise 4.** A horizontal Venturi meter in a water line ($\rho = 998$ kg/m³) has $D_1 = 0.1$ m and a throat of $D_2 = 0.05$ m, and it measures $p_1 - p_2 = 20$ kPa. Find $V_1$, $V_2$ and $Q$.
+**Exercise 4.** Wind blows at 10 m/s over the open top of a chimney, while the air inside the house is at rest. A student concludes from Bernoulli's equation that the pressure at the top is 61 Pa lower than in the house. What is wrong with the argument, and is there a draught nevertheless?
 
 <details>
 <summary>Answer</summary>
 
-$A_1/A_2 = (D_1/D_2)^2 = 4$, so
-
-```math
-V_1 = \sqrt{\frac{2(p_1 - p_2)}{\rho\left[(A_1/A_2)^2 - 1\right]}} = \sqrt{\frac{40000}{998 \times 15}} = 1.63 \text{ m/s}
-```
-
-Then $V_2 = 4V_1 = 6.54$ m/s and $Q = \frac{\pi}{4}(0.1)^2 \times 1.63 = 0.0128$ m³/s.
-
-</details>
-
-**Exercise 5.** A siphon of constant diameter draws water at 20 °C ($\rho = 998$ kg/m³, $p_{vapor} = 2.34$ kPa, $p_{atm} = 101.325$ kPa) from a reservoir and discharges to the atmosphere $H = 3$ m below the reservoir surface. Neglecting losses, find the flow speed and the maximum height $h$ of the crest above the reservoir surface before the water at the crest boils.
-
-<details>
-<summary>Answer</summary>
-
-Bernoulli from the free surface ($V \approx 0$, $z = 0$) to the outlet ($p_{atm}$, $z = -H$) gives $V = \sqrt{2gH} = \sqrt{2 \times 9.81 \times 3} = 7.67$ m/s.
-
-The diameter is constant, so the crest speed is also $V$. From the free surface to the crest,
-
-```math
-p_{atm} = p_{crest} + \frac{1}{2}\rho V^2 + \rho g h \quad \Rightarrow \quad
-p_{crest} = p_{atm} - \rho g (h + H)
-```
-
-Requiring $p_{crest} \ge p_{vapor}$:
-
-```math
-h \le \frac{p_{atm} - p_{vapor}}{\rho g} - H = \frac{101325 - 2340}{998 \times 9.81} -
-3 = 10.11 - 3 = 7.11 \text{ m}
-```
-
-The flow's velocity head lowers the static limit of 10.1 m by $H$.
+The air in the house and the wind are on different streamlines with different constants, so the equation cannot link them. A straight, undisturbed wind has the pressure of the surrounding air. There is still a draught, because the chimney deflects the wind: it speeds up over the top, relative to the *undisturbed wind* on the same streamline, and there Bernoulli does predict a lower pressure. Its size depends on the shape of the chimney and has to be measured or computed.
 
 </details>
 

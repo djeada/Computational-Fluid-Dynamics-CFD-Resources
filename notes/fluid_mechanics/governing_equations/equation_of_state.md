@@ -1,540 +1,191 @@
 # Equation of State
 
-## Overview
+Conservation of mass, momentum and energy give five equations for a flowing fluid. Count the unknowns and there are more: three velocity components, pressure, density, temperature and internal energy. What is missing is not another law of motion. It is information about the substance itself: how much does it push back when it is squeezed or heated?
 
-The equation of state provides the **thermodynamic closure** for the fluid mechanics equations by relating pressure, density, and temperature. It's essential for:
+An **equation of state** supplies this. It is a relation between pressure $p$, density $\rho$ and temperature $T$, together with one for the internal energy $e$. It is where air, water and carbon dioxide differ from one another. This note starts with the ideal gas, asks what it leaves out, and shows with numbers when that matters.
 
-- **Compressible flow analysis** (density variations)
-- **Thermodynamic property calculations** (speed of sound, specific heats)
-- **Phase change phenomena** (vapor-liquid equilibrium)
-- **Real gas effects** (high pressure, temperature conditions)
+## The Ideal Gas
 
-## General Concept
+Picture a gas as molecules that fly about freely and rarely meet. They press on a wall because they bounce off it. Twice as many molecules in the same volume hit it twice as often. If the absolute temperature doubles, the average kinetic energy doubles, and so does the momentum delivered per second, since molecules arrive both faster and harder. So the pressure is proportional to density and to temperature:
 
-### Mathematical Form
-
-A general equation of state relates thermodynamic state variables:
-
-$$
-f(p, \rho, T) = 0
-$$
-
-or in explicit forms:
-
-$$
-p = p(\rho, T)
-$$
-
-$$
-\rho = \rho(p, T)
-$$
-
-$$
-T = T(p, \rho)
-$$
-
-### Closure of Conservation Equations
-
-The conservation equations provide:
-
-- **Continuity**: Relates $\rho$ and $\vec{V}$
-- **Momentum**: Relates $\vec{V}$ and $p$
-- **Energy**: Relates $e$ (or $T$) and other variables
-
-The equation of state **closes the system** by providing the $p$-$`\rho`$-$`T`$ relationship.
-
-## Ideal Gas Law
-
-### Basic Form
-
-$$
-p = \rho R T
-$$
-
-where:
-
-- $p$ = pressure \[Pa\]
-- $\rho$ = density \[kg/m³\]
-- $R$ = specific gas constant \[J/(kg⋅K)\]
-- $T$ = absolute temperature \[K\]
-
-### Gas Constants
-
-**Universal gas constant**: $R_u = 8314.5$ J/(kmol⋅K)
-
-**Specific gas constant**: $R = R_u/M$ where $M$ is molar mass
-
-**Common values**:
-
-- Air: $R = 287.0$ J/(kg⋅K), $M = 28.97$ kg/kmol
-- Helium: $R = 2077$ J/(kg⋅K), $M = 4.00$ kg/kmol
-- Water vapor: $R = 461.5$ J/(kg⋅K), $M = 18.02$ kg/kmol
-
-### Caloric Relations
-
-For an ideal gas, internal energy depends only on temperature:
-
-$$
-e = e(T) = c_v T + \text{constant}
-$$
-
-$$
-h = h(T) = c_p T + \text{constant}
-$$
-
-**Specific heat relation**:
-
-$$
-c_p - c_v = R
-$$
-
-**Specific heat ratio**:
-
-$$
-\gamma = \frac{c_p}{c_v}
-$$
-
-### Speed of Sound
-
-For an ideal gas:
-
-$$
-a^2 = \frac{\partial p}{\partial \rho}\bigg|_s = \gamma \frac{p}{\rho} = \gamma R T
-$$
-
-Therefore:
-
-$$
-a = \sqrt{\gamma R T}
-$$
-
-## Isentropic Relations
-
-### Basic Relations
-
-For reversible, adiabatic (isentropic) processes:
-
-$$
-p \rho^{-\gamma} = \text{constant}
-$$
-
-$$
-T \rho^{-(\gamma-1)} = \text{constant}
-$$
-
-$$
-p^{(\gamma-1)/\gamma} T^{-1} = \text{constant}
-$$
-
-### Differential Forms
-
-$$
-\frac{dp}{p} = \gamma \frac{d\rho}{\rho}
-$$
-
-$$
-\frac{dT}{T} = (\gamma - 1) \frac{d\rho}{\rho}
-$$
-
-$$
-\frac{dp}{p} = \frac{\gamma}{\gamma-1} \frac{dT}{T}
-$$
-
-### Applications
-
-**Compressible flow analysis**:
-
-- Isentropic nozzle flows
-- Shock wave relations (combined with Rankine-Hugoniot)
-- Expansion fan analysis
-
-## Real Gas Effects
-
-### Limitations of Ideal Gas Law
-
-The ideal gas law fails when:
-
-1. **High pressure**: Molecular volume becomes significant
-2. **Low temperature**: Intermolecular forces become important
-3. **Near critical point**: Phase change effects
-4. **Very light molecules**: Quantum effects (e.g., hydrogen at low T)
-
-### Van der Waals Equation
-
-$$
-\left(p + \frac{a}{\bar{v}^2}\right)(\bar{v} - b) = RT
-$$
-
-where:
-
-- $\bar{v} = 1/\rho$ is specific volume
-- $a$ = intermolecular attraction parameter
-- $b$ = molecular volume parameter
-
-**Physical meaning**:
-
-- $a/\bar{v}^2$ term: Accounts for intermolecular attractions
-- $b$ term: Accounts for finite molecular size
-
-### Compressibility Factor
-
-$$
-z = \frac{p\bar{v}}{RT} = \frac{p}{\rho RT}
-$$
-
-**For ideal gas**: $z = 1$
-
-**For real gases**: $z \neq 1$
-
-- $z < 1$: Attractive forces dominate (moderate pressures, temperatures below the Boyle temperature)
-- $z > 1$: Repulsive forces dominate (very high pressures, or temperatures above the Boyle temperature)
-
-### Virial Equation
-
-$$
-z = 1 + B(T)\rho + C(T)\rho^2 + \cdots
-$$
-
-where $B(T)$, $C(T)$ are virial coefficients depending only on temperature.
-
-### Redlich-Kwong Equation
-
-$$
-p = \frac{RT}{\bar{v} - b} - \frac{a}{\sqrt{T}\bar{v}(\bar{v} + b)}
-$$
-
-Better accuracy than van der Waals for many applications.
-
-### Peng-Robinson Equation
-
-$$
-p = \frac{RT}{\bar{v} - b} - \frac{a\alpha(T)}{\bar{v}(\bar{v} + b) + b(\bar{v} - b)}
-$$
-
-Widely used in process engineering for hydrocarbon systems.
-
-## Phase Equilibrium
-
-### Clausius-Clapeyron Equation
-
-For phase transitions:
-
 $$
-\frac{dp_{sat}}{dT} = \frac{L}{T(\bar{v}_g - \bar{v}_l)}
+p = \rho R T,
+\qquad R = \frac{R_u}{M}
 $$
-
-where:
-
-- $L$ = latent heat of vaporization
-- $\bar{v}_g$, $\bar{v}_l$ = specific volumes of gas and liquid phases
 
-### Critical Point
+Here $R_u = 8.3145\ \text{J/(mol K)}$ is the same for all gases, and dividing by the molar mass $M$ gives the **specific gas constant** $R$.
 
-**Critical constants**: $T_c$, $p_c$, $\rho_c$
+| Gas | $M$ \[g/mol\] | $R$ \[J/(kg K)\] | $\gamma$ | $\rho$ at $15\ ^\circ\text{C}$, $101.325\ \text{kPa}$ |
+| --- | --: | --: | --: | --: |
+| air | $28.97$ | $287$ | $1.40$ | $1.225\ \text{kg/m}^3$ |
+| helium | $4.00$ | $2077$ | $1.67$ | $0.169\ \text{kg/m}^3$ |
 
-**Reduced properties**:
+Pressure and temperature must be absolute. A tyre "at 2.2 bar" on the gauge holds air at $3.2$ bar.
 
-$$
-T_r = \frac{T}{T_c}, \quad p_r = \frac{p}{p_c}, \quad \rho_r = \frac{\rho}{\rho_c}
-$$
-
-**Principle of corresponding states**: Fluids with same reduced properties have same compressibility factor.
+**Example.** How much does a balloon of $1000\ \text{m}^3$ lift? Filled with helium at $15\ ^\circ\text{C}$ it displaces $1225\ \text{kg}$ of air and contains $169\ \text{kg}$ of helium, which leaves $1056\ \text{kg}$. If it is filled with air heated to $100\ ^\circ\text{C}$ instead, the density inside is $101325/(287 \times 373.15) = 0.946\ \text{kg/m}^3$ and the lift is only $279\ \text{kg}$. This is why hot-air balloons are so large.
 
-### Two-Phase Flow
+### Energy of an Ideal Gas
 
-In the saturation region:
-
-$$
-\frac{1}{\rho} = \frac{x}{\rho_g} + \frac{1-x}{\rho_l}
-$$
+Molecules that do not attract each other do not care how far apart they are. So the internal energy depends on temperature alone, and with constant specific heats
 
 $$
-h = xh_g + (1 - x)h_l
+e = c_vT,
+\qquad h = e + \frac{p}{\rho} = c_vT + RT = c_pT,
+\qquad c_p - c_v = R
 $$
 
-where $x$ is the dryness fraction (quality).
+At constant pressure the gas does work as it expands, so warming it takes more heat, by exactly $R$ per kilogram and kelvin. The ratio $\gamma = c_p/c_v$ is $5/3$ for single atoms and $7/5$ for two-atom molecules at ordinary temperatures, because these can also rotate and store energy that way. In terms of $\gamma$, $c_p = \gamma R/(\gamma - 1)$, which is $1005\ \text{J/(kg K)}$ for air.
 
-## Specific Applications
+Combining both relations gives the form that a compressible flow solver evaluates in every cell and every step. It carries $\rho$, $\rho\mathbf{v}$ and $\rho E$, and gets the pressure from
 
-### High-Speed Aerodynamics
+```math
+p = (\gamma - 1)\,\rho\left(E - \tfrac12V^2\right)
+```
 
-**Real gas effects** become important for:
+### Compression Without Heat
 
-- **Hypersonic flight**: $Ma > 5$, high temperature behind shock waves
-- **Reentry vehicles**: Extreme heating, dissociation, ionization
-- **Rocket nozzles**: High pressure and temperature conditions
+Compress a gas fast enough that no heat escapes, but smoothly enough that no energy is dissipated. The first law says $`c_v\,dT = -p\,d(1/\rho) = RT\,d\rho/\rho`$. Dividing by $c_vT$ and using $R/c_v = \gamma - 1$ gives $`dT/T = (\gamma - 1)\,d\rho/\rho`$, hence the **isentropic relations**
 
-**Modified relations**:
-
 $$
-a^2 = \frac{\partial p}{\partial \rho}\bigg|_s = \gamma
-\frac{\partial p}{\partial \rho}\bigg|_T, \quad \gamma = \frac{c_p}{c_v}
+\frac{T_2}{T_1} = \left(\frac{\rho_2}{\rho_1}\right)^{\gamma-1},
+\qquad \frac{p_2}{p_1} = \left(\frac{\rho_2}{\rho_1}\right)^{\gamma},
+\qquad \frac{T_2}{T_1} = \left(\frac{p_2}{p_1}\right)^{(\gamma-1)/\gamma}
 $$
-
-### Gas Turbine Engines
 
-**Combustion products**: Mixture of gases with varying composition
+A compressor with a pressure ratio of $8$ takes air from $300\ \text{K}$ to at least $300 \times 8^{0.2857} = 543\ \text{K}$. The density rises from $1.161$ to $5.13\ \text{kg/m}^3$, a factor of $4.4$ rather than $8$, because the gas got hot.
 
-$$
-R_{mix} = \sum_i y_i R_i
-$$
+Sound is a small compression of this kind. Its speed is $c = \sqrt{(\partial p/\partial\rho)_s}$, with the subscript for constant entropy, and the relation $p \propto \rho^\gamma$ gives
 
 $$
-\gamma_{mix} = f(T, \text{composition})
+c = \sqrt{\frac{\gamma p}{\rho}} = \sqrt{\gamma RT}
 $$
-
-**Variable specific heats**: $c_p = c_p(T)$, $c_v = c_v(T)$
-
-### Cryogenic Systems
-
-**Liquid nitrogen, oxygen, hydrogen**:
-
-- Significant deviations from ideal gas behavior
-- Phase change considerations
-- Quantum effects for hydrogen
-
-### Supercritical Fluids
-
-**Above critical point**: No distinct liquid-gas phases
 
-$$
-z = z(p_r, T_r)
-$$
+which is $340\ \text{m/s}$ in air at $15\ ^\circ\text{C}$. It depends on temperature only. The [speed of sound](../compressible_flow/speed_of_sound.md) has a note of its own.
 
-Applications in supercritical extraction, power cycles.
+### The Atmosphere
 
-## Computational Implementation
+The ideal gas law together with [hydrostatic balance](../fluid_statics/hydrostatics.md), $dp/dz = -\rho g$, is enough to build a model of the atmosphere. In its lowest $11\ \text{km}$ the standard atmosphere has $T = T_0 - \Lambda z$ with $T_0 = 288.15\ \text{K}$ and $\Lambda = 0.0065\ \text{K/m}$. Insert $\rho = p/(RT)$, separate, and integrate:
 
-### Tabulated Data
+```math
+\frac{dp}{p} = -\frac{g\,dz}{R(T_0 - \Lambda z)}
+\qquad\Longrightarrow
+\qquad p = p_0\left(1 - \frac{\Lambda z}{T_0}\right)^{g/(R\Lambda)}
+```
 
-**NIST databases**: Real fluid properties
+The exponent is $9.81/(287 \times 0.0065) = 5.26$.
 
-- REFPROP: Reference fluid properties
-- CoolProp: Open-source property database
+![Temperature, density and pressure as fractions of their sea-level values up to eleven kilometres](../../../scripts/algorithms/real_gas_equation_of_state/state_atmosphere.png)
 
-**Implementation**: Interpolation routines for $p(\rho,T)$, $h(\rho,T)$, etc.
+At $5\ \text{km}$ the pressure is $54.0\ \text{kPa}$, about half that at the ground. At $11\ \text{km}$ the density is $0.364\ \text{kg/m}^3$, or $`30\%`$. An airliner flies there because drag is proportional to density. To carry its weight in such thin air it has to fly fast.
 
-### Analytic Approximations
+## What the Ideal Gas Leaves Out
 
-**Polynomial fits**:
+Real molecules occupy space, and they attract each other when they are close. In 1873 van der Waals added one correction for each. Let $v$ be the volume of one mole. If the molecules themselves take up a volume $b$, only $v - b$ is left to move in. And a molecule about to hit the wall is pulled back by those behind it. The number doing the pulling and the number arriving are both proportional to the density, so the pressure drops by $a/v^2$:
 
 $$
-c_p(T) = a_0 + a_1 T + a_2 T^2 + a_3 T^3 + \cdots
+p = \frac{R_uT}{v - b} - \frac{a}{v^2}
 $$
 
-**NASA polynomials**: Standard format for combustion gases
+For carbon dioxide $a = 0.366\ \text{Pa m}^6/\text{mol}^2$ and $b = 4.29\times10^{-5}\ \text{m}^3/\text{mol}$.
 
-### Iterative Procedures
+**Example.** One mole of carbon dioxide at $300\ \text{K}$ in half a litre, $v = 5.0\times10^{-4}\ \text{m}^3$, has a density of $88\ \text{kg/m}^3$. The ideal gas law gives $8.3145 \times 300/(5\times10^{-4}) = 4.99\ \text{MPa}$. Van der Waals gives
 
-For implicit equations of state:
-
 $$
-F(p, \rho, T) = 0
+p = \frac{2494.3}{4.571\times10^{-4}} -
+\frac{0.3657}{2.5\times10^{-7}} = 5.46\ \text{MPa} - 1.46\ \text{MPa} = 3.99\ \text{MPa}
 $$
-
-Use Newton-Raphson or other root-finding methods.
-
-## Numerical Methods
 
-### Density-Based Solvers
+The crowding raises the pressure by nine percent and the attraction lowers it by three times as much. The ideal gas law is wrong by $`25\%`$, and in the direction that matters for someone sizing a gas cylinder: at a given pressure, the bottle holds more.
 
-**Conservative variables**: $(\rho, \rho \vec{V}, \rho E)$
+![Van der Waals isotherms of carbon dioxide with the region where liquid and vapour coexist](../../../scripts/algorithms/real_gas_equation_of_state/state_isotherms.png)
 
-**Equation of state**: $p = p(\rho, e)$ where $e = E - \frac{1}{2}V^2$
+The simple formula contains a surprise. At $340\ \text{K}$ the curve falls smoothly, below the dashed ideal one. At $280\ \text{K}$ it has a wiggle, dotted here, in which the pressure would *rise* as the volume grows. No substance can be stable like that. It separates instead into two phases, liquid on the left and vapour on the right, and the pressure stays constant while one turns into the other. Maxwell found the height of this plateau from the condition that the two areas between it and the wiggle are equal. The curve at $304\ \text{K}$ divides the two cases. Its flat point is the **critical point**, and above that temperature there is no longer any boundary between liquid and gas.
 
-### Pressure-Based Solvers
+The picture is right in kind, not in detail. The plateau at $280\ \text{K}$ comes out at $5.3\ \text{MPa}$, while the measured vapour pressure is $4.2\ \text{MPa}$.
 
-**Primitive variables**: $(p, \vec{V}, T)$
+### How Far from Ideal?
 
-**Density from EOS**: $\rho = \rho(p, T)$
+The **compressibility factor** $Z = p/(\rho RT)$ measures the deviation in one number: $Z = 1$ is ideal, $Z < 1$ means that attraction wins and the gas is denser than expected, $Z > 1$ that the size of the molecules wins. Engineers compute it from refinements of van der Waals. The best known is the Peng–Robinson equation,
 
-### Preconditioning for Low Mach Number
+```math
+p = \frac{R_uT}{v - b} - \frac{a\,\alpha(T)}{v(v + b) + b(v - b)}
+```
 
-**Artificial compressibility**: Modify time derivatives to improve conditioning
+in which $a$, $b$ and the function $\alpha(T)$ follow from the critical point and one more number for the shape of the molecule. An older relative, Redlich–Kwong, has $`a/[\sqrt{T}\,v(v + b)]`$ as its second term.
 
-$$
-\frac{1}{\beta^2} \frac{\partial p}{\partial t} + \nabla \cdot \vec{V} = 0
-$$
-
-where $\beta$ is artificial compressibility parameter.
+![Compressibility factor of nitrogen, methane and carbon dioxide at 320 K](../../../scripts/algorithms/real_gas_equation_of_state/state_compressibility.png)
 
-## Measurement and Calibration
+All curves start at $1$: every gas is ideal when it is dilute. At $5\ \text{MPa}$ nitrogen, and therefore air, is still within one percent of ideal. Methane is off by $`8\%`$, which matters to anyone selling natural gas by volume. Carbon dioxide is off by $`25\%`$, and at $10\ \text{MPa}$ by more than $`60\%`$. The difference lies in the critical temperature: $126\ \text{K}$ for nitrogen, $191\ \text{K}$ for methane, $304\ \text{K}$ for carbon dioxide. What counts is the *reduced* state $T/T_c$ and $p/p_c$. Gases at equal reduced states have nearly equal $Z$, a rule known as the **principle of corresponding states**.
 
-### Direct Measurements
+At low density $Z$ can be expanded as $1 + B(T)\rho + \dots$, the virial series. Van der Waals gives $B \propto b - a/(R_uT)$. This changes sign at the *Boyle temperature*, above which even moderate compression makes $Z > 1$.
 
-**Pressure**: Piezoelectric, strain gauge transducers
-**Temperature**: Thermocouples, resistance temperature detectors
-**Density**: Vibrating tube densimeters, buoyancy methods
+## Which One to Use
 
-### Derived Properties
-
-**Speed of sound**: Acoustic measurements
-
-$$
-a = \sqrt{\frac{\partial p}{\partial \rho}\bigg|_s}
-$$
+| Situation | Suitable model |
+| --- | --- |
+| air below about $5\ \text{MPa}$, $250$ to $600\ \text{K}$ | ideal gas, constant $c_p$ |
+| air from about $600$ to $2000\ \text{K}$ | ideal gas, $c_p(T)$ from polynomials |
+| air above about $2500\ \text{K}$ (hypersonic flight) | reacting mixture: oxygen dissociates |
+| natural gas, refrigerants, supercritical fluids | Peng–Robinson, or tabulated data |
+| steam, and anything that changes phase | tables or reference equations (CoolProp, REFPROP) |
+| liquid water in most flows | $\rho$ constant |
+| water hammer, underwater sound | $p - p_0 = c^2(\rho - \rho_0)$ with $c \approx 1480\ \text{m/s}$ |
 
-**Specific heats**: Calorimetric methods
+At high temperature the ideal law $p = \rho RT$ still holds well. What fails is the constant specific heat, because the molecules begin to vibrate and later to break apart. These are two separate assumptions, and it helps to keep them apart.
 
-### Uncertainty Analysis
+Water is at the other extreme. To raise its density by one percent takes $c^2\Delta\rho = 1480^2 \times 10 = 22\ \text{MPa}$, more than two hundred atmospheres. When a liquid's density is constant, the pressure no longer has anything to do with an equation of state. It becomes whatever is needed to keep the flow divergence-free, as described under [continuity](./continuity.md). A solver built for compressible gases therefore struggles at very low Mach numbers, where tiny density differences must carry the entire pressure field.
 
-Propagation of measurement uncertainties through equation of state:
+In a boiling flow, the mixture of liquid and vapour at the same pressure has a density that depends on the **quality** $x$, the fraction of the *mass* that is vapour. Volumes add, not densities:
 
 $$
-\delta p = \frac{\partial p}{\partial \rho}\delta \rho +
-\frac{\partial p}{\partial T}\delta T
+\frac{1}{\rho} = \frac{x}{\rho_g} + \frac{1 - x}{\rho_l}
 $$
-
-## Historical Development
-
-- **1662**: Boyle's law ($p \propto 1/V$ at constant temperature)
-- **1802**: Gay-Lussac's law ($V \propto T$ at constant pressure)
-- **1834**: Clapeyron combined these into ideal gas law
-- **1873**: van der Waals developed first real gas equation
-- **1940s**: Development of corresponding states principle
-
-## Engineering Applications
-
-### Aircraft and Spacecraft
 
-**Standard atmosphere**: $p$, $\rho$, $T$ vs. altitude
+How the boiling pressure changes with temperature follows from the **Clausius–Clapeyron equation**, with $L$ the latent heat and $v_g$, $v_l$ the volumes per unit mass:
 
 $$
-p = p_0 \left(1 - \frac{\Lambda z}{T_0}\right)^{g/(R \Lambda)}
+\frac{dp_{sat}}{dT} = \frac{L}{T(v_g - v_l)}
 $$
-
-for the troposphere, where the temperature falls linearly as $T = T_0 - \Lambda z$ with lapse rate $\Lambda \approx 0.0065$ K/m and $R$ is the specific gas constant.
-
-**Flight performance**: Thrust, lift calculations depend on air density
-
-### Process Engineering
-
-**Distillation columns**: Vapor-liquid equilibrium
-**Chemical reactors**: Real gas effects on reaction rates
-**Pipeline flow**: Compressibility effects in gas transmission
-
-### Power Generation
-
-**Steam cycles**: Water/steam properties from NIST steam tables
-**Gas turbines**: Air and combustion product properties
-**Supercritical CO₂**: Advanced power cycle working fluid
-
-### Environmental Engineering
-
-**Atmospheric modeling**: Real gas effects in weather prediction
-**Pollution dispersion**: Density stratification effects
-**Climate modeling**: Radiative properties of gases
-
-## Learning Strategy
-
-### Prerequisites
-
-- Thermodynamics fundamentals
-- Kinetic theory of gases
-- Basic fluid mechanics principles
-
-### Key Concepts
-
-1. Ideal gas law and its limitations
-2. Real gas effects and when they become important
-3. Phase equilibrium and critical phenomena
-4. Isentropic relations for compressible flow
-5. Computational implementation considerations
-6. Connection to conservation equations
-
-### Problem-Solving Approach
-
-1. Identify flow conditions (pressure, temperature range)
-2. Assess validity of ideal gas assumption
-3. Select appropriate equation of state
-4. Implement consistently with conservation equations
-5. Validate against experimental data or correlations
-
-### Common Mistakes
 
-1. Using ideal gas law outside its range of validity
-2. Inconsistent use of specific vs. molar quantities
-3. Neglecting temperature dependence of specific heats
-4. Incorrect application of isentropic relations
-5. Units confusion (absolute vs. gauge pressure)
+## Related Scripts
 
-Understanding equations of state is crucial for accurate fluid mechanics analysis, especially in compressible flows, high-temperature applications, and systems involving phase changes. The choice of equation of state can significantly impact the accuracy of numerical simulations and engineering calculations.
+- [Ideal and Real Gases](../../../scripts/algorithms/real_gas_equation_of_state/): Compares the ideal gas law with the van der Waals and Peng–Robinson equations and computes the density of the standard atmosphere.
 
 ## Exercises
 
-**Exercise 1.** Use the ideal gas law to compute the density of air ($R = 287$ J/(kg K)) and of helium ($R = 2077$ J/(kg K)) at $p = 101325$ Pa and $T = 288.15$ K.
+**Exercise 1.** A diving cylinder of 12 litres is filled to 200 bar (absolute) with air at 293 K. How much air does it hold if air is ideal? How much is that at 1 bar? In fact $Z \approx 1.04$ for this state. In which direction does the answer change?
 
 <details>
 <summary>Answer</summary>
 
-$\rho = p/(RT)$:
-
-- Air: $101325/(287 \times 288.15) = 1.225$ kg/m³.
-- Helium: $101325/(2077 \times 288.15) = 0.169$ kg/m³.
-
-Helium is about 7 times less dense than air, which is what gives a balloon its lift.
+$m = pV/(RT) = 2\times10^7 \times 0.012/(287 \times 293) = 2.85$ kg, or 2400 litres at 1 bar and the same temperature. With $Z = 1.03$ the true mass is $2.85/1.03 = 2.77$ kg, 3% less. At this pressure the molecules' own volume begins to win.
 
 </details>
 
-**Exercise 2.** Air ($\gamma = 1.4$, $R = 287$ J/(kg K)) is compressed isentropically from $p_1 = 100$ kPa, $T_1 = 300$ K to $p_2 = 800$ kPa. Find $T_2$, $\rho_1$, $\rho_2$ and check the result with $p\rho^{-\gamma} = \text{constant}$.
+**Exercise 2.** The city of Denver lies at 1600 m. Using the standard atmosphere, find the air density there and compare the drag of a baseball at the same speed with that at sea level.
 
 <details>
 <summary>Answer</summary>
 
-$T_2 = T_1 (p_2/p_1)^{(\gamma-1)/\gamma} = 300 \times 8^{0.2857} = 543.4$ K.
-
-$\rho_1 = 100000/(287 \times 300) = 1.161$ kg/m³ and $\rho_2 = 800000/(287 \times 543.4) = 5.129$ kg/m³.
-
-Check: $\rho_2/\rho_1 = 4.416$ and $8^{1/1.4} = 4.416$. The two agree.
+$T = 288.15 - 10.4 = 277.75$ K, $p = 101325 \times (277.75/288.15)^{5.26} = 83.5$ kPa and $\rho = 83500/(287 \times 277.75) = 1.048$ kg/m³. That is 86% of 1.225, so the drag is about 14% lower and well-hit balls fly farther.
 
 </details>
 
-**Exercise 3.** Carbon dioxide at $T = 300$ K occupies a molar volume $v_m = 5.0 \times 10^{-4}$ m³/mol, a density of about 88 kg/m³. Using the molar van der Waals form $(p + a/v_m^2)(v_m - b) = R_u T$ with $a = 0.364$ Pa m⁶/mol², $b = 4.267 \times 10^{-5}$ m³/mol and $R_u = 8.314$ J/(mol K), compute $p$. Compare it with the ideal-gas value and find the compressibility factor $z$.
+**Exercise 3.** A water–steam mixture at 100 °C has quality $x = 0.1$. With $v_l = 0.001043$ and $v_g = 1.672$ m³/kg, find its density. What volume fraction is steam? What would averaging the densities by mass have given?
 
 <details>
 <summary>Answer</summary>
 
-Ideal gas: $p = R_u T/v_m = 8.314 \times 300/(5 \times 10^{-4}) = 4.99$ MPa.
-
-Van der Waals:
-
-```math
-p = \frac{R_u T}{v_m - b} - \frac{a}{v_m^2} = \frac{2494.2}{4.573 \times 10^{-4}} -
-\frac{0.364}{2.5 \times 10^{-7}} = 5.454 \times 10^6 - 1.456 \times 10^6 = 4.00
-\text{ MPa}
-```
-
-$z = p v_m/(R_u T) = 0.80$. With $z < 1$, attraction dominates, and the ideal gas law overpredicts the pressure by about 25%.
+$v = 0.1 \times 1.672 + 0.9 \times 0.001043 = 0.1681$ m³/kg, so $\rho = 5.95$ kg/m³. The steam fills $`0.1672/0.1681 = 99.4\%`$ of the volume. Averaging densities gives $0.1 \times 0.598 + 0.9 \times 958.8 = 863$ kg/m³, wrong by a factor of 145.
 
 </details>
 
-**Exercise 4.** Compare the speed of sound in air ($\gamma = 1.4$, $R = 287$ J/(kg K)) and in helium ($\gamma = 5/3$, $R = 2077$ J/(kg K)) at 300 K.
+**Exercise 4.** Show from the van der Waals equation that $B \propto b - a/(R_uT)$ and find the Boyle temperature of carbon dioxide in terms of its critical temperature $T_c = 8a/(27R_ub)$.
 
 <details>
 <summary>Answer</summary>
 
-- Air: $a = \sqrt{1.4 \times 287 \times 300} = 347$ m/s.
-- Helium: $a = \sqrt{(5/3) \times 2077 \times 300} = 1019$ m/s.
-
-Helium's small molar mass (large $R$) and larger $\gamma$ give it almost three times the sound speed of air. This is why helium raises the pitch of the voice.
-
-</details>
-
-**Exercise 5.** A saturated water-steam mixture at 100 °C has quality $x = 0.1$. Take $v_l = 0.001043$ m³/kg and $v_g = 1.672$ m³/kg. Compute the mixture density, and show that mass-weighting the phase densities, $x\rho_g + (1-x)\rho_l$, gives a badly wrong answer.
-
-<details>
-<summary>Answer</summary>
-
-Quality is a mass fraction, so specific volumes add:
-
-```math
-v = x v_g + (1 - x) v_l = 0.1 \times 1.672 + 0.9 \times 0.001043 = 0.1681 \text{ m}^3/
-\text{kg}
-```
-
-giving $\rho = 1/v = 5.95$ kg/m³.
-
-Mass-weighting the densities instead gives $0.1 \times 0.598 + 0.9 \times 958.8 = 863$ kg/m³, about 145 times too large. Although only 10% of the mass is steam, the steam fills more than 99% of the volume.
+Multiply by $v/(R_uT)$: $Z = \frac{1}{1 - b/v} - \frac{a}{R_uTv} \approx 1 + \frac{1}{v}\left(b - \frac{a}{R_uT}\right)$ for large $v$. The bracket vanishes at $`T_B = a/(R_ub) = \frac{27}{8}T_c = 3.375\,T_c`$, which is 1026 K for carbon dioxide. Real gases have $T_B$ nearer $`2.5\,T_c`$, one more sign that van der Waals gets the trend but not the numbers.
 
 </details>
 

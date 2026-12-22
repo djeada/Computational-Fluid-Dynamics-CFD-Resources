@@ -11,6 +11,10 @@ asymptotes, the gain and phase margins from the Bode data, the Nyquist plot with
 its crossing of the negative real axis, the number of encirclements of -1 along
 the full Nyquist contour, the sensitivity functions S and T, and the closed-loop
 level response to a step in the set-point.
+
+Three further cases illustrate the feedback note: an amplifier whose gain drifts,
+a draw-off step on the tank under proportional and proportional-integral
+control, and lead and lag compensation of a position servo 4 / (s (s + 2)).
 """
 
 import sys
@@ -18,12 +22,13 @@ from pathlib import Path
 
 import matplotlib.pyplot as plt
 import numpy as np
-from matplotlib.gridspec import GridSpec
+from scipy import signal
 from scipy.optimize import brentq
 
 # Allow execution with `python main.py` from any working directory.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from _common import create_parser, finish_figures  # noqa: E402
+from _plotting import C, use_note_style  # noqa: E402
 
 TANK_AREA = 1.0  # A, tank cross-section (m^2)
 PUMP_GAIN = 0.05  # k_q, pump flow per volt of command (m^3/(s V))
@@ -33,6 +38,14 @@ CONTROLLER_GAIN = 10.0  # Kc, proportional gain (V/m)
 DELAY = 1.0  # T, transport delay in the supply pipe (s)
 OMEGA = np.logspace(-2, 2, 4000)  # frequency grid (rad/s)
 T_SIM, DT = 60.0, 0.005  # closed-loop simulation length and step (s)
+DRAW_OFF = 0.005  # extra outflow of the tank in the disturbance case (m^3/s)
+INTEGRAL_TIME = 20.0  # Ti of the PI level controller (s)
+
+SERVO = ((4.0,), (1.0, 2.0, 0.0))  # G(s) = 4 / (s (s + 2)), position servo
+SERVO_GAIN = 10.0  # Kc for a velocity error constant of 20 1/s
+PHASE_MARGIN = 45.0  # required phase margin (deg)
+LEAD_ALLOWANCE = 12.0  # extra lead for the shift of the crossover (deg)
+LAG_ALLOWANCE = 5.0  # phase that the lag network still costs (deg)
 
 
 def loop_gain(kc=CONTROLLER_GAIN):
@@ -207,170 +220,291 @@ def simulate_step(delay=0.0, kc=CONTROLLER_GAIN, t_end=T_SIM, dt=DT, setpoint=1.
     return t, level
 
 
-def make_bode_nyquist_figure(cases):
-    fig = plt.figure(figsize=(13, 8.5))
-    gs = GridSpec(2, 2, figure=fig, width_ratios=(1.15, 1.0))
-    ax_m = fig.add_subplot(gs[0, 0])
-    ax_p = fig.add_subplot(gs[1, 0], sharex=ax_m)
-    ax_n = fig.add_subplot(gs[:, 1])
+def simulate_draw_off(ti=np.inf, kc=CONTROLLER_GAIN, t_end=120.0, n=2401):
+    """Level change (m) and pump flow change (m^3/s) after a step in the draw-off.
 
-    ax_m.semilogx(
-        OMEGA, magnitude_asymptote_db(OMEGA), "k:", lw=1.5, label="Asymptotes"
+    PI control u = Kc (e + int(e) / Ti) on the measured level, no pipe delay.
+    States: level, pump flow, measured level, integral of the error.
+    """
+    a = np.array(
+        [
+            [0, 1 / TANK_AREA, 0, 0],
+            [0, -1, -PUMP_GAIN * kc, PUMP_GAIN * kc / ti],
+            [1 / SENSOR_TIME_CONSTANT, 0, -1 / SENSOR_TIME_CONSTANT, 0],
+            [0, 0, -1, 0],
+        ]
     )
-    ax_p.semilogx(
-        OMEGA, phase_asymptote_deg(OMEGA), "k:", lw=1.5, label="Asymptotes (no delay)"
+    a[1] /= PUMP_TIME_CONSTANT
+    b = np.array([[-1 / TANK_AREA], [0], [0], [0]])
+    c = np.array([[1.0, 0, 0, 0], [0, 1.0, 0, 0]])
+    t = np.linspace(0, t_end, n)
+    system = signal.StateSpace(a, b, c, np.zeros((2, 1)))
+    y = signal.lsim(system, np.full(n, DRAW_OFF), t)[1]
+    return t, y[:, 0], y[:, 1]
+
+
+def closed_loop_gain(gain, feedback):
+    """Gain A / (1 + A H) of an amplifier A with a fraction H of its output fed back."""
+    return gain / (1.0 + gain * feedback)
+
+
+def rational_response(omega, num, den):
+    """Frequency response of a rational transfer function at omega (rad/s)."""
+    s = 1j * np.asarray(omega, dtype=float)
+    return np.polyval(num, s) / np.polyval(den, s)
+
+
+def servo_margin(num, den):
+    """Gain crossover (rad/s) and phase margin (deg) of a servo loop with one integrator.
+
+    The phase is unwrapped from -90 deg at low frequency.
+    """
+    w = brentq(lambda x: abs(rational_response(x, num, den)) - 1, 1e-4, 1e4)
+    grid = np.geomspace(1e-5, w, 4000)
+    phase = np.unwrap(np.angle(rational_response(grid, num, den)))
+    return w, 180.0 + np.degrees(phase[-1])
+
+
+def lead_design(margin=PHASE_MARGIN, allowance=LEAD_ALLOWANCE):
+    """Lead network Kc (T s + 1) / (alpha T s + 1) for the servo: (alpha, T, num, den).
+
+    num and den are the compensated loop.
+    """
+    num, den = SERVO_GAIN * np.asarray(SERVO[0]), np.asarray(SERVO[1])
+    phi = np.radians(margin - servo_margin(num, den)[1] + allowance)
+    alpha = (1 - np.sin(phi)) / (1 + np.sin(phi))
+    w = brentq(
+        lambda x: abs(rational_response(x, num, den)) - np.sqrt(alpha), 1e-3, 1e3
     )
-    for (label, delay, m), color in zip(cases, ("C0", "C3")):
-        mag = 20 * np.log10(np.abs(loop_response(OMEGA, delay)))
-        ph = phase_deg(OMEGA, delay)
-        ax_m.semilogx(OMEGA, mag, color=color, lw=2, label=label)
-        ax_p.semilogx(OMEGA, ph, color=color, lw=2, label=label)
-        # gain margin arrow at the phase crossover
-        ax_m.annotate(
-            "",
-            xy=(m["w_pc"], 0),
-            xytext=(m["w_pc"], -m["gm_db"]),
-            arrowprops={"arrowstyle": "<->", "color": color, "lw": 1.5},
-        )
-        if delay == 0:
-            ax_m.text(
-                m["w_pc"] * 1.12,
-                -m["gm_db"] / 2,
-                f"GM {m['gm_db']:.1f} dB",
-                color=color,
-                fontsize=10,
-                va="center",
-            )
-        else:
-            ax_m.text(
-                m["w_pc"] * 0.85,
-                -12,
-                f"GM {m['gm_db']:.1f} dB",
-                color=color,
-                fontsize=10,
-                va="center",
-                ha="right",
-            )
-        # phase margin arrow at the gain crossover
-        ax_p.annotate(
-            "",
-            xy=(m["w_gc"], -180),
-            xytext=(m["w_gc"], -180 + m["pm"]),
-            arrowprops={"arrowstyle": "<->", "color": color, "lw": 1.5},
-        )
-        y_text = -180 + m["pm"] / 2 if delay == 0 else -195
-        ax_p.text(
-            m["w_gc"] * 0.88,
-            y_text,
-            f"PM {m['pm']:.1f}°",
-            color=color,
-            fontsize=10,
-            va="center",
-            ha="right",
-        )
-    ax_m.axhline(0, color="k", lw=0.8)
-    ax_p.axhline(-180, color="k", lw=0.8)
-    ax_m.set_ylim(-70, 40)
-    ax_p.set_ylim(-300, -80)
-    ax_m.set_ylabel("Magnitude $|L(j\\omega)|$ (dB)", fontsize=11)
-    ax_p.set_ylabel("Phase $\\angle L(j\\omega)$ (deg)", fontsize=11)
-    ax_p.set_xlabel("Frequency $\\omega$ (rad/s)", fontsize=11)
-    ax_m.set_title("(a) Bode magnitude (the delay leaves it unchanged)", fontsize=12)
-    ax_p.set_title("(b) Bode phase", fontsize=12)
-    ax_m.legend(fontsize=10, loc="lower left")
-    ax_p.legend(fontsize=10, loc="lower left")
-    for ax in (ax_m, ax_p):
-        ax.grid(alpha=0.3, which="both")
-    ax_m.set_xlim(OMEGA[0], OMEGA[-1])
+    time = 1 / (w * np.sqrt(alpha))
+    return alpha, time, np.polymul(num, [time, 1]), np.polymul(den, [alpha * time, 1])
+
+
+def lag_design(margin=PHASE_MARGIN, allowance=LAG_ALLOWANCE):
+    """Lag network Kc (T s + 1) / (beta T s + 1) for the servo: (beta, T, num, den)."""
+    num, den = SERVO_GAIN * np.asarray(SERVO[0]), np.asarray(SERVO[1])
+    # phase of the servo: -90 deg - atan(w / 2) = -180 deg + margin + allowance
+    w = 2.0 * np.tan(np.radians(90.0 - margin - allowance))
+    beta = abs(rational_response(w, num, den))
+    time = 10.0 / w
+    return beta, time, np.polymul(num, [time, 1]), np.polymul(den, [beta * time, 1])
+
+
+def servo_step(num, den, t):
+    """Response of the servo with unity feedback to a unit step."""
+    return signal.step((num, np.polyadd(den, num)), T=t)[1]
+
+
+def margin_arrow(ax, x, y0, y1, color):
+    """Vertical double arrow from y0 to y1 at x."""
+    style = {"arrowstyle": "<->", "color": color, "lw": 2, "mutation_scale": 14}
+    ax.annotate("", (x, y0), (x, y1), arrowprops=style | {"shrinkA": 0, "shrinkB": 0})
+
+
+def plot_sines():
+    """The delayed loop, cut open and driven with a slow and a fast sine."""
+    fig, axes = plt.subplots(1, 2, figsize=(12, 4.3), sharey=True)
+    for ax, w, title in zip(
+        axes,
+        (0.2, 0.8),
+        ("Slow: it comes back larger", "Fast: smaller, and upside down"),
+    ):
+        t = np.linspace(0, 4 * np.pi / w, 600)
+        response = loop_response(w, DELAY)
+        out = abs(response) * np.sin(w * t + np.angle(response))
+        ax.plot(t, np.sin(w * t), color=C.gray, ls="--", label="what goes in")
+        ax.plot(t, out, color=C.blue, label="what comes back")
+        ax.axhline(0, color=C.gray, lw=0.8)
+        ax.set(xlabel="time [s]", title=f"{title} ({w} rad/s)", xlim=(0, t[-1]))
+    axes[0].set(ylabel="amplitude", ylim=(-2.6, 3.4))
+    axes[0].legend(loc="upper right", ncol=2)
+    fig.tight_layout()
+    return fig
+
+
+def make_bode_nyquist_figure(cases):
+    """Bode magnitude and phase on the left, the same data as a Nyquist curve on the right."""
+    fig = plt.figure(figsize=(13, 7.6))
+    grid = fig.add_gridspec(2, 2, width_ratios=(1.15, 1.0))
+    ax_m = fig.add_subplot(grid[0, 0])
+    ax_p = fig.add_subplot(grid[1, 0], sharex=ax_m)
+    ax_n = fig.add_subplot(grid[:, 1])
+    colors = (C.blue, C.orange)
+
+    asymptote = magnitude_asymptote_db(OMEGA)
+    ax_m.semilogx(OMEGA, asymptote, ":", color=C.gray, label="straight lines")
+    mag = 20 * np.log10(np.abs(loop_response(OMEGA)))
+    ax_m.semilogx(OMEGA, mag, color=C.blue, label="both loops")
+    for (label, delay, m), color in zip(cases, colors):
+        ax_p.semilogx(OMEGA, phase_deg(OMEGA, delay), color=color, label=label)
+        margin_arrow(ax_m, m["w_pc"], 0, -m["gm_db"], color)
+        margin_arrow(ax_p, m["w_gc"], -180, -180 + m["pm"], color)
+    for m, x, y, ha, color in (
+        (cases[0][2], 1.12, 5, "left", C.blue),
+        (cases[1][2], 0.95, -14, "right", C.orange),
+    ):
+        ax_m.text(m["w_pc"] * x, y, f"{m['gm_db']:.1f} dB", color=color, ha=ha)
+    ax_p.text(0.44, -134, f"{cases[0][2]['pm']:.0f}°", color=C.blue)
+    ax_p.text(0.35, -205, f"{cases[1][2]['pm']:.0f}°", color=C.orange, ha="right")
+    ax_m.axhline(0, color=C.ink, lw=1)
+    ax_p.axhline(-180, color=C.ink, lw=1)
+    ax_m.set(ylim=(-60, 40), xlim=(0.02, 20), ylabel="|L| [dB]")
+    ax_m.set_title("The delay does not show in the magnitude ...")
+    ax_p.set(ylim=(-300, -80), ylabel="phase of L [deg]", xlabel="frequency [rad/s]")
+    ax_p.set_title("... only in the phase")
+    ax_m.legend(loc="lower left")
+    ax_p.legend(loc="lower left")
 
     w = np.logspace(-1.5, 2, 6000)
     circle = np.exp(1j * np.linspace(0, 2 * np.pi, 400))
-    ax_n.plot(
-        circle.real, circle.imag, color="0.6", lw=0.8, ls="--", label="Unit circle"
-    )
-    for (label, delay, m), color in zip(cases, ("C0", "C3")):
+    ax_n.plot(circle.real, circle.imag, color=C.gray, lw=1, ls="--")
+    for (label, delay, _), color in zip(cases, colors):
         values = loop_response(w, delay)
-        ax_n.plot(values.real, values.imag, color=color, lw=2, label=label)
-        ax_n.plot(values.real, -values.imag, color=color, lw=1, ls=":")
-        w_c, re_c = nyquist_real_axis_crossing(delay)
-        ax_n.plot(re_c, 0, "o", color=color, ms=8)
+        ax_n.plot(values.real, values.imag, color=color, label=label)
         _, l_gc = nyquist_unit_circle_crossing(delay)
         ax_n.plot([0, l_gc.real], [0, l_gc.imag], color=color, lw=1)
-        ax_n.plot(l_gc.real, l_gc.imag, "s", color=color, ms=7)
-        ax_n.annotate(
-            f"Re L = {re_c:.3f} = -1/GM",
-            xy=(re_c, 0),
-            xytext=(-0.45, -0.95 if delay == 0 else -1.15),
-            color=color,
-            fontsize=10,
-            arrowprops={"arrowstyle": "->", "color": color, "lw": 1},
-        )
-    idx = len(w) // 3
-    ax_n.annotate(
-        "",
-        xy=(values.real[idx + 50], values.imag[idx + 50]),
-        xytext=(values.real[idx], values.imag[idx]),
-        arrowprops={"arrowstyle": "->", "color": "C3", "lw": 2},
+        ax_n.plot(l_gc.real, l_gc.imag, "s", color=color, ms=8)
+        _, re_c = nyquist_real_axis_crossing(delay)
+        ax_n.plot(re_c, 0, "o", color=color, ms=9)
+        ax_n.text(re_c, 0.09, f"{re_c:.2f}", color=color, ha="center")
+    ax_n.plot(-1, 0, "X", color=C.red, ms=13, zorder=5)
+    ax_n.text(-1.07, 0.07, "$-1$", color=C.red, ha="right", size=15)
+    ax_n.axhline(0, color=C.gray, lw=0.8)
+    ax_n.axvline(0, color=C.gray, lw=0.8)
+    ax_n.set(
+        xlim=(-1.8, 1.1),
+        ylim=(-1.7, 1.1),
+        aspect="equal",
+        xlabel="real part of L",
+        ylabel="imaginary part of L",
+        title="The same loops as curves in the plane",
     )
-    ax_n.plot(-1, 0, "k+", ms=16, mew=2.5)
-    ax_n.text(-1.05, 0.08, "$-1$", fontsize=12, ha="right")
-    ax_n.axhline(0, color="k", lw=0.7)
-    ax_n.axvline(0, color="k", lw=0.7)
-    ax_n.set_xlim(-2.0, 0.6)
-    ax_n.set_ylim(-1.6, 1.0)
-    ax_n.set_aspect("equal")
-    ax_n.set_xlabel("Re $L(j\\omega)$", fontsize=11)
-    ax_n.set_ylabel("Im $L(j\\omega)$", fontsize=11)
-    ax_n.set_title(
-        "(c) Nyquist plot ($\\omega > 0$ solid, $\\omega < 0$ dotted)", fontsize=12
-    )
-    ax_n.legend(fontsize=10, loc="upper left")
-    ax_n.grid(alpha=0.3)
+    ax_n.legend(loc="lower right")
     fig.tight_layout()
     return fig
 
 
 def make_sensitivity_figure(cases):
-    fig, (ax, bx) = plt.subplots(1, 2, figsize=(13, 5))
-    for (label, delay, m), color in zip(cases, ("C0", "C3")):
-        s_mag, t_mag = sensitivities(OMEGA, delay)
-        ax.semilogx(
-            OMEGA, 20 * np.log10(s_mag), color=color, lw=2, label=f"|S|, {label}"
-        )
-        ax.semilogx(
-            OMEGA,
-            20 * np.log10(t_mag),
-            color=color,
-            lw=1.5,
-            ls="--",
-            label=f"|T|, {label}",
-        )
+    """Peak of |S| with and without delay, and the matching step responses."""
+    fig, (ax, bx) = plt.subplots(1, 2, figsize=(12, 4.7))
+    for (label, delay, _), color in zip(cases, (C.blue, C.orange)):
+        s_mag, _ = sensitivities(OMEGA, delay)
+        ax.loglog(OMEGA, s_mag, color=color, label=label)
         i = np.argmax(s_mag)
-        ax.plot(OMEGA[i], 20 * np.log10(s_mag[i]), "o", color=color, ms=7)
-        ax.text(
-            OMEGA[i] * 1.15,
-            20 * np.log10(s_mag[i]) + 1.5,
-            f"$M_s$ = {s_mag[i]:.2f}",
-            color=color,
-            fontsize=10,
-        )
-        t, level = simulate_step(delay)
-        bx.plot(t, level, color=color, lw=2, label=label)
-    ax.axhline(0, color="k", lw=0.8)
-    ax.set_ylim(-40, 20)
-    ax.set_xlim(OMEGA[0], OMEGA[-1])
-    ax.set_xlabel("Frequency $\\omega$ (rad/s)", fontsize=11)
-    ax.set_ylabel("Magnitude (dB)", fontsize=11)
-    ax.set_title("(a) Sensitivity S and complementary sensitivity T", fontsize=12)
-    ax.legend(fontsize=9, loc="lower left")
-    ax.grid(alpha=0.3, which="both")
-    bx.axhline(1.0, color="k", lw=0.8, ls=":")
-    bx.set_xlabel("Time $t$ (s)", fontsize=11)
-    bx.set_ylabel("Tank level $h$ (m)", fontsize=11)
-    bx.set_title("(b) Closed-loop response to a 1 m set-point step", fontsize=12)
-    bx.legend(fontsize=10, loc="lower right")
-    bx.grid(alpha=0.3)
-    bx.set_xlim(0, T_SIM)
+        ax.plot(OMEGA[i], s_mag[i], "o", color=color, zorder=5)
+        ax.text(OMEGA[i] * 1.25, s_mag[i], f"{s_mag[i]:.2f}", color=color)
+        bx.plot(*simulate_step(delay), color=color, label=label)
+    ax.axhline(1, color=C.ink, lw=1)
+    ax.text(0.011, 1.12, "amplified", color=C.gray)
+    ax.text(0.011, 0.75, "attenuated", color=C.gray)
+    ax.set(
+        xlim=(0.01, 20),
+        ylim=(0.02, 8),
+        xlabel="frequency [rad/s]",
+        ylabel="|S|, effect of the feedback",
+        title="Near crossover feedback makes it worse",
+    )
+    ax.legend(loc="lower right")
+    bx.axhline(1.0, color=C.gray, lw=1, ls=":")
+    bx.set(
+        xlim=(0, T_SIM),
+        ylim=(0, 1.8),
+        xlabel="time [s]",
+        ylabel="tank level [m]",
+        title="One second of pipe, and the level swings",
+    )
+    bx.legend(loc="lower right")
+    fig.tight_layout()
+    return fig
+
+
+def plot_amplifier():
+    """Gain with feedback against the gain of the amplifier inside."""
+    fig, ax = plt.subplots(figsize=(8.5, 4.6))
+    a = np.logspace(1, 5, 300)
+    ax.loglog(a, a, color=C.gray, ls="--", label="no feedback")
+    for h, color in ((0.01, C.blue), (0.1, C.aqua)):
+        ax.loglog(a, closed_loop_gain(a, h), color=color, label=f"feedback of {h:g}")
+    for gain in (1e4, 5e3):
+        ax.plot(gain, closed_loop_gain(gain, 0.01), "o", color=C.blue, zorder=5)
+        ax.plot(gain, gain, "o", color=C.gray, zorder=5)
+    ax.set(
+        xlim=(10, 1e5),
+        ylim=(5, 1e5),
+        xlabel="gain of the amplifier",
+        ylabel="gain from input to output",
+        title="Feedback trades gain for constancy",
+    )
+    ax.legend(loc="upper left")
+    fig.tight_layout()
+    return fig
+
+
+def plot_draw_off():
+    """Level and pump flow after someone opens a tap: P and PI control."""
+    fig, (ax, bx) = plt.subplots(1, 2, figsize=(12, 4.4))
+    for ti, color, label in (
+        (np.inf, C.orange, "proportional"),
+        (INTEGRAL_TIME, C.blue, "proportional + integral"),
+    ):
+        t, level, flow = simulate_draw_off(ti)
+        ax.plot(t, 1e3 * level, color=color, label=label)
+        bx.plot(t, 1e3 * flow, color=color, label=label)
+    ax.axhline(0, color=C.gray, lw=1, ls=":")
+    bx.axhline(1e3 * DRAW_OFF, color=C.gray, lw=1, ls=":")
+    ax.set(
+        xlim=(0, 120),
+        ylim=(-20, 5),
+        xlabel="time since the tap was opened [s]",
+        ylabel="change of level [mm]",
+        title="Proportional control leaves 10 mm missing",
+    )
+    bx.set(
+        xlim=(0, 120),
+        ylim=(0, 8),
+        xlabel="time since the tap was opened [s]",
+        ylabel="extra pump flow [L/s]",
+        title="Both must end at the extra 5 L/s",
+    )
+    ax.legend(loc="lower right")
+    fig.tight_layout()
+    return fig
+
+
+def plot_compensation():
+    """Phase of the servo loop and its step response: gain alone, lead, lag."""
+    fig, (ax, bx) = plt.subplots(1, 2, figsize=(12, 4.9))
+    w, t = np.geomspace(0.02, 200, 2000), np.linspace(0, 6, 1201)
+    plain = (SERVO_GAIN * np.asarray(SERVO[0]), np.asarray(SERVO[1]))
+    for (num, den), color, label in (
+        (plain, C.red, "gain only"),
+        (lead_design()[2:], C.blue, "lead"),
+        (lag_design()[2:], C.orange, "lag"),
+    ):
+        phase = np.degrees(np.unwrap(np.angle(rational_response(w, num, den))))
+        ax.semilogx(w, phase, color=color, label=label)
+        w_gc, margin = servo_margin(num, den)
+        ax.plot(w_gc, margin - 180, "o", color=color, ms=9, zorder=5)
+        ax.text(w_gc * 1.18, margin - 178, f"{margin:.0f}°", color=color)
+        bx.plot(t, servo_step(num, den, t), color=color, label=label)
+    ax.axhline(-180, color=C.ink, lw=1)
+    ax.set(
+        xlim=(0.02, 200),
+        ylim=(-185, -85),
+        xlabel="frequency [rad/s]",
+        ylabel="phase of L [deg]",
+        title="Phase margin at crossover (dots)",
+    )
+    ax.legend(loc="lower left")
+    bx.axhline(1, color=C.gray, lw=1, ls=":")
+    bx.set(
+        xlim=(0, 6),
+        ylim=(0, 1.75),
+        xlabel="time [s]",
+        ylabel="shaft angle for a unit step",
+        title="Lead is fast, lag is slow, both are calm",
+    )
+    bx.legend(loc="lower right")
     fig.tight_layout()
     return fig
 
@@ -385,6 +519,7 @@ def analyse():
 def main(argv=None):
     parser = create_parser(__doc__)
     args = parser.parse_args(argv)
+    use_note_style()
 
     cases = analyse()
     print(f"Loop gain K = Kc k_q / A = {loop_gain():.3f} 1/s")
@@ -414,9 +549,35 @@ def main(argv=None):
             f"  M_s = {s_mag.max():.3f}, step overshoot = {100 * (level.max() - 1):.1f} %"
         )
 
+    print("servo 4 / (s (s + 2)) with Kc = 10:")
+    alpha, lead_time, *lead = lead_design()
+    beta, lag_time, *lag = lag_design()
+    plain = (SERVO_GAIN * np.asarray(SERVO[0]), np.asarray(SERVO[1]))
+    t = np.linspace(0, 40, 40001)
+    for label, loop in (("gain only", plain), ("lead", lead), ("lag", lag)):
+        w_gc, margin = servo_margin(*loop)
+        y = servo_step(*loop, t)
+        settled = t[np.nonzero(np.abs(y - 1) > 0.02)[0][-1] + 1]
+        print(
+            f"  {label:9s} crossover {w_gc:.2f} rad/s, PM {margin:.1f} deg,"
+            f" overshoot {100 * (y.max() - 1):.0f} %, settles in {settled:.2f} s"
+        )
+    print(f"  lead: alpha = {alpha:.3f}, T = {lead_time:.3f} s", end="; ")
+    print(f"lag: beta = {beta:.2f}, T = {lag_time:.2f} s")
+    for ti in (np.inf, INTEGRAL_TIME):
+        _, level, flow = simulate_draw_off(ti, t_end=400.0, n=8001)
+        print(
+            f"draw-off, Ti = {ti:g} s: largest drop {-1e3 * level.min():.1f} mm,"
+            f" final {-1e3 * level[-1]:.2f} mm, final pump flow {1e3 * flow[-1]:.2f} L/s"
+        )
+
     figures = {
         "control_bode_nyquist.png": make_bode_nyquist_figure(cases),
         "control_sensitivity.png": make_sensitivity_figure(cases),
+        "frequency_response_sines.png": plot_sines(),
+        "amplifier_feedback.png": plot_amplifier(),
+        "tank_draw_off.png": plot_draw_off(),
+        "lead_lag_design.png": plot_compensation(),
     }
     finish_figures(figures, output=args.output, show=not args.no_show)
 

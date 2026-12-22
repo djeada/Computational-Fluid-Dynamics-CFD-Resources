@@ -5,7 +5,7 @@ This script solves steady 2D laminar incompressible flow over a backward-facing 
 ## Overview
 
 - Uses a 24 × 1.5 channel with a step of height `h = 0.5` and length `step_length = 4` at the lower left, so the inlet channel has height `H = 1` (expansion ratio 1.5).
-- Solves on a staggered (MAC) grid of `nx × ny = 240 × 80` pressure cells, with first-order upwind convection and central-difference diffusion.
+- Solves on a staggered (MAC) grid of `nx × ny = 240 × 81` pressure cells, with first-order upwind convection and central-difference diffusion.
 - Couples pressure and velocity with SIMPLE: momentum under-relaxation `alpha_u = 0.7`, pressure under-relaxation `alpha_p = 0.3`.
 - Relaxes each linear system with Gauss–Seidel/SOR sweeps compiled with Numba: 2 momentum sweeps, and 40 pressure-correction sweeps with `omega_p = 1.7`.
 - Applies a parabolic inlet profile with mean velocity 1, zero-gradient outflow with $p' = 0$ in the last cell column, and no-slip walls on the channel walls and the step.
@@ -96,30 +96,30 @@ The momentum residual is the mean of $|b + \sum a_{nb}\phi_{nb} - a_P\phi_P|$, a
 
 ```bash
 python main.py                                    # animate the iterations in a window (space pauses)
-python main.py --nx 120 --ny 40                   # quick run on a coarser grid
+python main.py --nx 120 --ny 42                   # quick run on a coarser grid
 python main.py --no-show --output . --steps 150   # save the converged state as a PNG
 python main.py --reel reel.mp4                    # 30 s vertical video for Shorts/Reels
 ```
 
 `--steps N` sets the number of frames (default 150, at most 3000 iterations); each frame is 20 SIMPLE iterations, and every run stops early once the convergence criterion is met.
 
-- `--nx` and `--ny` set the number of pressure cells along and across the channel (default 240 × 80).
+- `--nx` and `--ny` set the number of pressure cells along and across the channel (default 240 × 81). The step occupies whole cells, so `--ny` should be a multiple of 3, which makes it exactly $h = 0.5$ high; other values round it to the nearest cell row (0.506 with 80 rows) and shift $x_r/h$ slightly.
 - `--no-show` runs without a window, `--output DIR` saves `backward_facing_step.png` in `DIR`, and `--reel FILE` renders a 1080 × 1920 MP4 instead of opening a window (`--reel-seconds`, `--reel-fps`).
 - In the window, space pauses and the right arrow advances one frame; the animation stops when the solver converges.
 
-On the default grid the solver converges after 2305 iterations (frame 116, about 25 s of solver time) with $x_r/h \approx 6.2$. On the 120 × 40 grid it converges after 680 iterations in a few seconds, with $x_r/h \approx 5.4$.
+On the default grid the solver converges after 2340 iterations (frame 117, about 25 s of solver time) with $x_r/h \approx 6.1$. On the 120 × 42 grid it converges after 763 iterations in a few seconds, with $x_r/h \approx 5.6$.
 
 ## Output
 
 ![Velocity magnitude, residuals and mass imbalance for the backward-facing step](backward_facing_step.png)
 
-The image shows the converged state after 2305 iterations; the title gives the iteration count and the current mass imbalance (0.05 %).
+The image shows the converged state after 2340 iterations; the title gives the iteration count and the current mass imbalance (0.06 %).
 
-- **Top panel**: velocity magnitude with arrows over the whole channel, with the vertical scale exaggerated about 7.5 times. The parabolic inlet jet (peak 1.5, yellow) leaves the step corner, spreads over the full channel height, and relaxes towards a wider parabolic profile of peak 1. The dark region behind the grey step is the recirculation zone, where the near-wall velocity reverses; the red triangle marks where it ends, $x_r/h = 6.16$ step heights downstream of the step, as given in the panel title.
+- **Top panel**: velocity magnitude with arrows over the whole channel, with the vertical scale exaggerated about 7.5 times. The parabolic inlet jet (peak 1.5, yellow) leaves the step corner, spreads over the full channel height, and relaxes towards a wider parabolic profile of peak 1. The dark region behind the grey step is the recirculation zone, where the near-wall velocity reverses; the red triangle marks where it ends, $x_r/h = 6.06$ step heights downstream of the step, as given in the panel title.
 - **Bottom left**: mean residuals of the $u$ and $v$ momentum equations and of continuity, on a log scale. Each falls below $10^{-3}$ of its maximum over the first 10 iterations, and the label "converged" appears once the criterion is met.
 - **Bottom right**: global mass imbalance as a percentage of the inlet flux, with the 0.5 % target dashed. It stays near 100 % for the first 70 or so iterations, until the flow front reaches the outlet, and then decays in an oscillation with a period of about 200 iterations, which reflects how slowly pressure corrections propagate along the long channel.
 
-During the animation the flow front advances down the channel in the first iterations, and the reattachment point then moves back and forth (between about 3 and 7 step heights) before settling at $x_r/h = 6.16$.
+During the animation the flow front advances down the channel in the first iterations, and the reattachment point then moves back and forth in decaying swings, reaching up to about 8 step heights, before settling at $x_r/h = 6.06$.
 
 First-order upwind convection adds numerical diffusion, which tends to shorten the recirculation zone. Refine the grid before comparing the reattachment length with experimental or benchmark data.
 

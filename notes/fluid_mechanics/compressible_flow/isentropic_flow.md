@@ -1,288 +1,219 @@
 # Isentropic Flow
 
-## Overview
+To speed water up, squeeze the hose. The same trick works for air, but only up to a point: at the speed of sound it stops working, and to go faster the passage has to *widen*. A rocket nozzle narrows to a throat and then opens into a bell for exactly this reason. And once the flow in the throat has reached the speed of sound, no amount of suction at the far end will draw a single gram more through it.
 
-Isentropic flow is the reference model for gas moving through nozzles, diffusers, wind-tunnel contractions and engine inlets. The flow is assumed to be
+Both facts come out of one simple model. Gas flows steadily through a duct whose cross-section $A(x)$ changes slowly. Speed, pressure and temperature are taken as uniform over each cross-section, and friction and heat exchange are neglected, so the [entropy](thermodynamics.md) is the same everywhere. This *quasi-one-dimensional isentropic* model predicts the pressures, exit speed and mass flow of a well-made nozzle to within a few percent.
 
-- **steady** and **quasi-one-dimensional**: properties are uniform over each cross-section and vary only with the axial position $x$ through the area $A(x)$;
-- **adiabatic** and **inviscid**, with no shaft work, so it is **isentropic** everywhere outside shock waves;
-- a **calorically perfect gas** with constant $\gamma$ and $R$ (see [thermodynamics.md](thermodynamics.md)).
+Numbers are for air with $\gamma = 1.4$ and $R = 287\ \text{J/(kg K)}$.
 
-These assumptions ignore the wall boundary layers, but they predict pressure distributions, mass flow rates and exit velocities of well-designed nozzles within a few percent. This page derives the stagnation-to-static ratios, the area–velocity and area–Mach relations, the choked mass flow, and then uses them to explain how converging and converging–diverging nozzles behave as the back pressure changes. All numbers are for air with $\gamma = 1.4$ and $R = 287\ \text{J/(kg K)}$.
+## One Number Fixes Everything
 
-## Stagnation-to-Static Ratios
-
-In adiabatic flow with no work, the stagnation enthalpy $h_0 = h + V^2/2$ is constant. For a calorically perfect gas this gives $c_p T_0 = c_p T + V^2/2$. Dividing by $c_p T$ and using $a^2 = \gamma R T$ (derived in [speed_of_sound.md](speed_of_sound.md)) and $c_p = \gamma R/(\gamma - 1)$:
+The gas comes from a large tank, where it is practically at rest at the pressure $p_0$ and temperature $T_0$. Without heat, work or losses, these stay the *total* values at every point of the duct. The local state then depends only on the Mach number:
 
 $$
-\frac{T_0}{T} = 1 + \frac{\gamma - 1}{2} M^2
+\frac{T}{T_0} = \left(1 + \frac{\gamma - 1}{2} M^2\right)^{-1},
+\qquad \frac{p}{p_0} = \left(\frac{T}{T_0}\right)^{\gamma/(\gamma - 1)},
+\qquad \frac{\rho}{\rho_0} = \left(\frac{T}{T_0}\right)^{1/(\gamma - 1)}
 $$
 
-Because the flow is isentropic, the pressure and density follow from $p \propto T^{\gamma/(\gamma-1)}$ and $\rho \propto T^{1/(\gamma-1)}$:
-
-$$
-\frac{p_0}{p} = \left(1 + \frac{\gamma - 1}{2} M^2\right)^{\gamma/(\gamma - 1)},
-\qquad \frac{\rho_0}{\rho} = \left(1 + \frac{\gamma - 1}{2} M^2\right)^{1/(\gamma - 1)}
-$$
-
-In isentropic flow $T_0$, $p_0$ and $\rho_0$ stay the same along the whole duct. So the Mach number fixes every static property, and the geometry decides only where each Mach number appears.
-
-The **sonic** (starred) state at $M = 1$ is a second fixed reference:
+One state deserves its own symbol. Where $M = 1$, quantities carry an asterisk:
 
 ```math
 \frac{T^*}{T_0} = \frac{2}{\gamma + 1} = 0.8333,
 \qquad
-\frac{p^*}{p_0} = \left(\frac{2}{\gamma + 1}\right)^{\gamma/(\gamma - 1)} = 0.5283,
+\frac{p^*}{p_0} = 0.5283,
 \qquad
-\frac{\rho^*}{\rho_0} = \left(\frac{2}{\gamma + 1}\right)^{1/(\gamma - 1)} = 0.6339
+\frac{\rho^*}{\rho_0} = 0.6339
 ```
 
-Selected values (the last column is derived below):
+Remember $0.53$. If the pressure outside a tank is less than about half the pressure inside, the gas leaves at the speed of sound or faster.
 
-| $M$ | $T_0/T$ | $p_0/p$ | $\rho_0/\rho$ | $A/A^*$ |
-| --- | --- | --- | --- | --- |
-| 0.5 | 1.0500 | 1.1862 | 1.1297 | 1.3398 |
-| 0.8 | 1.1280 | 1.5243 | 1.3514 | 1.0382 |
-| 1.0 | 1.2000 | 1.8929 | 1.5774 | 1.0000 |
-| 1.5 | 1.4500 | 3.6710 | 2.5317 | 1.1762 |
-| 2.0 | 1.8000 | 7.8244 | 4.3469 | 1.6875 |
-| 3.0 | 2.8000 | 36.733 | 13.119 | 4.2346 |
+| $M$ | $T/T_0$ | $p/p_0$ | $\rho/\rho_0$ | $A/A^*$ |
+| --: | --: | --: | --: | --: |
+| $0.3$ | $0.9823$ | $0.9395$ | $0.9564$ | $2.0351$ |
+| $0.5$ | $0.9524$ | $0.8430$ | $0.8852$ | $1.3398$ |
+| $0.8$ | $0.8865$ | $0.6560$ | $0.7400$ | $1.0382$ |
+| $1$ | $0.8333$ | $0.5283$ | $0.6339$ | $1$ |
+| $1.5$ | $0.6897$ | $0.2724$ | $0.3950$ | $1.1762$ |
+| $2$ | $0.5556$ | $0.1278$ | $0.2300$ | $1.6875$ |
+| $3$ | $0.3571$ | $0.0272$ | $0.0762$ | $4.2346$ |
 
-These agree with NACA Report 1135.
+The values agree with the tables of NACA Report 1135. The last column is explained next.
 
-## The Area–Velocity Relation
+## Why a Supersonic Stream Needs a Wider Duct
 
-Take logarithmic derivatives of the three governing equations for steady quasi-one-dimensional flow:
+The same mass passes every section each second, so $\rho V A$ is constant. Compare two sections close together:
 
-- continuity, $\rho V A = \text{const}$: $\dfrac{d\rho}{\rho} + \dfrac{dV}{V} + \dfrac{dA}{A} = 0$
-- Euler's equation: $`dp = -\rho V\, dV`$
-- isentropic process: $`dp = a^2\, d\rho`$
+$$
+\frac{d\rho}{\rho} + \frac{dV}{V} + \frac{dA}{A} = 0
+$$
 
-The last two combine to give $`d\rho/\rho = -M^2\, dV/V`$, the same relation used in [speed_of_sound.md](speed_of_sound.md) for the compressibility criterion. Putting this into continuity:
+As shown in [the previous note](speed_of_sound.md), $`d\rho/\rho = -M^2\,dV/V`$ along a streamline without friction. Hence
 
 $$
 \frac{dA}{A} = \left(M^2 - 1\right) \frac{dV}{V}
 $$
 
-This short equation explains the de Laval nozzle:
+Read it as a contest. When the gas speeds up it needs less room because it moves faster, and more room because it has expanded. Below $M = 1$ the first effect wins and the duct must narrow. Above $M = 1$ the gas expands faster than it accelerates, and the duct must widen. A 1% larger area slows a stream at $M = 0.5$ by $`1.33\%`$, but speeds one at $M = 2$ up by $`0.33\%`$.
 
-|  | Subsonic, $M < 1$ | Supersonic, $M > 1$ |
-| --- | --- | --- |
-| Converging duct, $dA < 0$ | $V$ increases, $p$ decreases (nozzle) | $V$ decreases, $p$ increases (diffuser) |
-| Diverging duct, $dA > 0$ | $V$ decreases, $p$ increases (diffuser) | $V$ increases, $p$ decreases (nozzle) |
+![Speed, density and mass flux against Mach number, and the area ratio with its two solutions](../../../scripts/plots/nozzle_flow/nozzle_area_mach.png)
 
-Physically, in subsonic flow density barely changes, so continuity forces the velocity up when the area shrinks. In supersonic flow the density falls faster than the velocity rises ($|d\rho/\rho| = M^2 |dV/V| > |dV/V|$). The product $\rho V$ therefore drops, and the area has to grow to carry the same mass flow. For example, a 1% area increase at $M = 0.5$ slows the flow by 1.33%, while at $M = 2$ it speeds the flow up by 0.33%.
+The left panel shows the contest directly. The speed rises, the density falls, and their product, the mass carried per unit area, peaks at $M = 1$. At $M = 1$ the relation above requires $dA = 0$. **A steady flow can pass through the speed of sound only at a throat.** The reverse is not true. If the flow in a throat is still subsonic, $dV = 0$ there, and the speed merely has a maximum, as in a Venturi meter.
 
-At $M = 1$ the equation needs $dA = 0$. **Sonic flow can occur only at an area minimum, the throat.** The reverse does not hold: a throat with $M \neq 1$ simply has $dV = 0$ (a velocity maximum in a subsonic venturi).
+### The Area–Mach Relation
 
-## Mass Flow and the Area–Mach Relation
-
-Write the mass flow in terms of stagnation conditions. With $\rho = p/(RT)$ and $V = M\sqrt{\gamma R T}$:
+To turn this into numbers, write the mass flow in terms of the tank. With $\rho = p/(RT)$ and $V = M\sqrt{\gamma R T}$,
 
 ```math
-\dot m = \rho V A = \frac{p}{RT} M \sqrt{\gamma R T} A = \frac{p_0 A}{\sqrt{T_0}}
+\dot m = \rho V A = \frac{p_0 A}{\sqrt{T_0}}
 \sqrt{\frac{\gamma}{R}}\, M
 \left(1 + \frac{\gamma - 1}{2} M^2\right)^{-\frac{\gamma + 1}{2(\gamma - 1)}}
 ```
 
-For fixed $p_0$ and $T_0$, the mass flow per unit area $\dot m/A$ is largest at $M = 1$. Since $\dot m$ is the same at every section, compare a general section with a (possibly imaginary) section where the flow would be sonic, of area $A^*$. This gives the **area–Mach relation**:
+The mass flow is the same at every section. Compare a section of area $A$ with the one where $M = 1$, whose area is $`A^*`$. The tank values cancel:
 
 $$
 \frac{A}{A^*} = \frac{1}{M}\left[\frac{2}{\gamma + 1}\left(1 + \frac{\gamma - 1}{2}
 M^2\right)\right]^{\frac{\gamma + 1}{2(\gamma - 1)}}
 $$
 
-Key properties:
+This is the curve in the right panel. For every area ratio above one there are two answers. A section twice as large as the throat can carry the flow at $M = 0.306$ or at $M = 2.197$. The geometry does not say which; the pressure at the exit will. The relation cannot be solved for $M$ by hand, so programs bracket the root on one side of $M = 1$ and close in on it.
 
-- $A/A^* \ge 1$, with the minimum at $M = 1$.
-- Every $A/A^* > 1$ has **two** solutions, one subsonic and one supersonic. For $A/A^* = 2$ they are $M = 0.3059$ and $M = 2.1972$. Which one occurs depends on the downstream (back) pressure.
-- $`A^*`$ is a flow reference, not necessarily a physical area. It stays constant only while $`p_0`$ is constant. Across a shock $`p_0`$ falls, so $`A^*`$ grows: $p_{01} A_1^* = p_{02} A_2^*$.
+If the flow is nowhere sonic, $`A^*`$ is simply the size a throat would need to have. It is a property of the flow, not necessarily a place.
 
-The area–Mach relation cannot be inverted in closed form. In practice $M$ is found with a bracketed root finder on $(0, 1)$ or $(1, M_{max})$, or read from tables.
+![Mach number in a converging-diverging nozzle at the design condition](../../../scripts/plots/nozzle_flow/nozzle_flow.png)
+
+In this nozzle, inlet and exit are both twice as large as the throat. The white streamlines divide the flow into eight equal shares. The two halves look the same, but the gas enters at $M = 0.31$ and leaves at $M = 2.20$.
 
 ## Choking
 
-At $M = 1$ in the throat the mass flow reaches its maximum:
+The largest possible mass flow through an area is reached with $M = 1$ in it:
 
 ```math
-\dot m_{max} = \frac{p_0 A^*}{\sqrt{T_0}} \sqrt{\frac{\gamma}{R}}
+\dot m_\text{max} = \frac{p_0 A^*}{\sqrt{T_0}} \sqrt{\frac{\gamma}{R}}
 \left(\frac{2}{\gamma + 1}\right)^{\frac{\gamma + 1}{2(\gamma - 1)}} = 0.04042\,
 \frac{p_0 A^*}{\sqrt{T_0}} \quad \text{(air, SI units)}
 ```
 
-Once the throat is sonic, the nozzle is **choked**. Lowering the back pressure further cannot increase the mass flow. Pressure signals travel upstream at speed $a - V$ relative to the duct, and at a sonic throat that speed is zero, so the flow upstream of the throat never finds out that the back pressure has changed. A choked nozzle's flow rate depends only on $p_0$, $T_0$ and $A^*$. This makes a choked orifice or sonic venturi a simple and accurate flow meter and flow limiter.
+A nozzle that carries this much is **choked**. Lowering the pressure at the exit does not help any more, and there is a simple reason. The news that the pressure has dropped travels upstream at the speed of sound relative to the gas. In the throat the gas comes the other way at the same speed. The message never arrives, and the tank keeps delivering as before.
 
-## The Converging Nozzle
+To push more through, raise $p_0$ or enlarge the throat. Engineers turn this into a virtue: a choked orifice is a cheap and accurate flow controller, because the flow depends only on the upstream side.
 
-A converging nozzle fed from a reservoir at $p_0$, $T_0$ discharges into a back pressure $p_b$. Its minimum area is the exit, so the exit Mach number can never exceed 1.
+![Mass flow against back pressure for a converging and a converging-diverging nozzle](../../../scripts/plots/nozzle_flow/nozzle_mass_flow.png)
 
-- **$p_b/p_0 > 0.5283$**: the exit is subsonic and the jet exits at $p_e = p_b$. Get $M_e$ from $p_0/p_e$ and then $\dot m$ from the mass-flow formula.
-- **$p_b/p_0 = 0.5283$**: the exit just reaches $M_e = 1$.
-- **$p_b/p_0 < 0.5283$**: the nozzle is choked. The exit stays at $M_e = 1$ and $p_e = p^* > p_b$. The remaining pressure drop happens outside the nozzle through expansion waves in the jet, which is then **under-expanded**.
+The blue curve is a *converging* nozzle, whose smallest section is its exit. Follow it from right to left. At $p_b = p_0$ nothing flows. As the outside pressure (the *back pressure* $p_b$) is lowered, the flow rises steeply, then flattens, and at $p_b/p_0 = 0.528$ it stops rising. The approach is gentle: at $p_b/p_0 = 0.6$ it is already at $`98.9\%`$. Beyond the critical point the gas leaves at $M = 1$ and $`p^* > p_b`$, and it finishes its expansion outside, in the free jet.
 
-```
-  mdot / mdot_max
-   1.0 +===============.
-       |                 '.
-       |                    '.
-       |                      '.
-       |                        '.
-       |                          '.
-   0.0 +-----------------+----------'--> pb / p0
-       0               0.528         1
-       <-- choked -->   <-- unchoked -->
-       pe = p*          pe = pb
-```
+The orange curve shows a nozzle with a widening part behind the throat. It chokes already at $p_b/p_0 = 0.937$. The diverging part slows the gas down again and recovers most of its pressure, so a small pressure difference is enough to reach the speed of sound in the throat.
 
-The curve is very flat near the choke point. At $p_b/p_0 = 0.6$ the flow is already 98.9% of the maximum.
+## A Nozzle at the Wrong Pressure
 
-## The Converging–Diverging Nozzle
+What does the flow do when the back pressure of a converging–diverging nozzle does not match its shape? Take the nozzle above, with $A_e/A_t = 2$, and lower $p_b$ step by step.
 
-A converging–diverging (de Laval) nozzle with exit-to-throat ratio $A_e/A_t$ has **three critical back pressures**. Once the throat is sonic, $A^* = A_t$ and the exit Mach number must be one of the two roots of $A_e/A^* = A_e/A_t$:
+![Mach number and pressure along the nozzle for four back pressures](../../../scripts/plots/nozzle_flow/nozzle_regimes.png)
 
-1. $p_{b1}$: the subsonic root. The throat is just sonic and the flow is subsonic everywhere else (a choked venturi).
-2. $p_{b2}$: the supersonic root followed by a normal shock standing exactly in the exit plane.
-3. $p_{b3}$: the supersonic root with no shock. This is the **design** pressure, where the jet is perfectly expanded.
+**Down to $p_b/p_0 = 0.937$** the flow is subsonic throughout (gray). It speeds up to the throat and slows down again. At $0.937$ the throat just reaches $M = 1$. From here on the mass flow is fixed.
 
-The regimes, from high to low back pressure:
+**Between $0.937$ and $0.513$** the gas behind the throat follows the supersonic branch (blue) for a while. But that branch leads to a very low pressure, and the gas has to come out at $p_b$. No smooth isentropic flow can do this, since the area ratio allows only two exit states. The way out is a jump: a **normal shock**, treated in the [next note](shock_waves.md). Behind it the flow is subsonic and slows down until it meets the back pressure. The lower $p_b$, the farther downstream the shock stands and the stronger it is.
 
-| Back pressure | Flow in the nozzle | Exit and jet |
-| --- | --- | --- |
-| $p_{b1} < p_b < p_0$ | subsonic everywhere, not choked | $p_e = p_b$ |
-| $p_b = p_{b1}$ | sonic throat, subsonic elsewhere | $p_e = p_b$, choked |
-| $p_{b2} < p_b < p_{b1}$ | supersonic after throat, **normal shock in diverging part**, subsonic after it | $p_e = p_b$ |
-| $p_b = p_{b2}$ | normal shock in the exit plane | $p_e = p_b$ |
-| $p_{b3} < p_b < p_{b2}$ | fully supersonic, isentropic | **over-expanded**: $p_e < p_b$, oblique shocks at the exit lip |
-| $p_b = p_{b3}$ | fully supersonic, isentropic | **perfectly expanded**: $p_e = p_b$ |
-| $p_b < p_{b3}$ | fully supersonic, isentropic | **under-expanded**: $p_e > p_b$, expansion fans at the exit lip |
+**At $0.513$** the shock has reached the exit. Below that value nothing inside the nozzle changes any more.
 
-The mass flow stays constant for every $p_b \le p_{b1}$. Below $p_{b2}$ the flow inside the nozzle no longer changes at all, and only the external jet structure adjusts. Over- and under-expanded jets both form repeating shock-cell ("diamond") patterns as the waves reflect from the jet boundary. In real over-expanded nozzles the adverse pressure gradient can also separate the boundary layer from the wall before the ideal shock position is reached, which the inviscid theory does not predict. The shock and expansion relations used at the exit are in [shock_waves.md](shock_waves.md).
+**Between $0.513$ and $0.094$** the gas leaves the nozzle at a pressure *below* its surroundings. The nozzle is **over-expanded**, and oblique shocks at the lip raise the pressure of the jet.
 
-The static-pressure distribution along a nozzle with $A_e/A_t = 2$:
+**At $0.094$** the exit pressure equals the back pressure. This is the *design* condition.
 
-```
-  p/p0
-  1.00 +==.
-       |     '-.                                   ___..--- (A) pb1/p0 = 0.937
-       |        '-.                     ___..---'''          subsonic, sonic throat
-       |           '-.         __..--'''
-       |              '-. _.-''
-  0.53 + - - - - - - - - -*                         .------ (B) shock inside
-       |                   '-.                     |         nozzle, then
-       |                      '-.                  |         subsonic recovery
-       |                         '-.  . . . . . . .'
-       |                            '-.                 |-- (C) pb2/p0 = 0.513
-       |                               '-.              |    shock at exit
-       |                                  '-.           |
-       |                                     '-.        |
-  0.09 +                                        '-.___._|__ (D) pb3/p0 = 0.094
-       |                                                     design exit
-       +------------------------+-----------------------+---> x
-     inlet                   throat                    exit
-```
+**Below $0.094$** the nozzle is **under-expanded**. The jet leaves with pressure to spare and bulges out through expansion fans at the lip.
 
-Upstream of the throat all choked cases share the same curve. Downstream of the throat, cases (B), (C) and (D) follow the same supersonic branch until they reach their shock (if any). That branch depends only on the geometry, and the back pressure decides where it ends.
+In both mismatched cases the waves are reflected back and forth between the edges of the jet, which gives the chain of bright "shock diamonds" behind a rocket or a jet engine with its afterburner lit.
 
-### Worked Example: A Converging–Diverging Nozzle
+### Worked Example
 
-A nozzle has throat area $A_t = 10\ \text{cm}^2$ and exit area $A_e = 20\ \text{cm}^2$, and is fed with air at $p_0 = 1\ \text{MPa}$ and $T_0 = 500\ \text{K}$.
+A nozzle has a throat of $10\ \text{cm}^2$ and an exit of $20\ \text{cm}^2$. The tank holds air at $1\ \text{MPa}$ and $500\ \text{K}$.
 
-**Mass flow when choked.**
+*Mass flow.* If the nozzle is choked,
 
 $$
-\dot m = 0.04042 \times
-\frac{(1.0 \times 10^6)(1.0 \times 10^{-3})}{\sqrt{500}} = 1.808\ \text{kg/s}
+\dot m = 0.04042 \times \frac{10^6 \times 10^{-3}}{\sqrt{500}} = 1.808\ \text{kg/s}
 $$
 
-At the throat, $T^* = 0.8333 \times 500 = 416.7\ \text{K}$, $p^* = 528.3\ \text{kPa}$, $V^* = a^* = \sqrt{1.4 \times 287 \times 416.7} = 409.2\ \text{m/s}$, and $\rho^* = 4.418\ \text{kg/m}^3$. As a check, $\rho^* V^* A_t = 1.808\ \text{kg/s}$.
+As a check, compute the throat itself: $`T^* = 416.7\ \text{K}`$, $`V^* = \sqrt{1.4 \times 287 \times 416.7} = 409.2\ \text{m/s}`$, $`\rho^* = 528.3\times10^3/(287 \times 416.7) = 4.418\ \text{kg/m}^3`$. The product $`\rho^* V^* A_t`$ is again $1.808\ \text{kg/s}$.
 
-**Critical back pressures.** For $A_e/A^* = 2$:
+*Design exit.* The supersonic root for $A/A^* = 2$ is $M_e = 2.197$. Then $T_e = 254.4\ \text{K}$, $p_e = 93.9\ \text{kPa}$ and $V_e = 2.197 \times 319.7 = 702.5\ \text{m/s}$. The energy balance agrees: $V_e^2/2 = 246.7\ \text{kJ/kg}$ is what $c_p(T_0 - T_e)$ gives.
 
-- subsonic root $M_e = 0.3059$, so $p_{b1} = p_0/1.0670 = 937.2\ \text{kPa}$;
-- supersonic root $M_e = 2.1972$, so $p_{b3} = p_0/10.646 = 93.93\ \text{kPa}$;
-- a normal shock at $M_1 = 2.1972$ has $p_2/p_1 = 5.466$, so $p_{b2} = 5.466 \times 93.93 = 513.4\ \text{kPa}$.
+*At sea level*, $p_b = 101.3\ \text{kPa}$ is slightly above $p_e$, so the jet is a little over-expanded. A weak shock at the lip, at $28^\circ$ to the flow, turns the edge of the jet inward by $1.3^\circ$ and makes up the difference.
 
-**Design exit state.** $T_e = 500/1.9655 = 254.4\ \text{K}$, and $V_e = 2.1972 \sqrt{1.4 \times 287 \times 254.4} = 702.5\ \text{m/s}$. The kinetic energy $V_e^2/2 = 246.7\ \text{kJ/kg}$ equals $c_p(T_0 - T_e)$, as the energy equation requires.
+*Thrust.* The force on the nozzle and its tank is the momentum leaving per second plus the pressure left over at the exit:
 
-**Discharge to sea level.** At $p_b = 101.325\ \text{kPa}$ we have $p_{b3} < p_b < p_{b2}$, so the nozzle runs slightly **over-expanded** with $p_b/p_e = 1.079$. The internal flow is unchanged. A weak oblique shock at the exit lip ($M_{n1} = 1.033$, wave angle $\beta = 28.0^\circ$) turns the jet boundary inward by about $1.3^\circ$ and raises the pressure to $p_b$.
+$$
+F = \dot m V_e + (p_e - p_b)A_e = 1270 - 15 = 1255\ \text{N}
+$$
 
-**Shock position at $p_b = 800\ \text{kPa}$.** Now $p_{b2} < p_b < p_{b1}$, so a normal shock stands inside the diverging section and the exit is subsonic with $p_e = p_b$. Since $p_{01} A_t = p_{02} A_2^*$ and $A_e/A_t = 2$,
+Cut off the diverging part and the same mass leaves at $409.2\ \text{m/s}$ and $528.3\ \text{kPa}$, with a thrust of $740 + 427 = 1167\ \text{N}$. The bell adds 7.6%. At this modest pressure ratio that is all it can do. In a vacuum with a large bell the gain is much greater.
+
+*With a back pressure of $`800\ \text{kPa}`$*, where does the shock stand? It lowers the total pressure from $p_{01}$ to an unknown $p_{02}$. Mass conservation helps. The flow is sonic in the throat, and behind the shock it could be made sonic again in some area $`A_2^*`$. Both would carry the same mass at the same $T_0$, so $`p_{01}A_t = p_{02}A_2^*`$. Therefore
 
 $$
 \frac{p_e}{p_{02}} \frac{A_e}{A_2^*} = \frac{p_b}{p_{01}} \frac{A_e}{A_t} = 0.8 \times
 2 = 1.6
 $$
 
-The left side depends only on $M_e$. Solving on the subsonic branch gives $M_e = 0.3572$, so $`p_{02} = p_e (p_0/p)_{M_e} = 873.7\ \text{kPa}`$ and $`p_{02}/p_{01} = 0.8737`$. From the normal-shock relations, this total-pressure ratio corresponds to $M_1 = 1.656$. The isentropic relation then puts the shock at $A/A_t = (A/A^*)_{M_1} = 1.297$, and just behind it $M_2 = 0.652$.
+The left side depends only on $M_e$, and solving gives $M_e = 0.357$. At this Mach number $p_e/p_{02} = 0.9156$, so $p_{02} = 873.7\ \text{kPa}$. A shock that leaves $`87.4\%`$ of the total pressure stands at $M_1 = 1.656$ (from the shock relations), and this Mach number occurs where $A/A_t = 1.297$. The orange curve in the figure jumps there.
 
-## Summary
+## Where the Model Ends
 
-- Stagnation-to-static ratios depend only on $M$. In isentropic flow the stagnation values are the same throughout the duct.
-- $`dA/A = (M^2 - 1)\, dV/V`$: subsonic flow accelerates in converging ducts and supersonic flow in diverging ducts, and $M = 1$ can occur only at a throat.
-- $A/A^*$ has a subsonic and a supersonic root. The back pressure selects the root and decides whether and where shocks appear.
-- A sonic throat chokes the flow at $`\dot m = 0.04042\, p_0 A^*/\sqrt{T_0}`$ for air.
-- Over-expanded nozzles end in oblique shocks and under-expanded nozzles in expansion fans. Only at the design back pressure does the jet leave parallel and at ambient pressure.
+Real walls carry a [boundary layer](../viscous_flow/boundary_layers.md), which takes up part of the area. Nozzle makers express this as a *discharge coefficient*, the true mass flow divided by the ideal one. It is about $0.98$ to $0.99$ for a smooth contoured nozzle, and closer to $0.6$ for a sharp-edged hole, where the jet contracts behind the edge.
+
+The boundary layer matters most when a shock stands inside. The sudden pressure rise lifts it off the wall, and the clean normal shock of the model becomes a branched pattern with separated flow behind it. Strongly over-expanded nozzles separate in the same way, sometimes on one side first. This is one reason why engines with bells designed for vacuum are not normally run at sea level.
+
+Finally, the model assumes a constant $\gamma$ and gas that stays gas. In a hypersonic wind tunnel the air may get cold enough to condense. Expanding from $300\ \text{K}$ to $M = 5$ would cool it to $50\ \text{K}$, which is why such tunnels heat their air first.
 
 ## Related Scripts
 
-- [nozzle_flow](../../../scripts/plots/nozzle_flow/): plots a converging–diverging nozzle at its design condition with streamlines coloured by Mach number. The Mach number comes from inverting the area–Mach relation above on the subsonic branch upstream of the throat and the supersonic branch downstream, so the flow is sonic at the throat and keeps accelerating in the diverging section. Off-design operation with shocks is not modelled.
+- [nozzle_flow](../../../scripts/plots/nozzle_flow/): computes the figures and the worked example of this note, including the position of the normal shock for a given back pressure.
 
 ## Exercises
 
-**Exercise 1.** An aircraft flies at $M = 0.8$ at 11 km altitude, where $T = 216.65\ \text{K}$ and $p = 22.632\ \text{kPa}$. Find the stagnation temperature and pressure at the nose.
+**Exercise 1.** Air at $500\ \text{kPa}$ and $300\ \text{K}$ in a large tank escapes through a well-rounded hole of $2\ \text{cm}$ diameter. Find the exit Mach number and the mass flow for a back pressure of (a) $300\ \text{kPa}$ and (b) $200\ \text{kPa}$.
 
 <details>
 <summary>Answer</summary>
 
-$T_0/T = 1 + 0.2(0.8)^2 = 1.128$, so $T_0 = 244.4\ \text{K}$.
+(a) $p_b/p_0 = 0.6$ is above $0.528$, so $p_e = p_b$ and $`M_e = \sqrt{5(0.6^{-0.2857} - 1)} = 0.886`$. Then $T_e = 259.3\ \text{K}$, $V_e = 286.1\ \text{m/s}$, $\rho_e = 4.032\ \text{kg/m}^3$, and with $A = 3.142\times10^{-4}\ \text{m}^2$, $\dot m = 0.362\ \text{kg/s}$.
 
-$p_0/p = 1.128^{3.5} = 1.5243$, so $p_0 = 34.50\ \text{kPa}$.
+(b) $0.4$ is below $0.528$: choked, $M_e = 1$, and $`\dot m = 0.04042 \times 5\times10^5 \times 3.142\times10^{-4}/\sqrt{300} = 0.367\ \text{kg/s}`$. Another $100\ \text{kPa}$ of pressure difference has added 1.2%.
 
 </details>
 
-**Exercise 2.** Find both Mach numbers at which $A/A^* = 3$.
+**Exercise 2.** A rocket nozzle has $A_e/A_t = 4$. Treat the gas as air. (a) Find the design Mach number and $p_e/p_0$. (b) Which chamber pressure gives a perfectly expanded jet at sea level? (c) For which $p_b/p_0$ does a normal shock stand inside?
 
 <details>
 <summary>Answer</summary>
 
-Solving the area–Mach relation on each branch gives $M = 0.1974$ (subsonic) and $M = 2.637$ (supersonic). Substituting either value back into the formula returns $A/A^* = 3.000$.
+(a) $M_e = 2.940$ and $p_e/p_0 = 0.0298$. (b) $101.3/0.02979 = 3.40\ \text{MPa}$. (c) The subsonic root is $M = 0.147$ with $p/p_0 = 0.985$. A normal shock at $M = 2.940$ multiplies the pressure by $9.92$, which gives $0.295$. A shock stands inside for $0.295 < p_b/p_0 < 0.985$.
 
 </details>
 
-**Exercise 3.** Air in a large tank at $p_0 = 500\ \text{kPa}$ and $T_0 = 300\ \text{K}$ discharges through a converging–diverging nozzle with a throat diameter of 2 cm. What is the maximum mass flow rate, and what condition must the back pressure satisfy to reach it?
+**Exercise 3.** The tank of Exercise 1 has a volume of $1\ \text{m}^3$. Estimate how long it takes to lose half its pressure through the hole into the atmosphere, assuming that the air in the tank stays at $300\ \text{K}$.
 
 <details>
 <summary>Answer</summary>
 
-$A^* = \pi (0.01)^2 = 3.1416 \times 10^{-4}\ \text{m}^2$.
+The hole stays choked throughout, since $101/250 = 0.41 < 0.528$. The mass in the tank is $m = p_0 \mathcal{V}/(RT_0)$ and the outflow is $`0.04042\,p_0 A/\sqrt{T_0}`$, both proportional to $p_0$. The pressure therefore decays exponentially with the time constant
 
-$`\dot m_{max} = 0.04042 \times 500\,000 \times 3.1416 \times 10^{-4}/\sqrt{300} = 0.3666\ \text{kg/s}`$.
+```math
+\tau = \frac{\mathcal{V}}{0.04042\,R\sqrt{T_0}\,A}
+= \frac{1}{0.04042 \times 287 \times 17.32 \times 3.142\times10^{-4}} = 15.8\ \text{s}
+```
 
-The throat must be sonic, which needs the back pressure to be at or below the first critical pressure $p_{b1}$ of the nozzle. $p_{b1}$ depends on the exit-to-throat area ratio and is always higher than $p^* = 264.1\ \text{kPa}$.
+and halves in $\tau\ln 2 = 11\ \text{s}$. In reality the remaining air cools as it expands, which changes the result somewhat.
 
 </details>
 
-**Exercise 4.** The same tank ($p_0 = 500\ \text{kPa}$, $T_0 = 300\ \text{K}$) discharges through a *converging* nozzle with a 2 cm exit diameter. Find the exit Mach number and mass flow for (a) $p_b = 300\ \text{kPa}$ and (b) $p_b = 200\ \text{kPa}$.
+**Exercise 4.** Show from $`dA/A = (M^2 - 1)\,dV/V`$ that a smooth throat with $A \approx A_t(1 + cx^2)$ lets the Mach number pass through one with a finite slope, although $dA = 0$ there. Find $dM/dx$ at the throat.
 
 <details>
 <summary>Answer</summary>
 
-(a) $p_b/p_0 = 0.6 > 0.5283$, so the nozzle is not choked and $p_e = p_b$. From $p_0/p_e = 1.6667$: $M_e = \sqrt{5[(1.6667)^{0.2857} - 1]} = 0.886$. Then $T_e = 300/(1 + 0.2 \times 0.886^2) = 259.3\ \text{K}$, $V_e = 286.1\ \text{m/s}$, $`\rho_e = 300\,000/(287 \times 259.3) = 4.032\ \text{kg/m}^3`$, and $\dot m = \rho_e V_e A_e = 0.3624\ \text{kg/s}$.
-
-(b) $p_b/p_0 = 0.4 < 0.5283$, so the nozzle is choked: $M_e = 1$, $p_e = 264.1\ \text{kPa} > p_b$, and $\dot m = 0.3666\ \text{kg/s}$. This is only 1.2% more than in case (a), even though the back pressure is 100 kPa lower.
-
-</details>
-
-**Exercise 5.** A rocket nozzle has $A_e/A_t = 4$. (a) Find the design exit Mach number and $p_e/p_0$. (b) What chamber pressure makes it perfectly expanded at sea level ($101.325\ \text{kPa}$)? (c) Over what range of $p_b/p_0$ does a normal shock stand inside the diverging section?
-
-<details>
-<summary>Answer</summary>
-
-(a) The supersonic root of $A/A^* = 4$ is $M_e = 2.940$, with $p_e/p_0 = 1/(1 + 0.2 \times 2.940^2)^{3.5} = 0.02979$.
-
-(b) $p_0 = 101.325/0.02979 = 3402\ \text{kPa} \approx 3.40\ \text{MPa}$.
-
-(c) The subsonic root is $M = 0.1465$, so $p_{b1}/p_0 = 0.9851$. A normal shock at $M_1 = 2.940$ has $p_2/p_1 = 9.918$, so $p_{b2}/p_0 = 9.918 \times 0.02979 = 0.2954$. A shock stands inside the nozzle for $0.2954 < p_b/p_0 < 0.9851$.
+Near $M = 1$ the area–Mach relation is itself a parabola. With $V$ and $M$ related by $`dV/V = dM/[M(1 + \frac{\gamma - 1}{2}M^2)]`$, set $M = 1 + \epsilon$: $M^2 - 1 \approx 2\epsilon$ and $`dV/V \approx \frac{2}{\gamma + 1}\,d\epsilon`$, so $`A/A^* \approx 1 + \frac{2}{\gamma + 1}\epsilon^2`$. Setting this equal to $1 + cx^2$ gives $`\epsilon = \pm x\sqrt{(\gamma + 1)c/2}`$. The slope is $\sqrt{1.2c}$ for air. The plus sign is the accelerating flow, and the minus sign a supersonic stream slowed to subsonic speed. In the nozzle of the figures $c = 1$ and the slope is $1.095$.
 
 </details>
 

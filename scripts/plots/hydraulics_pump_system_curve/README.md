@@ -1,6 +1,6 @@
 # Pump and System Curves
 
-This script plots the head–flow curves of a centrifugal pump at four speeds from the affinity laws, the curve of the pipe system it feeds, and the operating points where they meet. Lines of constant pump efficiency are drawn over the curves. A second panel compares the shaft power needed to reduce the flow by throttling a valve with that of slowing the pump, and a third compares the net positive suction head available with the NPSH the pump requires, for water at 20 °C and at 80 °C.
+This script plots the head–flow curves of a centrifugal pump at four speeds from the affinity laws, the curve of the pipe system it feeds, and the operating points where they meet. It compares throttling with speed control, checks the suction head for cold and hot water, and draws an impeller with its velocity triangle. A second group of figures covers fluid power: a hydraulic press, the stiffness of oil and air, a throttled cylinder and an accumulator.
 
 ## Overview
 
@@ -10,6 +10,8 @@ This script plots the head–flow curves of a centrifugal pump at four speeds fr
 - Finds the operating point at each speed analytically and prints flow, head, efficiency and shaft power.
 - Reduces the flow from 100% to 50% of the design value either by throttling at 1450 rpm or by lowering the speed, and plots the shaft power of both.
 - Evaluates NPSH available for a 3 m suction lift with suction losses $`1600\,Q^2`$ m, and NPSH required $`1.5 + 2400\,Q^2`$ m at 1450 rpm.
+- Computes the outlet velocity triangle and the Euler head of an impeller of 300 mm that suits the pump.
+- Computes the force and compression of trapped oil and air, the speed of a cylinder behind an orifice, and the oil an accumulator delivers slowly and quickly.
 
 ## Mathematical Background
 
@@ -58,18 +60,21 @@ where $p_v$ is the vapour pressure and $h_{f,s}$ the suction-line loss. The pump
 - `efficiency_map(q, h)` finds the speed that puts the pump at $(Q, H)$ and returns the efficiency there, for the contour lines.
 - `flow_reduction(k_sys, fractions)` compares throttling with speed control.
 - `npsh_available(q, rho, p_vapour)` and `npsh_required(q, rpm)` evaluate the suction check; `WATER` holds density and vapour pressure at 20 °C and 80 °C.
+- `euler_head(q, rpm)` returns the velocities at the rim and the ideal head.
+- `orifice_flow`, `throttled_speed`, `fluid_spring`, `air_spring_force` and `accumulator_oil` are the fluid power formulas.
+- One `plot_` or `make_` function draws each figure.
 
 ## Usage
 
 ```bash
-python main.py                          # print the operating points and show the figure
-python main.py --no-show --output .     # save hydraulics_pump_system_curve.png in the current directory
+python main.py                          # print the operating points and show the figures
+python main.py --no-show --output .     # save the figures in the current directory
 ```
 
 | Flag | Meaning |
 | --- | --- |
 | `--no-show` | Do not open a plot window |
-| `--output DIR` | Create `DIR` and save the figure as a PNG |
+| `--output DIR` | Create `DIR` and save the figures as PNG files |
 
 ## Output
 
@@ -84,9 +89,27 @@ The system curve is $`H = 15 + 23\,962\,Q^2`$. The operating points are:
 
 Delivering 70% of the design flow (17.51 L/s) takes 8.48 kW by throttling and 5.03 kW by running the pump at 1197 rpm. At the design flow $\mathrm{NPSH}_a$ is 6.11 m with water at 20 °C and 1.66 m at 80 °C, against $\mathrm{NPSH}_r = 3.00$ m: the same installation that is safe with cold water cavitates with hot water.
 
-![Pump curves, system curve and NPSH](hydraulics_pump_system_curve.png)
+The impeller gives a rim speed of 22.8 m/s and an Euler head of 44.1 m at 25 L/s. A 200 mm column of oil on a 50 mm bore has a stiffness of $1.47 \times 10^7$ N/m, a column of air at 0.6 MPa $8.2 \times 10^3$ N/m.
 
-In panel (a) the operating points move down the system curve as the speed falls, and the efficiency contours show the pump leaving its best-efficiency region at the lowest speed because the static head dominates there. Panel (b) shows that throttling saves little power, since the pump keeps working against its full head, whereas speed control follows the system curve. In panel (c) the cold-water margin shrinks with flow and vanishes at about 37 L/s; with hot water there is no margin above about 17 L/s.
+![Pump curves with the system curve, and shaft power for a reduced flow](hydraulics_pump_system_curve.png)
+
+The operating points move down the pipe curve. Because of the static lift, the saving is smaller than the cube law promises.
+
+![Available and required suction head](pump_npsh.png)
+
+With hot water the pump cavitates above about 17 L/s.
+
+![Impeller and outlet velocity triangle](impeller_triangle.png)
+
+The blades lean back, so the water leaves more slowly than the rim moves.
+
+![Hydraulic press to scale](hydraulic_press.png)
+
+![Compression of oil and air, and speed of a throttled cylinder](oil_and_air.png)
+
+![Pressure against delivered oil of an accumulator](accumulator.png)
+
+A quick discharge delivers 2.9 L instead of 4.5 L, because the gas cools.
 
 ## Related Notes
 

@@ -1,74 +1,78 @@
 # Grid Convergence Comparison
 
-This script illustrates grid convergence by plotting the model numerical solutions $u_N(x) = e^{-x(1 + x/N)}$ for $N = 4, 8, 16$ against the exact solution $u(x) = e^{-x}$ on $[0, 1]$. It also prints the maximum error for each $N$, which roughly halves each time $N$ doubles, as expected for a first-order method.
+This script solves the laminar flow through a square duct on successively finer grids and compares velocity and flow rate with the exact series solution. It shows second-order convergence, and what happens to it when the iterative solver is stopped too early.
 
 ## Overview
 
-- Plots the exact solution $u(x) = e^{-x}$ as a solid black curve.
-- Overlays $u_N(x) = e^{-x(1 + x/N)}$ for $N = 4$ (red solid), $N = 8$ (blue dashed) and $N = 16$ (magenta dotted).
-- Marks each $u_N$ at $x = 0, 0.25, 0.5, 0.75, 1$. These are the same five locations for every $N$.
-- Prints $\max_x |u(x) - u_N(x)|$ on the 100-point plotting grid for each $N$, with the ratio to the previous $N$.
-
-$u_N$ is a closed-form model of a first-order discretisation error, not the output of an actual finite-difference or finite-volume solver.
+- Solves $\nabla^2w = -1$ with $w = 0$ on the walls of a unit square, the dimensionless velocity of fully developed duct flow, on $N\times N$ intervals for $N = 2$ to $128$.
+- Compares the centre velocity and the flow rate with the series solution (centre $0.0736714$, flow rate $0.0351443$).
+- Repeats the study with a Gauss–Seidel solver that stops when the largest change per sweep falls below $10^{-3}$, $10^{-4}$ or $10^{-5}$ of the largest velocity.
+- Draws the velocity field on three grids, the profile through the centre and the errors.
 
 ## Mathematical Background
 
-### Exact Solution
+With velocities in units of $Ga^2/\mu$ (pressure gradient $G$, side $a$, viscosity $\mu$) and lengths in units of $a$, each interior point satisfies
 
 $$
-u(x) = e^{-x}
+4w_P - w_N - w_S - w_E - w_W = h^2
 $$
 
-### Model Numerical Solution
+The truncation error is of order $h^2$, so halving $h$ should reduce the error to a quarter. The exact solution is the parabola of a plane channel minus the effect of the side walls:
 
 ```math
-u_N(x) = e^{-x\left(1 + x/N\right)} = e^{-x}\, e^{-x^2/N}
+w = \frac{y(1 - y)}{2} - \frac{4}{\pi^3}\sum_{n\ \mathrm{odd}}\frac{1}{n^3}\,\frac{\cosh n\pi(x - \frac12)}{\cosh\frac{n\pi}{2}}\,\sin n\pi y
 ```
 
-The exponent differs from the exact one by $x^2/N$, so
-
-$$
-\lim_{N \to \infty} u_N(x) = u(x)
-$$
-
-### Error
-
-$$
-\varepsilon_N(x) = u(x) - u_N(x) = e^{-x}\left(1 - e^{-x^2/N}\right) \approx
-\frac{x^2 e^{-x}}{N} \quad \text{for large } N
-$$
-
-so the error is $O(1/N)$ and doubling $N$ roughly halves it. On $[0, 1]$ the maximum error is at $x = 1$.
+An iteration whose changes shrink by the factor $\rho$ per sweep has an error of $\rho/(1 - \rho)$ times the last change. Since $1 - \rho$ is proportional to $h^2$, a fixed stopping tolerance leaves an error that grows as the grid is refined.
 
 ## Implementation
 
-- `exact_solution(x)` and `numerical_solution(N, x)` evaluate $u$ and $u_N$.
-- `max_errors(n_values, x)` returns the maximum absolute error for each $N$.
-- `plot_comparison(x_fine, n_values)` draws the curves and markers.
-- `N_VALUES`, `N_FINE`, `X_DISCRETE`, `LINE_STYLES` and `MARKER_COLORS` set the resolutions, the plotting grid, the marker locations and the styles.
+- `exact_velocity(x, y)` and `exact_flow_rate()` evaluate the series.
+- `solve_duct(n)` solves the linear system directly; `solve_duct_iteratively(n, tolerance)` uses Gauss–Seidel sweeps.
+- `flow_rate(w)` integrates the velocity over the section.
+- `refinement_study()` and `loose_study()` return the errors on all grids.
+- Constants: `N_VALUES`, `N_FIELDS`, `N_STUDY`, `N_LOOSE`, `TOLERANCES`, `SERIES_TERMS`.
 
 ## Usage
 
 ```bash
-python main.py                          # print the errors and show the figure
-python main.py --no-show --output .     # save the figure as a PNG in the current directory
+python main.py                          # print the results and show the figures
+python main.py --no-show --output .     # save the figures without opening a window
 ```
+
+| Flag | Meaning |
+| --- | --- |
+| `--no-show` | Do not open a plot window |
+| `--output DIR` | Create `DIR` and save the figures as PNGs |
 
 ## Output
 
-The script prints:
+| $N$ | Centre velocity | Flow rate | Order (flow rate) |
+| --: | --: | --: | --: |
+| 2 | −15.164% | −55.540% |  |
+| 4 | −4.559% | −18.028% | 1.62 |
+| 8 | −1.206% | −4.898% | 1.88 |
+| 16 | −0.306% | −1.256% | 1.96 |
+| 32 | −0.077% | −0.317% | 1.99 |
+| 64 | −0.019% | −0.079% | 2.00 |
+| 128 | −0.005% | −0.020% | 2.00 |
 
-```
-N =  4: max |u - u_N| = 0.08137
-N =  8: max |u - u_N| = 0.04323  (ratio to previous N: 1.88)
-N = 16: max |u - u_N| = 0.02229  (ratio to previous N: 1.94)
-```
+![Velocity in the duct on three grids](duct_flow_grids.png)
 
-![Graph comparing grid convergence](https://github.com/djeada/Computational-Fluid-Dynamics-CFD-Resources/assets/37275728/c86df1dd-ad03-4d61-908a-79c646821cab)
+The coarsest grid has nine unknowns and already shows the round contours in the core.
 
-All curves start at $u = 1$ and lie below the exact solution. The gap is largest at $x = 1$ and shrinks as $N$ increases, and the error ratio approaches 2 as $N$ grows.
+![Profile through the centre, and errors against grid spacing](comparing_grid_convergence.png)
+
+Every grid gives a smooth and plausible profile. Only the comparison on the right shows how far each one is off.
+
+![Error of the flow rate when the iteration is stopped early](loose_tolerance.png)
+
+With a tolerance of $10^{-3}$ the error falls to 3.3% at $N = 16$ and then *grows* to 55% at $N = 128$.
 
 ## Related Notes
 
-- [CFD Process (Grid Convergence section)](../../../notes/numerical/cfd/cfd_process.md)
-- [Finite Difference Discretization](../../../notes/numerical/fdm/discretization.md)
+- [Why CFD](../../../notes/numerical/cfd/intro.md)
+- [The Strategy of CFD](../../../notes/numerical/cfd/cfd_process.md)
+- [Iterative Convergence](../../../notes/numerical/cfd/iterative_convergence.md)
+- [Verification and Validation](../../../notes/numerical/cfd/verification_and_validation.md)
+- [Systematic Finite-Difference Discretization](../../../notes/numerical/fdm/discretization.md)

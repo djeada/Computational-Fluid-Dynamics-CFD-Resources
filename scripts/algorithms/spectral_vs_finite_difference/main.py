@@ -6,7 +6,8 @@ Chebyshev collocation recovers exponential convergence for a smooth
 non-periodic function. For |sin x|, whose derivative jumps, every method
 converges at the same slow algebraic rate and the spectral derivative shows
 Gibbs oscillations. The script also checks the 3/2 rule for de-aliasing a
-quadratic product.
+quadratic product, and solves Burgers' equation on a coarse grid with and
+without de-aliasing: without it the energy grows until the run blows up.
 """
 
 import sys
@@ -18,11 +19,13 @@ import numpy as np
 # Allow execution with `python main.py` from any working directory.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from _common import create_parser, finish_figures  # noqa: E402
+from _plotting import C, use_note_style  # noqa: E402
 
 N_SPECTRAL = np.arange(4, 66, 2)  # even grid sizes for the Fourier/Chebyshev study
 N_FD = 2 ** np.arange(2, 14)  # grid sizes for finite differences, 4..8192
 N_GIBBS = 32  # grid size of the Gibbs panel
 N_ALIAS = 16  # grid size of the de-aliasing check
+BURGERS_VISCOSITY = 0.01  # nu in u_t + u u_x = nu u_xx
 CHEB_WAVENUMBER = 4.0  # f(x) = exp(x) sin(4 x) on [-1, 1]
 
 
@@ -207,93 +210,119 @@ def aliasing_check(n=N_ALIAS):
     }
 
 
+def burgers_start(x):
+    return np.sin(x) + 0.5 * np.sin(2 * x + 1)
+
+
+def burgers(n, dealias, t_end=3.0, dt=0.002, nu=BURGERS_VISCOSITY):
+    """Fourier solution of u_t + u u_x = nu u_xx with RK4; returns times and energies.
+
+    The product u u_x is formed on the grid. ``dealias`` keeps only the modes
+    below n / 3 (2/3 rule). The run stops when the energy, the mean of u^2 / 2,
+    exceeds 100.
+    """
+    k = wavenumbers(n)
+    derivative = 1j * k
+    if n % 2 == 0:
+        derivative[n // 2] = 0.0
+    keep = np.abs(k) < n / 3 if dealias else np.ones(n, dtype=bool)
+
+    def rate(u_hat):
+        u = np.fft.ifft(u_hat).real
+        u_x = np.fft.ifft(derivative * u_hat).real
+        return -np.fft.fft(u * u_x) * keep - nu * k**2 * u_hat
+
+    u_hat = np.fft.fft(burgers_start(grid(n))) * keep
+    times, energies = [0.0], [0.5 * np.sum(np.abs(u_hat) ** 2) / n**2]
+    for step in range(1, int(round(t_end / dt)) + 1):
+        k1 = rate(u_hat)
+        k2 = rate(u_hat + 0.5 * dt * k1)
+        k3 = rate(u_hat + 0.5 * dt * k2)
+        k4 = rate(u_hat + dt * k3)
+        u_hat = u_hat + dt / 6.0 * (k1 + 2 * k2 + 2 * k3 + k4)
+        times.append(step * dt)
+        energies.append(0.5 * np.sum(np.abs(u_hat) ** 2) / n**2)
+        if not energies[-1] < 100.0:
+            break
+    return np.array(times), np.array(energies)
+
+
 def slopes(n, err):
     return np.log(err[:-1] / err[1:]) / np.log(n[1:] / n[:-1])
 
 
-def make_figure(smooth_res, kink_res):
-    colors = plt.cm.tab10.colors
-    styles = {
-        "Fourier spectral": ("o-", colors[0]),
-        "central FD, 2nd order": ("s-", colors[1]),
-        "central FD, 4th order": ("^-", colors[2]),
-        "Chebyshev, non-periodic": ("D--", colors[3]),
-    }
-    fig, axes = plt.subplots(2, 2, figsize=(13, 9.5))
-    floor = 1e-16
+STYLES = {
+    "Fourier spectral": ("o-", C.blue, "Fourier"),
+    "central FD, 2nd order": ("s-", C.orange, "differences, order 2"),
+    "central FD, 4th order": ("^-", C.aqua, "differences, order 4"),
+    "Chebyshev, non-periodic": ("D--", C.violet, "Chebyshev, not periodic"),
+}
 
-    for ax, log_x in ((axes[0, 0], True), (axes[0, 1], False)):
-        for name, (n, err) in smooth_res.items():
-            style, color = styles[name]
-            keep = n <= 64 if not log_x else np.ones_like(n, dtype=bool)
-            ax.plot(
-                n[keep],
-                np.maximum(err[keep], floor),
-                style,
-                color=color,
-                markersize=4,
-                label=name,
-            )
-        ax.set_yscale("log")
-        ax.set_ylim(1e-16, 10)
-        ax.set_ylabel("Max error of $f'$ [-]", fontsize=11)
-        ax.grid(True, which="major", linestyle="--", linewidth=0.5, alpha=0.6)
-    ax = axes[0, 0]
-    ax.set_xscale("log", base=2)
-    ax.set_xlabel("Number of grid points $N$ [-]", fontsize=11)
-    ax.set_title(r"(a) $f = e^{\sin x}$: algebraic vs spectral (log-log)", fontsize=12)
-    ax.text(600, 3e-5, "slope $-2$", color=colors[1], fontsize=10)
-    ax.text(300, 1e-10, "slope $-4$", color=colors[2], fontsize=10)
-    ax.legend(fontsize=9, loc="upper right")
-    ax = axes[0, 1]
-    ax.set_xlim(0, 66)
-    ax.set_xlabel("Number of grid points $N$ [-]", fontsize=11)
-    ax.set_title(
-        "(b) Same data, linear $N$: spectral error falls exponentially", fontsize=12
-    )
-    ax.legend(fontsize=9, loc="center right")
 
-    ax = axes[1, 0]
-    for name, (n, err) in kink_res.items():
-        style, color = styles[name]
-        p = slopes(n, err)[-1]
-        ax.loglog(
-            n, err, style, color=color, markersize=4, label=f"{name} (slope {-p:.2f})"
-        )
-    ax.set_xscale("log", base=2)
-    ax.set_xlabel("Number of grid points $N$ [-]", fontsize=11)
-    ax.set_ylabel("RMS error of $f'$ [-]", fontsize=11)
-    ax.set_title(r"(c) $f = |\sin x|$: every method is slow", fontsize=12)
-    ax.grid(True, which="major", linestyle="--", linewidth=0.5, alpha=0.6)
-    ax.legend(fontsize=9, loc="lower left")
+def make_figure(smooth_res):
+    """Convergence for a smooth function and the derivative of a kinked one."""
+    fig, axes = plt.subplots(1, 2, figsize=(13, 5.2), constrained_layout=True)
+    ax = axes[0]
+    for name, (n, err) in smooth_res.items():
+        style, color, label = STYLES[name]
+        ax.loglog(n, err, style, color=color, ms=4, label=label)
+    ax.set(
+        title="Smooth function: the spectral error drops off a cliff",
+        xlabel="number of points $N$", ylabel="largest error of the derivative",
+        ylim=(1e-16, 1e2),
+    )  # fmt: skip
+    ax.legend(loc="upper right")
 
-    ax = axes[1, 1]
-    x_fine = np.linspace(0, 2 * np.pi, 1000)
-    ax.plot(x_fine, kink_derivative(x_fine), "k-", linewidth=2, label="exact $f'$")
+    ax = axes[1]
+    x_fine = np.linspace(0, 2 * np.pi, 1001)[1:-1]
+    exact = kink_derivative(x_fine)
+    exact[500 - 1] = np.nan  # break the line at the jump
+    ax.plot(x_fine, exact, color=C.blue, lw=3, label="exact")
     x = grid(N_GIBBS)
-    ax.plot(
-        x,
-        fourier_derivative(kink(x)),
-        "o-",
-        color=colors[0],
-        markersize=4,
-        label=f"Fourier spectral, N = {N_GIBBS}",
-    )
-    ax.plot(
-        x,
-        fd_derivative(kink(x), 2),
-        "s--",
-        color=colors[1],
-        markersize=4,
-        label=f"central FD 2nd order, N = {N_GIBBS}",
-    )
-    ax.set_xlim(0, 2 * np.pi)
-    ax.set_xlabel("$x$ [-]", fontsize=11)
-    ax.set_ylabel(r"$d|\sin x|/dx$ [-]", fontsize=11)
-    ax.set_title("(d) Gibbs oscillations at the jumps of $f'$", fontsize=12)
-    ax.grid(True, linestyle="--", linewidth=0.5, alpha=0.6)
-    ax.legend(fontsize=9, loc="lower left")
-    fig.tight_layout()
+    for name, style, color, label in (
+        ("central FD, 2nd order", "s", C.orange, "differences, order 2"),
+        ("Fourier spectral", "o-", C.red, "Fourier"),
+    ):
+        values = methods()[name](kink(x))
+        ax.plot(x, values, style, color=color, ms=4, lw=1.4, label=label)
+    ax.set(
+        title=r"Slope of $|\sin x|$ on 32 points: Fourier rings everywhere",
+        xlabel="$x$", ylabel="derivative", ylim=(-2.1, 1.6),
+    )  # fmt: skip
+    ax.legend(loc="lower left")
+    return fig
+
+
+def make_aliasing_figure(n=N_ALIAS):
+    """A product seen by a coarse grid, and what aliasing does to Burgers' equation."""
+    fig, axes = plt.subplots(1, 2, figsize=(13, 5), constrained_layout=True)
+    ax = axes[0]
+    x_fine = np.linspace(0, 2 * np.pi, 1000)
+    x = grid(n)
+    ax.plot(x_fine, np.cos(5 * x_fine) * np.cos(6 * x_fine), color=C.blue,
+            label=r"$\cos5x\,\cos6x$")  # fmt: skip
+    ax.plot(x_fine, 0.5 * (np.cos(x_fine) + np.cos(5 * x_fine)), color=C.red, ls="--",
+            label=r"$(\cos x + \cos5x)/2$")  # fmt: skip
+    ax.plot(x, np.cos(5 * x) * np.cos(6 * x), "o", color=C.ink, label=f"{n} points")
+    ax.set(
+        title="Two different functions, the same samples",
+        xlabel="$x$", ylabel="product", ylim=(-1.1, 1.7),
+    )  # fmt: skip
+    ax.legend(ncols=3, loc="upper center")
+
+    ax = axes[1]
+    for points, dealias, color, label in (
+        (512, True, C.blue, "512 points"),
+        (64, True, C.orange, "64 points, 2/3 rule"),
+        (64, False, C.red, "64 points, aliased"),
+    ):
+        t, energy = burgers(points, dealias)
+        ax.plot(t, energy, color=color, label=label)
+    ax.set(
+        title="Burgers' equation: aliasing creates energy",
+        xlabel="time $t$", ylabel=r"energy, mean of $u^2/2$", ylim=(0, 0.6),
+    )  # fmt: skip
+    ax.legend(loc="lower left")
     return fig
 
 
@@ -331,9 +360,19 @@ def main(argv=None):
             f"cos5x*cos6x on N={N_ALIAS}, {label}: |c_1| = {a1:.3f}, |c_5| = {a5:.3f}"
         )
 
-    fig = make_figure(smooth_res, kink_res)
+    for n, dealias in ((512, True), (64, True), (64, False)):
+        t, energy = burgers(n, dealias)
+        print(
+            f"Burgers, N = {n}, 2/3 rule {dealias}: energy {energy[0]:.4f} at the start, "
+            f"{energy[-1]:.4g} at t = {t[-1]:.3f}"
+        )
+
+    use_note_style()
     finish_figures(
-        {"spectral_vs_finite_difference.png": fig},
+        {
+            "spectral_vs_finite_difference.png": make_figure(smooth_res),
+            "spectral_aliasing.png": make_aliasing_figure(),
+        },
         output=args.output,
         show=not args.no_show,
     )

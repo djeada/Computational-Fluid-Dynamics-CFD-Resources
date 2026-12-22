@@ -1,309 +1,229 @@
 # Force Systems and Resultants
 
-A structure or machine is usually loaded by many forces at once: self-weight, wheel loads, cable tensions, wind pressure, contact forces. For the external behaviour of a rigid body (its equilibrium or its overall motion) only two things about such a system matter, its resultant force and its resultant moment about some point. This note classifies force systems, shows how each reduces to the simplest equivalent system (a single force, a force and a couple, or a wrench), and replaces distributed loads, including fluid pressure computed by CFD, by their resultants. Moments are developed in [Moments and Couples](./moments_couples.md) and the equilibrium of bodies in [Rigid Body Equilibrium](../statics/rigid_body_equilibrium.md).
+A concrete slab, 4 m by 3 m, carries four columns that press down with 20, 30, 10 and 40 kN at its corners. The soil underneath does not see four columns. It sees a hundred kilonewtons, acting somewhere. Where? And does it matter that the point is not in the middle?
 
-## Problem Statement
+Bodies are seldom loaded by one force, but a rigid body is easy to please: its balance and its motion depend only on the total force and the total moment. Any crowd of loads, however large, can therefore be replaced by something very simple, and every flow solver does exactly this when it boils the pressures on a million small faces down to a drag, a lift and a pitching moment. This note shows how the reduction works, where the result acts, and what it can no longer tell.
 
-Given a set of forces $\mathbf{F}_i$ with points of application $\mathbf{r}_i$, couples $\mathbf{C}_j$, and distributed loads of known intensity (per unit length, area or volume) acting on a rigid body, find:
+## The Slab: Parallel Forces
 
-1. the resultant force $\mathbf{R}$ and the resultant moment $\mathbf{M}_O^R$ about a chosen point $O$;
-2. the simplest system equivalent to the given one: a single force on a definite line of action, a single couple, or a wrench (a force and a couple parallel to it);
-3. for a distributed load, the magnitude and line of action of its resultant.
-
-The governing relations are
-
-```math
-\mathbf{R} = \sum_i \mathbf{F}_i + \int \mathbf{f}\, dV,
-\qquad \mathbf{M}_O^R = \sum_i \mathbf{r}_i \times \mathbf{F}_i + \sum_j \mathbf{C}_j +
-\int \mathbf{r} \times \mathbf{f}\, dV
-```
-
-where $\mathbf{f}$ is a load per unit volume (or per unit length or area, with $dV$ replaced by $dx$ or $dA$). Two systems are equivalent for a rigid body when they have the same $\mathbf{R}$ and the same $\mathbf{M}_O^R$ about one point; they then have the same moment about every point. Equivalent systems produce the same reactions and the same motion of a rigid body, but not the same internal forces or deformations.
-
-## Forces
-
-A force is the action of one body on another. It is a vector, measured in newtons, with a point of application, or for a rigid body a line of action along which it may be slid. Forces on a body divide into external forces, applied by other bodies, and internal forces between parts of the same body, which cancel in pairs by Newton's third law and do not appear in the resultant.
-
-| Kind | Acts | Examples | Direction |
-| --- | --- | --- | --- |
-| Contact, normal | On a surface | Support reaction, smooth contact, bearing pressure | Normal to the contact surface |
-| Contact, tangential | On a surface | Friction, viscous wall shear | In the contact plane; friction opposes slip |
-| Tension in a cable or rope | Along the cable | Hoist, guy wire | Away from the body, along the cable |
-| Body force | Throughout the volume | Weight $m\mathbf{g}$, inertial forces in an accelerating frame | Gravity downward, $g = 9.81$ m/s² |
-| Distributed surface force | Over an area | Hydrostatic and aerodynamic pressure, snow, wind | Pressure normal to the surface, pushing inward |
-
-## Classification of Force Systems
-
-| System | Definition | Independent resultant components | Simplest equivalent |
-| --- | --- | --- | --- |
-| Concurrent | All lines of action pass through one point | 3 in 3D ($R_x, R_y, R_z$); 2 in a plane | A single force through the common point |
-| Coplanar | All forces lie in one plane | 3 ($R_x, R_y, M_z$) | A single force, or a couple if $\mathbf{R} = \mathbf{0}$ |
-| Parallel | All forces parallel to one direction | 3 ($R_z, M_x, M_y$) for forces along $z$ | A single force, or a couple if $\mathbf{R} = \mathbf{0}$ |
-| General | Arbitrary forces in space | 6 ($R_x, R_y, R_z, M_x, M_y, M_z$) | A wrench |
-
-The number of independent components equals the number of independent equilibrium equations for that system, which fixes how many unknowns a body loaded that way can have and still be statically determinate.
-
-## Concurrent Forces
-
-When all forces pass through one point, their moments about that point vanish and the system is equivalent to the single force
+Measure $x$ along the long side and $y$ along the short one, from the corner with 20 kN. The 30 kN column stands at $(4, 0)$ m, the 10 kN one at $(4, 3)$ m and the 40 kN one at $(0, 3)$ m. The replacement force must have the same total,
 
 $$
-\mathbf{R} = \sum_i \mathbf{F}_i = \left(\sum F_{ix}\right)\mathbf{i} +
-\left(\sum F_{iy}\right)\mathbf{j} + \left(\sum F_{iz}\right)\mathbf{k}
+R = 20 + 30 + 10 + 40 = 100\ \text{kN}
 $$
 
-acting through the common point, with magnitude $R = \sqrt{R_x^2 + R_y^2 + R_z^2}$ and direction cosines $R_x/R$, $R_y/R$, $R_z/R$. Graphically this is the head-to-tail polygon of the forces, closed by $\mathbf{R}$. A particle, or a pin joint of a truss, is in equilibrium when this polygon closes on itself, $\mathbf{R} = \mathbf{0}$; that case is treated in [Particle Equilibrium](../statics/particle_equilibrium.md).
+and the same moment about each edge. Let it act at $(\bar{x}, \bar{y})$. Equal moments mean $R\bar{x} = \sum F_i x_i$ and $R\bar{y} = \sum F_i y_i$, so
 
-### Example: Two Cables on a Hook
+$$
+\bar{x} = \frac{\sum F_i x_i}{\sum F_i} = \frac{30(4) + 10(4)}{100} = 1.6\ \text{m},
+\qquad
+\bar{y} = \frac{\sum F_i y_i}{\sum F_i} = \frac{10(3) + 40(3)}{100} = 1.5\ \text{m}
+$$
 
-Two cables pull on a hook at $A$. The first carries 500 N along $(4, 6, -3)$, the second 400 N along $(-2, 3, -6)$. The unit vectors are $(4, 6, -3)/\sqrt{61}$ and $(-2, 3, -6)/7$, so
+This is a weighted average of positions, the same one that gives the [centre of mass](../statics/center_of_mass.md). The resultant sits 0.4 m to the left of the centre of the slab.
+
+![A slab with four column loads and their resultant, and the soil pressure along the slab with the load off centre](../../../scripts/plots/fundamentals_force_resultant/slab_resultant.png)
+
+Is 0.4 m a lot? Move the force to the centre of the slab. As [Moments and Couples](./moments_couples.md) showed, that costs a couple, here $100 \times 0.4 = 40$ kN·m. If the slab is stiff and the soil gives in proportion to the pressure, the pressure varies along the slab in a straight line. The mean is $100/12 = 8.33$ kPa, and the couple adds and removes
 
 ```math
-\mathbf{T}_1 = (256.1, 384.1, -192.1) \text{ N}, \qquad \mathbf{T}_2 = (-114.3, 171.4, -342.9) \text{ N}
+\frac{M}{BL^2/6} = \frac{40}{3 \times 4^2/6} = 5\ \text{kPa}
 ```
 
-and $\mathbf{R} = (141.8, 555.5, -534.9)$ N with $R = 784$ N. The direction angles are $79.6^\circ$, $44.9^\circ$ and $133.0^\circ$. The resultant is less than the sum of the magnitudes, 900 N, because the cables are not aligned.
+at the two ends, where $L = 4$ m is the length along which the load is off centre and $B = 3$ m the other one. So one end presses with 13.3 kPa and the other with 3.3 kPa. A designer who added up the loads and divided by the area would miss 60% at the left end, and the slab would settle askew.
 
-## Equivalent Force–Couple Systems
+The blue strip in the figure is the **middle third**. While the resultant stays in it, the whole base is pressed. Beyond it, at an eccentricity above $L/6 = 0.67$ m, the formula would ask the soil to pull at the far end. Soil cannot, so the slab lifts there, and the formula no longer holds.
 
-A force $\mathbf{F}$ acting at $A$ can be moved to any other point $O$ if a couple equal to its moment about $O$, $\mathbf{r}_{OA}\times\mathbf{F}$, is added. Applying this to every force of a system gives the force–couple system at $O$:
+## Any Loads in a Plane
+
+Now let the forces point in different directions. The plate below, 4 m by 2 m, carries three forces and a couple.
+
+![A plate with three forces and a couple, the equivalent force and couple at a corner, and the single resultant on its line](../../../scripts/plots/fundamentals_force_resultant/fundamentals_force_resultant.png)
+
+The recipe has two steps. First, move every force to one point $O$, here the lower left corner. Each move adds a couple equal to the moment of the force about $O$. Forces at one point simply add, and so do couples:
 
 $$
 \mathbf{R} = \sum_i \mathbf{F}_i,
-\qquad \mathbf{M}_O^R = \sum_i \mathbf{r}_{OA_i} \times \mathbf{F}_i + \sum_j
-\mathbf{C}_j
+\qquad \mathbf{M}_O = \sum_i \mathbf{r}_i \times \mathbf{F}_i + \sum_j \mathbf{C}_j
 $$
 
-The resultant force is the same for every choice of $O$. The resultant moment depends on $O$ through the transfer rule
+In a plane a table does the work, with $M = xF_y - yF_x$ in the last column:
+
+| Load | acts at (m) | $F_x$ (N) | $F_y$ (N) | moment about $O$ (N·m) |
+| --- | --- | --- | --- | --- |
+| 400 N down | (0.5, 2) | 0 | −400.0 | −200.0 |
+| 300 N, $60^\circ$ below $x$ | (2.5, 2) | 150.0 | −259.8 | −949.5 |
+| 250 N to the left | (4, 0.5) | −250.0 | 0 | 125.0 |
+| couple |  |  |  | 400.0 |
+| Sum |  | −100.0 | −659.8 | −624.5 |
+
+The middle panel shows this state: a force of 667 N at the corner and a clockwise couple of 625 N·m.
+
+Second, get rid of the couple. Slide the force sideways until its own moment about $O$ equals the couple. The distance is
 
 $$
-\mathbf{M}_P^R = \mathbf{M}_O^R + \mathbf{r}_{PO} \times \mathbf{R}
+d = \frac{|M_O|}{R} = \frac{624.5}{667.3} = 0.936\ \text{m}
 $$
 
-so it is the same about every point only when $\mathbf{R} = \mathbf{0}$, in which case the system is a pure couple. Engineers use force–couple systems routinely: the loads transmitted through a bolted joint, the base shear and overturning moment of a building, and the force and moment coefficients that a wind tunnel balance or a CFD solver reports about a chosen moment reference point are all force–couple systems at a point.
+and the line consists of all points with $xR_y - yR_x = M_O$. It crosses the bottom edge at $x = -624.5/(-659.8) = 0.947$ m and the top edge at 1.250 m. The side needs a moment's thought: a downward force has to pass to the right of $O$ to turn clockwise about it, and in the right panel it does.
 
-## Coplanar Systems and the Single Resultant
+This always works in a plane, with one exception. If the forces add up to zero there is nothing to slide, and the system is a pure couple.
 
-For forces in the $xy$ plane, $\mathbf{R}$ lies in the plane and $\mathbf{M}_O^R = M_O\mathbf{k}$ is perpendicular to it, so the two are always perpendicular. If $\mathbf{R} \neq \mathbf{0}$, the couple can be absorbed by moving $\mathbf{R}$ sideways until its own moment about $O$ equals $M_O$. The single resultant then acts along the line
+## What Is Kept and What Is Lost
 
-$$
-x R_y - y R_x = M_O
-$$
-
-at perpendicular distance $d = |M_O|/R$ from $O$, on the side that gives $M_O$ the correct sense. Setting $y = 0$ gives the point where the line crosses the $x$ axis, $x = M_O/R_y$.
-
-![A plate loaded by three forces and a couple, the equivalent force-couple system at the corner O and the single resultant on its line of action](../../../scripts/plots/fundamentals_force_resultant/fundamentals_force_resultant.png)
-
-### Example: Plate with Three Forces and a Couple
-
-The 4 m × 2 m plate in the figure carries $F_1 = 400$ N downward at $(0.5, 2)$ m, $F_2 = 300$ N at $60^\circ$ below the $+x$ axis at $(2.5, 2)$ m, $F_3 = 250$ N in the $-x$ direction at $(4, 0.5)$ m, and a counterclockwise couple $C = 400$ N·m. Components:
-
-| Force | $F_x$ (N) | $F_y$ (N) | $xF_y - yF_x$ (N·m) |
-| --- | --- | --- | --- |
-| $F_1$ | 0 | $-400.0$ | $-200.0$ |
-| $F_2$ | 150.0 | $-259.8$ | $-949.5$ |
-| $F_3$ | $-250.0$ | 0 | 125.0 |
-| $C$ |  |  | 400.0 |
-| Sum | $-100.0$ | $-659.8$ | $-624.5$ |
-
-So $\mathbf{R} = (-100.0, -659.8)$ N, $R = 667.3$ N directed $98.6^\circ$ clockwise from $+x$, and $M_O = -624.5$ N·m (clockwise). The single resultant lies at $d = 624.5/667.3 = 0.936$ m from $O$ and crosses the bottom edge at $x = (-624.5)/(-659.8) = 0.947$ m and the top edge at $x = 1.250$ m. Panel (c) of the figure shows that this line passes to the right of $O$, as it must for a downward force to produce a clockwise moment about $O$.
-
-## Parallel Force Systems
-
-For forces $F_i\mathbf{k}$ parallel to $z$ acting at $(x_i, y_i)$, the resultant is $R = \sum F_i$ along $z$, and equating its moments about the $y$ and $x$ axes to those of the system locates it at
+Two loads are **equivalent** if they have the same $\mathbf{R}$ and the same moment about one point. They then agree about every other point $P$, because both moments change by the same amount:
 
 $$
-\bar{x} = \frac{\sum F_i x_i}{\sum F_i},
-\qquad \bar{y} = \frac{\sum F_i y_i}{\sum F_i}
+\mathbf{M}_P = \mathbf{M}_O + \mathbf{r}_{PO} \times \mathbf{R}
 $$
 
-This is the same weighted average that defines the centre of gravity, where the forces are the weights of the parts of a body ([Center of Mass and Centroids](../statics/center_of_mass.md)). If $\sum F_i = 0$ but the moments do not vanish, the system is a couple.
+For the same reason $\mathbf{M}$ on its own says little. A pitching moment without its reference point cannot be used.
 
-### Example: Loads on a Slab
+Equivalent loads give the same reactions and the same motion of a rigid body. They do not give the same stresses. Four columns at the corners bend the slab quite differently from one load of 100 kN at $(1.6, 1.5)$ m. Reduce a load to find what holds a body up; go back to the real load to find out what goes on inside it.
 
-A 4 m × 3 m slab with a corner at the origin carries downward column loads of 20 kN at $(0, 0)$, 30 kN at $(4, 0)$, 10 kN at $(4, 3)$ and 40 kN at $(0, 3)$ m. The resultant is 100 kN downward at
+Some families of forces reduce further than others, and the table also tells how many equations of [equilibrium](../statics/rigid_body_equilibrium.md) they provide.
 
-$$
-\bar{x} = \frac{30(4) + 10(4)}{100} = 1.6 \text{ m},
-\qquad \bar{y} = \frac{10(3) + 40(3)}{100} = 1.5 \text{ m}
-$$
-
-The resultant is 0.4 m from the centre of the slab in $x$, so a foundation centred under the slab would be loaded eccentrically.
-
-## General Systems and the Wrench
-
-In 3D, $\mathbf{R}$ and $\mathbf{M}_O^R$ are generally not perpendicular, and the couple cannot be absorbed completely. Split the moment into parts parallel and perpendicular to $\mathbf{R}$:
-
-```math
-\mathbf{M}_\parallel = \frac{\mathbf{R}\cdot\mathbf{M}_O^R}{R^2}\,\mathbf{R},
-\qquad \mathbf{M}_\perp = \mathbf{M}_O^R - \mathbf{M}_\parallel
-```
-
-The perpendicular part is removed by moving $\mathbf{R}$ to a line through the point
-
-$$
-\mathbf{r}_P = \frac{\mathbf{R} \times \mathbf{M}_O^R}{R^2}
-$$
-
-measured from $O$, which leaves $\mathbf{R}$ together with the couple $\mathbf{M}_\parallel$ along the same line, the **wrench**. Its line is the central axis of the system, and its pitch
-
-$$
-p = \frac{\mathbf{R}\cdot\mathbf{M}_O^R}{R^2}
-$$
-
-is a length; the wrench is positive (like a right-handed screw being driven) when $p > 0$. The scalar $\mathbf{R}\cdot\mathbf{M}_O^R$ is the same for every $O$, so a system reduces to a single force exactly when $\mathbf{R}\cdot\mathbf{M}_O^R = 0$, which is always the case for concurrent, coplanar and parallel systems.
-
-### Example: Reducing a 3D System to a Wrench
-
-A bracket carries $\mathbf{F}_1 = -400\mathbf{k}$ N at $(1, 0, 0)$ m, $\mathbf{F}_2 = 300\mathbf{i}$ N at $(0, 2, 0)$ m and $\mathbf{F}_3 = 200\mathbf{j}$ N at $(0, 0, 1.5)$ m. The moments about $O$ are $400\mathbf{j}$, $-600\mathbf{k}$ and $-300\mathbf{i}$ N·m, so
-
-$$
-\mathbf{R} = (300, 200, - 400) \text{ N},
-\qquad \mathbf{M}_O^R = (-300, 400, - 600) \text{ N·m}
-$$
-
-with $R^2 = 2.9 \times 10^5$ N² and $`\mathbf{R}\cdot\mathbf{M}_O^R = 2.3 \times 10^5`$ N²·m. The pitch is $`p = 0.793`$ m, the couple of the wrench is $`|\mathbf{M}_\parallel| = pR = 427`$ N·m in the sense of $\mathbf{R}$, and the central axis passes through $\mathbf{r}_P = (0.138, 1.034, 0.621)$ m. As a check, $`\mathbf{r}_P \times \mathbf{R} + \mathbf{M}_\parallel`$ reproduces $\mathbf{M}_O^R$.
-
-## Distributed Loads
-
-### Line Loads
-
-A load of intensity $w(x)$ (N/m) along a beam is equivalent to a single force equal to the area under the load curve, acting through the centroid of that area:
-
-```math
-R = \int_0^L w(x)\, dx,
-\qquad \bar{x} = \frac{1}{R}\int_0^L x\, w(x)\, dx
-```
-
-| Load shape | Resultant | Location |
+| Forces | Numbers that describe the resultant | Simplest equivalent |
 | --- | --- | --- |
-| Uniform, $w$ over $L$ | $wL$ | $L/2$ |
-| Triangular, $0$ to $w_{\max}$ over $L$ | $\tfrac{1}{2}w_{\max}L$ | $2L/3$ from the zero end |
-| Trapezoidal, $w_0$ to $w_1$ over $L$ | $\tfrac{1}{2}(w_0 + w_1)L$ | $L(w_0 + 2w_1)/(3(w_0 + w_1))$ from the $w_0$ end |
+| through one point, in a plane | 2 | a force through that point |
+| through one point, in space | 3 | a force through that point |
+| in a plane | 3 | a force, or a couple |
+| parallel, in space | 3 | a force, or a couple |
+| any, in space | 6 | a wrench |
 
-Replacing a distributed load by its resultant is valid for reactions and for the equilibrium of the whole body. For internal shear forces and bending moments, the beam must first be cut and only the part of the load on the segment replaced ([Shear Force and Bending Moment Diagrams](../strength_materials/shear_moment.md)).
+## In Space: the Wrench
 
-### Surface Loads and Fluid Pressure
+In space the couple cannot always be slid away. Sliding a force sideways makes a couple perpendicular to the force. Any part of $\mathbf{M}_O$ that lies along $\mathbf{R}$ must stay.
 
-A fluid at rest or in motion exerts on a surface element $dA$ with outward unit normal $\mathbf{n}$ (pointing out of the body, into the fluid) the force $`(-p\,\mathbf{n} + \boldsymbol{\tau}_w)\,dA`$, where $p$ is the pressure and $\boldsymbol{\tau}_w$ the wall shear stress. The resultant force and moment on the body are
-
-```math
-\mathbf{F} = \oint_S \left(-p\,\mathbf{n} + \boldsymbol{\tau}_w\right) dA, \qquad \mathbf{M}_O = \oint_S \mathbf{r} \times \left(-p\,\mathbf{n} + \boldsymbol{\tau}_w\right) dA
-```
-
-A uniform pressure on a closed surface gives no resultant, so $p$ may be replaced by the gauge pressure $p - p_\infty$. For a vertical rectangular gate of width $b$ holding water of depth $h$, the gauge pressure $\rho g y$ increases linearly with the depth $y$, and the resultant is
-
-```math
-F = \int_0^h \rho g y\, b\, dy = \frac{\rho g b h^2}{2}
-```
-
-acting at depth $2h/3$, the centroid of the triangular pressure distribution. For $b = 2$ m, $h = 3$ m and $\rho = 1000$ kg/m³, $F = 88.3$ kN at 1 m above the bottom. The general theory, including curved surfaces and buoyancy, is in [Hydrostatics](../../fluid_mechanics/fluid_statics/hydrostatics.md).
-
-A CFD solver stores $p$ and $\boldsymbol{\tau}_w$ at the centroid of each wall face $f$ of area $A_f$, with outward normal $\mathbf{n}_f$ and centroid $\mathbf{r}_f$, and evaluates the integrals as sums:
-
-```math
-\mathbf{F} \approx \sum_f \left(-p_f\,\mathbf{n}_f + \boldsymbol{\tau}_{w,f}\right) A_f, \qquad \mathbf{M}_O \approx \sum_f \mathbf{r}_f \times \left(-p_f\,\mathbf{n}_f + \boldsymbol{\tau}_{w,f}\right) A_f
-```
-
-This is the step that turns a flow solution into structural loads: the drag and lift of a car or a wing are components of $\mathbf{F}$, the pitching moment is a component of $\mathbf{M}_O$, and the face forces themselves can be mapped onto a finite element model ([Pressure Forces on Structures](../fluid_loading/pressure_forces.md)).
-
-## Equilibrium as a Zero Resultant
-
-A rigid body is in equilibrium when the force system acting on it, reactions included, is equivalent to zero:
+What is left is a force together with a couple about its own line, a **wrench**. A screwdriver delivers one: push and twist. The ratio of the couple to the force is a length, the pitch
 
 $$
-\mathbf{R} = \mathbf{0},
-\qquad \mathbf{M}_O^R = \mathbf{0}
+p = \frac{\mathbf{R} \cdot \mathbf{M}_O}{R^2}
 $$
 
-By the transfer rule, if both vanish for one point $O$ they vanish for every point. This gives six scalar equations in 3D and the numbers in the classification table for the special systems: three for a coplanar system, two for coplanar concurrent forces, three for a parallel system in space. Solving them for unknown reactions, and deciding when they are enough, is the subject of [Rigid Body Equilibrium](../statics/rigid_body_equilibrium.md).
+and the line passes through the point $`\mathbf{r}_P = \mathbf{R} \times \mathbf{M}_O / R^2`$ measured from $O$.
 
-## Common Mistakes
+**Example.** Three forces act on a frame: $(0, 0, -400)$ N at $(1, 0, 0)$ m, $(300, 0, 0)$ N at $(0, 2, 0)$ m and $(0, 200, 0)$ N at $(0, 0, 1.5)$ m. Adding them and their moments gives
 
-| Mistake | Correct approach |
-| --- | --- |
-| Moving a force to a new point without adding its moment as a couple | Every transfer adds $\mathbf{r}\times\mathbf{F}$ |
-| Assuming the single resultant passes through the reduction point | It passes through $O$ only if $\mathbf{M}_O^R = \mathbf{0}$ |
-| Placing the resultant of a triangular load at midspan | It acts at the centroid, $L/3$ from the large end |
-| Using one resultant for a whole distributed load when computing internal forces | Replace only the part of the load on the free body being analysed |
-| Integrating pressure with the normal pointing into the body and a plus sign | With $\mathbf{n}$ out of the body, the pressure force is $`-p\,\mathbf{n}\,dA`$ |
-| Mixing kN and N or mm and m in one sum | Convert every term to one consistent set of units first |
+$$
+\mathbf{R} = (300, 200, - 400)\ \text{N},
+\qquad \mathbf{M}_O = (-300, 400, - 600)\ \text{N·m}
+$$
 
-## Key Takeaways
+Then $`\mathbf{R} \cdot \mathbf{M}_O = -90\,000 + 80\,000 + 240\,000 = 230\,000`$ N²·m and $`R^2 = 290\,000`$ N². The pitch is 0.793 m, and the couple that cannot be removed is $pR = 0.793 \times 538.5 = 427$ N·m. The line of the wrench goes through $(0.138, 1.034, 0.621)$ m.
 
-- Any force system acting on a rigid body is equivalent to its resultant force at a chosen point plus the resultant couple about that point.
-- Concurrent, coplanar and parallel systems reduce further to a single force (or a couple when $\mathbf{R} = \mathbf{0}$); a general 3D system reduces to a wrench with pitch $p = \mathbf{R}\cdot\mathbf{M}_O^R/R^2$.
-- The resultant of a distributed load is the area under the load curve, acting at its centroid.
-- Fluid forces on a body are the integrals of $`-p\,\mathbf{n} + \boldsymbol{\tau}_w`$ over its surface, evaluated in CFD as sums over wall faces.
-- Equivalent systems give the same reactions and rigid-body motion, but not the same internal forces.
+In a plane, and for parallel forces, $\mathbf{M}_O$ is always perpendicular to $\mathbf{R}$. The pitch is zero, and that is why the plate and the slab could be reduced to a single force.
+
+## Loads Spread Over a Length
+
+Snow on a roof beam is a load per metre, $w(x)$. Cut the beam into short pieces, each with the load $`w\,dx`$, and use the formulas for parallel forces. The sums become integrals:
+
+```math
+R = \int_0^L w\,dx, \qquad \bar{x} = \frac{1}{R}\int_0^L x\,w\,dx
+```
+
+The first is the area under the load curve; the second is the centre of that area. So most cases can be read off a sketch.
+
+| Load | Resultant | Where it acts |
+| --- | --- | --- |
+| uniform $w$ over $L$ | $wL$ | in the middle |
+| triangle, 0 to $w_1$ | $\tfrac{1}{2}w_1L$ | $\tfrac{2}{3}L$ from the zero end |
+| trapezoid, $w_0$ to $w_1$ | $`\tfrac{1}{2}(w_0 + w_1)L`$ | $`\dfrac{L}{3}\,\dfrac{w_0 + 2w_1}{w_0 + w_1}`$ from the $w_0$ end |
+
+As with the slab, the replacement serves for reactions, not for what happens inside the beam. [Free-Body Diagrams](./free_body_diagrams.md) shows what goes wrong otherwise.
+
+## Surface Loads and Fluid Pressure
+
+A gate 2 m wide holds back water 3 m deep. The pressure grows with the depth $y$ as $\rho g y$, from zero at the surface to 29.4 kPa at the bottom. Per metre of depth the load is $\rho g b y$, a triangle, so with $\rho g = 9.81$ kN/m³
+
+```math
+F = \int_0^h \rho g\,b\,y\,dy = \frac{\rho g b h^2}{2} = \frac{9.81 \times 2 \times 3^2}{2} = 88.3\ \text{kN}
+```
+
+It acts at two thirds of the depth, 1 m above the bottom, and tries to turn the gate about its foot with 88.3 kN·m.
+
+A flow solver has no formula to integrate. It knows one pressure in the middle of each small face, multiplies it by the area of the face, and adds up. By hand, with three faces of 1 m height, the pressures at depths 0.5, 1.5 and 2.5 m give 9.81, 29.43 and 49.05 kN. The sum is 88.29 kN, exactly right, because the pressure varies linearly and its value in the middle is its mean. The moment about the foot is
+
+$$
+9.81(2.5) + 29.43(1.5) + 49.05(0.5) = 93.2\ \text{kN·m}
+$$
+
+which is 5.6% too large. Within each face the load leans towards the bottom, and lumping it at the centre lifts it slightly.
+
+![A gate with the pressure forces on six faces and their resultant, and the error of the moment against the number of faces](../../../scripts/plots/fundamentals_force_resultant/pressure_resultant.png)
+
+For this load the error is $50/n^2$ percent with $n$ faces. In the right panel it falls as a straight line, a factor of four for every doubling, down to 1.4% with six faces. The top point, a single face, is the classic mistake drawn in red on the left: put the total force at mid-depth and the moment is 50% too large. For a gate hinged at the top the same mistake would err on the unsafe side.
+
+For any surface, let $\mathbf{n}$ be the unit normal pointing out of the body into the fluid. The fluid pushes against it with the pressure $p$ and drags along the wall with the shear stress $\boldsymbol{\tau}_w$. The total force and moment are
+
+```math
+\mathbf{F} = \oint_S (-p\,\mathbf{n} + \boldsymbol{\tau}_w)\,dA \approx \sum_f (-p_f\,\mathbf{n}_f + \boldsymbol{\tau}_{w,f})A_f, \qquad \mathbf{M}_O \approx \sum_f \mathbf{r}_f \times (-p_f\,\mathbf{n}_f + \boldsymbol{\tau}_{w,f})A_f
+```
+
+where the sums run over the wall faces $f$ with area $A_f$ and centre $\mathbf{r}_f$. Watch the minus sign: pressure pushes into the body. A uniform pressure on a closed surface adds up to nothing, so the atmospheric value may be subtracted first. In a computation it should be, or the small difference between two large sums drowns in round-off.
+
+These sums are the bridge from fluid to structural mechanics. Drag and lift are two components of $\mathbf{F}$, and the forces on single faces can be handed to a finite element model of the body ([Pressure Forces on Structures](../fluid_loading/pressure_forces.md)). Curved walls and buoyancy are treated in [Hydrostatics](../../fluid_mechanics/fluid_statics/hydrostatics.md).
+
+## When Everything Adds Up to Nothing
+
+A body stays at rest when its loads, with the forces from its supports included, are equivalent to zero: $\mathbf{R} = \mathbf{0}$ and $\mathbf{M}_O = \mathbf{0}$. By the transfer rule it is enough to check the moment about one point. The rest of statics is the business of using these equations to find forces that we do not know, and that begins with a clean picture of [which forces act](./free_body_diagrams.md).
 
 ## Related Scripts
 
-- [Coplanar Force Resultant](../../../scripts/plots/fundamentals_force_resultant/): reduces a coplanar system of forces and a couple acting on a plate to an equivalent force–couple system at a point and then to a single resultant force on its line of action.
-- [Support Reactions in 2D](../../../scripts/plots/fundamentals_support_reactions/): draws the standard planar supports and connections next to the reactions they exert on a body, as a reference chart for drawing free-body diagrams.
+- [Coplanar Force Resultant](../../../scripts/plots/fundamentals_force_resultant/): reduces the loads on the plate, the slab and the gate of this note to single forces and finds where they act.
 
 ## Exercises
 
-**Exercise 1.** Three concurrent coplanar forces act at a point: 300 N at $0^\circ$, 400 N at $90^\circ$ and 250 N at $225^\circ$ (angles measured counterclockwise from the $+x$ axis). Find the magnitude and direction of the resultant.
+**Exercise 1.** Two cables pull on a hook. The first pulls with 500 N in the direction $(4, 6, -3)$, the second with 400 N in the direction $(-2, 3, -6)$. Find the resultant. Why is it less than 900 N?
 
 <details>
 <summary>Answer</summary>
 
-$R_x = 300 + 250\cos 225^\circ = 300 - 176.8 = 123.2$ N and $R_y = 400 + 250\sin 225^\circ = 400 - 176.8 = 223.2$ N.
+$\mathbf{T}_1 = 500(4, 6, -3)/\sqrt{61} = (256.1, 384.1, -192.1)$ N and $\mathbf{T}_2 = 400(-2, 3, -6)/7 = (-114.3, 171.4, -342.9)$ N.
 
-```math
-R = \sqrt{123.2^2 + 223.2^2} = 255 \text{ N at } \tan^{-1}(223.2/123.2) = 61.1^\circ
-```
+The sum is $(141.8, 555.5, -534.9)$ N, with size 784 N. Only parallel forces add up in full; here the $x$ components partly cancel.
 
 </details>
 
-**Exercise 2.** A fifth downward load of 20 kN is added to the slab of the parallel-force example. Where must it be placed so that the resultant of all five loads passes through the centre of the slab, $(2, 1.5)$ m?
+**Exercise 2.** Where must a fifth column of 20 kN stand on the slab so that the resultant of all five passes through the centre $(2, 1.5)$ m?
 
 <details>
 <summary>Answer</summary>
 
-The new resultant is 120 kN. For it to act at $(2, 1.5)$ m the first moments must be $\sum F_i x_i = 120 \times 2 = 240$ kN·m and $\sum F_i y_i = 120 \times 1.5 = 180$ kN·m. The four existing loads give 160 and 150 kN·m, so $20x_5 = 80$ and $20y_5 = 30$: the load goes at $(4, 1.5)$ m, at the midpoint of the right edge.
+The total is 120 kN, so the moments must be $\sum F_ix_i = 240$ and $\sum F_iy_i = 180$ kN·m. The four columns supply 160 and 150. The rest gives $20x = 80$ and $20y = 30$: the column stands at $(4, 1.5)$ m, in the middle of the right edge.
 
 </details>
 
-**Exercise 3.** A beam carries a distributed load $w(x) = 2 + x^2$ kN/m for $0 \le x \le 3$ m. Find the resultant force and its location.
+**Exercise 3.** A beam of 3 m carries the load $w(x) = 2 + x^2$ kN/m, with $x$ in metres. Find the resultant and its position.
 
 <details>
 <summary>Answer</summary>
 
 ```math
-R = \int_0^3 (2 + x^2)\,dx = 6 + 9 = 15 \text{ kN}, \qquad \bar{x} = \frac{1}{15}\int_0^3 x(2 + x^2)\,dx = \frac{9 + 20.25}{15} = 1.95 \text{ m}
+R = \int_0^3 (2 + x^2)\,dx = 15\ \text{kN}, \qquad \bar{x} = \frac{1}{15}\int_0^3 (2x + x^3)\,dx = \frac{9 + 20.25}{15} = 1.95\ \text{m}
 ```
 
 </details>
 
-**Exercise 4.** A ring at the origin supports a 600 N weight and is held by three cables to anchor points $A(-2, -1, 4)$ m, $B(2, -1, 4)$ m and $C(0, 2, 4)$ m. Find the cable tensions from the condition that the concurrent system of four forces has zero resultant.
+**Exercise 4.** A force $(0, 0, 500)$ N acts at $O$ together with a couple $(300, -200, 400)$ N·m. Reduce them to a wrench.
 
 <details>
 <summary>Answer</summary>
 
-The unit vectors from the ring are $\hat{\mathbf{u}}_A = (-2, -1, 4)/4.583$, $\hat{\mathbf{u}}_B = (2, -1, 4)/4.583$ and $\hat{\mathbf{u}}_C = (0, 2, 4)/4.472$. Setting $T_A\hat{\mathbf{u}}_A + T_B\hat{\mathbf{u}}_B + T_C\hat{\mathbf{u}}_C - 600\mathbf{k} = \mathbf{0}$:
+$`\mathbf{R} \cdot \mathbf{M}_O = 200\,000`$ and $`R^2 = 250\,000`$, so the pitch is 0.8 m and the remaining couple $0.8 \times 500 = 400$ N·m about the vertical.
 
-- $x$: $(-2T_A + 2T_B)/4.583 = 0$, so $T_A = T_B$.
-- $y$: $-2T_A/4.583 + 2T_C/4.472 = 0$.
-- $z$: $8T_A/4.583 + 4T_C/4.472 = 600$.
-
-Solving: $T_A = T_B = 229$ N and $T_C = 224$ N. Each cable carries 200 N of the vertical load.
+The line passes through $`\mathbf{R} \times \mathbf{M}_O/R^2 = (0.4, 0.6, 0)`$ m. Check: a vertical force of 500 N there has the moment $(300, -200, 0)$ N·m about $O$, exactly the part that was missing.
 
 </details>
 
-**Exercise 5.** A force–couple system at $O$ consists of $\mathbf{R} = 500\mathbf{k}$ N and $\mathbf{M}_O^R = (300, -200, 400)$ N·m. Reduce it to a wrench: find the pitch, the couple of the wrench and a point on its central axis.
+**Exercise 5.** The gate is hinged at the water surface instead of at its foot, and held by a stop at the bottom. How large is the force on the stop? What would you get with the resultant placed at mid-depth?
 
 <details>
 <summary>Answer</summary>
 
-$`\mathbf{R}\cdot\mathbf{M}_O^R = 500 \times 400 = 2 \times 10^5`$ N²·m and $`R^2 = 2.5 \times 10^5`$ N², so $`p = 0.8`$ m and $`\mathbf{M}_\parallel = p\mathbf{R} = 400\mathbf{k}`$ N·m.
+About the hinge the water has the arm 2 m, so $3S = 88.3 \times 2$ and $S = 58.9$ kN.
 
-```math
-\mathbf{r}_P = \frac{\mathbf{R}\times\mathbf{M}_O^R}{R^2} = \frac{(1 \times 10^5, 1.5 \times 10^5, 0)}{2.5 \times 10^5} = (0.4, 0.6, 0) \text{ m}
-```
-
-The wrench is a 500 N force along the vertical line through $(0.4, 0.6, 0)$ m with a 400 N·m couple about that line in the same sense. Check: $`\mathbf{r}_P\times\mathbf{R} = (300, -200, 0)`$ N·m, and adding $`\mathbf{M}_\parallel`$ gives $\mathbf{M}_O^R$.
+With the arm 1.5 m the answer would be 44.1 kN, a quarter too small, and the stop would be designed too weak.
 
 </details>
 

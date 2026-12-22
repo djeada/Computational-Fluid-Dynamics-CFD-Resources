@@ -1,187 +1,172 @@
 # Fluid–Structure Interaction: Coupling Methods
 
-When the deformation or motion of a structure changes the flow enough to change its load, the fluid and structural problems must be solved together. This note is about how that is done numerically: when one-way transfer of loads is enough, how monolithic and partitioned schemes couple a flow solver to a structural solver, why loosely coupled schemes fail for light structures in dense fluids (the added-mass instability) and how sub-iterations with relaxation cure it, how data are transferred between non-matching interface meshes, and how the fluid mesh follows the moving structure in the arbitrary Lagrangian–Eulerian (ALE) formulation without violating the geometric conservation law. The field equations and interface conditions are derived in the [FSI theory note](../../fluid_mechanics/specialized_topics/fluid_structure_interaction.md); this note assumes them and concentrates on algorithms.
+You have a good flow solver and a good structural solver. A steel plate, 1 m long and 10 mm thick, lies on 0.2 m of water, and something strikes it. The obvious plan is to let the programs take turns. In each time step the structural solver moves the plate with the last known pressure, and the flow solver computes the new pressure from the motion. Both programs are accurate and stable. After eleven time steps of a millisecond each, the plate has jumped by more than 10 m.
 
-## Problem Statement
+A smaller time step does not help. This note explains what goes wrong, how to repair it, and what else is needed to make two programs work as one: passing loads between meshes that do not match, and moving the mesh of the fluid. The physics of the interaction is in the [theory note](../../fluid_mechanics/specialized_topics/fluid_structure_interaction.md).
 
-A fluid occupies a domain $\Omega_f(t)$ and a structure a domain $\Omega_s(t)$, sharing a moving interface $\Gamma(t)$ with unit normal $\mathbf{n}$ pointing out of the structure. The fluid obeys the incompressible Navier–Stokes equations written on a moving mesh with velocity $\mathbf{w}$ (the ALE form),
+## What Has to Be Joined
 
-$$
-\rho_f\left(\left. \frac{\partial\mathbf{u}}{\partial t}\right|_{\chi} +
-\left[(\mathbf{u} -
-\mathbf{w})\cdot\nabla\right]\mathbf{u}\right) = \nabla\cdot\boldsymbol{\sigma}_f,
-\qquad \nabla\cdot\mathbf{u} = 0
-$$
-
-where $|_\chi$ denotes the time derivative at a fixed mesh point and $\boldsymbol{\sigma}_f = -p\mathbf{I} + \mu(\nabla\mathbf{u} + \nabla\mathbf{u}^T)$. The structure obeys elastodynamics for the displacement $\mathbf{d}$, $\rho_s\ddot{\mathbf{d}} = \nabla\cdot\boldsymbol{\sigma}_s$. On the interface, the velocities match (kinematic condition) and the tractions balance (dynamic condition):
+At the interface two conditions hold. The fluid moves with the wall, and the forces are equal and opposite:
 
 $$
 \mathbf{u} = \dot{\mathbf{d}},
 \qquad \boldsymbol{\sigma}_f\mathbf{n} = \boldsymbol{\sigma}_s\mathbf{n}
-\qquad \text{on } \Gamma(t)
 $$
 
-and the fluid mesh must follow the interface. Given a fluid solver, a structural solver and the interface meshes of each, the task is to advance the coupled system in time so that both interface conditions hold to a chosen tolerance at every time step, the scheme is stable, and mass, momentum and energy are not created or lost at the interface. After spatial discretisation the structure is $`\mathbf{M}_s\ddot{\mathbf{d}} + \mathbf{C}_s\dot{\mathbf{d}} + \mathbf{K}_s\mathbf{d} = \mathbf{f}_\Gamma`$, where $`\mathbf{f}_\Gamma`$ is the fluid load mapped onto the structural nodes, typically from a [finite-element model](../../numerical/fem/intro.md).
+with $\mathbf{u}$ the velocity of the fluid, $\mathbf{d}$ the displacement of the structure and $\boldsymbol\sigma$ the stresses. The question is how a computation can satisfy both.
 
-## One-Way and Two-Way Coupling
+If the structure hardly moves, the first condition may be replaced by $\mathbf{u} = 0$. The flow is computed once around the rigid shape and its load applied to the structure. This is **one-way coupling**, and for most buildings and machine parts it is all that is needed. The [introduction](./intro.md) lists the numbers by which to decide.
 
-In one-way coupling the information passes in one direction only:
+Otherwise there are two ways. A **monolithic** solver puts all equations, for the fluid, the solid and the motion of the mesh, into one large system and solves it. Both conditions are then satisfied exactly in every step. It needs a program written for the purpose, and the system is large and badly conditioned, because water and steel have such different properties.
 
-1. Fluid to structure: a CFD solution on the undeformed geometry gives pressures and shear stresses that are mapped onto a structural model as loads, steady or as a time history. This is the standard route for wind and wave loads on stiff structures and for thermal and pressure loads on machine parts.
-2. Structure to fluid: a prescribed motion (a pitching aerofoil, a forced oscillating cylinder, a known deflection) is imposed on the fluid mesh to measure the resulting forces, for example the flutter derivatives or added-mass and damping coefficients that later feed a structural model.
+A **partitioned** solver keeps the two programs and exchanges data. Usually the flow solver receives the motion of the wall and returns the load, and the structural solver receives the load and returns the motion. (In the language of boundary conditions this is Dirichlet for the fluid, Neumann for the structure.) A time step looks like this:
 
-Two-way coupling is needed when the structural response changes the load. The decision can be made with a few estimates before any simulation:
+1. Guess the new position of the interface.
+2. Move the fluid mesh and solve the flow with the wall velocity.
+3. Add up the [pressure and friction](./pressure_forces.md) and pass the load to the structure.
+4. Solve the structure and get a new position.
+5. Compare with the guess.
 
-| Indicator | One-way is usually adequate | Two-way is needed |
-| --- | --- | --- |
-| Deflection relative to the flow length scale, $\delta/D$ | Small (well below 1%) | Changes the shape seen by the flow |
-| Structural velocity relative to the flow, $\dot{x}/U$ | Small | Comparable, so the relative velocity changes |
-| Reduced velocity $U_r = U/(f_nD)$ | Far from lock-in and from aeroelastic onset speeds | Near VIV lock-in, galloping, flutter or divergence speeds |
-| Added-mass ratio $m_a/m_s$ | Small (light fluid, heavy structure) | Of order 1 or larger (water, blood, thin shells) |
-| Frequency content | Load frequencies far from structural frequencies | Load and natural frequencies close |
+If one goes on to the next time step without step 5, the coupling is **explicit**, or loose. If steps 2 to 5 are repeated until the position no longer changes, it is **implicit**, or strong. The result is then the same as that of the monolithic solver, up to a tolerance.
 
-Weak two-way coupling captures most aeroelastic and VIV problems of stiff structures in air; strong coupling is required for light structures in water, parachutes, sails, heart valves and blood vessels.
+## The Smallest Example
 
-## Monolithic and Partitioned Schemes
-
-A monolithic scheme assembles the discretised fluid, structure and mesh-motion equations into one nonlinear system per time step and solves it with Newton's method, including the coupling blocks of the Jacobian:
-
-```math
-\begin{bmatrix} \mathbf{J}_{ff} & \mathbf{J}_{f\Gamma} & \mathbf{0} \\ \mathbf{J}_{\Gamma f} & \mathbf{J}_{\Gamma\Gamma} & \mathbf{J}_{\Gamma s} \\ \mathbf{0} & \mathbf{J}_{s\Gamma} & \mathbf{J}_{ss} \end{bmatrix}
-\begin{bmatrix} \Delta\mathbf{x}_f \\ \Delta\mathbf{x}_\Gamma \\ \Delta\mathbf{x}_s \end{bmatrix} = -\begin{bmatrix} \mathbf{r}_f \\ \mathbf{r}_\Gamma \\ \mathbf{r}_s \end{bmatrix}
-```
-
-It satisfies the interface conditions exactly at convergence and is robust for strong coupling, but it needs a solver written for the coupled problem and preconditioners for a large, ill-conditioned block system. A partitioned scheme keeps a separate fluid solver and structural solver and exchanges interface data between them, which lets mature, specialised codes be reused and is how most industrial FSI is done.
-
-|  | Monolithic | Partitioned |
-| --- | --- | --- |
-| Software | One code for the coupled system | Existing fluid and structural codes plus a coupling layer |
-| Interface conditions | Exact at convergence | Satisfied to the coupling tolerance, or lagged |
-| Strong coupling ($m_a \gtrsim m_s$) | Robust | Needs sub-iterations with relaxation or quasi-Newton acceleration |
-| Cost per step | One large Newton solve | Several solver calls per step when strongly coupled |
-| Non-matching meshes and time steps | Must be built into the formulation | Handled by the mapping and time-window logic |
-
-### The Dirichlet–Neumann Partitioned Algorithm
-
-The usual partitioned scheme gives the fluid the interface motion (a Dirichlet condition) and the structure the interface traction (a Neumann condition). One time step from $t^n$ to $t^{n+1}$:
-
-1. Predict the interface displacement $\mathbf{d}_\Gamma^{n+1,(0)}$, for example from the previous step or by extrapolation.
-2. Move the fluid mesh to match it and compute the mesh velocity.
-3. Solve the fluid equations with the interface velocity as a boundary condition.
-4. Integrate the interface traction and map it onto the structural interface ([Pressure Forces on Structures](./pressure_forces.md)).
-5. Solve the structure for $\tilde{\mathbf{d}}_\Gamma^{n+1,(k+1)}$ with that load.
-6. Compute the interface residual $`\mathbf{r}^{(k)} = \tilde{\mathbf{d}}_\Gamma^{(k+1)} - \mathbf{d}_\Gamma^{(k)}`$. Stop if it is below the tolerance; otherwise update the interface displacement with relaxation and return to step 2.
-
-An explicit (loosely coupled, staggered) scheme performs steps 1–5 once per time step. An implicit (strongly coupled) scheme repeats steps 2–6 until the residual is small, which makes it equivalent at convergence to the monolithic scheme with the same time integrators. The roles can also be swapped (Neumann–Dirichlet), or both sides given Robin conditions, which mix motion and traction and improve the convergence for strong added-mass effects (Badia, Nobile and Vergara 2008).
-
-## The Added-Mass Instability
-
-### Scalar Model
-
-Take one structural mode with mass $m_s$ and stiffness $k$ in an incompressible, inviscid fluid. The fluid pressure on the interface is proportional to the interface acceleration, $f = -m_a\ddot{x}$, with an added mass $m_a$ that depends on the fluid density and the geometry only ([Hydroelastic Applications](./hydroelastic_applications.md)). The structure is advanced with the Newmark average-acceleration rule. A loosely coupled scheme computes the fluid load from the previous acceleration:
-
-```math
-\left(m_s + \beta\Delta t^2k\right)a^{n+1} = -m_aa^n -
-k\left[x^n + \Delta t\, v^n + \Delta t^2\left(\tfrac12 - \beta\right)a^n\right]
-```
-
-For small time steps the stiffness terms are negligible and the acceleration error obeys $`e^{n+1} \approx -(m_a/m_s)\,e^n`$. More precisely, for $\beta = \tfrac14$, $\gamma = \tfrac12$, a solution that changes sign every step ($\lambda = -1$) requires the displacement and velocity to vanish, and then $m_sa = m_aa$. The stability boundary is therefore exactly
+Take a single mass $m_s$ on a spring $k$, in contact with water. The water resists acceleration with an added mass $m_a$, so $F = -m_a\ddot x$. Just after a sudden load the spring has not moved much, and we may forget it for a moment. What remains is
 
 $$
-\frac{m_a}{m_s} = 1
+m_sa = F_0 - m_aa
 $$
 
-independent of the time step and the stiffness. This is the added-mass instability analysed by Causin, Gerbeau and Nobile (2005): explicit Dirichlet–Neumann coupling is unconditionally unstable when the added mass exceeds a threshold set by the structural mass, reducing the time step does not help, and in their model of a thin elastic wall the added-mass ratio grows with $\rho_f/\rho_s$ and with the slenderness of the domain. For an incompressible fluid the pressure on the wall responds instantly to its acceleration, so the lag of one step is enough to destabilise the scheme.
+with the solution $a = F_0/(m_s + m_a)$. A partitioned scheme uses the pressure computed from the *previous* acceleration:
 
-### Membrane Model and Stability Map
+$$
+m_sa_{n+1} = F_0 - m_aa_n
+$$
 
-A tensioned membrane resting on a layer of fluid of depth $H$ with open ends makes the effect concrete. Each sine mode of wave number $k_j = j\pi/L$ has added mass per unit area $m_{a,j} = \rho_f\coth(k_jH)/k_j$, largest for the first mode, so the explicit scheme is stable only if $m_{a,1} < m_s$. The figure shows the partitioned coupling of a finite-difference membrane solver and a potential-flow fluid solver for a 10 mm steel plate ($m_s = 78.5$ kg/m²) on 0.2 m of water, for which $m_{a,1}/m_s = 7.28$.
+Let $m_s = 10\ \text{kg}$, $m_a = 15\ \text{kg}$ and $F_0 = 100\ \text{N}$. The right answer is $4\ \text{m/s}^2$. Start from rest:
 
-![Sub-iteration residuals, growth of explicit coupling, stability map and wet-to-dry frequency ratios for a membrane on a fluid layer](../../../scripts/algorithms/fluid_loading_partitioned_fsi/fluid_loading_partitioned_fsi.png)
+| round | 1 | 2 | 3 | 4 | 5 | 6 |
+| --- | --: | --: | --: | --: | --: | --: |
+| $a$ \[m/s²\] | $10.0$ | $-5.0$ | $17.5$ | $-16.3$ | $34.4$ | $-41.6$ |
+| error | $6.0$ | $-9.0$ | $13.5$ | $-20.3$ | $30.4$ | $-45.6$ |
 
-Panel (b) varies the fluid density: explicit coupling stays bounded at $m_{a,1}/m_s = 0.5$ and 0.95, grows slowly at 1.05 and diverges within 11 steps for water. Panel (c) is the spectral radius of the explicit scheme for one mode; the boundary is the horizontal line $m_a/m_s = 1$ at every time step. Panel (a) shows sub-iterations within one step: unrelaxed fixed-point iteration diverges by a factor 7.25 per iteration, while relaxation converges.
+Each error is $-1.5$ times the last, and $1.5$ is $m_a/m_s$. The reason is plain. The structure is told that no water resists it and accelerates far too much. The fluid replies with a far too large pressure, and the structure is thrown back even harder.
 
-### Sub-Iterations and Relaxation
+No time step appears in this calculation. In an incompressible fluid the pressure answers the acceleration of the wall at once, however short the step. With the spring and the Newmark integration of the [vibration note](../dynamics/vibrations.md) included, one can show that the scheme is stable exactly for
 
-Within a step, the unrelaxed iteration on the interface load has the iteration matrix $`-(\mathbf{M}_s + \beta\Delta t^2\mathbf{K}_s)^{-1}\mathbf{M}_A`$, whose spectral radius is the largest modal ratio $`m_{a,j}/(m_s + \beta\Delta t^2k_j)`$. Smaller time steps make the iteration converge more slowly, the opposite of the usual experience with implicit schemes. Under-relaxation
+$$
+\frac{m_a}{m_s} < 1
+$$
 
-```math
-\mathbf{d}_\Gamma^{(k+1)} = \mathbf{d}_\Gamma^{(k)} + \omega_k\,\mathbf{r}^{(k)}
-```
+whatever $k$ and $\Delta t$ are. (At the limit there is a solution that changes sign in every step. It requires displacement and velocity to be zero, and then $m_sa = m_aa$.) This is the **added-mass instability**, analysed by Causin, Gerbeau and Nobile in 2005. A smaller time step makes it worse, since more steps fit into the same time.
 
-converges for a small enough constant $\omega$ (here $\omega < 2/(1 + 7.25) = 0.24$), but slowly when the modal ratios are spread over a wide range. Aitken's $\Delta^2$ method, as used for FSI by Küttler and Wall (2008), chooses the factor from the last two residuals,
+## The Plate on the Water
+
+The script couples a stretched plate, computed with finite differences, with a layer of water whose potential flow is solved exactly. Its deflection can be split into sine waves. The mode with $j$ half waves over the length $L$ has the wave number $k_j = j\pi/L$ and feels, per unit area, the added mass
+
+$$
+m_{a,j} = \frac{\rho_f}{k_j\tanh(k_jH)}
+$$
+
+For the first mode, with $H = 0.2\ \text{m}$ of water, that is $572\ \text{kg/m}^2$. The plate itself has $78.5\ \text{kg/m}^2$. The ratio is 7.3, far above one.
+
+![Residuals of repeated rounds within a time step, growth of explicit coupling, stability map, and frequencies in water and air](../../../scripts/algorithms/fluid_loading_partitioned_fsi/fluid_loading_partitioned_fsi.png)
+
+Look first at the upper right panel. Here every step has a single exchange, and the density of the fluid is varied. At a ratio of 0.95 the plate vibrates as it should. At 1.05 it seems fine for 300 steps, and then it blows up. With water, 7.28, it is over after 11 steps. The slow case is the treacherous one, since a short test run would not reveal it.
+
+The map on the lower left shows the growth per step for all time steps. The border between stable and unstable is a horizontal line.
+
+The three cases of the following table show who has to worry.
+
+| Structure | Fluid | $m_a$ \[kg/m²\] | $m_s$ \[kg/m²\] | Ratio |
+| --- | --- | --: | --: | --: |
+| aluminium panel, 2 mm, 0.5 m long | air | 0.19 | 5.4 | 0.035 |
+| steel plate, 10 mm, 1 m long | 0.2 m of water | 572 | 78.5 | 7.3 |
+| artery wall, 0.5 mm, half wave 50 mm | 4 mm of blood | 64.7 | 0.55 | 118 |
+
+For aircraft and buildings the loose scheme is fine, and it is used all the time. For ships and hydraulic machines it is not. In blood vessels it is hopeless, and it was there that the problem first attracted attention.
+
+## Repeating with Restraint
+
+The cure begins with repeating the exchange within each time step until both sides agree. By itself this is not enough. The repetition is the same calculation as in the table above and diverges in the same way, by a factor of 7.25 per round for the plate (red curve in the upper left panel).
+
+The trick is not to believe the answer completely. Let $p$ be the present guess of the pressure and $\tilde p$ the reply of the flow solver. The difference $r = \tilde p - p$ is the residual. Take only a fraction $\omega$ of it:
+
+$$
+p \leftarrow p + \omega r
+$$
+
+In the small example the error is multiplied per round by $`1 - \omega(1 + m_a/m_s) = 1 - 2.5\,\omega`$. For $\omega = 1$ that is $-1.5$. For $\omega = 0.4$ it is zero, and one round hits the target. Any value below 0.8 converges.
+
+The plate has many modes, each with its own ratio, and no $\omega$ suits all of them. The largest ratio sets the limit $\omega < 2/(1 + 7.25) = 0.24$. The high modes, which carry little water, then converge slowly. With $\omega = 0.2$ it takes 60 rounds to reach a residual of $10^{-8}$ (orange curve).
+
+It would be better to learn the right fraction on the way. If the last two rounds with factor $\omega_{k-1}$ changed the residual from $r_{k-1}$ to $r_k$, a straight line through these two points tells where it would vanish. For one unknown this gives $`\omega_k = -\omega_{k-1}\,r_{k-1}/(r_k - r_{k-1})`$. For vectors one takes the best fit,
 
 ```math
 \omega_k = -\omega_{k-1}\,
-\frac{\mathbf{r}^{(k-1)}\cdot\left(\mathbf{r}^{(k)} - \mathbf{r}^{(k-1)}\right)}{\left|\mathbf{r}^{(k)} - \mathbf{r}^{(k-1)}\right|^2}
+\frac{\mathbf{r}_{k-1}\cdot(\mathbf{r}_k - \mathbf{r}_{k-1})}{|\mathbf{r}_k - \mathbf{r}_{k-1}|^2}
 ```
 
-at no extra cost, since it uses only interface vectors that are already available. For a scalar linear problem it gives the exact answer after two iterations. The same updates can be applied to the interface load instead of the displacement, which is what the membrane script does. There, in the first step, constant relaxation with $\omega = 0.2$ needs 60 sub-iterations and Aitken 29; over the whole run Aitken averages 25 per step and reproduces the monolithic solution to $4 \times 10^{-9}$. Interface quasi-Newton methods, which build a low-rank approximation of the inverse interface Jacobian from the residual history (IQN-ILS, Degroote, Bathe and Vierendeels 2009), usually converge in fewer iterations still and are the default in modern coupling libraries. The underlying fixed-point and Newton ideas are the same as for the nonlinearity of the flow equations themselves ([Dealing with Nonlinearity](../../numerical/cfd/dealing_with_nonlinearity.md)).
+This is **Aitken's method**. It needs nothing that is not already there, and it fits into a few lines of code between the two solvers. It halves the work here, to 29 rounds (blue curve). Over 400 time steps it takes 25 rounds on average, and the result agrees with the monolithic solution to $4\times10^{-9}$.
 
-## Interface Data Transfer
+Each round is a complete solution of the flow, so 25 is still expensive. The tolerance of $10^{-8}$ was chosen to demonstrate convergence; $10^{-3}$ or $10^{-4}$ is usual and takes fewer. **Quasi-Newton methods** use the residuals of all previous rounds, not only the last two, to estimate how the interface responds, and typically need fewer rounds. They are the standard in coupling libraries. One can also give both solvers a mixture of motion and load (Robin conditions), which removes much of the added mass from the exchange.
 
-The fluid and structural meshes rarely match on the interface: the fluid mesh is usually much finer, and shell or beam structural models do not even lie on the wetted surface. Two kinds of quantity cross the interface, and they need different treatments.
+One consequence is surprising. The factor per round is $m_a/(m_s + \beta\Delta t^2\lambda)$, with $\lambda$ the stiffness per unit area of the mode and $\beta = \frac14$ for Newmark's rule. A *larger* time step makes it smaller, and the rounds converge better. In nearly every other implicit method it is the other way round.
 
-1. Motion goes from the structure to the fluid. Each fluid interface node takes its displacement by interpolation of the structural displacement field, $\mathbf{d}_f = \mathbf{H}\mathbf{d}_s$. This is a consistent mapping: a constant or linear field is reproduced exactly.
-2. Load goes from the fluid to the structure. For the transfer to conserve the total force and the energy exchanged at the interface, the virtual work of the loads must be the same on both sides for every admissible interface motion, $\delta\mathbf{d}_s^T\mathbf{f}_s = \delta\mathbf{d}_f^T\mathbf{f}_f = \delta\mathbf{d}_s^T\mathbf{H}^T\mathbf{f}_f$. Hence the conservative mapping $\mathbf{f}_s = \mathbf{H}^T\mathbf{f}_f$ of nodal forces with the transpose of the motion interpolation (Farhat, Lesoinne and LeTallec 1998).
+## Passing the Load Across
 
-Conservative mapping preserves the resultant force and moment and the interface energy, but when the structural mesh is finer than the fluid mesh it can give a nodal load distribution with spurious peaks. Interpolating pressures (a consistent mapping of the traction field) gives smooth loads but does not preserve the total force exactly. Common interpolation operators $\mathbf{H}$ are nearest-neighbour projection, projection onto the faces of the other mesh, mortar (weighted-residual) methods, and radial basis functions, which need no connectivity and handle gaps between the two surfaces. Whatever is used, the integrated force and moment on both sides should be compared at every coupling step.
+The two meshes seldom match. The flow needs thin cells at the wall, the structure does not. Suppose the motion is passed from the nodes of the structure to the nodes of the fluid by interpolation, written as a matrix, $\mathbf{d}_f = \mathbf{H}\mathbf{d}_s$. How should the forces go back?
 
-## Moving Meshes: ALE and the Geometric Conservation Law
+One may interpolate the pressure at the structural nodes and multiply by the area of each. Or one may ask that no energy is lost on the way. The work of the forces must be the same on both sides, for every motion:
 
-### Mesh Motion
+$$
+\mathbf{d}_s^T\mathbf{f}_s = \mathbf{d}_f^T\mathbf{f}_f = \mathbf{d}_s^T\mathbf{H}^T\mathbf{f}_f
+\qquad \Longrightarrow
+\qquad \mathbf{f}_s = \mathbf{H}^T\mathbf{f}_f
+$$
 
-In the ALE formulation the interface nodes of the fluid mesh move with the structure, the nodes far away stay fixed or move as a rigid body, and the interior nodes move smoothly between them. The mesh displacement is usually obtained by solving an auxiliary problem with the interface displacement as boundary data:
+This **conservative** mapping hands every fluid force to the neighbouring structural nodes in proportion to their closeness. Since a uniform motion is interpolated exactly, the total force is preserved exactly.
 
-| Method | Mesh displacement from | Notes |
-| --- | --- | --- |
-| Laplacian smoothing | $\nabla\cdot(\gamma\nabla\mathbf{d}_m) = 0$ | Cheap; a diffusivity $\gamma$ that grows near the body keeps boundary-layer cells undistorted |
-| Pseudo-solid | Linear elasticity with stiffness raised in small cells | Better at preserving cell shapes under large rotations |
-| Spring analogy | Edges as springs, sometimes with torsional springs | Simple, can tangle under large motion |
-| Radial basis functions | Interpolation of boundary displacement into the volume | No connectivity needed; dense system for many boundary points |
+![A pressure load with a narrow peak passed to a coarser and to a finer structural mesh by two methods](../../../scripts/algorithms/fluid_loading_partitioned_fsi/interface_transfer.png)
 
-When the motion is too large for any smoothing (rotating machinery, large flapping, contact), the alternatives are remeshing with solution transfer, overset (chimera) grids, sliding interfaces, or methods in which the structure moves through a fixed fluid mesh: immersed boundary, fictitious domain and cut-cell methods.
+On the left a fine fluid mesh with 41 nodes passes a pressure with a narrow peak to 8 structural nodes. Interpolation reads the pressure at the 8 places and misses most of the peak. It loses 9% of the force. The conservative mapping loses nothing.
 
-### Geometric Conservation Law
+On the right the roles are reversed. Now the structure is finer, and the conservative mapping goes wrong in its own way. The total is right, but the force sits in spikes at the nodes next to the fluid nodes, and the nodes in between get none. A thin shell would show dents that do not exist. Interpolation is smooth here and has practically the right total.
 
-On a moving mesh the volume of each cell changes, and the discrete scheme must account for that change consistently with the fluxes through the moving faces. For every control volume $V(t)$ with face velocity $\mathbf{w}$,
+So the choice depends on which mesh is finer. The rule for practice is to compare the total force and moment on both sides in every run, and to look at the transferred load once with one's own eyes.
+
+## Moving the Mesh
+
+When the wall moves, the fluid mesh must follow. The nodes at the wall are given, those far away stay, and the ones between are moved smoothly, for instance by solving a diffusion equation for the displacement, or by treating the mesh as an elastic body with stiff small cells. When the motion is too large for that, there are overlapping meshes, remeshing, and methods in which the body moves through a fixed mesh.
+
+The equations then have to be written for moving cells. This is called the **ALE** form, for arbitrary Lagrangian–Eulerian. What matters is that the fluid crosses a face with the velocity $\mathbf{u} - \mathbf{w}$ relative to it, where $\mathbf{w}$ is the velocity of the face:
 
 ```math
-\frac{d}{dt}\int_{V(t)}dV = \oint_{\partial V(t)}\mathbf{w}\cdot\mathbf{n}\, dA
+\frac{d}{dt}\int_{V(t)}\phi\, dV +
+\oint_{\partial V(t)}\phi\,(\mathbf{u} - \mathbf{w})\cdot\mathbf{n}\, dA = 0
 ```
 
-The geometric conservation law (Thomas and Lombard 1979) requires the discrete scheme to satisfy this identity exactly, which is equivalent to preserving a uniform flow on an arbitrarily moving mesh. A scheme that computes the new cell volumes from the node positions but the face fluxes from mesh velocities evaluated in an inconsistent way creates or destroys mass even in a uniform flow. Farhat, Geuzaine and Grandmont (2001) showed that satisfying the discrete geometric conservation law is a necessary condition for an ALE scheme to keep the nonlinear stability of its fixed-mesh counterpart, and the usual practice is to compute the swept volume of each face over the step and derive the mesh fluxes from it. The time integrator itself is discussed in [Time Integration](../../numerical/cfd/time_integration.md).
+for a quantity $\phi$ carried by the flow. This hides a trap. Take a uniform flow with $\phi = 1$ everywhere. Nothing should happen, however the mesh wobbles. For one cell in one dimension, with faces that move at $w_L$ and $w_R$, the balance over a step is
 
-## A Typical Partitioned Setup
+```math
+V^{n+1}\phi^{n+1} = V^n + \Delta t\,(w_R - w_L)
+```
 
-Industrial FSI is usually run with a CFD code, a finite-element code and a coupling layer, which may be built into one of the codes or be a separate coupling library, that handles communication, mapping, time windows and convergence acceleration. Setting up a two-way analysis generically involves:
+So $\phi^{n+1} = 1$ only if $`V^{n+1} - V^n = \Delta t\,(w_R - w_L)`$. The new volume comes from the new positions of the nodes. If $w$ is taken from somewhere else, say the velocity at the start of the step, the two sides differ, and fluid appears from nowhere. This requirement is the **geometric conservation law**.
 
-1. Defining the wetted interface in both models, with consistent units, coordinate systems and normal orientations, and checking that the two surfaces overlap.
-2. Choosing the mapping for motion (consistent) and load (conservative or consistent), and checking the transferred resultant force and moment against the integrated fluid force.
-3. Choosing the time step common to both solvers (or a coupling window with sub-cycling), the explicit or implicit scheme, the convergence measure and tolerance on the interface residual, and the acceleration method.
-4. Starting from a converged steady or periodic flow with the structure held fixed, then releasing it, to avoid a startup shock.
-5. Monitoring the number of coupling iterations, the interface residual, the energy transferred across the interface and the mesh quality during the run.
+![A uniform field carried through an oscillating mesh with two ways of computing the mesh velocity, and the largest error against time](../../../scripts/algorithms/fluid_loading_partitioned_fsi/moving_mesh.png)
 
-Verification uses benchmarks with reference solutions. The best known is the cylinder with an attached elastic flag in laminar channel flow of Turek and Hron (2006), with cases from steady deflection to self-excited oscillation, which tests the fluid solver, the structural solver and the coupling separately and together ([Verification and Validation](../../numerical/cfd/verification_and_validation.md)).
+The mesh in the test has 40 cells, and its nodes swing by up to a tenth of its length. With the velocity at the start of the step, the constant is off by up to 6%. Halving the time step halves the error, so it would go away, slowly. The blue line uses $w = (x^{n+1} - x^n)/\Delta t$, the distance each face has really moved. The error is $4\times10^{-16}$. The better way costs nothing. In three dimensions the corresponding quantity is the volume swept by each face.
 
-## Worked Example: Is Explicit Coupling Safe?
+It is a good first test for any solver with a moving mesh: shake the mesh in a uniform stream and see whether the stream notices.
 
-Estimate the first-mode added-mass ratio $m_{a,1}/m_s = \rho_f\coth(k_1H)/(k_1\rho_sh_s)$, $k_1 = \pi/L$, for three cases.
+## Before You Trust It
 
-1. An aluminium panel ($\rho_s = 2700$ kg/m³, $h_s = 2$ mm) of span 0.5 m in air ($\rho_f = 1.2$ kg/m³) over a deep cavity ($\coth \to 1$): $m_{a,1} = 1.2 \times 0.5/\pi = 0.19$ kg/m² against $m_s = 5.4$ kg/m², a ratio of 0.035. Explicit coupling is stable.
-2. A 10 mm steel plate ($m_s = 78.5$ kg/m²) of span 1 m over 0.2 m of water: $m_{a,1} = 572$ kg/m², a ratio of 7.3. Explicit coupling diverges in a few steps.
-3. An artery-like wall ($\rho_s = 1100$ kg/m³, $h_s = 0.5$ mm) with a 50 mm wavelength over a 4 mm fluid layer of density 1000 kg/m³: $k_1H = 0.25$, $m_{a,1} = 64.7$ kg/m² and $m_s = 0.55$ kg/m², a ratio of 118. Strong coupling with good acceleration, or a monolithic or Robin-based scheme, is essential.
+Start the coupled run from a flow that has been computed with the structure held fixed. Released into an unfinished flow, the structure gets a blow that has nothing to do with the problem. During the run, watch the number of rounds per step, the residual at the interface, and the forces on both sides.
 
-The first is the situation of most aeroelastic problems; the second and third explain why hydroelastic and haemodynamic FSI were where the added-mass instability was first noticed.
+For verification, a benchmark by Turek and Hron is widely used, an elastic flag behind a cylinder in a laminar channel flow, with reference values for steady and for oscillating cases. Test the flow solver alone, the structure alone, and only then both together. The note on [verification and validation](../../numerical/cfd/verification_and_validation.md) explains why the order matters.
 
-## Key Takeaways
-
-- Decide between one-way and two-way coupling from deflection, structural velocity, reduced velocity, added-mass ratio and frequency proximity.
-- Partitioned Dirichlet–Neumann coupling reuses existing solvers; implicit sub-iterations make it equivalent to the monolithic scheme at convergence.
-- Explicit coupling is unstable when the added mass exceeds the structural mass, whatever the time step; smaller steps make sub-iterations converge more slowly.
-- Aitken relaxation and interface quasi-Newton methods make strong coupling affordable.
-- Map motion consistently and loads conservatively, and check resultant force and moment on both sides.
-- Moving-mesh schemes must satisfy the discrete geometric conservation law.
+The analysis in this note rests on an incompressible fluid and a linear structure. In a compressible fluid the pressure needs time to answer, and for very small time steps explicit coupling can become stable. Between these limits, when in doubt, estimate $m_a/m_s$ first. It takes one line and decides the method.
 
 ## Related Scripts
 
@@ -191,68 +176,60 @@ The first is the situation of most aeroelastic problems; the second and third ex
 
 ## Exercises
 
-**Exercise 1.** A structural mode with $m_s = 10$ kg and $k = 4000$ N/m is coupled explicitly, with the previous-step acceleration, to an incompressible fluid with added mass $m_a = 15$ kg, using the Newmark average-acceleration rule with $\Delta t = 10^{-3}$ s. By roughly what factor does an acceleration error grow per step? Would halving the time step help?
+**Exercise 1.** A structure of 10 kg on a spring of 4000 N/m is coupled explicitly to water with an added mass of 8 kg. Is the scheme stable? What if fouling adds another 3 kg of entrained water to $m_a$?
 
 <details>
 <summary>Answer</summary>
 
-$\beta\Delta t^2k = 0.25 \times 10^{-6} \times 4000 = 0.001$ kg, negligible beside $m_s$, so the error is multiplied by about $-m_a/(m_s + \beta\Delta t^2k) = -1.5$ per step, growing with alternating sign. Halving the time step makes the stiffness term even smaller and leaves the factor at 1.5: the threshold $m_a/m_s = 1$ does not depend on $\Delta t$. The fix is implicit coupling.
+$8/10 < 1$, so it is stable, for every time step. With $m_a = 11$ kg it is not. The error grows by about 1.1 per step, a factor of $`1.1^{100} = 14\,000`$ in a hundred steps. A scheme that worked for one case can fail for a slightly different one.
 
 </details>
 
-**Exercise 2.** For the same mode, the scheme is made implicit with constant under-relaxation of the interface load. Which values of $\omega$ converge, which value is optimal, and how many iterations would Aitken's method need?
+**Exercise 2.** Do two rounds of Aitken's method for the small example of this note ($m_s = 10$ kg, $m_a = 15$ kg, $F_0 = 100$ N), working with the acceleration. Start with $a_0 = 0$ and $\omega_0 = 0.1$.
 
 <details>
 <summary>Answer</summary>
 
-The unrelaxed iteration multiplies the error by $-\mu$ with $\mu = 15/10.001 = 1.5$. With relaxation the factor is $1 - \omega(1 + \mu)$, so convergence needs $0 < \omega < 2/(1 + \mu) = 0.8$, and $\omega = 1/(1 + \mu) = 0.4$ makes the factor zero. For a scalar linear problem Aitken's update recovers this optimal factor from the first two residuals, so it converges after two iterations whatever the starting factor.
+The reply to $a$ is $\tilde a = (100 - 15a)/10$ and the residual $r = \tilde a - a = 10 - 2.5a$. Round one: $r_0 = 10$ and $a_1 = 1$. Round two: $r_1 = 7.5$, so $\omega_1 = -0.1 \times 10/(7.5 - 10) = 0.4$ and $a_2 = 1 + 0.4 \times 7.5 = 4$. That is exact. For one unknown and a linear problem the method always arrives after two rounds.
 
 </details>
 
-**Exercise 3.** A structural interface has two nodes at $x = 0$ and $x = 1$ m; the fluid interface has five nodes at $x = 0, 0.25, 0.5, 0.75, 1$ m, each carrying a fluid force of 1 N. Motion is interpolated linearly from structure to fluid. Find the structural nodal forces with the conservative mapping $\mathbf{f}_s = \mathbf{H}^T\mathbf{f}_f$, and with a mapping that samples the fluid force at the coincident nodes. Which conserves the total force, and is the work of the forces the same on both sides?
+**Exercise 3.** The structure has nodes at $x = 0$ and $1$ m, the fluid at $0, 0.25, 0.5, 0.75, 1$ m, each with a force of 1 N. Find the structural forces with the conservative mapping and with a mapping that copies the force of the nearest fluid node.
 
 <details>
 <summary>Answer</summary>
 
-The interpolation weights of the structural node at $x = 0$ at the five fluid nodes are $1, 0.75, 0.5, 0.25, 0$, and those of the node at $x = 1$ are $0, 0.25, 0.5, 0.75, 1$. The conservative mapping gives $f_{s,0} = f_{s,1} = 2.5$ N, a total of 5 N, equal to the fluid total. Sampling gives 1 N at each node, a total of 2 N: 60% of the load is lost.
-
-For any structural motion $(d_0, d_1)$ the fluid nodes move by $\mathbf{H}\mathbf{d}_s$, and $\mathbf{f}_f^T\mathbf{H}\mathbf{d}_s = (\mathbf{H}^T\mathbf{f}_f)^T\mathbf{d}_s$, so the conservative mapping transfers the same work. The sampled mapping does not.
+The node at 0 receives $1 + 0.75 + 0.5 + 0.25 + 0 = 2.5$ N, and so does the other: 5 N in total, as on the fluid side. Copying gives 1 N at each, 2 N in total. Forces must not be interpolated like pressures; 60% of the load has disappeared.
 
 </details>
 
-**Exercise 4.** A 1D finite-volume cell has faces at $x_L(t)$ and $x_R(t)$ that move with velocities $w_L$ and $w_R$. A uniform flow carries a scalar $\phi_0$ at speed $u$. Write the explicit ALE update of the cell average and show that it preserves $\phi = \phi_0$ only if the volume change over the step equals $`\Delta t\,(w_R - w_L)`$. What goes wrong if the face velocities are evaluated at the old time level while the cell length is updated from the new node positions of an accelerating mesh?
+**Exercise 4.** How thick would the steel plate on 0.2 m of water have to be for explicit coupling to be stable?
 
 <details>
 <summary>Answer</summary>
 
-The ALE balance of the cell is
-
-```math
-V^{n+1}\phi^{n+1} = V^n\phi^n - \Delta t\left[\phi_0(u - w_R) - \phi_0(u - w_L)\right] = V^n\phi_0 + \Delta t\,\phi_0\,(w_R - w_L)
-```
-
-with $\phi^n = \phi_0$. Hence $\phi^{n+1} = \phi_0$ if and only if $`V^{n+1} - V^n = \Delta t\,(w_R - w_L)`$, the discrete geometric conservation law for this cell. If the faces accelerate, the actual change of length from the node positions is $\Delta t$ times the average face velocity over the step, not the old-time velocity, so the two sides differ, and the uniform field changes by a factor $`(V^n + \Delta t\,\Delta w^n)/V^{n+1} \ne 1`$: mass is created or destroyed by the mesh motion alone.
+$`7850\,h > 572`$ gives $h > 73$ mm. Nobody will make the plate seven times thicker to please the solver. The coupling must change, not the plate.
 
 </details>
 
-**Exercise 5.** Using the membrane estimate $m_{a,1}/m_s = \rho_f\coth(k_1H)/(k_1\rho_sh_s)$, find the thickness of a steel plate ($\rho_s = 7850$ kg/m³) of span 1 m over 0.2 m of water above which a loosely coupled scheme would be stable. Is that a practical way out?
+**Exercise 5.** A cell has the faces $x_L = 0$ and $x_R = 1 + 0.5t^2$ (metres, seconds). Take one step from $t = 0$ to $0.2$ s in a uniform field $\phi = 1$. Compute the new $\phi$ with the face velocity at the start of the step, at the end, and with the swept distance.
 
 <details>
 <summary>Answer</summary>
 
-With $k_1 = \pi$ rad/m and $\coth(0.2\pi) = 1.796$, $m_{a,1} = 1000 \times 1.796/\pi = 572$ kg/m². Stability needs $7850h_s > 572$, that is $h_s > 73$ mm. The plate thickness is set by the design, not by the solver, so the remedy has to be numerical: strong coupling with relaxation or quasi-Newton acceleration, a Robin interface condition, or a monolithic solver.
+The volume grows from 1 to 1.02. The face velocity is $t$: at the start 0, at the end 0.2 m/s. Then $\phi = 1/1.02 = 0.980$ with the first and $(1 + 0.2 \times 0.2)/1.02 = 1.020$ with the second. The swept distance is 0.02, so $\phi = 1.02/1.02 = 1$.
 
 </details>
 
 ## References
 
-- Bungartz, H.-J., & Schäfer, M. (eds.), *Fluid-Structure Interaction: Modelling, Simulation, Optimisation*, Lecture Notes in Computational Science and Engineering 53, Springer, 2006.
-- Hou, G., Wang, J., & Layton, A., "Numerical methods for fluid-structure interaction: a review," *Communications in Computational Physics*, 12(2), 337–377, 2012.
-- Causin, P., Gerbeau, J.-F., & Nobile, F., "Added-mass effect in the design of partitioned algorithms for fluid-structure problems," *Computer Methods in Applied Mechanics and Engineering*, 194(42–44), 4506–4527, 2005.
-- Küttler, U., & Wall, W. A., "Fixed-point fluid-structure interaction solvers with dynamic relaxation," *Computational Mechanics*, 43(1), 61–72, 2008.
-- Degroote, J., Bathe, K.-J., & Vierendeels, J., "Performance of a new partitioned procedure versus a monolithic procedure in fluid-structure interaction," *Computers & Structures*, 87(11–12), 793–801, 2009.
-- Badia, S., Nobile, F., & Vergara, C., "Fluid-structure partitioned procedures based on Robin transmission conditions," *Journal of Computational Physics*, 227(14), 7027–7051, 2008.
-- Farhat, C., Lesoinne, M., & LeTallec, P., "Load and motion transfer algorithms for fluid/structure interaction problems with non-matching discrete interfaces," *Computer Methods in Applied Mechanics and Engineering*, 157(1–2), 95–114, 1998.
-- Farhat, C., Geuzaine, P., & Grandmont, C., "The discrete geometric conservation law and the nonlinear stability of ALE schemes for the solution of flow problems on moving grids," *Journal of Computational Physics*, 174(2), 669–694, 2001.
-- Thomas, P. D., & Lombard, C. K., "Geometric conservation law and its application to flow computations on moving grids," *AIAA Journal*, 17(10), 1030–1037, 1979.
-- Turek, S., & Hron, J., "Proposal for numerical benchmarking of fluid-structure interaction between an elastic object and laminar incompressible flow," in Bungartz, H.-J., & Schäfer, M. (eds.), *Fluid-Structure Interaction*, LNCSE 53, Springer, 371–385, 2006.
+- Bungartz, H.-J., and Schäfer, M. (eds.), *Fluid-Structure Interaction: Modelling, Simulation, Optimisation*, Lecture Notes in Computational Science and Engineering 53, Springer, 2006.
+- Hou, G., Wang, J., and Layton, A., "Numerical methods for fluid-structure interaction: a review", *Communications in Computational Physics* 12(2), 337–377, 2012.
+- Causin, P., Gerbeau, J.-F., and Nobile, F., "Added-mass effect in the design of partitioned algorithms for fluid-structure problems", *Computer Methods in Applied Mechanics and Engineering* 194(42–44), 4506–4527, 2005.
+- Küttler, U., and Wall, W. A., "Fixed-point fluid-structure interaction solvers with dynamic relaxation", *Computational Mechanics* 43(1), 61–72, 2008.
+- Degroote, J., Bathe, K.-J., and Vierendeels, J., "Performance of a new partitioned procedure versus a monolithic procedure in fluid-structure interaction", *Computers & Structures* 87(11–12), 793–801, 2009.
+- Badia, S., Nobile, F., and Vergara, C., "Fluid-structure partitioned procedures based on Robin transmission conditions", *Journal of Computational Physics* 227(14), 7027–7051, 2008.
+- Farhat, C., Lesoinne, M., and LeTallec, P., "Load and motion transfer algorithms for fluid/structure interaction problems with non-matching discrete interfaces", *Computer Methods in Applied Mechanics and Engineering* 157(1–2), 95–114, 1998.
+- Farhat, C., Geuzaine, P., and Grandmont, C., "The discrete geometric conservation law and the nonlinear stability of ALE schemes for the solution of flow problems on moving grids", *Journal of Computational Physics* 174(2), 669–694, 2001.
+- Thomas, P. D., and Lombard, C. K., "Geometric conservation law and its application to flow computations on moving grids", *AIAA Journal* 17(10), 1030–1037, 1979.
+- Turek, S., and Hron, J., "Proposal for numerical benchmarking of fluid-structure interaction between an elastic object and laminar incompressible flow", in Bungartz, H.-J., and Schäfer, M. (eds.), *Fluid-Structure Interaction*, LNCSE 53, Springer, 371–385, 2006.

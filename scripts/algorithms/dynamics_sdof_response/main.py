@@ -6,7 +6,8 @@ and 2 (overdamped). The closed-form free response is compared with the
 Newmark-beta average-acceleration integrator. The steady-state magnification
 factor and phase lag of harmonic forcing and the displacement transmissibility
 of base excitation are plotted for several damping ratios, with the resonance
-peaks at r = sqrt(1 - 2 zeta^2) marked.
+peaks at r = sqrt(1 - 2 zeta^2) marked. A coarse Newmark run shows what a large
+time step does: the amplitude stays right and the period does not.
 """
 
 import sys
@@ -18,6 +19,7 @@ import numpy as np
 # Allow execution with `python main.py` from any working directory.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from _common import create_parser, finish_figures  # noqa: E402
+from _plotting import C, use_note_style  # noqa: E402
 
 MASS = 1.0  # m (kg)
 NATURAL_FREQUENCY_HZ = 1.0  # f_n (Hz)
@@ -27,7 +29,7 @@ V0 = 0.0  # initial velocity (m/s)
 DURATION = 3.0  # length of the free-decay record (s)
 STEPS_PER_PERIOD = 50  # Newmark time step dt = T_n / 50
 FREE_ZETAS = (0.0, 0.1, 1.0, 2.0)  # damping ratios of the free-decay panel
-FRF_ZETAS = (0.05, 0.1, 0.2, 0.5, 1.0 / np.sqrt(2.0), 1.0)  # damping ratios of FRFs
+FRF_ZETAS = (0.05, 0.1, 0.25, 1.0 / np.sqrt(2.0))  # damping ratios of FRFs
 NEWMARK_BETA = 0.25  # average acceleration (unconditionally stable, no damping)
 NEWMARK_GAMMA = 0.5
 
@@ -114,82 +116,134 @@ def free_decay_study():
     return t, results
 
 
-def make_figure(t, results):
-    """Draw free decay, magnification, phase and transmissibility panels."""
-    fig, axes = plt.subplots(2, 2, figsize=(12.5, 9.0))
-    (ax_free, ax_mag), (ax_phase, ax_tr) = axes
-    colors = plt.get_cmap("tab10").colors
-    labels = {0.0: "undamped", 0.1: "underdamped", 1.0: "critical", 2.0: "overdamped"}
-    every = 3
-    for i, (zeta, (x_exact, x_num)) in enumerate(results.items()):
-        ax_free.plot(
-            t,
-            1e3 * x_exact,
-            color=colors[i],
-            linewidth=1.8,
-            label=rf"$\zeta$ = {zeta:g} ({labels[zeta]})",
-        )
-        ax_free.plot(
-            t[::every],
-            1e3 * x_num[::every],
-            linestyle="none",
-            marker="o",
-            markersize=3.5,
-            color=colors[i],
-        )
-    ax_free.plot([], [], "ko", markersize=3.5, label="Newmark, $\\Delta t = T_n/50$")
-    ax_free.axhline(0.0, color="0.4", linewidth=0.8)
-    ax_free.set(
-        xlabel="time $t$ (s)",
-        ylabel="displacement $x$ (mm)",
-        title="(a) Free response from $x_0$ = 10 mm, $f_n$ = 1 Hz",
-        xlim=(0.0, DURATION),
-        ylim=(-11.0, 17.0),
-    )
-    ax_free.legend(fontsize=9, loc="upper center", ncol=2)
+def coarse_step_study(steps=(10, 20, 50), periods=5):
+    """Undamped Newmark runs with few steps per period: {steps: (t, x)} in units of x0."""
+    omega_n = np.sqrt(STIFFNESS / MASS)
+    period = 2.0 * np.pi / omega_n
+    runs = {}
+    for n in steps:
+        t = np.arange(periods * n + 1) * period / n
+        x, _, _ = newmark(MASS, 0.0, STIFFNESS, np.zeros_like(t), period / n, 1.0, 0.0)
+        runs[n] = (t, x)
+    return runs
 
+
+def newmark_period_ratio(steps):
+    """Period of the average-acceleration method over the exact one, undamped.
+
+    One step turns the solution by the angle 2 atan(omega dt / 2) in the phase plane.
+    """
+    h = 2.0 * np.pi / steps
+    return h / (2.0 * np.arctan(0.5 * h))
+
+
+def make_figure():
+    """Draw magnification, phase and transmissibility."""
+    fig, axes = plt.subplots(1, 3, figsize=(14.0, 4.7))
     r = np.linspace(0.0, 3.0, 1201)
-    for i, zeta in enumerate(FRF_ZETAS):
-        label = rf"$\zeta$ = {zeta:.3g}"
-        ax_mag.plot(r, magnification(r, zeta), color=colors[i], label=label)
-        ax_phase.plot(r, np.degrees(phase_lag(r, zeta)), color=colors[i], label=label)
-        ax_tr.plot(r, transmissibility(r, zeta), color=colors[i], label=label)
+    for zeta, color in zip(FRF_ZETAS, (C.red, C.orange, C.blue, C.aqua)):
+        label = rf"$\zeta$ = {zeta:.2g}"
+        axes[0].plot(r, magnification(r, zeta), color=color, label=label)
+        axes[1].plot(r, np.degrees(phase_lag(r, zeta)), color=color, label=label)
+        axes[2].plot(r, transmissibility(r, zeta), color=color, label=label)
         rp = peak_frequency_ratio(zeta)
         if np.isfinite(rp):
-            ax_mag.plot(rp, magnification(rp, zeta), "o", color=colors[i], ms=5)
-    ax_mag.plot([], [], "ko", ms=5, label=r"peak at $r = \sqrt{1 - 2\zeta^2}$")
-    ax_mag.set(
+            axes[0].plot(rp, magnification(rp, zeta), "o", color=color, ms=6)
+    ticks = {
+        "yticks": [0.1, 0.3, 1, 3, 10],
+        "yticklabels": ["0.1", "0.3", "1", "3", "10"],
+    }
+    axes[0].set(
         yscale="log",
         ylim=(0.08, 20.0),
-        xlim=(0.0, 3.0),
-        xlabel=r"frequency ratio $r = \omega/\omega_n$",
-        ylabel=r"magnification $X k / F_0$",
-        title="(b) Magnification factor of harmonic forcing",
+        ylabel="amplitude / static deflection",
+        title="The answer to a shaking force",
+        **ticks,
     )
-    ax_mag.legend(fontsize=9, loc="upper right")
-    ax_phase.set(
-        xlim=(0.0, 3.0),
+    axes[1].set(
         ylim=(0.0, 180.0),
         yticks=np.arange(0, 181, 45),
-        xlabel=r"frequency ratio $r = \omega/\omega_n$",
-        ylabel=r"phase lag $\phi$ (deg)",
-        title="(c) Phase lag of displacement behind force",
+        ylabel="lag behind the force (degrees)",
+        title="From in step to opposite",
     )
-    ax_phase.legend(fontsize=9, loc="lower right")
-    ax_tr.axvline(np.sqrt(2.0), color="0.3", linestyle="--", linewidth=1.0)
-    ax_tr.axhline(1.0, color="0.3", linewidth=0.8)
-    ax_tr.text(1.47, 0.1, r"$r = \sqrt{2}$: isolation begins", fontsize=10)
-    ax_tr.set(
+    axes[2].axvline(np.sqrt(2.0), color=C.gray, linestyle="--", linewidth=1.0)
+    axes[2].axhline(1.0, color=C.gray, linewidth=0.8)
+    axes[2].text(1.47, 0.1, "isolation begins", color=C.gray, fontsize=11)
+    axes[2].set(
         yscale="log",
         ylim=(0.08, 20.0),
-        xlim=(0.0, 3.0),
-        xlabel=r"frequency ratio $r = \omega/\omega_n$",
-        ylabel=r"transmissibility $X/Y$ or $F_T/F_0$",
-        title="(d) Transmissibility of base excitation",
+        ylabel="transmitted / applied",
+        title="What passes through the mounts",
+        **ticks,
     )
-    ax_tr.legend(fontsize=9, loc="upper right")
-    for ax in axes.flat:
-        ax.grid(True, linewidth=0.5, alpha=0.5)
+    for ax in axes:
+        ax.set(xlim=(0.0, 3.0), xlabel=r"forcing / natural frequency, $r$")
+        ax.minorticks_off()
+    axes[0].legend(fontsize=11, loc="upper right")
+    fig.tight_layout()
+    return fig
+
+
+def plot_free_decay(t, results):
+    """The damping regimes, and the constant ratio of successive peaks."""
+    fig, (left, right) = plt.subplots(1, 2, figsize=(11.5, 4.6))
+    labels = {0.0: "none", 0.1: "underdamped", 1.0: "critical", 2.0: "overdamped"}
+    colors = (C.light, C.blue, C.aqua, C.orange)
+    for (zeta, (x_exact, x_num)), color in zip(results.items(), colors):
+        label = rf"$\zeta$ = {zeta:g}, {labels[zeta]}"
+        left.plot(t, 1e3 * x_exact, color=color, label=label)
+        if zeta > 0.0:
+            left.plot(t[::5], 1e3 * x_num[::5], "o", color=color, ms=4)
+    left.axhline(0.0, color=C.gray, linewidth=0.8)
+    left.set(
+        xlabel="time (s)",
+        ylabel="displacement (mm)",
+        title="Critical damping comes home first",
+        xlim=(0.0, DURATION),
+        ylim=(-11.0, 18.0),
+    )
+    left.legend(fontsize=10, loc="upper center", ncol=2)
+
+    zeta, omega_n = 0.05, np.sqrt(STIFFNESS / MASS)
+    time = np.linspace(0.0, 6.0, 1500)
+    x = 1e3 * free_response(time, zeta, omega_n)
+    decay = 1e3 * X0 * np.exp(-zeta * omega_n * time)
+    period = 2.0 * np.pi / (omega_n * np.sqrt(1.0 - zeta**2))
+    peaks = period * np.arange(6)
+    height = 1e3 * free_response(peaks, zeta, omega_n)
+    right.plot(time, x, color=C.blue)
+    for sign in (1.0, -1.0):
+        right.plot(time, sign * decay, ":", color=C.gray, lw=1.5)
+    right.plot(peaks, height, "o", color=C.red, ms=7)
+    for tp, hp in zip(peaks, height):
+        right.text(tp + 0.12, hp + 0.3, f"{hp:.1f}", color=C.red, fontsize=11)
+    right.set(
+        xlabel="time (s)",
+        ylabel="displacement (mm)",
+        title=rf"Each peak is {height[1] / height[0]:.0%} of the one before",
+        xlim=(0.0, 6.0),
+        ylim=(-11.0, 12.0),
+    )
+    fig.tight_layout()
+    return fig
+
+
+def plot_time_step():
+    """Undamped oscillation with too large a time step."""
+    fig, ax = plt.subplots(figsize=(9.5, 4.4))
+    runs = coarse_step_study((10, 20))
+    t = np.linspace(0.0, runs[10][0][-1], 1000)
+    ax.plot(t, np.cos(np.sqrt(STIFFNESS / MASS) * t), color=C.blue, label="exact")
+    for n, color, marker in ((20, C.aqua, "s"), (10, C.red, "o")):
+        ax.plot(*runs[n], "-" + marker, color=color, ms=5, lw=1.2, label=f"{n} steps")
+    ax.set(
+        xlabel="time in natural periods",
+        ylabel=r"displacement / $x_0$",
+        title="Newmark's method keeps the height and loses the time",
+        xlim=(0.0, t[-1]),
+        ylim=(-1.15, 1.6),
+    )
+    ax.legend(loc="upper center", ncol=3, title="steps per period", fontsize=11)
     fig.tight_layout()
     return fig
 
@@ -197,6 +251,7 @@ def make_figure(t, results):
 def main(argv=None):
     parser = create_parser(__doc__)
     args = parser.parse_args(argv)
+    use_note_style()
 
     t, results = free_decay_study()
     print(f"k = {STIFFNESS:.2f} N/m, omega_n = {np.sqrt(STIFFNESS / MASS):.4f} rad/s")
@@ -214,7 +269,11 @@ def main(argv=None):
             print(f"zeta = {zeta:.3f}: no resonance peak, M decreases from 1")
 
     finish_figures(
-        {"dynamics_sdof_response.png": make_figure(t, results)},
+        {
+            "dynamics_sdof_response.png": make_figure(),
+            "free_decay.png": plot_free_decay(t, results),
+            "time_step.png": plot_time_step(),
+        },
         output=args.output,
         show=not args.no_show,
     )

@@ -4,10 +4,11 @@ A POD basis is built from complete snapshots of a synthetic cylinder-wake
 transverse velocity field. Held-out snapshots taken later in time are then
 reconstructed from (a) 50 % of their points, chosen at random, and (b) a few
 point sensors placed at random or by QR factorization with column pivoting of
-the POD basis. The figure compares true, gappy and reconstructed fields and
-plots the reconstruction error against the number of sensors and modes. The
-iterative Everson-Sirovich procedure, which builds the basis itself from gappy
-snapshots, is also run and its error is plotted per iteration.
+the POD basis. The figures compare true, gappy and reconstructed fields, plot
+the reconstruction error against the number of sensors and modes, and show
+what changes when the missing points form one hidden region instead of being
+scattered. The iterative Everson-Sirovich procedure, which builds the basis
+itself from gappy snapshots, is also run and its error is plotted per iteration.
 """
 
 import sys
@@ -21,6 +22,7 @@ from scipy.linalg import qr
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from _common import create_parser, finish_figures  # noqa: E402
 from _numerics import compute_pod  # noqa: E402
+from _plotting import C, use_note_style  # noqa: E402
 
 # Wake model (lengths in cylinder diameters D, velocities in U_inf); the same
 # model as scripts/plots/pod_energy_and_truncation, here on a uniform grid.
@@ -50,6 +52,8 @@ RANKS = tuple(range(1, 41))
 SENSORS_FOR_RANK_SWEEP = 30
 TRAIN_GAP_FRACTION = 0.3  # fraction of missing points in the iterative test
 N_ITERATIONS = 10
+HIDDEN_FRACTIONS = tuple(np.linspace(0.1, 0.9, 9))  # part of the field not seen
+HIDDEN_SHOWN = 0.7  # hidden fraction of the field panels
 
 
 def wake_components(seed=SEED):
@@ -200,6 +204,32 @@ def iterative_gappy_pod(data, observed, rank, n_iter, truth=None):
     return filled, compute_pod(filled), errors
 
 
+def downstream_mask(x, y, fraction):
+    """Observed points when the last ``fraction`` of the x range is hidden."""
+    visible = x < x[0] + (1.0 - fraction) * (x[-1] - x[0])
+    return np.repeat(visible, y.size)
+
+
+def hidden_region_study(modes, mean, test, x, y, rng):
+    """Error and smallest singular value of Theta: one region against scatter.
+
+    Rows: hidden fraction, error (region), error (scatter), sigma_min (region),
+    sigma_min (scatter), with equally many hidden points in both cases.
+    """
+    rows = []
+    for fraction in HIDDEN_FRACTIONS:
+        region = downstream_mask(x, y, fraction)
+        scatter = rng.permutation(region)
+        row = [fraction]
+        for mask in (region, scatter):
+            estimate = reconstruct_all(modes, mean, test, [mask] * test.shape[1])
+            row.append(relative_error(estimate, test, mean))
+        for mask in (region, scatter):
+            row.append(np.linalg.svd(modes[mask], compute_uv=False)[-1])
+        rows.append(row)
+    return np.array(rows).T
+
+
 def run_experiments(seed=SEED):
     """Compute every quantity shown in the figure and return them in a dict."""
     rng = np.random.default_rng(seed + 7)
@@ -263,7 +293,14 @@ def run_experiments(seed=SEED):
         reconstruct_all(gappy_basis, gappy_pod.mean, test, gap_masks), test, mean
     )
 
+    hidden = hidden_region_study(modes, mean, test, x, y, rng)
+    hidden_mask = downstream_mask(x, y, HIDDEN_SHOWN)
+    hidden_field = gappy_reconstruct(modes, mean[:, 0], test[:, 0], hidden_mask)
+
     return dict(
+        hidden=hidden,
+        hidden_mask=hidden_mask,
+        hidden_field=hidden_field,
         x=x,
         y=y,
         test=test,
@@ -288,124 +325,145 @@ def run_experiments(seed=SEED):
     )
 
 
-def plot_results(res):
+def draw_field(ax, res, values, title):
+    """Signed field with the colour limits of the true snapshot; gaps are gray."""
     x, y = res["x"], res["y"]
-    shape = (x.size, y.size)
+    limit = np.abs(res["test"][:, 0]).max()
+    mesh = ax.pcolormesh(
+        x,
+        y,
+        values.reshape(x.size, y.size).T,
+        cmap="RdBu_r",
+        vmin=-limit,
+        vmax=limit,
+        shading="nearest",
+        rasterized=True,
+    )
+    ax.set(title=title, aspect="equal", facecolor=C.light)
+    ax.title.set_fontsize(12)
+    ax.grid(False)
+    return mesh
+
+
+def plot_fields(res):
+    x, y = res["x"], res["y"]
     truth = res["test"][:, 0]
-    limit = np.abs(truth).max()
-    mean = res["mean"]
+    X, Y = (g.ravel() for g in np.meshgrid(x, y, indexing="ij"))
 
     def err(field):
-        return 100 * relative_error(field, truth, mean[:, 0])
+        return 100 * relative_error(field, truth, res["mean"][:, 0])
 
-    gappy_field = np.where(res["gap_mask"], truth, np.nan)
-    fig = plt.figure(figsize=(13, 9.5), layout="constrained")
-    grid = fig.add_gridspec(3, 3, height_ratios=(1.0, 1.0, 1.5))
-    fields = [
-        ("(a) held-out snapshot", truth),
-        (f"(b) {100 * GAP_FRACTION:.0f} % of points removed", gappy_field),
+    fig, axes = plt.subplots(
+        2, 3, figsize=(13.5, 6), sharex=True, sharey=True, layout="constrained"
+    )
+    gappy = res["gappy"][:, 0]
+    panels = (
+        ("True snapshot (synthetic wake)", truth),
+        ("Half of the points removed", np.where(res["gap_mask"], truth, np.nan)),
+        (f"Rebuilt from that half: error {err(gappy):.0f}%", gappy),
+        ("Chosen (o) and random sensors", truth),
+        (f"From the chosen sensors: {err(res['qr_field']):.0f}%", res["qr_field"]),
         (
-            f"(c) gappy POD, r = {RANK}, error {err(res['gappy'][:, 0]):.0f} %",
-            res["gappy"][:, 0],
-        ),
-        (f"(d) {N_SENSORS_SHOWN} sensors: QR (black), random (green)", truth),
-        (f"(e) from QR sensors, error {err(res['qr_field']):.0f} %", res["qr_field"]),
-        (
-            f"(f) from random sensors, error {err(res['random_field']):.0f} %",
+            f"From the random sensors: {err(res['random_field']):.0f}%",
             res["random_field"],
         ),
-    ]
-    X, Y = np.meshgrid(x, y, indexing="ij")
-    for n, (title, values) in enumerate(fields):
-        ax = fig.add_subplot(grid[n // 3, n % 3])
-        ax.set_facecolor("0.75")
-        mesh = ax.pcolormesh(
-            x,
-            y,
-            values.reshape(shape).T,
-            cmap="RdBu_r",
-            vmin=-limit,
-            vmax=limit,
-            shading="nearest",
-        )
-        if n == 3:
-            for idx, marker, color in (
-                (res["shown_qr"], "o", "black"),
-                (res["shown_random"], "^", "tab:green"),
-            ):
-                ax.plot(
-                    X.ravel()[idx],
-                    Y.ravel()[idx],
-                    marker,
-                    color=color,
-                    ms=6,
-                    mfc="none",
-                    mew=1.8,
-                )
-        ax.set_title(title, fontsize=11)
-        ax.set_xlabel("x / D")
-        if n % 3 == 0:
-            ax.set_ylabel("y / D")
-        ax.set_aspect("equal")
-    fig.colorbar(
-        mesh, ax=fig.axes, shrink=0.5, location="right", label=r"$v / U_\infty$ [-]"
     )
+    for ax, (title, values) in zip(axes.flat, panels, strict=True):
+        mesh = draw_field(ax, res, values, title)
+    for idx, marker, color in (
+        (res["shown_qr"], "o", C.ink),
+        (res["shown_random"], "^", C.aqua),
+    ):
+        axes[1, 0].plot(X[idx], Y[idx], marker, color=color, ms=7, mfc="none", mew=2)
+    for ax in axes[1]:
+        ax.set_xlabel("$x/D$")
+    for ax in axes[:, 0]:
+        ax.set_ylabel("$y/D$")
+    fig.colorbar(mesh, ax=axes, shrink=0.8, label=r"$v/U_\infty$")
+    return fig
 
-    ax = fig.add_subplot(grid[2, 0])
+
+def plot_errors(res):
+    fig, axes = plt.subplots(1, 3, figsize=(15, 4.9), layout="constrained")
+    ax = axes[0]
     counts = np.array(SENSOR_COUNTS)
     lo, med, hi = np.percentile(res["random_errors"], (10, 50, 90), axis=1)
-    ax.fill_between(
-        counts, lo, hi, color="tab:green", alpha=0.25, label="random, 10-90 %"
-    )
-    ax.loglog(counts, med, "^-", color="tab:green", label="random, median")
-    ax.loglog(counts, res["qr_errors"], "o-", color="black", label="QR pivoting")
+    ax.fill_between(counts, lo, hi, color=C.aqua, alpha=0.2, lw=0)
+    ax.loglog(counts, med, "^-", color=C.aqua, label="random (median, 10 to 90%)")
+    ax.loglog(counts, res["qr_errors"], "o-", color=C.ink, label="chosen by QR")
     ax.axhline(
-        res["rank_full"][RANK - 1],
-        color="tab:blue",
-        ls="--",
-        label="full-data projection",
+        res["rank_full"][RANK - 1], color=C.blue, ls="--", label="whole field known"
     )
-    ax.set_xlabel("number of sensors p")
-    ax.set_ylabel("relative error [-]")
-    ax.set_title(f"(g) error vs sensors, r = {RANK}")
-    ax.legend(fontsize=9, loc="upper right")
-    ax.grid(alpha=0.3, which="both")
+    ax.set(
+        ylim=(0.15, 60),
+        xlabel="number of sensors",
+        ylabel="relative error",
+        title=f"{RANK} modes: placement matters when p is small",
+    )
+    ax.set_xticks([10, 20, 50, 100], ["10", "20", "50", "100"])
+    ax.minorticks_off()
+    ax.legend(loc="upper right")
 
-    ax = fig.add_subplot(grid[2, 1])
-    ranks = np.array(RANKS)
-    ax.semilogy(
-        ranks, res["rank_full"], "-", color="tab:blue", label="full-data projection"
-    )
-    ax.semilogy(
-        ranks,
-        res["rank_gappy"],
-        "--",
-        color="tab:orange",
-        label=f"{100 * GAP_FRACTION:.0f} % random gaps",
-    )
-    ax.semilogy(
-        ranks,
+    ax = axes[1]
+    ax.plot(RANKS, res["rank_full"], color=C.blue, label="whole field known")
+    ax.plot(RANKS, res["rank_gappy"], "--", color=C.orange, label="half of the points")
+    ax.plot(
+        RANKS,
         res["rank_qr"],
         "o-",
-        ms=3,
-        color="black",
-        label=f"{SENSORS_FOR_RANK_SWEEP} QR sensors",
+        ms=3.5,
+        color=C.ink,
+        label=f"{SENSORS_FOR_RANK_SWEEP} chosen sensors",
     )
-    ax.set_xlabel("number of modes r")
-    ax.set_ylabel("relative error [-]")
-    ax.set_title("(h) error vs modes")
-    ax.legend(fontsize=9, loc="upper right")
-    ax.grid(alpha=0.3, which="both")
+    ax.axvline(SENSORS_FOR_RANK_SWEEP, color=C.gray, ls=":", lw=1.5)
+    ax.set(
+        ylim=(0, 1.0),
+        xlabel="number of modes",
+        ylabel="relative error",
+        title="More modes than sensors: worse",
+    )
+    ax.legend(loc="upper right")
 
-    ax = fig.add_subplot(grid[2, 2])
+    ax = axes[2]
     iterations = np.arange(res["fill_errors"].size)
-    ax.plot(iterations, res["fill_errors"], "o-", color="tab:purple")
-    ax.set_xlabel("iteration")
-    ax.set_ylabel("relative error of filled entries [-]")
-    ax.set_title(f"(i) Everson-Sirovich, {100 * TRAIN_GAP_FRACTION:.0f} % gaps")
-    ax.set_ylim(0, 1.05 * res["fill_errors"].max())
-    ax.set_xticks(iterations[::2])
-    ax.grid(alpha=0.3)
+    ax.plot(iterations, res["fill_errors"], "o-", color=C.blue)
+    ax.set(
+        ylim=(0, 1.1),
+        xticks=iterations[::2],
+        xlabel="iteration",
+        ylabel="relative error of the filled entries",
+        title="A basis built from data with holes",
+    )
+    return fig
+
+
+def plot_hidden_region(res):
+    truth = res["test"][:, 0]
+    estimate = res["hidden_field"]
+    fraction, region, scatter, *_ = res["hidden"]
+    fig, axes = plt.subplots(
+        1,
+        3,
+        figsize=(15, 4.6),
+        layout="constrained",
+        width_ratios=(1, 1, 1.1),
+    )
+    error = 100 * relative_error(estimate, truth, res["mean"][:, 0])
+    visible = np.where(res["hidden_mask"], truth, np.nan)
+    draw_field(axes[0], res, visible, f"{100 * HIDDEN_SHOWN:.0f}% hidden in one piece")
+    draw_field(axes[1], res, estimate, f"What the fit makes of it: error {error:.0f}%")
+    for ax in axes[:2]:
+        ax.set(xlabel="$x/D$", ylabel="$y/D$")
+    ax = axes[2]
+    ax.plot(100 * fraction, region, "s-", color=C.red, label="one hidden region")
+    ax.plot(100 * fraction, scatter, "o-", color=C.blue, label="scattered points")
+    ax.set(
+        xlabel="part of the field that is missing  [%]",
+        ylabel="relative error",
+        ylim=(0, 0.7),
+        title="Same number of gaps, different place",
+    )
+    ax.legend(loc="upper left")
     return fig
 
 
@@ -413,6 +471,7 @@ def main(argv=None):
     parser = create_parser(__doc__)
     args = parser.parse_args(argv)
 
+    use_note_style()
     res = run_experiments()
     print(
         f"Basis: {N_TRAIN} complete snapshots, {N_X * N_Y} points; r = {RANK} "
@@ -443,9 +502,19 @@ def main(argv=None):
         f"{res['test_from_gappy_basis']:.3f}"
     )
 
-    fig = plot_results(res)
+    for fraction, region, scatter, s_region, s_scatter in res["hidden"].T:
+        print(
+            f"{100 * fraction:.0f} % hidden: error {region:.3f} (one region),"
+            f" {scatter:.3f} (scattered); sigma_min {s_region:.4f}, {s_scatter:.3f}"
+        )
     finish_figures(
-        {"gappy_pod_reconstruction.png": fig}, output=args.output, show=not args.no_show
+        {
+            "gappy_pod_reconstruction.png": plot_fields(res),
+            "gappy_pod_errors.png": plot_errors(res),
+            "gappy_pod_hidden_region.png": plot_hidden_region(res),
+        },
+        output=args.output,
+        show=not args.no_show,
     )
 
 

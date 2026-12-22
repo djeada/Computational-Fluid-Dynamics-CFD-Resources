@@ -1,63 +1,55 @@
 # Microscopic vs. Macroscopic View of a Fluid
 
-This script draws two side-by-side panels that contrast the microscopic (molecular) and macroscopic (continuum) views of a fluid. The left panel shows discrete molecules as randomly placed dots. The right panel shows a smooth velocity field defined at every point. The distinction underlies the continuum hypothesis on which the Navier-Stokes equations rest.
+This script shows when a crowd of molecules can be treated as a continuous fluid, by counting the molecules of air in boxes of growing size. Two further figures contrast molecules with the velocity field they add up to, and a solid with a fluid under the same shear stress.
 
 ## Overview
 
-- Places 20 dots at seeded, uniformly random positions in a $10 \times 10$ box to stand for molecules. The dots are static; the caption says they are in random motion, but no motion is simulated.
-- Evaluates the velocity field $\mathbf{u} = (\sin(y/2),\ \cos(x/2))$ on a uniform $20 \times 20$ grid over the same box and draws it as a quiver plot.
-- Puts both panels in one figure with captions and a shared title.
+- Draws 150 molecules at seeded random positions, each with the local flow velocity plus a random velocity three times as large, beside the smooth velocity field itself. This panel is a sketch in arbitrary units.
+- Draws the number of molecules in 900 boxes with sides from 3 nm to 16 mm, for air at 1 atm and 20 °C, and plots the measured density with the expected scatter.
+- Lets the density vary over a length of 1 mm, so that large boxes average over the flow.
+- Draws the shear angle of an ideal elastic solid and a viscous fluid while a constant stress acts and after it is removed.
+- Prints the number density, the mean spacing and the mean free path.
 
 ## Mathematical Background
 
-### Microscopic view
+An ideal gas holds $n = p/(k_BT)$ molecules per unit volume. They are placed independently, so the count in a box of side $L$ follows a Poisson distribution with mean $N = nL^3$ and relative scatter $1/\sqrt{N}$. For hard spheres of diameter $d$ the mean free path is
 
-At the molecular level a fluid is a large number of discrete molecules in random thermal motion. Position and velocity belong to individual molecules. Density, velocity and pressure appear only as averages over many molecules.
+```math
+\lambda = \frac{1}{\sqrt{2}\, \pi d^2 n}
+```
 
-### Continuum view
+The example density is $1 + a\sin(x/\ell)$ with $\ell = 1$ mm and $a = 0.3$. Its mean over a box from $0$ to $L$ is $1 + a\ell(1 - \cos(L/\ell))/L$.
 
-The continuum hypothesis treats density $\rho$, velocity $\mathbf{u}$ and pressure $p$ as smooth functions of position $\mathbf{x}$ and time $t$. It holds when the Knudsen number is small:
-
-$$
-Kn = \frac{\lambda}{L} \ll 1
-$$
-
-where $\lambda$ is the molecular mean free path and $L$ is the characteristic length of the flow. The script does not compute $Kn$; this is the background to the right-hand panel.
-
-### Field in the right-hand panel
-
-$$
-u(x, y) = \sin\left(\frac{y}{2}\right),
-\qquad v(x, y) = \cos\left(\frac{x}{2}\right)
-$$
-
-$u$ does not depend on $x$ and $v$ does not depend on $y$. The field is therefore divergence-free, $\partial u/\partial x + \partial v/\partial y = 0$, which is the continuity equation for an incompressible flow.
+The velocity field in the first figure, $u = \sin(y/2)$ and $v = \cos(x/2)$, is free of divergence.
 
 ## Implementation
 
-- Constants: `BOX_SIZE = 10.0`, `N_MOLECULES = 20`, `GRID_POINTS = 20` and `SEED = 0`.
-- `molecule_positions(n, box, seed)` returns random $x, y$ positions from a seeded `numpy.random.RandomState`.
-- `continuum_field(n, box)` returns the meshgrid and the $(u, v)$ components.
-- `plot_microscopic_view()` draws the scatter and quiver panels (quiver `scale=20`) and returns the figure.
-- `main(argv)` handles the flags.
+- `number_density(pressure, temperature)` and `mean_free_path(pressure, temperature, diameter)` evaluate the two formulas above.
+- `measured_density(box, rng)` draws the counts. Above a million expected molecules it uses the normal distribution, which NumPy can sample for any mean.
+- `box_average(box)` is the exact mean of the example density, written so that it stays accurate for small boxes.
+- `molecule_positions`, `velocity` and `continuum_field` supply the first figure.
 
 ## Usage
 
 ```bash
 python main.py                      # open the plot window
-python main.py --no-show --output . # save microscopic_view.png without opening a window
+python main.py --no-show --output . # save the PNGs without opening a window
 ```
 
 | Flag | Effect |
 | --- | --- |
 | `--no-show` | Do not open a plot window |
-| `--output DIR` | Create `DIR` and save `microscopic_view.png` in it |
+| `--output DIR` | Create `DIR` and save the PNGs in it |
 
 ## Output
 
-On the left are 20 scattered black dots labelled "Molecules in constant random motion." On the right are smoothly varying arrows labelled as the continuum description.
+![Molecules and the velocity field](microscopic_view.png)
 
-![microscopic_view](microscopic_view.png)
+![Density measured in boxes of growing size](density_averaging.png)
+
+![A solid and a fluid under the same stress](solid_fluid_shear.png)
+
+For air at 1 atm and 20 °C the script prints $n = 2.50\times10^{25}$ m⁻³, a mean spacing of 3.4 nm and a mean free path of 66 nm.
 
 ## Related Notes
 

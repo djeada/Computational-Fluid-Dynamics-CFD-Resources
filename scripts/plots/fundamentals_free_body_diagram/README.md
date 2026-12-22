@@ -1,13 +1,13 @@
 # Free-Body Diagram of a Beam
 
-This script turns a loaded, supported beam into its free-body diagram and solves the three planar equilibrium equations for the support reactions. An 8 m beam with a pin at $A$ and a roller at $B$ carries a 20 kN load inclined at $60^\circ$ below the horizontal at 3 m and a 5 kN/m uniform load over its last 3 m.
+Turns loaded beams, a wall crane and a plank bridge into free-body diagrams, and computes the reactions, internal forces, sag and stress from them.
 
 ## Overview
 
-- Resolves each inclined point load into components and replaces each linearly varying distributed load by its resultant at the centroid.
-- Solves $\sum F_x = 0$, $\sum F_y = 0$ and $\sum M_A = 0$ for $A_x$, $A_y$ and $B_y$.
-- Checks the solution with an independent moment sum about $B$.
-- Draws the space diagram (supports as symbols, loads as given) above the free-body diagram (supports replaced by reactions, distributed load by its dashed resultant), with the solved values on the arrows.
+- Solves the three balances of a beam on a pin and a roller under inclined point loads and linearly varying loads, and checks them with moments about the roller.
+- Computes $N$, $V$ and $M$ at any cut, and the wrong moment that results from lumping the distributed load before cutting.
+- Computes the cable and hinge forces of a wall crane for any position of its hoist.
+- Computes sag and stress of a plank under a person who stands, steps on suddenly or lands from a small height.
 
 ## Mathematical Background
 
@@ -28,33 +28,42 @@ $$
 
 The moment equation is taken about $A$ so that it contains one unknown.
 
+A load that varies through zero may have no resultant and still a couple, so the moment is integrated directly, $`\int x\,w\,dx`$, instead of multiplying the resultant by its distance.
+
+A mass that lands on an elastic beam from the height $h$ multiplies the static sag $\delta$ by $1 + \sqrt{1 + 2h/\delta}$, from the balance of energy without losses and without the mass of the beam.
+
 ## Implementation
 
 - `point_load_components(loads)` converts `(x, magnitude, angle)` to `(x, F_x, F_y)`.
-- `distributed_resultant(x0, x1, w0, w1)` implements the resultant and centroid formulas.
-- `beam_reactions(length, point_loads, distributed)` returns `(A_x, A_y, B_y)` in kN.
-- `equilibrium_residual(reactions)` returns $\sum F_x$, $\sum F_y$ and $\sum M_B$ including the reactions, all of which should vanish.
-- `make_figure` draws the two panels with `draw_beam`, `draw_supports`, `draw_loads` and `force_arrow`. Constants `LENGTH`, `POINT_LOADS`, `DISTRIBUTED_LOADS` and `ARROW_SCALE` set the problem and the drawing scale.
+- `distributed_resultant(x0, x1, w0, w1)` and `distributed_moment(...)` give the resultant with its position, and the moment about the origin.
+- `beam_reactions(length, point_loads, distributed)` returns `(A_x, A_y, B_y)` in kN; `equilibrium_residual(reactions, ...)` returns sums that should vanish.
+- `internal_forces(x)` counts only the load on the piece left of the cut; `moment_resultant_too_early(x)` makes the mistake on purpose.
+- `boom_forces(x)` returns the cable tension and hinge forces of the crane.
+- `plank(drop)` returns sag and stress; `None` means a person at rest.
 
 ## Usage
 
 ```bash
-python main.py                          # print the reactions and show the figure
-python main.py --no-show --output .     # save fundamentals_free_body_diagram.png
+python main.py                          # print the results and show the figures
+python main.py --no-show --output .     # save the figures in the current directory
 ```
 
 | Flag | Meaning |
 | --- | --- |
 | `--no-show` | Do not open a plot window |
-| `--output DIR` | Create `DIR` and save the figure as a PNG |
+| `--output DIR` | Create `DIR` and save the figures as PNGs |
 
 ## Output
 
-The script prints $A_x = -10.000$ kN (10 kN to the left), $A_y = 13.638$ kN and $B_y = 18.683$ kN, and an equilibrium check whose three sums are zero to round-off.
+![A beam on its supports and its free-body diagram](fundamentals_free_body_diagram.png)
 
-![Space diagram and free-body diagram of a pin-roller beam](fundamentals_free_body_diagram.png)
+![Internal forces along the beam, with the error of replacing the load too early](section_cut.png)
 
-The top panel is what the engineer is given. In the bottom panel the pin has become two force components and the roller one, the distributed load has become a single 15 kN force at $x = 6.5$ m, and $A_x$ points left because the horizontal component of the inclined load pushes the beam to the right.
+![A wall crane and the free-body diagrams of its boom](boom_free_bodies.png)
+
+![A plank under a hiker, at rest and landing from a hop](plank_models.png)
+
+The beam has $A_x = -10$ kN, $A_y = 13.638$ kN and $B_y = 18.683$ kN. With the hoist at the tip of the crane the cable carries 18.03 kN and the hinge 15 kN, all of it horizontal. The plank sags 30.4 mm at a stress of 6.28 MPa under a person at rest; a hop of 10 cm raises the stress to 23.5 MPa.
 
 ## Related Notes
 

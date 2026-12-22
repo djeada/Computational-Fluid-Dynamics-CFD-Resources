@@ -18,6 +18,7 @@ import numpy as np
 # Allow execution with `python main.py` from any working directory.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from _common import create_parser, finish_figures  # noqa: E402
+from _plotting import C, use_note_style  # noqa: E402
 
 INLET_VALUE = 1.0  # u(0), dimensionless
 N_COMPARE = (4, 8, 16)  # grid points in the solution panel
@@ -70,68 +71,60 @@ def observed_orders(dx, err):
     return np.log(err[:-1] / err[1:]) / np.log(dx[:-1] / dx[1:])
 
 
-def make_figure():
-    fig = plt.figure(figsize=(13, 8.5))
-    grid = fig.add_gridspec(2, 2, height_ratios=(0.75, 1.0))
-    colors = plt.get_cmap("tab10").colors
-
-    ax = fig.add_subplot(grid[0, :])
+def draw_domains(ax):
+    """The same field as a continuous curve and as four stored numbers."""
     xf = np.linspace(0.0, 1.0, 400)
-    ax.plot(xf, exact_solution(xf) + 1.3, color="k", linewidth=2)
-    ax.fill_between(xf, 1.3, exact_solution(xf) + 1.3, color="0.85")
-    ax.plot([0, 1], [1.3, 1.3], color="k", linewidth=1)
-    ax.text(
-        1.13, 1.95, "continuous: $u(x)$ defined at every $x$ in [0, 1]", va="center"
-    )
+    ax.fill_between(xf, 1.3, exact_solution(xf) + 1.3, color=C.light)
+    ax.plot(xf, exact_solution(xf) + 1.3, color=C.blue)
+    ax.plot([0, 1], [1.3, 1.3], color=C.ink, lw=1)
+    ax.text(1.18, 1.8, "continuous: $u(x)$ is defined\nat every $x$ in [0, 1]")
     x, u = solve_backward_difference(N_COMPARE[0])
-    ax.plot([0, 1], [0.0, 0.0], color="k", linewidth=1)
-    ax.vlines(x, 0.0, u, color=colors[0], linewidth=2)
-    ax.plot(x, u, "o", color=colors[0], markersize=9)
+    ax.plot([0, 1], [0.0, 0.0], color=C.ink, lw=1)
+    ax.vlines(x, 0.0, u, color=C.orange, lw=2)
+    ax.plot(x, u, "o", color=C.orange, ms=9)
     for i, (xi, ui) in enumerate(zip(x, u), start=1):
-        ax.text(xi + 0.012, ui + 0.06, f"$u_{i} = {ui:.4f}$", fontsize=10)
-        ax.text(xi, -0.18, f"$x_{i}$", ha="center", fontsize=10)
+        ax.text(xi + 0.015, ui + 0.06, f"$u_{i} = {ui:.4f}$", size=11)
+        ax.text(xi, -0.22, f"$x_{i}$", ha="center", size=12)
+    spacing = rf"$\Delta x = 1/{N_COMPARE[0] - 1}$"
     ax.text(
-        1.13,
-        0.5,
-        "discrete: $u_i$ stored only at the grid points\n"
-        rf"$x_i = (i - 1)\Delta x$, $\Delta x = 1/{N_COMPARE[0] - 1}$",
-        va="center",
+        1.18, 0.1, f"discrete: only $u_i$ at the\ngrid points is stored,\n{spacing}"
     )
-    ax.set_xlim(-0.03, 1.68)
-    ax.set_ylim(-0.3, 2.45)
+    ax.set(xlim=(-0.03, 1.7), ylim=(-0.3, 2.45))
     ax.axis("off")
-    ax.set_title("(a) The same field on a continuous and on a discrete domain")
+    ax.set_title("One field, two descriptions")
+
+
+def make_figure():
+    fig = plt.figure(figsize=(12, 8))
+    grid = fig.add_gridspec(2, 2, height_ratios=(0.75, 1.0))
+    draw_domains(fig.add_subplot(grid[0, :]))
 
     ax = fig.add_subplot(grid[1, 0])
-    ax.plot(xf, exact_solution(xf), "k-", linewidth=2, label=r"exact $e^{-x}$")
-    for k, n in enumerate(N_COMPARE):
+    xf = np.linspace(0.0, 1.0, 400)
+    ax.plot(xf, exact_solution(xf), color=C.blue, label="exact, $e^{-x}$")
+    for n, color in zip(N_COMPARE, (C.orange, C.aqua, C.violet)):
         x, u = solve_backward_difference(n)
-        ax.plot(x, u, "o-", color=colors[k + 1], label=f"N = {n} points", markersize=6)
-    ax.set_xlabel("x [-]")
-    ax.set_ylabel("u [-]")
-    ax.set_title(r"(b) Backward-difference solutions of $du/dx + u = 0$")
-    ax.grid(True, linestyle="--", linewidth=0.5, alpha=0.6)
+        ax.plot(x, u, "o-", color=color, lw=1.2, ms=5, label=f"{n} points")
+    ax.set(xlabel="x [-]", ylabel="u [-]", title="More points, closer to the curve")
     ax.legend(loc="upper right")
 
     ax = fig.add_subplot(grid[1, 1])
     dx, err = outlet_errors()
-    p = observed_orders(dx, err)
-    ax.loglog(
-        dx, err, "o-", color=colors[0], label=f"error at x = 1, finest p = {p[-1]:.2f}"
+    ax.loglog(dx, err, "o-", color=C.orange, label="error at x = 1")
+    ax.loglog(dx, 0.2 * dx, "--", color=C.gray, lw=1.5, label="slope 1")
+    ax.set(
+        xlabel=r"grid spacing $\Delta x$ [-]",
+        ylabel=r"$|u_N - e^{-1}|$ [-]",
+        title="Half the spacing, half the error",
     )
-    ax.loglog(dx, 0.2 * dx, "k--", label="slope 1")
-    ax.set_xlabel(r"Grid spacing $\Delta x$ [-]")
-    ax.set_ylabel(r"$|u_N - e^{-1}|$ [-]")
-    ax.set_title("(c) Grid convergence of the outlet value")
-    ax.grid(True, which="both", linestyle="--", linewidth=0.5, alpha=0.6)
     ax.legend(loc="lower right")
     fig.tight_layout()
     return fig
 
 
 def main(argv=None):
-    parser = create_parser(__doc__)
-    args = parser.parse_args(argv)
+    args = create_parser(__doc__).parse_args(argv)
+    use_note_style()
 
     a, b = assemble_system(N_COMPARE[0])
     print("System for N = 4 (rows: Dirichlet, then backward differences):")

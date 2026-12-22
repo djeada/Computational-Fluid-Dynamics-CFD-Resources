@@ -1,13 +1,14 @@
 # Moment of a Force About a Point and an Axis
 
-This script computes the moment of a 3D force about a point as a cross product and about an axis as a scalar triple product, and shows numerically which of the two depends on the choice of reference point. The force $\mathbf{F} = (100, -200, 50)$ N acts at $P(0.3, 0.4, 0.2)$ m, and the axis passes through the origin with direction $(2, 1, 2)$.
+Computes the moment of a 3D force about a point as a cross product and about an axis as a scalar triple product, and shows numerically which of the two depends on the choice of reference point. Two everyday cases lead up to it: a spanner on a bolt and a steering wheel turned by one hand or two.
 
 ## Overview
 
-- Computes $\mathbf{M}_O = \mathbf{r} \times \mathbf{F}$ and the axis moment $M_a = \hat{\mathbf{u}} \cdot (\mathbf{r} \times \mathbf{F})$ as a 3 × 3 determinant.
-- Splits $\mathbf{M}_O$ into the component along the axis and the component perpendicular to it.
-- Moves the reference point $Q$ along the axis and the point of application along the line of action of $\mathbf{F}$, recording $|\mathbf{M}_Q|$ and $M_a$ for each shift.
-- Draws $\mathbf{r}$, $\mathbf{F}$, $\mathbf{M}_O$ and its projection in 3D, and the invariance study as curves against the shift.
+- Computes the moment of a 200 N push on a 0.30 m spanner at any angle, and draws its moment arm.
+- Computes $\mathbf{M}_O = \mathbf{r} \times \mathbf{F}$ and $M_a = \hat{\mathbf{u}} \cdot (\mathbf{r} \times \mathbf{F})$ for $\mathbf{F} = (100, -200, 50)$ N at $(0.3, 0.4, 0.2)$ m and an axis with direction $(2, 1, 2)$.
+- Splits $\mathbf{M}_O$ into the parts along the axis and across it.
+- Moves the reference point along the axis and the force along its line, and records both moments.
+- Compares a couple of two 50 N forces with a single 100 N force on a steering wheel.
 
 ## Mathematical Background
 
@@ -24,30 +25,32 @@ Moving $Q$ along the axis to $Q' = Q + s\hat{\mathbf{u}}$ changes the point mome
 
 - `unit(vector)` normalizes a vector and rejects the zero vector.
 - `moment_about_point(about, point, force)` returns $\mathbf{r} \times \mathbf{F}$.
-- `moment_about_axis(axis_point, axis_direction, point, force)` evaluates the determinant with `numpy.linalg.det`.
+- `moment_about_axis(axis_point, axis_direction, point, force)` evaluates the determinant.
 - `split_moment(moment, axis_direction)` returns the parallel and perpendicular parts.
-- `invariance_study(shifts)` returns $|\mathbf{M}_Q|$ and $M_a$ over the shifts in `SHIFTS` (from $-1$ to $1$ m).
-- `make_figure` draws the 3D panel with `draw_vector` (forces scaled by `FORCE_SCALE`, moments by `MOMENT_SCALE`) and the invariance curves.
+- `invariance_study(shifts)` returns $|\mathbf{M}_Q|$ and $M_a$ over the shifts.
+- `spanner_moment(angle_deg)` returns the moment of a push at an angle to the handle.
 
 ## Usage
 
 ```bash
-python main.py                          # print the moments and show the figure
-python main.py --no-show --output .     # save fundamentals_moment_about_axis.png
+python main.py                          # print the results and show the figures
+python main.py --no-show --output .     # save the figures in the current directory
 ```
 
 | Flag | Meaning |
 | --- | --- |
 | `--no-show` | Do not open a plot window |
-| `--output DIR` | Create `DIR` and save the figure as a PNG |
+| `--output DIR` | Create `DIR` and save the figures as PNGs |
 
 ## Output
 
-The script prints $\mathbf{M}_O = (60, 5, -100)$ N·m with $|\mathbf{M}_O| = 116.7$ N·m, $\hat{\mathbf{u}} = (0.6667, 0.3333, 0.6667)$ and $M_a = -25.00$ N·m. The parallel part of $\mathbf{M}_O$ is 25.00 N·m and the perpendicular part 114.02 N·m. Over the shifts, $|\mathbf{M}_Q|$ ranges from 25.3 to 341.6 N·m while $M_a$ varies by less than $10^{-13}$ N·m.
+![A spanner with its moment arm, and the moment against the angle](spanner_moment.png)
 
 ![Moment about a point and about an axis](fundamentals_moment_about_axis.png)
 
-In panel (a) the purple arrow on the dashed axis is the projection of $\mathbf{M}_O$; the negative sign of $M_a$ means it points opposite to $\hat{\mathbf{u}}$, so the force tends to turn a body clockwise about the axis when viewed from the tip of $\hat{\mathbf{u}}$. In panel (b) the point moment is $|\mathbf{F}|$ times the distance from $Q$ to the line of action, so its minimum, 25.27 N·m, occurs at $s = 0.503$ m, the point of the axis closest to the line of action; it stays above $|M_a| = 25$ N·m because $\mathbf{F}$ has a 33.3 N component along the axis, which adds to the point moment a part perpendicular to the axis but nothing to $M_a$.
+![A steering wheel turned by two hands and by one](steering_couple.png)
+
+The spanner gives 60, 52.0 and 30 N·m at $90^\circ$, $60^\circ$ and $30^\circ$. For the bracket $\mathbf{M}_O = (60, 5, -100)$ N·m, of size 116.7 N·m, and $M_a = -25$ N·m; the part across the axis is 114.02 N·m. Along the axis $|\mathbf{M}_Q|$ ranges from 25.3 to 341.6 N·m while $M_a$ is constant to round-off. The smallest value stays slightly above 25 N·m because the force has a component along the axis, which adds a moment across it.
 
 ## Related Notes
 

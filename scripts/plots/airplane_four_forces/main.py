@@ -17,6 +17,7 @@ from matplotlib.patches import Ellipse, Polygon
 # Allow execution with `python main.py` from any working directory.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from _common import create_parser, finish_figures  # noqa: E402
+from _plotting import C, use_note_style  # noqa: E402
 
 RHO = 1.225  # kg/m^3
 G = 9.81  # m/s^2
@@ -61,35 +62,37 @@ def _rotate(points, angle):
 def draw_aircraft(ax, pitch):
     """Side-view silhouette pitched nose-up by `pitch` radians about the CG."""
     fuselage = Ellipse(
-        (0.0, 0.0), 7.5, 1.1, angle=np.degrees(pitch), fc="0.8", ec="0.3"
+        (0.0, 0.0), 7.5, 1.1, angle=np.degrees(pitch), fc="#ececec", ec=C.gray
     )
     ax.add_patch(fuselage)
     tail = np.array([[-3.4, 0.2], [-3.9, 1.6], [-3.3, 1.6], [-2.6, 0.3]])
     stab = np.array([[-3.9, 0.05], [-3.1, 0.05], [-3.1, -0.1], [-3.9, -0.1]])
     wing = np.array([[0.7, 0.05], [-0.8, 0.05], [-0.8, -0.15], [0.7, -0.1]])
     for shape in (tail, stab, wing):
-        ax.add_patch(Polygon(_rotate(shape, pitch), closed=True, fc="0.6", ec="0.3"))
+        ax.add_patch(
+            Polygon(_rotate(shape, pitch), closed=True, fc="#d0d0d0", ec=C.gray)
+        )
 
 
-def _arrow(ax, start, vec, colour, label, offset=(0.15, 0.15), at=1.0, **text_kw):
+def _arrow(ax, start, vec, colour, label, offset):
     ax.annotate(
         "",
         xy=start + vec,
         xytext=start,
-        arrowprops=dict(arrowstyle="-|>", lw=2.5, color=colour, mutation_scale=18),
+        arrowprops=dict(
+            arrowstyle="-|>",
+            lw=2.5,
+            color=colour,
+            mutation_scale=18,
+            shrinkA=0,
+            shrinkB=0,
+        ),
     )
-    point = start + at * vec
-    ax.text(
-        point[0] + offset[0],
-        point[1] + offset[1],
-        label,
-        color=colour,
-        fontsize=11,
-        **text_kw,
-    )
+    ax.text(*(start + vec + offset), label, color=colour)
 
 
 def plot_forces(f):
+    """Forces on a side view, and the same vectors joined head to tail."""
     gamma = f["gamma"]
     scale = 6.0 / f["W"]  # drawing units per newton
     along = np.array([np.cos(gamma), np.sin(gamma)])
@@ -100,93 +103,69 @@ def plot_forces(f):
         W=np.array([0.0, -f["W"] * scale]),
         T=f["T"] * scale * along,
     )
-    colours = dict(L="tab:blue", D="tab:red", W="0.2", T="tab:green")
+    colours = dict(L=C.blue, D=C.red, W=C.ink, T=C.aqua)
 
     fig, axes = plt.subplots(
-        1, 2, figsize=(12.5, 5.6), gridspec_kw=dict(width_ratios=[1.4, 1])
+        1, 2, figsize=(11.5, 6), gridspec_kw=dict(width_ratios=[1.35, 1])
     )
     ax = axes[0]
     draw_aircraft(ax, gamma)
-    origin = np.zeros(2)
     nose, tail = 3.75 * along, -3.75 * along
-    _arrow(
-        ax,
-        origin,
-        vec["L"],
-        colours["L"],
-        f"Lift L\n{f['L']:,.0f} N",
-        offset=(0.25, -0.6),
-    )
-    _arrow(
-        ax,
-        origin,
-        vec["W"],
-        colours["W"],
-        f"Weight W\n{f['W']:,.0f} N",
-        offset=(0.25, 0.2),
-    )
-    _arrow(
-        ax,
-        nose,
-        vec["T"],
-        colours["T"],
-        f"Thrust T\n{f['T']:,.0f} N",
-        offset=(-0.4, 0.35),
-    )
-    _arrow(
-        ax,
-        tail,
-        vec["D"],
-        colours["D"],
-        f"Drag D\n{f['D']:,.0f} N",
-        offset=(-0.9, -1.05),
-    )
-    ax.plot(0, 0, "o", color="k", ms=5)
-    ax.text(0.15, -0.55, "CG", fontsize=10)
-    base = np.array([-5.0, -3.2])
-    ax.plot(*np.c_[base, base + 10.2 * along], ":", color="0.4")
+    origin = np.zeros(2)
+    for key, start, name, offset in (
+        ("L", origin, "lift", (0.25, -0.7)),
+        ("W", origin, "weight", (0.25, 0.2)),
+        ("T", nose, "thrust", (-0.6, 0.35)),
+        ("D", tail, "drag", (-0.9, -1.2)),
+    ):
+        label = f"{name}\n{f[key]:.0f} N"
+        _arrow(ax, start, vec[key], colours[key], label, offset=offset)
+    ax.plot(0, 0, "o", color=C.ink, ms=5)
+    base = np.array([-5.4, -4.6])
+    ax.plot(*np.c_[base, base + [4.2, 0]], color=C.gray, lw=0.8)
     ax.annotate(
         "",
-        xy=base + 10.5 * along,
-        xytext=base + 9.0 * along,
-        arrowprops=dict(arrowstyle="-|>", color="0.4"),
+        xy=base + 4.6 * along,
+        xytext=base,
+        arrowprops=dict(arrowstyle="-|>", color=C.gray),
     )
-    ax.text(1.0, -3.2, f"flight path, V = {SPEED:g} m/s", color="0.3", fontsize=10)
-    ax.plot(*np.c_[base, base + [3.5, 0]], color="0.5", lw=0.8)
-    arc = np.linspace(0, gamma, 20)
-    ax.plot(base[0] + 3.0 * np.cos(arc), base[1] + 3.0 * np.sin(arc), color="0.3")
-    ax.text(
-        base[0] + 3.4, base[1] - 0.05, rf"$\gamma = {CLIMB_ANGLE:g}^\circ$", fontsize=11
-    )
-    ax.set_xlim(-6, 6)
-    ax.set_ylim(-7, 7)
-    ax.set_aspect("equal")
+    ax.text(*(base + [0, 0.65]), f"flight path, {SPEED:g} m/s", color=C.gray, size=10)
+    ax.text(*(base + [4.4, -0.1]), f"{CLIMB_ANGLE:g}°", color=C.gray, size=10)
+    ax.set(xlim=(-6, 6), ylim=(-6.8, 6.8), aspect="equal")
     ax.axis("off")
-    ax.set_title("(a) Forces on the aircraft, drawn to scale")
+    ax.set_title("Climbing: the lift is smaller than the weight")
 
     ax = axes[1]
-    start = np.zeros(2)
-    label_offsets = dict(W=(0.12, 0.0), L=(-0.45, 0.0), D=(-0.1, 0.12), T=(-0.1, 0.12))
-    for key in ("W", "L", "D", "T"):
-        _arrow(
-            ax, start, vec[key], colours[key], key, offset=label_offsets[key], at=0.5
-        )
-        start = start + vec[key]
+    zoom = ax.inset_axes([0.42, 0.42, 0.58, 0.4])
+    for panel in (ax, zoom):
+        start = np.zeros(2)
+        for key in ("W", "L", "D", "T"):
+            arrow = dict(arrowstyle="-|>", lw=2.5, color=colours[key])
+            arrow.update(mutation_scale=16, shrinkA=0, shrinkB=0)
+            tip = (start + vec[key]) / scale / 1e3
+            note = panel.annotate("", tip, start / scale / 1e3, arrowprops=arrow)
+            note.arrow_patch.set_clip_on(True)
+            note.arrow_patch.set_clip_box(panel.bbox)
+            start = start + vec[key]
+        panel.set_aspect("equal")
     closure = np.linalg.norm(start) / scale
-    ax.plot(0, 0, "o", color="k")
-    ax.set_aspect("equal")
-    ax.set_xlim(-1.5, 1.5)
-    ax.set_ylim(-6.6, 0.6)
-    ax.set_xlabel("Horizontal (drawing units)")
-    ax.set_ylabel("Vertical (drawing units)")
-    ax.set_title(f"(b) Force polygon W + L + D + T, closure error {closure:.1e} N")
-    ax.grid(alpha=0.3)
+    ax.text(0.25, -8.6, "weight", color=C.ink)
+    ax.text(-0.8, -8.6, "lift", color=C.blue, ha="right")
+    ax.set(xlim=(-3, 7.5), ylim=(-11.5, 1))
+    ax.set(xlabel="horizontal [kN]", ylabel="vertical [kN]")
+    ax.set_title("Head to tail they close")
+    zoom.set(xlim=(-2.3, 0.35), ylim=(-0.55, 0.3))
+    zoom.tick_params(labelsize=9)
+    zoom.text(-0.75, -0.42, "thrust", color=C.aqua, size=11)
+    zoom.text(-1.6, 0.05, "drag", color=C.red, size=11)
+    zoom.set_title("the top, enlarged", size=10, weight="normal", pad=4)
     fig.tight_layout()
     return fig, closure
 
 
 def main(argv=None):
     args = create_parser(__doc__).parse_args(argv)
+    use_note_style()
     f = climb_forces()
     print(
         f"V = {SPEED:g} m/s, gamma = {CLIMB_ANGLE:g} deg: C_L = {f['CL']:.3f}, "

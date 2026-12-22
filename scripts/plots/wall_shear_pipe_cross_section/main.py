@@ -1,8 +1,8 @@
-"""Sketch of laminar pipe flow: parabolic velocity arrows, no-slip wall and wall shear.
+"""Show the velocity and the shear stress across a pipe in laminar flow.
 
-Velocity arrows are drawn across a pipe section with lengths proportional to
-the Hagen-Poiseuille profile u(r) = u_max (1 - (r/R)^2). The axial velocity is
-drawn in the plane of the figure for illustration.
+A lengthwise cut through the pipe with velocity arrows from the Hagen-Poiseuille
+profile u(r) = u_max (1 - (r/R)^2), next to the shear stress mu |du/dr|, which grows
+linearly from zero on the axis to its largest value at the wall.
 """
 
 import sys
@@ -14,8 +14,11 @@ import numpy as np
 # Allow execution with `python main.py` from any working directory.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from _common import create_parser, finish_figures  # noqa: E402
+from _plotting import C, use_note_style  # noqa: E402
 
-ARROW_SCALE = 0.5  # plot length per unit velocity
+PIPE_RADIUS = 0.01  # m
+MAX_VELOCITY = 1.0  # centreline velocity [m/s]
+VISCOSITY = 0.1  # an oil [Pa s]
 
 
 def poiseuille_velocity(r, pipe_radius, max_velocity):
@@ -23,96 +26,59 @@ def poiseuille_velocity(r, pipe_radius, max_velocity):
     return max_velocity * (1 - (r / pipe_radius) ** 2)
 
 
-def plot_wall_shear(pipe_radius=1, max_velocity=2, n_radii=5):
-    """Draw the annotated pipe sketch and return the figure."""
-    fig, ax = plt.subplots(figsize=(8, 8))
+def shear_stress(r, pipe_radius, max_velocity, viscosity=VISCOSITY):
+    """Magnitude of the shear stress mu |du/dr| at radius r [Pa]."""
+    return 2 * viscosity * max_velocity * np.abs(r) / pipe_radius**2
 
-    # Pipe section
-    ax.add_patch(plt.Circle((0, 0), pipe_radius, color="gray", alpha=0.2))
 
-    # Velocity arrows at +r and -r, length proportional to u(r)
-    for r in np.linspace(0, pipe_radius, n_radii):
-        length = ARROW_SCALE * poiseuille_velocity(r, pipe_radius, max_velocity)
-        for y in {r, -r}:
-            if length > 0:
-                ax.arrow(
-                    0,
-                    y,
-                    length,
-                    0,
-                    head_width=0.05,
-                    head_length=0.1,
-                    length_includes_head=True,
-                    fc="blue",
-                    ec="blue",
-                )
-            else:
-                ax.plot(0, y, "o", color="blue", markersize=5)
-
-    # Envelope of the arrow tips: the parabolic profile
-    y_profile = np.linspace(-pipe_radius, pipe_radius, 100)
-    ax.plot(
-        ARROW_SCALE * poiseuille_velocity(y_profile, pipe_radius, max_velocity),
-        y_profile,
-        "b--",
-        linewidth=1,
+def plot_wall_shear(
+    pipe_radius=PIPE_RADIUS, max_velocity=MAX_VELOCITY, viscosity=VISCOSITY, n_radii=11
+):
+    """Draw the velocity and shear profiles side by side and return the figure."""
+    fig, (left, right) = plt.subplots(1, 2, figsize=(10, 4.6), sharey=True)
+    r = np.linspace(-pipe_radius, pipe_radius, 201)
+    left.plot(poiseuille_velocity(r, pipe_radius, max_velocity), 1e3 * r, color=C.blue)
+    for y in np.linspace(-pipe_radius, pipe_radius, n_radii)[1:-1]:
+        speed = poiseuille_velocity(y, pipe_radius, max_velocity)
+        arrow = {
+            "arrowstyle": "->",
+            "color": C.blue,
+            "lw": 1.5,
+            "shrinkA": 0,
+            "shrinkB": 0,
+        }
+        left.annotate("", (speed, 1e3 * y), (0, 1e3 * y), arrowprops=arrow)
+    stress = shear_stress(r, pipe_radius, max_velocity, viscosity)
+    right.plot(stress, 1e3 * r, color=C.orange)
+    right.fill_betweenx(1e3 * r, 0, stress, color=C.orange, alpha=0.12, lw=0)
+    right.annotate(
+        f"at the wall\n{stress[-1]:.0f} Pa", (stress[-1], 1e3 * pipe_radius),
+        (0.55 * stress[-1], 0.86 * 1e3 * pipe_radius), color=C.orange, va="top", ha="right",
+        arrowprops={"arrowstyle": "->", "color": C.orange},
+    )  # fmt: skip
+    half = 1e3 * pipe_radius
+    for ax in (left, right):
+        for side in (-1, 1):
+            ax.axhspan(side * half, side * 1.12 * half, color=C.light, lw=0)
+            ax.axhline(side * half, color=C.ink, lw=2)
+        ax.set_ylim(-1.12 * half, 1.12 * half)
+    left.set(
+        xlabel="velocity [m/s]",
+        ylabel="distance from the axis [mm]",
+        xlim=(0, 1.1 * max_velocity),
+        title="Velocity: zero at the wall",
     )
-
-    ax.text(
-        ARROW_SCALE * max_velocity + 0.2,
-        0,
-        "Maximum Velocity\n(r = 0)",
-        ha="left",
-        va="center",
-        fontsize=10,
+    right.set(
+        xlabel="shear stress [Pa]", xlim=(0, None), title="Shear: zero on the axis"
     )
-    ax.text(
-        -pipe_radius / 2,
-        pipe_radius / 2,
-        "Velocity gradient\n$du/dr$",
-        ha="center",
-        va="center",
-        fontsize=10,
-    )
-    ax.annotate(
-        "No-slip Condition\n(u = 0)",
-        xy=(0, pipe_radius),
-        xytext=(-1.5, pipe_radius + 0.2),
-        arrowprops=dict(arrowstyle="->"),
-        ha="center",
-        fontsize=10,
-    )
-    # Shear is largest at the wall, where the profile is steepest
-    ax.annotate(
-        "High Shear Region\n(wall)",
-        xy=(0.05, -pipe_radius),
-        xytext=(1.2, -1.2),
-        arrowprops=dict(arrowstyle="->"),
-        ha="center",
-        fontsize=10,
-    )
-    ax.text(
-        0,
-        -1.6,
-        "Wall shear ~ friction force that fluid exerts on the pipe walls",
-        ha="center",
-        fontsize=11,
-    )
-
-    ax.set_xlim(-2, 2)
-    ax.set_ylim(-2, 2)
-    ax.set_aspect("equal")
-    ax.axis("off")
-    ax.set_title("Wall Shear in Pipe Cross-Section", fontsize=14)
+    fig.tight_layout()
     return fig
 
 
 def main(argv=None):
-    parser = create_parser(__doc__)
-    args = parser.parse_args(argv)
-
+    args = create_parser(__doc__).parse_args(argv)
+    use_note_style()
     fig = plot_wall_shear()
-
     finish_figures(
         {"wall_shear_pipe_cross_section.png": fig},
         output=args.output,

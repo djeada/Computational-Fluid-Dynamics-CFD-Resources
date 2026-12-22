@@ -8,6 +8,7 @@ This script integrates Euler's equations for a rigid box spinning with no applie
 - Integrates the torque-free Euler equations in body axes with `solve_ivp(method="DOP853")` at `rtol = 1e-11`.
 - Starts each run with $\omega = \Omega$ about one axis and $0.01\Omega$ about the other two.
 - Compares the motion with the linearized wobble frequencies about axes 1 and 3 and the growth rate about axis 2.
+- Draws the paths of the angular momentum on the sphere $|\mathbf{H}_G| = \text{const}$ as seen from the box.
 - Reports the relative change of $T$ and $|\mathbf{H}_G|$, both exact invariants.
 
 ## Mathematical Background
@@ -35,20 +36,21 @@ and the wobble frequencies about axes 1 and 3 are $\Omega\sqrt{(I_2 - I_1)(I_3 -
 - `principal_inertia()` returns $m(b^2 + c^2)/12$, $m(a^2 + c^2)/12$ and $m(a^2 + b^2)/12$ for the edges `LENGTH`, `WIDTH` and `THICKNESS`.
 - `euler_rhs(t, omega, inertia)` evaluates the three equations; `spin(axis, ...)` integrates one case.
 - `invariants(omega, inertia)` returns $T$ and $|\mathbf{H}_G|$ along a solution.
-- `linear_rates(inertia)` returns the two wobble frequencies and the growth rate.
-- `make_figure()` draws the three runs side by side.
+- `linear_rates(inertia)` returns the rate about each axis for moments in any order: the growth rate for the intermediate one, the wobble frequency for the other two.
+- `momentum_path(direction, inertia)` returns the path of $\mathbf{H}/|\mathbf{H}|$ in body axes, and `separatrix(inertia, side)` the two great circles through the intermediate axis that separate the paths round the other two.
+- `make_figure()` draws the three runs side by side; `plot_momentum_sphere()` draws the paths on the sphere.
 
 ## Usage
 
 ```bash
-python main.py                          # print the rates and invariants, show the figure
-python main.py --no-show --output .     # save dynamics_torque_free_rigid_body.png
+python main.py                          # print the results and show the figures
+python main.py --no-show --output .     # save the figures in the current directory
 ```
 
 | Flag | Meaning |
 | --- | --- |
 | `--no-show` | Do not open a plot window |
-| `--output DIR` | Create `DIR` and save the figure as a PNG |
+| `--output DIR` | Create `DIR` and save the figures as PNGs |
 
 ## Output
 
@@ -56,7 +58,11 @@ The principal moments are $4.54\times10^{-4}$, $1.70\times10^{-3}$ and $2.08\tim
 
 ![Torque-free rotation about the three principal axes](dynamics_torque_free_rigid_body.png)
 
-Panels (a) and (c) show small bounded wobbles about the axes of smallest and largest inertia. Panel (b) shows the intermediate-axis spin flipping sign about every 1.8 s, with $\omega_1$ and $\omega_3$ pulsing during each flip, while the invariants printed in the panel stay constant.
+The disturbance stays small about the axes of smallest and largest inertia. The intermediate-axis spin flips sign about every 1.8 s, with $\omega_1$ and $\omega_3$ pulsing during each flip.
+
+![Paths of the angular momentum on the sphere](momentum_sphere.png)
+
+Closed loops surround the long and the short axis. The red curves cross at the middle axis: a spin that starts close to it is carried to the opposite side and back.
 
 ## Related Notes
 

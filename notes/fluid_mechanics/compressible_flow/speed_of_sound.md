@@ -1,337 +1,221 @@
 # Speed of Sound and Mach Number
 
-## Overview
+How does the air in front of a wing know that a wing is coming? Smoke in a wind tunnel begins to part well ahead of the leading edge. The message travels as pressure: molecules pushed by the wing push their neighbours, and the disturbance runs ahead at the **speed of sound**. If the wing itself moves faster than that, the message never gets out in front, and the air is taken by surprise. Everything peculiar to supersonic flow follows from this.
 
-The speed of sound is the speed at which small pressure disturbances travel through a fluid. It sets the "information speed" of a compressible flow. Comparing the flow speed with the speed of sound, through the **Mach number**, tells us:
+So two questions come first. How fast does a small pressure disturbance travel? And what changes when an object keeps up with it or overtakes it?
 
-- whether the fluid ahead of a body can adjust before the body arrives;
-- whether shock waves can form;
-- whether density changes are large enough to matter.
+Numbers are for air with $\gamma = 1.4$ and $R = 287\ \text{J/(kg K)}$.
 
-This page derives $a = \sqrt{(\partial p/\partial \rho)_s} = \sqrt{\gamma R T}$ from a weak pressure wave, connects it to molecular motion, defines the flow regimes, introduces the Mach cone, and justifies the familiar $M \approx 0.3$ compressibility criterion. Thermodynamic background is in [thermodynamics.md](thermodynamics.md). Numbers are for air with $\gamma = 1.4$ and $R = 287\ \text{J/(kg K)}$.
+## How Fast Is a Weak Push?
 
-## Sound as a Weak Pressure Wave
+Picture a long tube of still gas with a piston at one end. Nudge the piston forward at the small speed $dV$. A front runs into the gas at some speed $a$. Ahead of it nothing has happened yet: the pressure is $p$, the density $\rho$, the gas is at rest. Behind it the pressure is $p + dp$, the density $\rho + d\rho$, and the gas moves with the piston.
 
-### Setting Up the Problem
+The front moves, which makes the bookkeeping awkward. Travel with it instead. Then the picture is steady: gas streams into the front at speed $a$ and leaves slightly slower, at $a - dV$. Two balances apply per unit area.
 
-Consider a plane pressure wave of very small strength moving to the left at speed $a$ into still gas with pressure $p$, density $\rho$ and temperature $T$. Behind the wave the gas has been set moving with a small velocity $dV$ and has slightly different properties $p + dp$, $\rho + d\rho$, $T + dT$.
-
-The wave is unsteady in the lab frame. In a frame moving with the wave it is steady: gas enters from the left at speed $a$ and leaves at speed $a - dV$.
-
-```
-                  frame moving with the wave
-
-     undisturbed gas               |        gas behind the wave
-     p, rho, T                     |        p + dp, rho + drho, T + dT
-                                   |
-     -------->   a                 |        -------->   a - dV
-     -------->                     |        -------->
-                                   |
-                            wave front (at rest in this frame)
-```
-
-### Conservation Laws Across the Wave
-
-Apply steady conservation laws to a thin control volume enclosing the wave, per unit area.
-
-**Continuity:**
+*Mass* that enters must leave:
 
 $$
 \rho a = (\rho + d\rho)(a - dV)
+\qquad \Rightarrow
+\qquad dV = a \frac{d\rho}{\rho}
 $$
 
-Expanding and dropping the product of small quantities gives
+where the product of the two small changes was dropped.
 
-```math
-dV = \frac{a\, d\rho}{\rho}
-```
-
-**Momentum** (no viscous forces act across the thin control volume):
-
-$$
-p + \rho a^2 = (p + dp) + (\rho + d\rho)(a - dV)^2
-$$
-
-Continuity says $(\rho + d\rho)(a - dV) = \rho a$, so the last term is $\rho a (a - dV)$, and
+*Momentum*: each second the mass $\rho a$ is slowed by $dV$, and the pressure difference provides the force,
 
 ```math
 dp = \rho a\, dV
 ```
 
-**Combining** the two results:
+Eliminate $dV$ between them:
 
-```math
-dp = \rho a \cdot \frac{a\, d\rho}{\rho} = a^2\, d\rho \quad \Rightarrow \quad
+$$
 a^2 = \frac{dp}{d\rho}
-```
-
-### Which Derivative?
-
-The ratio $dp/d\rho$ depends on the process. Inside a weak sound wave the gradients of velocity and temperature are tiny, so viscous dissipation and heat conduction are negligible. The process is adiabatic and reversible, which means **isentropic**:
-
-$$
-a^2 = \left(\frac{\partial p}{\partial \rho}\right)_s
 $$
 
-Newton, in the seventeenth century, assumed an isothermal process, $(\partial p/\partial \rho)_T = RT$. At 293.15 K this gives 290.1 m/s, about 15% below the measured value. Laplace corrected the estimate in the early nineteenth century by treating the compressions as adiabatic.
+Sound is fast in a medium that needs a lot of pressure for a little compression. In water, $a \approx 1480\ \text{m/s}$, because water hardly yields.
 
-For a calorically perfect gas the isentrope is $p = C \rho^\gamma$, so $(\partial p/\partial \rho)_s = \gamma p/\rho$, and with $p = \rho R T$:
+### Newton's Mistake
 
-$$
-a = \sqrt{\frac{\gamma p}{\rho}} = \sqrt{\gamma R T}
-$$
+One question is left open. When gas is compressed its temperature may or may not change, and $dp/d\rho$ depends on which it is. Newton assumed the temperature stays constant. Then $p = \rho RT$ gives $a = \sqrt{RT}$, which is $290\ \text{m/s}$ at $20\ ^\circ\text{C}$. The measured value is about $343\ \text{m/s}$, and a 15% discrepancy is hard to blame on the clock.
 
-Three consequences:
-
-- In a given perfect gas, $a$ depends **only on temperature**, not on pressure or density separately.
-- $a$ grows as $\sqrt{T}$ and falls as the molecular weight rises, since $R = R_u/\mathcal{M}$.
-- For liquids and general fluids, write $a = \sqrt{K_s/\rho}$ with the isentropic bulk modulus $K_s = \rho (\partial p/\partial \rho)_s$ (see [pressure_and_compressibility.md](../fluid_properties/pressure_and_compressibility.md)).
-
-The momentum result $`dp = \rho a\, dV`$ is also useful on its own. It relates the pressure amplitude of a wave to the fluid velocity it induces. In sea-level air ($\rho = 1.225\ \text{kg/m}^3$, $a = 340.3\ \text{m/s}$), inducing just 1 m/s of fluid velocity takes a pressure jump of 417 Pa.
-
-### Typical Values
-
-| Medium | Condition | Speed of sound |
-| --- | --- | --- |
-| Air | 288.15 K (sea level, standard atmosphere) | 340.3 m/s |
-| Air | 300 K | 347.2 m/s |
-| Air | 216.65 K (11 km, standard atmosphere) | 295.0 m/s |
-| Helium | 293.15 K | 1007 m/s |
-| Water | about 20 $`^\circ`$C ($K_s \approx 2.2\ \text{GPa}$) | about 1480 m/s |
-
-### The Kinetic Theory View
-
-Pressure disturbances are carried by molecular collisions, so they cannot travel faster than the molecules themselves. The root-mean-square molecular speed is
+Laplace found the reason more than a century later. Compressed gas warms up, and in a sound wave the warm and cold regions are too far apart for the heat to leak from one to the other before the wave has moved on. The compression is adiabatic. Because the gradients are gentle, it is reversible as well, so the [entropy](thermodynamics.md) stays constant and $p \propto \rho^\gamma$. Hence
 
 $$
-v_{rms} = \sqrt{\frac{3 k_B T}{m}} = \sqrt{3 R T}
+a^2 = \left(\frac{\partial p}{\partial \rho}\right)_s = \frac{\gamma p}{\rho} = \gamma R
+T
 $$
 
-so
+$$
+a = \sqrt{\gamma R T}
+$$
 
-```math
-a = \sqrt{\frac{\gamma}{3}}\, v_{rms}
-```
+The missing factor is $\sqrt{1.4} = 1.18$. In a given gas the speed of sound depends on nothing but temperature. Pressure and density cancel: thin air at $11\ \text{km}$ carries sound more slowly only because it is colder.
 
-For air, $`a \approx 0.683\, v_{rms}`$. For nitrogen at 300 K ($m = 4.65 \times 10^{-26}\ \text{kg}$), $v_{rms} = 517\ \text{m/s}$ and $a = 353\ \text{m/s}$. Sound is a coordinated drift superimposed on this random motion, and it propagates at a fixed fraction of the typical molecular speed.
+| Medium | Condition | $a$ |
+| --- | --- | --: |
+| Air | $288.15\ \text{K}$, sea-level standard | $340.3\ \text{m/s}$ |
+| Air | $216.65\ \text{K}$, standard at $11\ \text{km}$ | $295.0\ \text{m/s}$ |
+| Helium | $293.15\ \text{K}$ | $1007\ \text{m/s}$ |
+| Water | about $20\ ^\circ\text{C}$ | about $1480\ \text{m/s}$ |
 
-## Mach Number
+There is a good physical reason for the temperature. The message is passed on by molecules in flight, so it cannot outrun them. Their root-mean-square speed is $v_\text{rms} = \sqrt{3RT}$, and therefore $`a = \sqrt{\gamma/3}\,v_\text{rms}`$. In air, sound travels at 68% of the speed of the molecules that carry it.
 
-The **Mach number** is the local ratio of flow speed to sound speed:
+The momentum balance is worth keeping too. In sea-level air, $`dp = \rho a\,dV`$ says that a gust of just $1\ \text{m/s}$, started suddenly, goes with a pressure step of $1.225 \times 340.3 = 417\ \text{Pa}$. Bernoulli's equation gives only $0.6\ \text{Pa}$ for the same speed in steady flow. In water the step is about $1.5\ \text{MPa}$, enough to burst pipes when a valve is shut too fast.
+
+## The Mach Number
+
+The ratio of the flow speed to the local speed of sound is the **Mach number**
 
 $$
 M = \frac{V}{a}
 $$
 
-It is a local property: $a$ changes with temperature, so the same velocity gives different Mach numbers in hot and cold parts of a flow. It has several physical interpretations:
+It compares how fast the fluid moves with how fast news about the motion can spread. It also measures energy: from the previous note, $V^2/2$ divided by $c_p T$ equals $\frac{\gamma - 1}{2}M^2$. Mind the word *local*. An airliner at $250\ \text{m/s}$ flies at $M = 0.85$ in the cold air at $11\ \text{km}$, but the same speed at sea level is only $M = 0.73$.
 
-- **Signal speed.** $M$ compares how fast the fluid moves with how fast pressure information travels through it.
-- **Energy.** $\dfrac{V^2/2}{c_v T} = \dfrac{\gamma(\gamma - 1)}{2} M^2$, the ratio of directed kinetic energy to random molecular energy.
-- **Forces.** With $K_s = \rho a^2$, $M^2 = \rho V^2/K_s$, the ratio of inertial pressure to the fluid's resistance to compression.
+### Outrunning One's Own Sound
 
-### Flow Regimes
+Let a small source give off a pulse at regular intervals while it moves. Each pulse spreads as a sphere around the place where it was sent out.
 
-| Regime | Mach range (approximate) | Characteristics |
-| --- | --- | --- |
-| Incompressible | $M < 0.3$ | density changes below about 5%, Bernoulli applies |
-| Subsonic | $0.3 < M < 0.8$ | smooth flow, noticeable compressibility corrections |
-| Transonic | $0.8 < M < 1.2$ | mixed subsonic and supersonic regions, local shocks on wings |
-| Supersonic | $1.2 < M < 5$ | shocks and expansion fans, no upstream influence |
-| Hypersonic | $M > 5$ | thin, hot shock layers, high-temperature gas effects |
+![Wavefronts of a source at rest, at Mach 0.6, at Mach 1 and at Mach 2](../../../scripts/plots/sound_and_mach_number/sound_wavefronts.png)
 
-The boundaries are not sharp. The transonic range, for example, begins when the flow over some part of a body first becomes locally sonic, and that depends on the body's shape.
+The red dot is the source now, and the gray dots are its earlier positions. At $M = 0.6$ the circles crowd together in front, which is the Doppler effect, but they still run ahead. Air in front is warned. At $M = 1$ all circles touch at the source and none gets past it. At $M = 2$ the source has left them behind, and they share two straight tangents. In three dimensions these form the **Mach cone**. Outside the cone there is silence.
 
-## Propagation of Disturbances and the Mach Cone
-
-Picture a small source emitting a sound pulse every second while it moves at speed $V$ through still air. Each pulse spreads as a sphere of radius $a t$ around the point where it was emitted, while the source travels a distance $V t$.
-
-- **$M = 0$**: the wavefronts are concentric circles.
-- **$M < 1$**: the wavefronts crowd together ahead of the source (the Doppler effect) but always stay ahead of it. The air ahead "hears" the source coming and can adjust.
-- **$M = 1$**: all wavefronts touch at the source and form a plane front. No signal gets ahead.
-- **$M > 1$**: the source outruns its own wavefronts. They are enclosed by a cone with the source at its apex, the **Mach cone**.
-
-In the frame of the source, a supersonic stream flows past it:
-
-```
-                                             /
-     M > 1                                 /    Mach wave
-   ---------->                           /
-   ---------->     zone of silence     /
-   ---------->     (no signal from   /      zone of action
-   ---------->      the source)    /        (inside the cone)
-   ----------> - - - - - - - - - S ) mu - - - - - - - - - - -
-   ---------->                     \
-   ---------->                       \
-                                       \
-                                         \   Mach wave
-```
-
-The half-angle $\mu$ of the cone follows from the right triangle formed by the source path $V t$ and the pulse radius $a t$. The cone surface is tangent to the pulse sphere, so
+During the time $t$ the source moves $Vt$ while a pulse grows to the radius $at$. The radius drawn to the tangent point is at right angles to the cone, so the half-angle $\mu$ satisfies
 
 $$
-\sin \mu = \frac{a t}{V t} = \frac{1}{M},
-\qquad \mu = \arcsin \frac{1}{M}
+\sin\mu = \frac{at}{Vt} = \frac1M
 $$
 
-| $M$ | 1.2 | 1.5 | 2 | 3 | 5 |
-| --- | --- | --- | --- | --- | --- |
+| $M$ | $1.2$ | $1.5$ | $2$ | $3$ | $5$ |
+| --- | --: | --: | --: | --: | --: |
 | $\mu$ | $56.4^\circ$ | $41.8^\circ$ | $30.0^\circ$ | $19.5^\circ$ | $11.5^\circ$ |
 
-The surface of the cone is a **Mach wave**: the limit of an infinitely weak shock, across which properties change only infinitesimally. Mach waves are the characteristic lines of steady supersonic flow. They are the building blocks of the Prandtl–Meyer expansion fan and the method of characteristics ([shock_waves.md](shock_waves.md)). Only points inside the downstream cone can be influenced by the source, which is why supersonic flow has no upstream influence without a shock.
+The tangent lines are **Mach waves**. A photograph that shows them gives away the speed of the flow: measure the angle, take the inverse of its sine.
 
-### Worked Example 1: Hearing a Sonic Boom
+The circles above are geometry. The next picture is a numerical solution of the wave equation for a humming source that has accelerated to $M = 2$. The older, curved wavefronts were sent out while it was still slow.
 
-An aircraft flies level at $M = 1.5$ at an altitude of $h = 3000\ \text{m}$. Take a uniform speed of sound of 340 m/s. When does an observer on the ground hear the boom?
+![Computed pressure field of a source that has accelerated to Mach 2](../../../scripts/simulations/mach_cone_moving_source/mach_cone_moving_source.png)
 
-The observer hears the aircraft when the Mach cone reaches them. By then the aircraft has passed overhead and travelled a horizontal distance $x$ with $\tan \mu = h/x$:
+### Example: Hearing a Sonic Boom
+
+An aircraft passes overhead at $M = 1.5$, three kilometres up. Take $a = 340\ \text{m/s}$ everywhere. When does the boom arrive, and where is the aircraft then?
+
+![Geometry of the sonic boom reaching an observer on the ground](../../../scripts/plots/sound_and_mach_number/sonic_boom.png)
+
+The observer hears it when the cone sweeps over them. At that moment the aircraft is ahead by the distance $x$ with $\tan\mu = h/x$, and since $\sin\mu = 1/M$,
 
 $$
-\mu = \arcsin \frac{1}{1.5} = 41.8^\circ,
-\qquad x = \frac{h}{\tan \mu} = h \sqrt{M^2 - 1} = 3000 \times 1.118 = 3354\ \text{m}
+x = \frac{h}{\tan\mu} = h \sqrt{M^2 - 1} = 3000 \times 1.118 = 3354\ \text{m}
 $$
 
-The aircraft speed is $V = 1.5 \times 340 = 510\ \text{m/s}$, so the boom arrives $t = 3354/510 = 6.58\ \text{s}$ after the aircraft was directly overhead. A real atmosphere is colder at altitude, which bends the cone and shifts this estimate.
+At $1.5 \times 340 = 510\ \text{m/s}$ this takes $6.6\ \text{s}$. As a check, follow the blue arrow in the figure. The sound that is heard first was sent out $`h\tan\mu = 2683\ \text{m}`$ before the aircraft was overhead, $5.26\ \text{s}$ earlier. Its path of $4025\ \text{m}$ takes $11.84\ \text{s}$, and $11.84 - 5.26 = 6.58\ \text{s}$. The real atmosphere is colder higher up, which bends the rays and shifts the answer somewhat.
 
-## When Does Compressibility Matter?
+The boom is not a single event at the moment of "breaking the sound barrier". The cone is dragged along the ground for as long as the flight is supersonic, and everyone it passes hears it once.
 
-### The Density–Velocity Relation
+### What Changes with M
 
-Euler's equation along a streamline gives $`dp = -\rho V\, dV`$. For an isentropic flow $`dp = a^2\, d\rho`$. Eliminating $dp$:
+| Range | Name | What is new |
+| --- | --- | --- |
+| below about $0.3$ | incompressible | density practically constant |
+| $0.3$ to $0.8$ | subsonic | density changes matter, no shocks |
+| $0.8$ to $1.2$ | transonic | supersonic pockets that usually end in shocks |
+| $1.2$ to $5$ | supersonic | shocks and expansion fans, upstream undisturbed |
+| above about $5$ | hypersonic | air behind shocks hot enough to vibrate and dissociate |
+
+The borders are conventions. A thick wing develops its first supersonic pocket at a lower flight Mach number than a thin one.
+
+## When May Density Be Treated as Constant?
+
+Low-speed fluid mechanics assumes constant density. How good is that? Along a streamline without friction the momentum equation is $`dp = -\rho V\,dV`$, and in isentropic flow $`dp = a^2\,d\rho`$. Together
 
 $$
 \frac{d\rho}{\rho} = -M^2 \frac{dV}{V}
 $$
 
-**The relative density change is $M^2$ times the relative velocity change.** At $M = 0.3$, a 10% change in velocity produces only a 0.9% change in density. At $M = 2$, the density change is four times the velocity change.
+The density changes by $M^2$ times the relative change in speed. At $M = 0.1$ the density is a hundred times less sensitive than the speed. At $M = 2$ it is four times *more* sensitive, a reversal that explains the shape of [supersonic nozzles](isentropic_flow.md).
 
-### Density Change When the Flow Is Brought to Rest
-
-For the largest density change in a flow, compare the free stream with the stagnation point. From [thermodynamics.md](thermodynamics.md):
+The largest change in most flows occurs where the stream is brought to rest. From the total-density formula,
 
 $$
-\frac{\rho_0}{\rho} = \left(1 + \frac{\gamma - 1}{2} M^2\right)^{1/(\gamma - 1)} = 1 +
-\frac{M^2}{2} + \frac{2 - \gamma}{8} M^4 + \cdots
+\frac{\rho_0}{\rho} = \left(1 + \frac{\gamma - 1}{2}M^2\right)^{1/(\gamma - 1)} \approx
+1 + \frac{M^2}{2}
 $$
 
-So the fractional density change is $\Delta\rho/\rho \approx M^2/2$.
-
-The pressure rise at the stagnation point, compared with the incompressible prediction $\tfrac{1}{2}\rho V^2$, is
+while Bernoulli's equation misses the fraction $M^2/4$ of the pressure rise:
 
 $$
-\frac{p_0 - p}{\tfrac{1}{2}\rho V^2} = 1 + \frac{M^2}{4} + \frac{2 - \gamma}{24} M^4 +
-\cdots
+\frac{p_0 - p}{\frac12\rho V^2} = 1 + \frac{M^2}{4} + \frac{2 - \gamma}{24}M^4 + \cdots
 $$
 
-| $M$ | $\rho_0/\rho - 1$ (exact) | $M^2/2$ | $(p_0 - p)/(\tfrac{1}{2}\rho V^2)$ |
-| --- | --- | --- | --- |
-| 0.1 | 0.50% | 0.50% | 1.0025 |
-| 0.2 | 2.01% | 2.00% | 1.0100 |
-| 0.3 | 4.56% | 4.50% | 1.0227 |
-| 0.5 | 12.97% | 12.50% | 1.0641 |
+![Density rise at a stagnation point and the pressure rise missed by Bernoulli against Mach number](../../../scripts/plots/sound_and_mach_number/compressibility_error.png)
 
-At $M = 0.3$ the density varies by less than 5%, and Bernoulli's equation underestimates the stagnation pressure rise by 2.3%. This is the origin of the rule of thumb that **flows below $M \approx 0.3$ may be treated as incompressible**. It agrees with the estimate $\Delta p/p \approx \tfrac{\gamma}{2}M^2$ in [pressure_and_compressibility.md](../fluid_properties/pressure_and_compressibility.md). The [bernoulli.md](../inviscid_flow/bernoulli.md) note gives the compressible form of Bernoulli's equation for larger Mach numbers.
+| $M$ | density rise | missed by Bernoulli |
+| --: | --: | --: |
+| $0.1$ | $`0.50\%`$ | $`0.25\%`$ |
+| $0.2$ | $`2.01\%`$ | $`1.00\%`$ |
+| $0.3$ | $`4.56\%`$ | $`2.27\%`$ |
+| $0.5$ | $`12.97\%`$ | $`6.41\%`$ |
 
-### Limits of the Criterion
+This is where the rule "incompressible below $M = 0.3$" comes from. Nothing happens at $0.3$; the error has simply reached about 5% in density, and that is as much as most engineers accept. In sea-level air it means about $100\ \text{m/s}$. A car at $130\ \text{km/h}$ is at $M = 0.11$.
 
-The $M < 0.3$ rule addresses density changes caused by **velocity**. Density can also change significantly at low Mach number because of:
+The rule is about density changes caused by *speed*. Slow flows can have large density changes for other reasons. The air in a flame expands several times over at walking pace. The atmosphere thins with height. And in water hammer or a humming combustion chamber the waves themselves are the subject, however slowly the fluid moves.
 
-- **large temperature differences**, as in combustion, heat exchangers and natural convection. These need variable-density or low-Mach-number models (the Boussinesq approximation only when the differences are small);
-- **large height changes**, as in atmospheric flows where hydrostatic pressure varies;
-- **unsteady acoustic effects**, such as water hammer or combustion instabilities, where waves travelling at speed $a$ matter even though the mean flow is slow.
-
-### Worked Example 2: Speed Limits for Incompressible Analysis
-
-Air with stagnation temperature 293.15 K flows over a model. What is the highest speed for which the density varies by less than (a) 1% and (b) 5%?
-
-Solve $\rho_0/\rho = (1 + 0.2 M^2)^{2.5}$ for $M$:
-
-$$
-M = \sqrt{5\left[\left(\frac{\rho_0}{\rho}\right)^{0.4} - 1\right]}
-$$
-
-(a) $\rho_0/\rho = 1.01$ gives $M = 0.141$. Then $T = 293.15/(1 + 0.2 \times 0.141^2) = 292.0\ \text{K}$, $a = 342.5\ \text{m/s}$ and $V = 48.4\ \text{m/s}$.
-
-(b) $\rho_0/\rho = 1.05$ gives $M = 0.314$ and $V = 106.7\ \text{m/s}$.
-
-Most low-speed wind tunnels operate below about 100 m/s, and the incompressible approximation is adequate there.
-
-## Summary
-
-- A weak pressure wave travels at $a = \sqrt{(\partial p/\partial \rho)_s}$. For a perfect gas this is $\sqrt{\gamma R T}$, independent of pressure.
-- The wave pressure and induced velocity are linked by $`dp = \rho a\, dV`$.
-- The Mach number $M = V/a$ compares flow speed with signal speed, kinetic energy with thermal energy, and inertia with compressibility.
-- Supersonic disturbances are confined to a Mach cone of half-angle $\mu = \arcsin(1/M)$.
-- $`d\rho/\rho = -M^2\, dV/V`$, and $\Delta\rho/\rho \approx M^2/2$ when a flow is brought to rest. Below $M \approx 0.3$ density changes stay under 5%.
+There is a consequence for CFD. A compressible solver that marches explicitly in time may not let a sound wave cross more than about one cell per step, so the step is limited by $\Delta x/(V + a)$. At $M = 0.01$ the flow then needs about a hundred steps to move by a single cell. Low-speed codes avoid this by removing sound from the equations altogether.
 
 ## Related Scripts
 
-- [probability_distribution_function_of_nitrogen_molecules](../../../scripts/plots/probability_distribution_function_of_nitrogen_molecules/): plots the Maxwell–Boltzmann speed distribution of N$`_2`$ and marks $v_{rms}$. Multiply $`v_{rms}`$ by $\sqrt{\gamma/3} = 0.683$ to get the speed of sound at each temperature.
-- [compressible_vs_incompressible](../../../scripts/plots/compressible_vs_incompressible/): compares a fully developed incompressible pipe profile with an accelerating compressible one, illustrating why density changes must be tracked once the Mach number is no longer small.
-- [Converging-Diverging Nozzle Flow](../../../scripts/plots/nozzle_flow/): plots quasi-one-dimensional isentropic flow through a converging-diverging (de Laval) nozzle, with streamlines coloured by Mach number.
+- [Sound Waves and the Mach Number](../../../scripts/plots/sound_and_mach_number/): draws the wavefronts, the sonic-boom geometry and the compressibility errors of this note.
 - [Mach Cone of a Moving Sound Source](../../../scripts/simulations/mach_cone_moving_source/): simulates the sound of a small source that accelerates from rest to twice the speed of sound and animates its pressure field, from the Doppler-compressed wavefronts of a subsonic source through the pile-up at Mach 1 to the Mach cone of a supersonic one.
+- [probability_distribution_function_of_nitrogen_molecules](../../../scripts/plots/probability_distribution_function_of_nitrogen_molecules/): plots the Maxwell–Boltzmann speed distribution of N$`_2`$ and marks $v_{rms}$. Multiply $`v_{rms}`$ by $\sqrt{\gamma/3} = 0.683$ to get the speed of sound at each temperature.
+- [compressible_vs_incompressible](../../../scripts/plots/compressible_vs_incompressible/): follows air through a long pipe with and without density changes, starting at $M = 0.3$.
+- [Converging-Diverging Nozzle Flow](../../../scripts/plots/nozzle_flow/): shows where a nozzle flow passes through Mach 1 and what the back pressure does to it.
 
 ## Exercises
 
-**Exercise 1.** Compute the speed of sound in air at $-50\ ^\circ\text{C}$. What value would Newton's isothermal assumption give?
+**Exercise 1.** You see lightning and hear the thunder nine seconds later. How far away was it at $15\ ^\circ\text{C}$, and at $-15\ ^\circ\text{C}$? Is the common rule "three seconds per kilometre" good enough?
 
 <details>
 <summary>Answer</summary>
 
-$T = 223.15\ \text{K}$, so $a = \sqrt{1.4 \times 287 \times 223.15} = 299.4\ \text{m/s}$.
-
-The isothermal value is $\sqrt{RT} = \sqrt{287 \times 223.15} = 253.1\ \text{m/s}$, which is $1/\sqrt{1.4}$ times the correct value, or 15.5% too low.
+At $288.15\ \text{K}$ $a = 340.3\ \text{m/s}$ and the distance is $3.06\ \text{km}$. At $258.15\ \text{K}$ $a = \sqrt{1.4 \times 287 \times 258.15} = 322.1\ \text{m/s}$ and it is $2.90\ \text{km}$. The rule gives $3\ \text{km}$, within about 4% in both cases, since $a$ varies only with the square root of the temperature.
 
 </details>
 
-**Exercise 2.** An airliner cruises at a true airspeed of 250 m/s at 11 km, where $T = 216.65\ \text{K}$. Find its Mach number and flow regime. Would the same airspeed at sea level ($T = 288.15\ \text{K}$) give a higher or lower Mach number?
+**Exercise 2.** A schlieren photograph of a projectile in air at $288.15\ \text{K}$ shows weak waves at $40^\circ$ to the flight direction, far from the body. How fast is it? Why should one not measure the wave at its nose?
 
 <details>
 <summary>Answer</summary>
 
-$a = \sqrt{1.4 \times 287 \times 216.65} = 295.0\ \text{m/s}$, so $M = 250/295.0 = 0.847$.
-
-This is high subsonic, at the lower edge of the transonic range. The flow over the upper surface of the wing can become locally supersonic and end in a weak shock.
-
-At sea level $a = 340.3\ \text{m/s}$, so $M = 0.735$, which is lower. The same airspeed gives a lower Mach number in warmer air.
+$M = 1/\sin 40^\circ = 1.556$ and $V = 1.556 \times 340.3 = 529\ \text{m/s}$. The wave at the nose is a shock, not a Mach wave. It is steeper than the Mach angle and would give too small a Mach number.
 
 </details>
 
-**Exercise 3.** A schlieren photograph of a projectile in air at 288.15 K shows weak Mach waves inclined at $40^\circ$ to the flight direction. Estimate the projectile's Mach number and speed.
+**Exercise 3.** An airspeed indicator computes $V = \sqrt{2(p_0 - p)/\rho}$. By how much does it overestimate the speed at $M = 0.3$, $0.5$ and $0.8$?
 
 <details>
 <summary>Answer</summary>
 
-$M = 1/\sin 40^\circ = 1/0.6428 = 1.556$.
-
-$V = M a = 1.556 \times 340.3 = 529.4\ \text{m/s}$.
-
-The waves near the nose are shocks, not Mach waves, and are steeper. The estimate should be made from weak waves far from the body.
+The ratio of indicated to true speed is the square root of $`(p_0 - p)/(\frac12\rho V^2)`$. That quantity is $1.0227$, $1.0641$ and $1.1704$, so the overestimates are $`1.1\%`$, $`3.2\%`$ and $`8.2\%`$.
 
 </details>
 
-**Exercise 4.** An aircraft flies at $M = 2$ at an altitude of 10 km. Using an average speed of sound of 320 m/s along the path, how far past the observer is the aircraft, and how much time has passed since it was overhead, when the boom is heard?
+**Exercise 4.** Air with a total temperature of $293.15\ \text{K}$ flows past a model. Up to what speed does the density vary by less than 1%?
 
 <details>
 <summary>Answer</summary>
 
-$\mu = \arcsin(1/2) = 30^\circ$.
-
-$`x = h\sqrt{M^2 - 1} = 10\,000 \times \sqrt{3} = 17\,320\ \text{m} = 17.3\ \text{km}`$.
-
-$V = 2 \times 320 = 640\ \text{m/s}$, so $`t = 17\,320/640 = 27.1\ \text{s}`$.
+Solve $(1 + 0.2M^2)^{2.5} = 1.01$: $`M = \sqrt{5(1.01^{0.4} - 1)} = 0.141`$. The static temperature is $`293.15/(1 + 0.2 \times 0.141^2) = 292.0\ \text{K}`$, $a = 342.5\ \text{m/s}$ and $V = 48\ \text{m/s}$.
 
 </details>
 
-**Exercise 5.** A pitot-static probe measures $p_0 - p$ in a subsonic air stream, and the velocity is computed with the incompressible formula $V_{inc} = \sqrt{2(p_0 - p)/\rho}$. By what percentage does this overestimate the true velocity at $M = 0.3$ and at $M = 0.5$?
+**Exercise 5.** An aircraft flies at $M = 2$ at $10\ \text{km}$. With an average speed of sound of $320\ \text{m/s}$, how long after it passes overhead is the boom heard? Show that for very large $M$ the delay tends to $h/a$, and explain why.
 
 <details>
 <summary>Answer</summary>
 
-$V_{inc}^2/V^2 = (p_0 - p)/(\tfrac{1}{2}\rho V^2)$, which equals 1.0227 at $M = 0.3$ and 1.0641 at $M = 0.5$ (from the table above).
-
-Taking square roots: $V_{inc}/V = 1.0113$ at $M = 0.3$, a 1.1% overestimate, and $V_{inc}/V = 1.0315$ at $M = 0.5$, a 3.2% overestimate.
-
-Above $M \approx 0.3$ the compressible (isentropic) relation for $p_0/p$ should be used.
+The delay is $`t = h\sqrt{M^2 - 1}/(Ma) = 10\,000 \times 1.732/640 = 27.1\ \text{s}`$. For large $M$ the ratio $\sqrt{M^2 - 1}/M$ tends to one and $t \to h/a = 31\ \text{s}$. A very fast source crosses the sky almost instantly, its cone is nearly flat, and the sound simply comes straight down.
 
 </details>
 

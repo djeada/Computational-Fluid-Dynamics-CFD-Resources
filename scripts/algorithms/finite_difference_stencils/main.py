@@ -6,6 +6,10 @@ Fornberg's recursion gives the same weights more stably. The script checks the
 order of each stencil on f(x) = exp(sin x), including the round-off floor at
 small h, and compares the modified wavenumbers of explicit central, one-sided
 and sixth-order compact (Lele 1992) schemes with the exact derivative.
+
+It then puts the stencils to work: a boundary-value problem with accurate and
+careless boundary formulas, explicit heat conduction on either side of the
+stability limit, and wave packets carried by schemes of different order.
 """
 
 import sys
@@ -20,6 +24,7 @@ from scipy.linalg import solve_circulant
 # Allow execution with `python main.py` from any working directory.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from _common import create_parser, finish_figures  # noqa: E402
+from _plotting import C, use_note_style  # noqa: E402
 
 X0 = 1.0  # evaluation point of the pointwise error study [-]
 H_VALUES = np.logspace(0.0, -14.0, 57)  # grid spacings h of the pointwise study [-]
@@ -212,82 +217,242 @@ def observed_orders(h, err):
     return np.log(err[:-1] / err[1:]) / np.log(h[:-1] / h[1:])
 
 
-def make_figure(errors, compact):
-    colors = plt.cm.tab10.colors
-    fig, axes = plt.subplots(1, 3, figsize=(16, 5.2))
+def solve_poisson(n, right="full"):
+    """Solve -phi'' = pi^2 sin(pi x), phi(0) = phi(1) = 0, with spacing h = 1/n.
 
-    ax = axes[0]
-    for (name, err), color in zip(errors.items(), colors):
-        ax.loglog(H_VALUES, err, "o-", color=color, markersize=3.5, label=name)
-    h_c, e_c = compact
-    ax.loglog(
-        h_c,
-        e_c,
-        "s--",
-        color=colors[4],
-        markersize=5,
-        label="compact, 6th order (periodic grid)",
-    )
-    ax.loglog(
-        H_VALUES,
-        MACHINE_EPS * test_function(X0) / H_VALUES,
-        ":",
-        color="0.4",
-        label=r"round-off model $\epsilon_{\mathrm{mach}}|f|/h$",
-    )
-    for text, xy, color in (
-        ("slope 1", (1.5e-6, 2e-4), colors[0]),
-        ("slope 2", (1.5e-5, 2e-6), colors[1]),
-        ("slope 4", (2.5e-5, 1.2e-10), colors[2]),
-        ("slope 6", (0.12, 1e-10), colors[3]),
-    ):
-        ax.text(*xy, text, fontsize=10, color=color, fontweight="bold")
-    ax.set_ylim(1e-17, 10)
-    ax.set_xlabel("Grid spacing $h$ [-]", fontsize=11)
-    ax.set_ylabel(r"Error in $f'(1)$, $f = e^{\sin x}$ [-]", fontsize=11)
-    ax.set_title("(a) Truncation error falls, round-off rises", fontsize=12)
-    ax.grid(True, which="major", linestyle="--", linewidth=0.5, alpha=0.6)
-    ax.legend(fontsize=8.5, loc="lower left")
+    The exact solution is sin(pi x). "full" uses all n intervals. Because the
+    solution is symmetric it is enough to compute the left half with the slope
+    condition phi'(1/2) = 0 (n must be even), imposed with a "ghost" node
+    (second order) or with a "two-point" difference (first order).
+    """
+    h = 1.0 / n
+    m = n if right == "full" else n // 2
+    x = h * np.arange(m + 1)
+    a = (np.diag(np.full(m + 1, 2.0)) - np.eye(m + 1, k=1) - np.eye(m + 1, k=-1)) / h**2
+    b = np.pi**2 * np.sin(np.pi * x)
+    a[0], b[0] = 0.0, 0.0
+    a[0, 0] = 1.0
+    if right == "full":
+        a[m], b[m] = 0.0, 0.0
+        a[m, m] = 1.0
+    elif right == "ghost":
+        a[m, m - 1] = -2.0 / h**2  # phi_{m+1} = phi_{m-1} by symmetry
+    elif right == "two-point":
+        a[m], b[m] = 0.0, 0.0
+        a[m, m - 1 : m + 1] = -1.0, 1.0
+    else:
+        raise ValueError(f"unknown boundary treatment: {right}")
+    return x, np.linalg.solve(a, b)
 
-    theta = np.linspace(0.0, np.pi, 400)
-    ax = axes[1]
-    ax.plot(theta, theta, "k-", linewidth=2, label="exact")
-    for (name, offsets), color in zip(STENCILS.items(), colors):
-        if name.startswith("forward"):
-            continue
-        ax.plot(
-            theta, modified_wavenumber(offsets, theta).real, color=color, label=name
+
+def poisson_error(n, right="full"):
+    """Largest nodal error of solve_poisson."""
+    x, phi = solve_poisson(n, right)
+    return np.max(np.abs(phi - np.sin(np.pi * x)))
+
+
+def heat_ftcs(phi, r, steps):
+    """Explicit steps phi_i += r (phi_{i+1} - 2 phi_i + phi_{i-1}), ends held fixed."""
+    phi = np.array(phi, dtype=float)
+    for _ in range(steps):
+        phi[1:-1] += r * (phi[2:] - 2.0 * phi[1:-1] + phi[:-2])
+    return phi
+
+
+def advect(u, distance, keff_function):
+    """Carry periodic samples u over `distance` cells with a semi-discrete scheme.
+
+    Time is integrated exactly, mode by mode, so that the only error is the one
+    made by the difference formula: exp(-i k_eff dx * distance).
+    """
+    theta = 2.0 * np.pi * np.fft.rfftfreq(u.size)
+    symbol = np.asarray(keff_function(theta), dtype=complex)
+    if u.size % 2 == 0:
+        symbol[-1] = 1j * symbol[-1].imag  # the sawtooth can decay but not move
+    return np.fft.irfft(np.fft.rfft(u) * np.exp(-1j * symbol * distance), u.size)
+
+
+def wave_packet(x, centre, wavelength, width):
+    """Gaussian-modulated cosine; all lengths in cells."""
+    s = np.asarray(x) - centre
+    return np.exp(-((s / width) ** 2)) * np.cos(2.0 * np.pi * s / wavelength)
+
+
+def explicit(offsets):
+    """Modified wavenumber of an explicit stencil as a function of theta."""
+    return lambda theta: modified_wavenumber(offsets, theta)
+
+
+def plot_secants(h=0.5):
+    """The three difference quotients of sin x at x = 1 as slopes of chords."""
+    fig, ax = plt.subplots(figsize=(8, 4.8))
+    x = np.linspace(0.3, 1.9, 200)
+    f0, slope = np.sin(X0), np.cos(X0)
+    ax.plot(x, np.sin(x), color=C.ink, label=r"$\phi = \sin x$")
+    t = np.array([0.35, 1.6])
+    ax.plot(t, f0 + slope * (t - X0), color=C.blue, label=f"tangent, slope {slope:.3f}")
+    chords = (
+        ("backward", X0 - h, X0, C.aqua),
+        ("forward", X0, X0 + h, C.orange),
+        ("central", X0 - h, X0 + h, C.violet),
+    )
+    for name, left, right, color in chords:
+        ends = np.array([left, right])
+        chord = np.diff(np.sin(ends))[0] / (right - left)
+        label = f"{name} chord, slope {chord:.3f}"
+        ax.plot(ends, np.sin(ends), "--", color=color, label=label)
+    nodes = np.array([X0 - h, X0, X0 + h])
+    ax.plot(nodes, np.sin(nodes), "o", color=C.ink, ms=8, zorder=5)
+    names = (r"$x - h$", "$x$", r"$x + h$")
+    for node, name, dy in zip(nodes, names, (-0.05, -0.06, 0.03)):
+        ax.text(node + 0.02, np.sin(node) + dy, name, size=13)
+    ax.set(
+        xlabel="x [-]",
+        ylabel=r"$\phi$ [-]",
+        title="The central chord is almost parallel to the tangent",
+    )
+    ax.legend(loc="lower right", fontsize=11)
+    return fig
+
+
+def plot_round_off(errors):
+    """Truncation error on the right, round-off on the left."""
+    fig, ax = plt.subplots(figsize=(8, 5))
+    shown = ("forward, 1st order", "central, 2nd order", "central, 4th order")
+    for name, color in zip(shown, (C.orange, C.blue, C.aqua)):
+        ax.loglog(H_VALUES, errors[name], "o-", color=color, ms=4, lw=1.5, label=name)
+        k = np.argmin(errors[name])
+        ax.plot(H_VALUES[k], errors[name][k], "o", ms=12, mfc="none", color=C.red)
+    model = MACHINE_EPS * test_function(X0) / H_VALUES
+    label = r"round-off, $\epsilon_{\mathrm{mach}}|f|/h$"
+    ax.loglog(H_VALUES, model, ":", color=C.gray, label=label)
+    ax.set(
+        xlabel="grid spacing h [-]",
+        ylabel="error in $f'(1)$ [-]",
+        title="Past the circles, a smaller h makes things worse",
+        ylim=(1e-15, 1e1),
+    )
+    ax.legend(loc="lower left", fontsize=11)
+    return fig
+
+
+def plot_boundary_value():
+    """Poisson problem: four intervals, and the price of a careless boundary."""
+    fig, (left, right) = plt.subplots(1, 2, figsize=(11, 4.6))
+    fine = np.linspace(0, 1, 200)
+    left.plot(fine, np.sin(np.pi * fine), color=C.blue, label=r"exact, $\sin\pi x$")
+    left.plot(*solve_poisson(4), "o-", color=C.orange, label="five nodes")
+    label = "half domain, two-point slope"
+    left.plot(*solve_poisson(4, "two-point"), "^-", color=C.red, label=label)
+    n = 2 ** np.arange(2, 9)
+    cases = (
+        ("ghost", C.orange, "o-", "ghost node (same as full domain)"),
+        ("two-point", C.red, "^-", "two-point slope"),
+    )
+    for treatment, color, marker, label in cases:
+        error = [poisson_error(k, treatment) for k in n]
+        right.loglog(1.0 / n, error, marker, color=color, label=label)
+    left.set(xlabel="x [-]", ylabel=r"$\phi$ [-]", title="Spacing h = 1/4")
+    left.set_ylim(0, 1.75)
+    left.legend(loc="upper left", fontsize=11)
+    right.set(
+        xlabel="grid spacing h [-]",
+        ylabel="largest error [-]",
+        title="One careless formula lowers the order",
+    )
+    right.legend(loc="lower right", fontsize=11)
+    fig.tight_layout()
+    return fig
+
+
+def plot_heat_limit():
+    """The same rod just below and just above the explicit stability limit."""
+    alpha, length, n = 1.2e-5, 0.1, 20  # steel [m^2/s], rod length [m], intervals
+    h = length / n
+    x = np.linspace(0, length, n + 1)
+    start = np.where(np.abs(x - length / 2) < 0.021, 100.0, 20.0)
+    fig, axes = plt.subplots(1, 2, figsize=(11, 4.4), sharey=True)
+    cases = ((0.45, C.blue, "smooth"), (0.55, C.red, "a growing sawtooth"))
+    for ax, (r, color, verdict) in zip(axes, cases):
+        dt = r * h**2 / alpha
+        steps = round(12.0 / dt)
+        ax.plot(1e3 * x, start, color=C.gray, lw=1.5, ls="--", label="start")
+        label = f"after {steps} steps ({steps * dt:.0f} s)"
+        ax.plot(1e3 * x, heat_ftcs(start, r, steps), "o-", color=color, label=label)
+        ax.set(
+            xlabel="position along the rod [mm]",
+            title=f"dt = {dt:.2f} s, r = {r}: {verdict}",
         )
-    ax.plot(
-        theta,
-        compact_modified_wavenumber(theta),
-        "--",
-        color=colors[4],
-        label="compact, 6th order",
-    )
-    ax.set_xlim(0, np.pi)
-    ax.set_ylim(0, np.pi)
-    ax.set_xlabel(r"Wavenumber $k\Delta x$ [-]", fontsize=11)
-    ax.set_ylabel(r"Re $k_{\mathrm{eff}}\Delta x$ [-]", fontsize=11)
-    ax.set_title("(b) Dispersion of central schemes", fontsize=12)
-    ax.grid(True, linestyle="--", linewidth=0.5, alpha=0.6)
-    ax.legend(fontsize=9, loc="upper left")
+        ax.legend(loc="upper left", fontsize=11)
+        ax.set_ylim(-20, 165)
+    axes[0].set_ylabel("temperature [°C]")
+    fig.tight_layout()
+    return fig
 
-    ax = axes[2]
-    for (name, offsets), color in zip(
-        ONE_SIDED.items(), (colors[5], colors[6], colors[9])
-    ):
-        keff = modified_wavenumber(offsets, theta)
-        ax.plot(theta, keff.real, color=color, label=f"{name}, Re")
-        ax.plot(theta, keff.imag, "--", color=color, label=f"{name}, Im")
-    ax.plot(theta, theta, "k-", linewidth=2, label="exact (Im = 0)")
-    ax.axhline(0.0, color="0.5", linewidth=0.8)
-    ax.set_xlim(0, np.pi)
-    ax.set_xlabel(r"Wavenumber $k\Delta x$ [-]", fontsize=11)
-    ax.set_ylabel(r"$k_{\mathrm{eff}}\Delta x$ [-]", fontsize=11)
-    ax.set_title("(c) One-sided schemes: Im < 0 damps for $c > 0$", fontsize=12)
-    ax.grid(True, linestyle="--", linewidth=0.5, alpha=0.6)
-    ax.legend(fontsize=8.5, loc="lower left")
+
+def plot_modified_wavenumbers():
+    """Dispersion of central schemes; dispersion and damping of one-sided ones."""
+    theta = np.linspace(0.0, np.pi, 400)
+    fig, (left, right) = plt.subplots(1, 2, figsize=(12, 5))
+    left.plot(theta, theta, color=C.ink, lw=1.5, label="exact")
+    central = [
+        (name, modified_wavenumber(offsets, theta).real)
+        for name, offsets in STENCILS.items()
+        if name.startswith("central")
+    ]
+    central.append(("compact, 6th order", compact_modified_wavenumber(theta)))
+    for (name, curve), color in zip(central, (C.orange, C.aqua, C.violet, C.blue)):
+        left.plot(theta, curve, color=color, label=name)
+    left.set(
+        ylabel=r"Re $k_{\mathrm{eff}}\,\Delta x$ [-]",
+        title="Short waves are carried too slowly",
+        ylim=(0, np.pi),
+    )
+    for (name, offsets), color in zip(ONE_SIDED.items(), (C.orange, C.aqua, C.violet)):
+        curve = modified_wavenumber(offsets, theta).imag
+        right.plot(theta, curve, color=color, label=name)
+    right.plot(theta, 0 * theta, color=C.ink, lw=1.5, label="exact, and all central")
+    right.set(
+        ylabel=r"Im $k_{\mathrm{eff}}\,\Delta x$ [-]",
+        title="Upwind formulas also damp them",
+    )
+    for ax in (left, right):
+        ax.set_xlabel(r"wavenumber $k\Delta x$ [rad]")
+        ax.set_xticks(
+            np.pi * np.arange(5) / 4,
+            ["0", r"$\pi/4$", r"$\pi/2$", r"$3\pi/4$", r"$\pi$"],
+        )
+    left.legend(loc="upper left", fontsize=11)
+    right.legend(loc="lower left", fontsize=11)
+    fig.tight_layout()
+    return fig
+
+
+def plot_wave_packets():
+    """A resolved and a poorly resolved packet after the same journey."""
+    n, start, distance = 512, 120, 160
+    x = np.arange(n)
+    schemes = (
+        ("2nd order", explicit((-1, 0, 1)), C.orange),
+        ("4th order", explicit((-2, -1, 0, 1, 2)), C.aqua),
+        ("compact, 6th order", compact_modified_wavenumber, C.blue),
+    )
+    fig, axes = plt.subplots(3, 2, figsize=(12, 7), sharex="col", sharey=True)
+    for column, (wavelength, width) in enumerate(((8, 14), (3, 14))):
+        u = wave_packet(x, start, wavelength, width)
+        envelope = np.exp(-(((x - start - distance) / width) ** 2))
+        for ax, (name, keff, color) in zip(axes[:, column], schemes):
+            place = (0.2, 0.5)[column]
+            ax.fill_between(x, -envelope, envelope, color=C.light, lw=0)
+            ax.plot(x, advect(u, distance, keff), color=color, lw=1.5)
+            ax.axvline(start, color=C.gray, lw=1, ls=":")
+            ax.text(place, 0.8, name, color=color, transform=ax.transAxes)
+        axes[0, column].set_title(f"{wavelength} points per wavelength")
+        axes[-1, column].set_xlabel("position [cells]")
+    axes[0, 0].set_xlim(80, 340)
+    axes[0, 1].set_xlim(0, 340)
+    for ax in axes[:, 0]:
+        ax.set_ylabel("u [-]")
     fig.tight_layout()
     return fig
 
@@ -322,6 +487,11 @@ def report():
         print(f"  N = {n:5d}: {e:.3e}")
     print("  observed orders:", " ".join(f"{p:.2f}" for p in observed_orders(h_c, e_c)))
 
+    print("Largest error of the Poisson problem for N = 4, 8, 16, 32 intervals:")
+    for right in ("full", "ghost", "two-point"):
+        values = ", ".join(f"{poisson_error(n, right):.2e}" for n in (4, 8, 16, 32))
+        print(f"  {right:10s} {values}")
+
     print("Points per wavelength for a relative phase-speed error below tolerance:")
     schemes = {
         name: (lambda t, o=offsets: modified_wavenumber(o, t))
@@ -336,15 +506,18 @@ def report():
 
 
 def main(argv=None):
-    parser = create_parser(__doc__)
-    args = parser.parse_args(argv)
-    errors, compact = report()
-    fig = make_figure(errors, compact)
-    finish_figures(
-        {"finite_difference_stencils.png": fig},
-        output=args.output,
-        show=not args.no_show,
-    )
+    args = create_parser(__doc__).parse_args(argv)
+    use_note_style()
+    errors, _ = report()
+    figures = {
+        "finite_difference_stencils.png": plot_modified_wavenumbers(),
+        "finite_difference_secants.png": plot_secants(),
+        "finite_difference_round_off.png": plot_round_off(errors),
+        "finite_difference_boundary_value.png": plot_boundary_value(),
+        "finite_difference_heat_limit.png": plot_heat_limit(),
+        "finite_difference_wave_packets.png": plot_wave_packets(),
+    }
+    finish_figures(figures, output=args.output, show=not args.no_show)
 
 
 if __name__ == "__main__":

@@ -1,260 +1,192 @@
 # Hydroelastic Applications
 
-Hydroelasticity is the part of fluid loading in which the deformation of a structure changes the fluid load enough that the two must be solved together. In water the effect is strong because the fluid is dense: the water that moves with a vibrating structure can weigh as much as, or more than, the structure itself. This note develops the added mass of submerged bodies and its effect on natural frequencies, and then treats the main applications: ship hull springing and whipping, propeller blades, flexible risers and pipes conveying fluid, and sloshing in tanks. It ends with the modelling approaches, from added-mass corrections to coupled CFD and finite-element analysis.
+A container ship 300 m long is a stiff steel box, and yet it can be made to ring like a tuning fork. In air its hull would vibrate up and down about 37 times a minute. In the sea it manages only 24. Nothing in the steel has changed. The hull has to push water aside with every stroke, and there is more of that water, by weight, than there is ship.
 
-## Problem Statement
+Whenever a structure vibrates in a liquid, or holds one, the liquid takes part. This note looks at four cases where that matters: a hull, a pipe with a fast flow inside, a rod in a narrow gap, and a tank that is only half full. The physical principle is in the [theory note](../../fluid_mechanics/specialized_topics/fluid_structure_interaction.md); here we want the numbers and their consequences.
 
-Given an elastic structure (a beam, plate, shell or hull) fully or partly immersed in, or containing, a liquid of density $\rho$, with known structural mass, stiffness and damping, find its wet natural frequencies and mode shapes and its response to wave, flow, impact or machinery excitation. The structure is linear elastic with small deflections, and the fluid is usually taken as inviscid and incompressible, with irrotational motion and linearised free-surface conditions. After discretisation the coupled equations take the form
+## The Water That Comes Along
+
+A body that accelerates in a fluid at rest must accelerate the fluid around it. The fluid resists with a force $-m_a\ddot x$, as if the body were heavier by the **added mass** $m_a$. For a circular cylinder in open water it equals the displaced mass. Other shapes have tabulated values.
+
+| Body | Added mass |
+| --- | --- |
+| circular cylinder, across its axis | $\rho\pi a^2$ per length, all of the displaced mass |
+| sphere | $\frac23\rho\pi a^3$, half of the displaced mass |
+| flat plate of width $b$, face on | $\rho\pi b^2/4$ per length, a cylinder of water of diameter $b$ |
+| flat plate, edge on | nearly none |
+
+It is not a certain lump of water that travels with the body. All of the water around moves a little, and the added mass is the sum.
+
+If the stiffness is unchanged, a vibration in water has the frequency
 
 $$
-\left[\mathbf{M}_s + \mathbf{A}(\omega)\right]\ddot{\mathbf{x}} +
-\left[\mathbf{C}_s + \mathbf{B}(\omega)\right]\dot{\mathbf{x}} +
-\left[\mathbf{K}_s + \mathbf{K}_h\right]\mathbf{x} = \mathbf{F}_{\mathrm{exc}}(t)
+f_{\text{wet}} = f_{\text{dry}} \sqrt{\frac{m_s}{m_s + m_a}}
 $$
 
-where $\mathbf{M}_s$, $\mathbf{C}_s$ and $\mathbf{K}_s$ are the structural matrices, $\mathbf{A}(\omega)$ the hydrodynamic added mass, $\mathbf{B}(\omega)$ the radiation damping (energy carried away by the waves the structure makes), $`\mathbf{K}_h`$ the hydrostatic restoring stiffness and $`\mathbf{F}_{\mathrm{exc}}`$ the excitation by incident waves, flow or impacts. The three fluid terms are proportional to acceleration, velocity and displacement respectively. In a frequency-domain analysis they are evaluated at each frequency; in the time domain their frequency dependence becomes a convolution (memory) integral.
+with $m_s$ the mass of the structure. The flat plate is instructive. A propeller blade or a ship's rudder is thin, so it has little mass of its own, but it moves as much water as a round body of the same width. Thin parts lose the most. A steel plate of 0.5 m width and 20 mm thickness weighs $78.5\ \text{kg}$ per metre and moves $196\ \text{kg}$ of water. Its frequencies fall to 53%.
 
-## Added Mass
-
-### Potential-Flow Derivation for a Circular Cylinder
-
-A circular cylinder of radius $a$ moving with velocity $U(t)$ through fluid at rest is, in the frame of the fluid, a doublet of strength $Ua^2$ with velocity potential
-
-$$
-\phi = -\frac{Ua^2\cos\theta}{r}
-$$
-
-which satisfies $\partial\phi/\partial r = U\cos\theta$ on $r = a$ and decays far away ([Potential Flow Theory](../../fluid_mechanics/inviscid_flow/potential_flow.md)). The kinetic energy of the fluid per unit length is
+**Example: a load on a crane.** A subsea module of 15 t is lowered on a wire with a stiffness of $500\ \text{kN/m}$. It displaces $18\ \text{m}^3$, and a computation has given an added mass of 0.68 times the displaced mass:
 
 ```math
-T = \frac{\rho}{2}\int\left|\nabla\phi\right|^2dA = \frac{\rho}{2}\int_a^\infty\int_0^{2\pi} \frac{U^2a^4}{r^4}\, r\, d\theta\, dr = \frac12\left(\rho\pi a^2\right)U^2
+m_a = 0.68 \times 1025 \times 18 = 12\,500\ \text{kg},
+\qquad T = 2\pi \sqrt{\frac{15\,000 + 12\,500}{500\,000}} = 1.47\ \text{s}
 ```
 
-The work done to accelerate the cylinder must supply this energy as well as the cylinder's own, so the fluid opposes the acceleration with a force $-m_a\dot{U}$, with added mass per unit length
+In air the module bobs with $1.09\ \text{s}$. On the way down the period grows further with the length of the wire, towards the periods with which the ship heaves. At some depth the two may meet, and the lift has to be planned so that this depth is passed quickly.
+
+In waves a floating body also radiates waves of its own. They carry energy away, which appears as damping, and both added mass and damping then depend on the frequency.
+
+## The Ringing Hull
+
+Model the ship as a uniform beam that floats, so both ends are free. Its lowest bending mode has two nodes, and the frequency of a beam gives
 
 $$
-m_a = \rho\pi a^2 = \rho \frac{\pi D^2}{4}
+f = \frac{4.730^2}{2\pi L^2} \sqrt{\frac{EI}{m + m_a}}
 $$
 
-exactly the mass of the displaced fluid, so $C_a = m_a/(\rho\pi D^2/4) = 1$. The added mass is not a particular lump of water that moves with the body; it is the inertia of the whole disturbed flow field, expressed per unit acceleration of the body.
+With $L = 300\ \text{m}$, $EI = 8\times10^{13}\ \text{N m}^2$, a ship's mass of 333 t per metre and an added mass of 450 t per metre, this is $0.613\ \text{Hz}$ dry and $0.400\ \text{Hz}$ wet.
 
-| Body and motion | Added mass | Reference |
-| --- | --- | --- |
-| Circular cylinder, any transverse direction | $\rho\pi D^2/4$ per unit length ($C_a = 1$) | Displaced fluid |
-| Sphere, any direction | $\tfrac12\rho\frac{4}{3}\pi a^3$ ($C_a = 0.5$) | Displaced fluid |
-| Flat plate of width $b$, normal to itself | $\rho\pi b^2/4$ per unit length | Circle of diameter $b$ |
-| Cylinder of radius $a$ concentric in a rigid tube of radius $b$ | $`\rho\pi a^2\,(b^2 + a^2)/(b^2 - a^2)`$ per unit length | Displaced fluid |
-| Any body moving along its own thin plane | approximately 0 |  |
-
-Confinement raises the added mass sharply: a cylinder in a tube with $b/a = 1.4$ has $C_a = 3.1$. A free surface or a nearby wall also changes it, and for floating bodies the added mass depends on the oscillation frequency because the body radiates waves. Values for general shapes come from boundary-element (panel) computations or from tabulations such as Blevins (1979).
-
-### Effect on Natural Frequencies
-
-For a single-degree-of-freedom structure of mass $m_s$ and stiffness $k$,
+Can waves reach this frequency? A wave of 10 s has only 0.1 Hz. But the ship moves. It runs into the waves and meets them more often than a buoy does, at
 
 $$
-f_{\mathrm{wet}} = \frac{1}{2\pi} \sqrt{\frac{k}{m_s + m_a}} = f_{\mathrm{dry}}
-\sqrt{\frac{m_s}{m_s + m_a}}
+f_e = f + \frac{2\pi f^2U}{g}
 $$
 
-For a continuous structure each mode has its own modal added mass, and higher modes, with shorter wavelengths, disturb the fluid less and have smaller added mass. The figure shows this for a 10 mm steel membrane on a 0.2 m layer of water, a model problem from the partitioned-coupling script: the first mode keeps only 35% of its dry frequency, because its added mass is 7.3 times the plate mass, while the tenth mode keeps 84%. In air the change is below 1%.
+![Frequency at which a ship meets waves of a given period, with the bending frequency of the hull, and the bending moment of a hull after a slam](../../../scripts/plots/fluid_loading_hydroelastic/hull_girder.png)
 
-![Sub-iteration residuals, growth of explicit coupling, stability map and wet-to-dry frequency ratios for a membrane on a fluid layer](../../../scripts/algorithms/fluid_loading_partitioned_fsi/fluid_loading_partitioned_fsi.png)
+The blue curve on the left is for a speed of $12\ \text{m/s}$, 23 knots. It crosses the frequency of the wet hull at a wave period of $5.8\ \text{s}$. Such waves are 53 m long and present in nearly every sea. The hull answers with a steady vibration that sailors call **springing**. The stresses are moderate, but they come 24 times a minute for years, and can use up a large part of the fatigue life. A designer who took the dry frequency would look for trouble at $4.4\ \text{s}$, among much smaller waves.
 
-Panel (d) compares the coupled eigenvalue solution with $\sqrt{m_s/(m_s + m_{a,j})}$, mode by mode. The other three panels concern the numerical coupling of the two solvers and are discussed in [Fluid–Structure Interaction: Coupling Methods](./fluid_structure_interaction.md): the same ratio $m_a/m_s$ that lowers the frequencies also makes loosely coupled simulations unstable.
+The other effect is more violent. When the bow comes out of the water and falls back, the bottom slams, and the hull rings on after the blow. This is **whipping**, sketched on the right for a damping of 1.5%. The vibration rides on the slow bending by the waves. Where the peaks add up, the hull bends more than the wave alone would bend it, here by about a quarter. The numbers are illustrative; what a slam does depends on the shape of the bow and the angle at which it hits.
 
-### Worked Example: Subsea Module on a Crane Wire
+Calculations of such effects range from a beam with strip-by-strip hydrodynamic coefficients to three-dimensional panel methods combined with finite elements, and, for slamming, to CFD with a free surface coupled to the hull.
 
-A subsea module of $3 \times 3 \times 2$ m with mass 15 000 kg is lowered on a crane wire of stiffness $k = 500$ kN/m. A panel computation gives a heave added-mass coefficient $C_a = 0.68$ based on the displaced volume of 18 m³ of seawater:
+## A Pipe with a Flow Inside
 
-```math
-m_a = 0.68 \times 1025 \times 18 = 12\,546 \text{ kg},
-\qquad T_n = 2\pi \sqrt{\frac{15\,000 + 12\,546}{500\,000}} = 1.47 \text{ s}
-```
+Turn on a garden hose too quickly, and the loose end begins to thrash about. The water in the hose does no more than follow the pipe. But if the pipe is bent, the water has to go round the bend, and this takes a force, $m_fU^2$ times the curvature. It pushes the pipe outward and bends it more.
 
-In air the period would be 1.09 s. The added mass nearly doubles the inertia and moves the heave resonance towards the periods of vessel motion, so lifting analyses through the splash zone and heave-compensator settings must use wet properties.
-
-## Ship Hull Hydroelasticity
-
-A ship's hull girder is a free–free beam floating in water, and large, slender ships have low vertical bending frequencies. Treating the two-node vertical bending mode of a uniform hull of length $L$, flexural rigidity $EI$, mass per unit length $m$ and added mass per unit length $m_a$ as that of a free–free beam,
-
-$$
-f_{2} = \frac{4.730^2}{2\pi L^2} \sqrt{\frac{EI}{m + m_a}}
-$$
-
-For a 300 m container ship with $EI = 8 \times 10^{13}$ N·m², $m = 333$ t/m and a strip-theory added mass of 450 t/m, the dry frequency is 0.61 Hz and the wet frequency 0.40 Hz. Two kinds of hydroelastic response follow.
-
-Springing is the steady resonant vibration of the hull girder by wave components at the two-node frequency, through linear excitation by short waves at high encounter frequency or by nonlinear (sum-frequency) wave forces. In head seas the encounter frequency is $\omega_e = \omega + \omega^2U/g$: at 12 m/s a 6 s wave is encountered at 0.38 Hz, close to the wet two-node frequency of the example. Springing adds many small stress cycles and can contribute a large part of the fatigue damage of large ships.
-
-Whipping is the transient vibration of the hull girder after an impulsive load: bow-flare and bottom slamming, stern slamming, and green water on deck. It decays over a few tens of cycles but adds to the wave bending moment of the same wave, and for large container ships whipping can raise the extreme vertical bending moment by tens of per cent. Slam pressures are short and local and depend on the deadrise angle of the impacting section; their prediction is a free-surface CFD problem, and the hull response requires coupling the slam load with a hull girder model.
-
-Analysis methods for ship hydroelasticity, in increasing order of cost:
-
-1. Two-dimensional strip theory for the hydrodynamic coefficients with a Timoshenko beam for the hull, in the frequency domain.
-2. Three-dimensional linear potential flow (panel methods) coupled with the wet modes of a finite-element hull model, the hydroelasticity theory of Bishop and Price (1979).
-3. Nonlinear time-domain potential flow with slamming models.
-4. Free-surface CFD (volume of fluid) coupled two-way with a finite-element or modal hull model, for slamming and green water.
-
-## Propeller and Turbine Blades
-
-Marine propeller and tidal-turbine blades are thin, and their wet natural frequencies are much lower than their dry ones because the added mass of a thin lifting surface in bending is of the order of $\rho\pi c^2/4$ per unit span for chord $c$. Their excitation comes from the non-uniform wake behind the hull, at the blade-passing frequency and its harmonics, and from vortex shedding at the trailing edge, which can lock onto a blade mode and produce a tonal noise ("singing"); a modified trailing-edge bevel breaks the coherence of the shedding. Composite and flexible blades are designed to bend and twist under load, so their hydrodynamic performance must be computed on the deformed shape, a two-way coupled problem.
-
-## Flexible Risers and Pipes Conveying Fluid
-
-Risers and flowlines combine external flow-induced vibration ([Flow-Induced Vibrations](./flow_induced_vibrations.md)) with the effect of the internal flow. For a pipe of flexural rigidity $EI$ and mass $m_s$ per unit length conveying fluid of mass $m_f = \rho_fA_i$ per unit length at speed $U$, the transverse motion obeys
+For a pipe of bending stiffness $EI$ and mass $m_p$ per length, carrying the mass $m_f$ of fluid per length at the speed $U$, the balance of forces across the pipe is
 
 ```math
 EI \frac{\partial^4y}{\partial x^4} + m_fU^2 \frac{\partial^2y}{\partial x^2} + 2m_fU
-\frac{\partial^2y}{\partial x\,\partial t} + (m_s + m_f)
+\frac{\partial^2y}{\partial x\,\partial t} + (m_f + m_p)
 \frac{\partial^2y}{\partial t^2} = 0
 ```
 
-The $m_fU^2$ term acts like a compressive axial force from the centrifugal effect of the fluid following the curved pipe, and the $2m_fU$ term is a Coriolis (gyroscopic) term. For a pipe supported at both ends the fluid force lowers the natural frequencies until, at
+The second term is the centrifugal force just described. It has exactly the form of a compressive load $m_fU^2$ on a [column](../strength_materials/buckling.md). The third is the Coriolis force on water that flows along a turning pipe.
+
+If both ends rest on hinges, we can use what we know about columns. Euler's load is $\pi^2EI/L^2$, so the pipe buckles at
 
 $$
 U_{cr} = \frac{\pi}{L} \sqrt{\frac{EI}{m_f}}
 $$
 
-the first frequency reaches zero and the pipe buckles (divergence). A cantilevered pipe, such as a hose discharging freely, loses stability by flutter instead, because the gyroscopic term does work on the oscillation. Pressure and internal flow also enter the effective tension, which controls the global configuration and natural frequencies of a riser.
+![Frequencies of a pipe held at both ends against flow speed, and growth rate of a hanging hose with a free end](../../../scripts/plots/fluid_loading_hydroelastic/pipe_conveying_fluid.png)
 
-### Worked Example: Divergence of a Steel Pipe
+The left panel shows the way there. The first frequency falls with the speed and reaches zero at $U_{cr}$. The pipe has lost its stiffness.
 
-A simply supported steel pipe 6 m long with outer diameter 0.15 m and wall thickness 10 mm carries water. Then $A_i = \pi(0.13)^2/4 = 0.01327$ m², $I = \pi(0.15^4 - 0.13^4)/64 = 1.083 \times 10^{-5}$ m⁴, $EI = 2.274 \times 10^6$ N·m², $m_f = 13.27$ kg/m and
+**Example.** A steel pipe of 6 m between supports, 150 mm wide with a wall of 10 mm, has $EI = 2.27\times10^6\ \text{N m}^2$ and carries $13.3\ \text{kg}$ of water per metre. Then $U_{cr} = 217\ \text{m/s}$. Water pipes run at a few metres per second, so ordinary piping is safe by a wide margin. Its frequencies fall by $1 - \sqrt{1 - (U/U_{cr})^2}$, which is less than a thousandth.
 
-$$
-U_{cr} = \frac{\pi}{6} \sqrt{\frac{2.274 \times 10^6}{13.27}} = 0.524 \times 414 = 217
-\text{ m/s}
-$$
+With one end free, the pipe cannot buckle like a column. The jet that leaves the end always points along the last piece of pipe, and a force that follows the motion can do work on it. Below a critical speed the outflow takes energy out, and the pipe is damped. Above it the outflow puts energy in, and the hose flutters.
 
-far above any pipeline velocity. Divergence becomes a practical concern only for soft hoses and very long unsupported spans.
+The right panel follows a rubber hose of 1.5 m that hangs straight down, 20 mm wide inside and 30 mm outside, with a modulus of $10\ \text{MPa}$. The growth rate was found by describing the shape with eight bending modes and computing eigenvalues. It is negative at first, more so the faster the water flows, and then it turns and crosses zero at $9.1\ \text{m/s}$. The weight of the hose helps to keep it straight. Without gravity the limit would be $6.0\ \text{m/s}$. A firefighter knows that the end must be held.
 
-## Sloshing
+## A Rod in a Gap
 
-A liquid with a free surface in a partly filled tank has its own natural modes. For a rectangular tank of length $L_t$ filled to depth $h$, linear potential theory gives the longitudinal sloshing frequencies
+The added mass of a cylinder in open water is equal to the displaced mass. Put the same cylinder into a tube of slightly larger radius $b$. When it moves to one side, the water has to rush around it through the narrow gap, and much faster than the rod itself. Its kinetic energy goes with the square of that speed. For concentric cylinders potential theory gives
 
 $$
-\omega_n^2 = g \frac{n\pi}{L_t}\tanh\left(\frac{n\pi h}{L_t}\right),
-\qquad n = 1, 2, \dots
+\frac{m_a}{\rho\pi a^2} = \frac{b^2 + a^2}{b^2 - a^2}
 $$
 
-A cargo tank 40 m long filled to 10 m has a first sloshing period of 8.8 s, within the range of ship roll and pitch periods. Resonant sloshing produces impact pressures on the tank walls and roof, which are short, very high and statistically scattered, and the liquid's motion couples with the ship's roll through the shift of its centre of mass. Membrane LNG carriers therefore restrict the fill levels at which they may sail, and tanks are fitted with baffles that change the sloshing frequencies and add damping. Sloshing in fuel tanks of aircraft and launch vehicles couples with the attitude control system in the same way. Impact pressures are computed with free-surface CFD and calibrated against model tests (Faltinsen and Timokha 2009).
+![Added mass of a rod against the width of the gap around it, and first sloshing period of two tanks against the depth of the liquid](../../../scripts/plots/fluid_loading_hydroelastic/gap_and_tank.png)
 
-## Modelling Approaches
+At $b/a = 1.4$ this is 3.1 times the displaced mass, and at 1.1 it is 10.5. Control rods in reactors, shafts in seals and tubes in tight bundles have much lower frequencies than a table for open water suggests. In a very narrow gap friction must be added as well. It brings damping, which is often welcome.
 
-| Approach | Fluid model | Suits | Limitations |
-| --- | --- | --- | --- |
-| Added-mass correction | Potential-flow or tabulated $C_a$ | Natural frequencies of submerged members, first estimates | No damping, no excitation, constant $C_a$ |
-| Acoustic or potential fluid elements in FE | Linear, incompressible or acoustic fluid meshed around the structure | Wet modes of tanks, hulls, dams under earthquake | Linear, no flow, no free-surface waves in the simplest form |
-| Strip theory or panel method with modal structure | Linear potential flow with free surface | Ship and offshore hydroelasticity in waves | Small motions, no slamming or breaking |
-| Partitioned CFD with FE | Navier–Stokes with free surface (VOF) | Slamming, green water, sloshing impacts, flexible blades | Expensive; added-mass instability of loosely coupled schemes |
+## The Half-Filled Tank
 
-The first two rows are one-way corrections built into the structural model; the last two are two-way coupled analyses whose numerical treatment is the subject of [Fluid–Structure Interaction: Coupling Methods](./fluid_structure_interaction.md). The [FSI theory note](../../fluid_mechanics/specialized_topics/fluid_structure_interaction.md) gives the general field equations and interface conditions.
+Carry a tray of water across a room, and you learn quickly that water in a flat vessel has a rhythm of its own. In a rectangular tank of length $\ell$ filled to the depth $h$, the longest standing wave has half a wavelength between the walls, so $k = \pi/\ell$. Put this into the dispersion relation of [water waves](./wave_loading.md):
 
-## Key Takeaways
+```math
+T_1 = \frac{2\pi}{\sqrt{g\,\dfrac{\pi}{\ell}\tanh\dfrac{\pi h}{\ell}}}
+```
 
-- Added mass is the inertia of the disturbed fluid; for a circular cylinder it equals the displaced mass, $\rho\pi D^2/4$ per unit length.
-- Wet natural frequencies are $f_{\mathrm{dry}}\sqrt{m_s/(m_s + m_a)}$ mode by mode; low modes and thin, light structures in water are affected most.
-- Large ships have two-node frequencies low enough to be excited by waves (springing) and by slamming (whipping).
-- Internal flow softens a pipe and can make it diverge or flutter; external flow causes VIV.
-- Sloshing frequencies of partly filled tanks can coincide with vessel motions and produce impact loads.
+A cargo tank 40 m long and filled to 10 m gives $8.8\ \text{s}$, at 20 m $7.5\ \text{s}$. A ship pitches and rolls with periods like these, as the band in the right panel shows. In resonance the liquid climbs the wall and hits the roof, with short and very high pressures that no two model tests reproduce exactly.
+
+There are two remedies. A bulkhead that halves the length brings the period down to $5.3\ \text{s}$ at 10 m, out of the band. Tanks that cannot have bulkheads, such as those of many ships for liquefied gas, may only sail nearly full or nearly empty. Nearly full, there is no room for a wave, and nearly empty, the period is long and the moving mass small. The tanks of rockets and aircraft have the same problem, with the control system in place of the sea.
+
+## How Much Modelling?
+
+| Approach | Good for | Leaves out |
+| --- | --- | --- |
+| added mass from a table | first frequencies of submerged parts | damping, walls and neighbours |
+| potential or acoustic fluid elements around a finite-element model | wet modes of tanks, hulls, dams | mean flow, large motion |
+| panel method with the modes of the structure | ships and platforms in waves | slamming, breaking waves |
+| CFD coupled with finite elements | slams, sloshing impacts, flexible blades | nothing in principle, but it is slow |
+
+Start at the top. The added mass often settles whether there is a problem at all. If the last row is needed, the ratio of added mass to structural mass comes back in a new role: when it exceeds one, the simplest way of [coupling two programs](./fluid_structure_interaction.md) is unstable. The plate of 10 mm on 0.2 m of water used there keeps 35% of its first frequency and 84% of its tenth. Higher modes have shorter waves, which reach less deep into the water.
+
+All formulas here assume small motion in a liquid without friction, away from a free surface unless stated. A free surface close to the body lowers the added mass at high frequency. A wall nearby raises it.
 
 ## Related Scripts
 
+- [Hull, Pipe, Rod and Tank: Vibrating with Water](../../../scripts/plots/fluid_loading_hydroelastic/): computes how water changes the vibration of a ship's hull, of pipes that carry a flow, of a rod in a narrow gap and of the liquid in a tank.
 - [Partitioned Fluid–Structure Coupling and the Added-Mass Instability](../../../scripts/algorithms/fluid_loading_partitioned_fsi/): couples a structure solver and a fluid solver through their interface in the Dirichlet–Neumann way used by partitioned FSI codes, and shows that explicit coupling becomes unstable once the added mass of the fluid exceeds the structural mass, whatever the time step, while implicit coupling with Aitken relaxation converges to the monolithic solution.
-- [Ship Hull in Water](../../../scripts/plots/ship_hull_in_water/): draws a side-view sketch of a ship hull sitting in a sinusoidal free-surface wave and annotates it with the Froude number $Fr = U/\sqrt{gL}$.
+- [Ship Hull in Water](../../../scripts/plots/ship_hull_in_water/): draws a side view of a ship hull and the waves it makes at three Froude numbers $Fr = U/\sqrt{gL}$.
 
 ## Exercises
 
-**Exercise 1.** A steel pipe of outer diameter 0.5 m with sealed ends has structural mass 150 kg/m and vibrates transversely in seawater ($\rho = 1025$ kg/m³). With $C_a = 1$, find the added mass per unit length and the reduction of the natural frequency compared with air.
+**Exercise 1.** A closed steel pipe of 0.5 m outer diameter weighs 150 kg/m. By how much does its frequency fall when it is put into sea water (1025 kg/m³)? What if the pipe is also flooded, with an inner diameter of 0.48 m?
 
 <details>
 <summary>Answer</summary>
 
-```math
-m_a = C_a\rho\frac{\pi D^2}{4} = 1025 \times \frac{\pi \times 0.25}{4} = 201 \text{ kg/m}
-```
-
-```math
-\frac{f_{\mathrm{wet}}}{f_{\mathrm{dry}}} = \sqrt{\frac{150}{150 + 201}} = 0.653
-```
-
-The natural frequency drops by 35%.
+The added mass is $1025 \times \pi \times 0.25^2 = 201$ kg/m, and $\sqrt{150/351} = 0.653$: a drop of 35%. The water inside weighs $1025 \times \pi \times 0.24^2 = 185$ kg/m and moves along like a solid, so $\sqrt{150/536} = 0.529$: a drop of 47%.
 
 </details>
 
-**Exercise 2.** A rectangular cargo tank is 40 m long. Find the first sloshing period at fill depths of 10 m and 20 m. If the ship's pitch period is about 8 s, which filling is more critical?
+**Exercise 2.** The ship of this note slows down from 12 to 6 m/s. At which wave period does springing occur now?
 
 <details>
 <summary>Answer</summary>
 
-With $k = \pi/40 = 0.0785$ rad/m:
-
-```math
-h = 10 \text{ m}: \quad \omega_1 = \sqrt{9.81 \times 0.0785 \tanh(0.785)} = 0.711 \text{ rad/s}, \quad T_1 = 8.8 \text{ s}
-```
-
-```math
-h = 20 \text{ m}: \quad \omega_1 = \sqrt{9.81 \times 0.0785 \tanh(1.571)} = 0.841 \text{ rad/s}, \quad T_1 = 7.5 \text{ s}
-```
-
-Both are close to 8 s, so both fillings are critical: 8 s lies between the two periods. Partial fills in this range are what fill-level restrictions forbid.
+With $\omega_e = 2\pi \times 0.400 = 2.513$ rad/s, solve $\omega + 6\omega^2/9.81 = 2.513$: $\omega = 1.368$ rad/s and $T = 4.6$ s. The waves are 33 m long instead of 53 m and usually much lower. Slowing down is what the crew can do.
 
 </details>
 
-**Exercise 3.** For the pipe of the divergence example, how long would a simply supported span have to be for the divergence velocity to fall to 10 m/s?
+**Exercise 3.** How long would the span of the steel pipe in the example have to be to buckle at 10 m/s?
 
 <details>
 <summary>Answer</summary>
 
-```math
-L = \frac{\pi}{U_{cr}}\sqrt{\frac{EI}{m_f}} = \frac{\pi}{10} \times 414 = 130 \text{ m}
-```
-
-An unsupported 130 m steel span is unrealistic, so divergence does not govern stiff steel piping. It governs soft hoses, where $EI$ is orders of magnitude smaller.
+$L = (\pi/10)\sqrt{2.27\times10^6/13.3} = 130$ m. Long before that its weight would break it. The formula matters for soft tubes, not for steel.
 
 </details>
 
-**Exercise 4.** A heaving wave-energy converter at resonance is driven by an excitation force of amplitude $|F_{\mathrm{exc}}|$ and has radiation damping $b_r$. A power take-off adds linear damping $b_p$. Show that the mean absorbed power is largest when $b_p = b_r$ and equals $|F_{\mathrm{exc}}|^2/(8b_r)$. Evaluate it for $|F_{\mathrm{exc}}| = 500$ kN and $b_r = 200$ kN·s/m.
+**Exercise 4.** A buoy that extracts energy from waves is excited in resonance by a force of amplitude $F$. It loses energy to the waves it radiates, with the damping constant $b_r$, and a generator adds the constant $b_p$. Which $b_p$ yields the most power? Evaluate it for $F = 500$ kN and $b_r = 200$ kN s/m.
 
 <details>
 <summary>Answer</summary>
 
-At resonance the inertia and stiffness terms cancel, so the velocity amplitude is $V = |F_{\mathrm{exc}}|/(b_r + b_p)$ and the mean absorbed power is
-
-```math
-P = \frac12 b_pV^2 = \frac12\frac{b_p|F_{\mathrm{exc}}|^2}{(b_r + b_p)^2}
-```
-
-Setting $dP/db_p = 0$ gives $(b_r + b_p) - 2b_p = 0$, so $b_p = b_r$, and then $P_{\max} = |F_{\mathrm{exc}}|^2/(8b_r)$:
-
-```math
-P_{\max} = \frac{(5 \times 10^5)^2}{8 \times 2 \times 10^5} = 156 \text{ kW}
-```
-
-Radiation damping is a hydroelastic quantity in its own right: a body that absorbs wave energy well must also radiate waves well.
+In resonance the velocity has the amplitude $F/(b_r + b_p)$, and the generator takes $P = \frac12b_pF^2/(b_r + b_p)^2$. The derivative vanishes for $b_p = b_r$, and $P = F^2/(8b_r) = 156$ kW. A good absorber of waves must also be a good maker of waves.
 
 </details>
 
-**Exercise 5.** For the subsea module of the worked example (effective mass 27 546 kg in water), what crane-wire stiffness keeps the heave natural period below 1.0 s? What period would the submerged system have if the wire had been sized using the dry mass?
+**Exercise 5.** Which wire stiffness keeps the period of the module in the example below 1.0 s under water? What period results if the added mass is forgotten in the design?
 
 <details>
 <summary>Answer</summary>
 
-```math
-k \ge \frac{4\pi^2m_{\mathrm{eff}}}{T_n^2} = 39.48 \times 27\,546 = 1.09 \text{ MN/m}
-```
-
-The dry mass of 15 000 kg would suggest $k = 0.59$ MN/m. With that wire the submerged module would have a period of $`2\pi\sqrt{27\,546/592\,000} = 1.36`$ s, 36% longer than intended.
+$`k = 4\pi^2 \times 27\,546/1.0^2 = 1.09`$ MN/m. Without the added mass one would choose $`4\pi^2 \times 15\,000 = 0.59`$ MN/m, and the module would bob with $`\sqrt{27\,546/15\,000} = 1.36`$ s.
 
 </details>
 
 ## References
 
-- Bishop, R. E. D., & Price, W. G., *Hydroelasticity of Ships*, Cambridge University Press, 1979.
+- Bishop, R. E. D., and Price, W. G., *Hydroelasticity of Ships*, Cambridge University Press, 1979.
 - Newman, J. N., *Marine Hydrodynamics*, MIT Press, 1977.
 - Faltinsen, O. M., *Sea Loads on Ships and Offshore Structures*, Cambridge University Press, 1990.
-- Faltinsen, O. M., & Timokha, A. N., *Sloshing*, Cambridge University Press, 2009.
+- Faltinsen, O. M., and Timokha, A. N., *Sloshing*, Cambridge University Press, 2009.
 - Païdoussis, M. P., *Fluid-Structure Interactions: Slender Structures and Axial Flow*, Vol. 1, Academic Press, 1998.
 - Blevins, R. D., *Formulas for Natural Frequency and Mode Shape*, Van Nostrand Reinhold, 1979.
-- Sumer, B. M., & Fredsøe, J., *Hydrodynamics Around Cylindrical Structures*, revised ed., World Scientific, 2006.
+- Sumer, B. M., and Fredsøe, J., *Hydrodynamics Around Cylindrical Structures*, revised ed., World Scientific, 2006.
 - Rao, S. S., *Mechanical Vibrations*, 6th ed., Pearson, 2017.

@@ -67,7 +67,7 @@ The chords and speeds are typical values chosen for the chart, not data for part
 
 ![Reynolds numbers of flyers and flat-plate skin friction](airplane_reynolds_number_scale.png)
 
-Panel (a) shows birds, model aircraft and small UAVs inside the shaded band, where airfoil performance is most sensitive to $Re$. Panel (b) shows that a laminar boundary layer has several times less skin friction than a turbulent one at the same $Re$, 3.5 times less at $Re = 10^6$, which is the reason for laminar-flow airfoils. The transitional curve rises steeply after transition and approaches the turbulent one at high $Re$, where the laminar part of the plate becomes a small fraction of its length (6% below it at $10^7$).
+The left panel shows birds, model aircraft and small UAVs inside the shaded band, where airfoil performance is most sensitive to $Re$. The right panel shows that a laminar boundary layer has several times less skin friction than a turbulent one at the same $Re$, 3.5 times less at $Re = 10^6$, which is the reason for laminar-flow airfoils. The transitional curve rises steeply after transition and approaches the turbulent one at high $Re$, where the laminar part of the plate becomes a small fraction of its length (6% below it at $10^7$).
 
 ## Related Notes
 

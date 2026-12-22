@@ -16,6 +16,7 @@ from skimage.util import img_as_float
 # Allow execution with `python main.py` from any working directory.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from _common import create_parser, finish_figures  # noqa: E402
+from _plotting import C, use_note_style  # noqa: E402
 
 RANKS = [5, 25, 100]  # truncation ranks shown next to the original
 ENERGY_LEVELS = [0.90, 0.95, 0.99]  # energy fractions marked on the energy plot
@@ -53,44 +54,45 @@ def rank_for_energy(ratios, level):
 
 def plot_reconstructions(image, U, S, Vt, ranks):
     m, n = image.shape
-    fig, axes = plt.subplots(1, len(ranks) + 1, figsize=(12, 4))
+    fig, axes = plt.subplots(1, len(ranks) + 1, figsize=(13, 3.9), layout="constrained")
     axes[0].imshow(image, cmap="gray", vmin=0, vmax=1)
-    axes[0].set_title("Original image")
+    axes[0].set_title(f"Original: {m * n} numbers", fontsize=12)
     axes[0].axis("off")
     for ax, rank in zip(axes[1:], ranks):
         approx = np.clip(reconstruct_image(U, S, Vt, rank), 0.0, 1.0)
         ax.imshow(approx, cmap="gray", vmin=0, vmax=1)
         ratio = compression_ratio(m, n, rank)
-        ax.set_title(f"Rank {rank} approximation\ncompression ratio {ratio:.1f}")
+        ax.set_title(f"Rank {rank}: {ratio:.1f} times smaller", fontsize=12)
         ax.axis("off")
-    fig.tight_layout()
     return fig
 
 
 def plot_singular_values(S):
-    fig, ax = plt.subplots(figsize=(8, 6))
-    ax.plot(np.arange(1, S.size + 1), S, "b-o", markersize=3)
-    ax.set_yscale("log")
-    ax.set_xlabel("Index $i$")
-    ax.set_ylabel(r"Singular value $\sigma_i$")
-    ax.set_title("Singular values of the image")
-    ax.grid(True)
+    fig, ax = plt.subplots(layout="constrained")
+    ax.semilogy(np.arange(1, S.size + 1), S, color=C.blue)
+    ax.set_xlabel("index $i$")
+    ax.set_ylabel(r"singular value $\sigma_i$")
+    ax.set_title("A steep start, then a long tail")
     return fig
 
 
 def plot_energy_ratios(ratios, levels):
-    fig, ax = plt.subplots(figsize=(8, 6))
-    ax.plot(np.arange(1, ratios.size + 1), ratios, "b-o", markersize=3)
-    for level, style in zip(levels, [":", "-.", "--"]):
+    fig, ax = plt.subplots(layout="constrained")
+    ax.semilogx(np.arange(1, ratios.size + 1), 100 * ratios, "o-", color=C.blue, ms=4)
+    for level in levels:
         r = rank_for_energy(ratios, level)
-        ax.axhline(
-            y=level, color="r", linestyle=style, label=f"{level:.0%} energy at r = {r}"
+        ax.axhline(100 * level, color=C.gray, ls="--", lw=1.2)
+        ax.annotate(
+            f"{level:.0%} at rank {r}",
+            (ratios.size, 100 * level),
+            (0, -4),
+            textcoords="offset points",
+            ha="right",
+            va="top",
         )
-    ax.set_xlabel("Truncated SVD size $r$")
-    ax.set_ylabel(r"Energy ratio $\mathcal{E}(r)$")
-    ax.set_title("Energy ratios in dependence on the size of the truncated SVD")
-    ax.legend(loc="lower right")
-    ax.grid(True)
+    ax.set_xlabel("rank $r$")
+    ax.set_ylabel("energy captured  [%]")
+    ax.set_title("Most of the energy needs very few terms")
     return fig
 
 
@@ -107,6 +109,7 @@ def parse_args(argv=None):
 def main(argv=None):
     args = parse_args(argv)
 
+    use_note_style()
     image = load_grayscale_image(args.image)
     U, S, Vt = np.linalg.svd(image, full_matrices=False)
     ratios = energy_ratios(S)

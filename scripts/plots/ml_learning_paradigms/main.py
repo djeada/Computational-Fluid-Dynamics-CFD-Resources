@@ -1,12 +1,14 @@
 """Illustrate regression, classification and clustering on synthetic flow data.
 
-Three panels, each computed in numpy:
+The first figure has three panels, each computed in numpy:
 1. supervised regression: a Gaussian-process fit to noisy drag coefficients
    versus rear slant angle, with its 95 % predictive band;
 2. supervised classification: logistic regression separating laminar from
    turbulent boundary-layer samples in the (log10 Re_x, Tu) plane;
 3. unsupervised clustering: k-means on unlabelled wake features
    (mean drag, RMS lift) that come from three flow regimes.
+The second figure asks three regression models about angles beyond their data, and
+the third compares the cost of a surrogate with that of direct simulation.
 """
 
 import sys
@@ -18,6 +20,7 @@ import numpy as np
 # Allow execution with `python main.py` from any working directory.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from _common import create_parser, finish_figures  # noqa: E402
+from _plotting import C, use_note_style  # noqa: E402
 
 SEED = 3
 
@@ -44,6 +47,12 @@ REGIME_SPREADS = np.array([[0.04, 0.012], [0.06, 0.04], [0.05, 0.025]])
 N_PER_REGIME = 60  # samples per regime
 N_CLUSTERS = 3  # k in k-means
 KMEANS_ITERATIONS = 50  # maximum Lloyd iterations
+
+SLANT_KNOWN = 25.0  # largest slant angle in the data of the second figure, degrees
+
+COST_CFD = 500.0  # core-hours of one simulation in the cost example
+N_DATA_RUNS = 220  # simulations for training and testing the surrogate
+COST_TRAINING = 100.0  # core-hours to fit the surrogate
 
 
 def drag_coefficient(slant_deg):
@@ -138,115 +147,118 @@ def kmeans(points, k, rng, iterations=KMEANS_ITERATIONS):
     return labels, centroids * std + mean, inertia
 
 
+def break_even(cost_cfd=COST_CFD, n_data=N_DATA_RUNS, training=COST_TRAINING):
+    """Number of queries at which a surrogate has cost as much as direct runs."""
+    return (n_data * cost_cfd + training) / cost_cfd
+
+
 def plot_regression(ax, rng):
     slant = np.sort(rng.uniform(SLANT_MIN, SLANT_MAX, N_REGRESSION))
     cd = drag_coefficient(slant) + CD_NOISE_STD * rng.standard_normal(N_REGRESSION)
     fine = np.linspace(SLANT_MIN, SLANT_MAX, 300)
-    mean, half_width = gp_regression(slant, cd, fine)
-    ax.fill_between(
-        fine,
-        mean - half_width,
-        mean + half_width,
-        color="tab:blue",
-        alpha=0.2,
-        label="95 % predictive band",
-    )
-    ax.plot(fine, drag_coefficient(fine), "k--", lw=1.2, label="true trend")
-    ax.plot(fine, mean, color="tab:blue", lw=2, label="GP mean")
-    ax.plot(slant, cd, "o", color="tab:orange", ms=5, label="CFD samples")
-    ax.set_xlabel(r"rear slant angle $\varphi$ [$^\circ$]", fontsize=11)
-    ax.set_ylabel("drag coefficient $C_d$ [-]", fontsize=11)
-    ax.set_title("Supervised regression: Gaussian process", fontsize=12)
-    ax.legend(fontsize=9, loc="upper left")
+    mean, half = gp_regression(slant, cd, fine)
+    ax.fill_between(fine, mean - half, mean + half, color=C.orange, alpha=0.18, lw=0)
+    ax.plot(fine, drag_coefficient(fine), color=C.ink, lw=1.2, label="truth")
+    ax.plot(fine, mean, color=C.orange, label="prediction, 95% band")
+    ax.plot(slant, cd, "o", color=C.gray, ms=5, label="samples")
+    ax.set(xlabel=r"rear slant angle [$^\circ$]", ylabel="drag coefficient")
+    ax.set_title("Regression: predict a number")
+    ax.legend(fontsize=10, loc="upper left")
 
 
 def plot_classification(ax, rng):
     features, labels = make_classification_data(rng)
     weights, bias = fit_logistic_regression(features, labels)
-    grid_re, grid_tu = np.meshgrid(
-        np.linspace(LOG_RE_MIN, LOG_RE_MAX, 200), np.linspace(TU_MIN, TU_MAX, 200)
-    )
-    prob = 1.0 / (1.0 + np.exp(-(weights[0] * grid_re + weights[1] * grid_tu + bias)))
-    ax.contourf(
-        grid_re, grid_tu, prob, levels=np.linspace(0, 1, 11), cmap="RdBu_r", alpha=0.25
-    )
-    ax.contour(grid_re, grid_tu, prob, levels=[0.5], colors="k", linewidths=2)
-    tu_line = np.array([TU_MIN, TU_MAX])
-    ax.plot(
-        LOG_RE_CRIT_0 + LOG_RE_CRIT_SLOPE * tu_line,
-        tu_line,
-        color="0.25",
-        ls="--",
-        lw=1.5,
-        label="rule used to label data",
-    )
     for value, marker, color, name in (
-        (0.0, "o", "tab:blue", "laminar"),
-        (1.0, "^", "tab:red", "turbulent"),
+        (0.0, "o", C.blue, "laminar"),
+        (1.0, "^", C.red, "turbulent"),
     ):
-        mask = labels == value
-        ax.scatter(
-            features[mask, 0],
-            features[mask, 1],
-            marker=marker,
-            s=22,
-            color=color,
-            edgecolor="k",
-            linewidth=0.4,
-            label=name,
-        )
-    ax.plot([], [], "k-", lw=2, label="learned $p = 0.5$ boundary")
+        chosen = features[labels == value]
+        ax.plot(*chosen.T, marker, color=color, ms=4.5, label=name)
+    tu = np.array([TU_MIN, TU_MAX])
+    ax.plot(-(weights[1] * tu + bias) / weights[0], tu, color=C.orange, label="learned")
+    ax.plot(LOG_RE_CRIT_0 + LOG_RE_CRIT_SLOPE * tu, tu, "--", color=C.ink, lw=1.2)
+    ax.lines[-1].set_label("true rule")
     accuracy = np.mean(((features @ weights + bias) > 0) == (labels == 1))
-    ax.set_xlabel(r"$\log_{10} Re_x$", fontsize=11)
-    ax.set_ylabel("free-stream turbulence $Tu$ [%]", fontsize=11)
-    ax.set_title(
-        f"Supervised classification: logistic regression\n(training accuracy {accuracy:.0%})",
-        fontsize=12,
-    )
-    ax.set_xlim(LOG_RE_MIN, LOG_RE_MAX)
-    ax.legend(fontsize=9, loc="upper center", bbox_to_anchor=(0.5, -0.16), ncol=2)
+    ax.set(xlabel=r"$\log_{10} Re_x$", ylabel="free-stream turbulence [%]")
+    ax.set(xlim=(LOG_RE_MIN, LOG_RE_MAX), ylim=(TU_MIN, 1.35 * TU_MAX))
+    ax.set_title("Classification: predict a label")
+    ax.legend(fontsize=10, loc="upper center", ncol=2)
     return accuracy
 
 
 def plot_clustering(ax, rng):
     points = make_clustering_data(rng)
     labels, centroids, _ = kmeans(points, N_CLUSTERS, rng)
-    colors = ("tab:blue", "tab:orange", "tab:green")
-    markers = ("o", "s", "D")
-    for j in range(N_CLUSTERS):
-        mask = labels == j
-        ax.scatter(
-            points[mask, 0],
-            points[mask, 1],
-            s=18,
-            marker=markers[j],
-            color=colors[j],
-            alpha=0.8,
-            label=f"cluster {j + 1}",
-        )
-    ax.scatter(
-        centroids[:, 0],
-        centroids[:, 1],
-        marker="X",
-        s=180,
-        color="k",
-        edgecolor="w",
-        label="centroids",
-    )
-    ax.set_xlabel(r"mean drag $\overline{C_d}$ [-]", fontsize=11)
-    ax.set_ylabel(r"RMS lift $C_L'$ [-]", fontsize=11)
-    ax.set_title(f"Unsupervised clustering: k-means, k = {N_CLUSTERS}", fontsize=12)
-    ax.legend(fontsize=9, loc="upper left")
+    for j, (color, marker) in enumerate(zip((C.blue, C.aqua, C.violet), "osD")):
+        ax.plot(*points[labels == j].T, marker, color=color, ms=4.5)
+    ax.plot(*centroids.T, "X", color=C.orange, mec="white", ms=14, label="group means")
+    ax.set(xlabel="mean drag coefficient", ylabel="RMS lift coefficient")
+    ax.set_title("Clustering: find groups")
+    ax.legend(fontsize=10, loc="upper left")
 
 
 def make_figure(seed=SEED):
     rng = np.random.default_rng(seed)
-    fig, axes = plt.subplots(1, 3, figsize=(16, 4.8))
+    fig, axes = plt.subplots(1, 3, figsize=(14.5, 4.6))
     plot_regression(axes[0], rng)
     plot_classification(axes[1], rng)
     plot_clustering(axes[2], rng)
-    for ax in axes:
-        ax.grid(True, lw=0.5, alpha=0.4)
+    fig.tight_layout()
+    return fig
+
+
+def extrapolation_models(seed=SEED):
+    """Fit three models to samples below SLANT_KNOWN and evaluate them up to 40 deg."""
+    rng = np.random.default_rng(seed)
+    slant = np.linspace(SLANT_MIN, SLANT_KNOWN, N_REGRESSION)
+    cd = drag_coefficient(slant) + CD_NOISE_STD * rng.standard_normal(N_REGRESSION)
+    fine = np.linspace(SLANT_MIN, SLANT_MAX, 401)
+    mean, half = gp_regression(slant, cd, fine)
+    line, quadratic = (np.polyval(np.polyfit(slant, cd, d), fine) for d in (1, 2))
+    return {
+        "samples": (slant, cd),
+        "angle": fine,
+        "line": line,
+        "quadratic": quadratic,
+        "gaussian process": mean,
+        "half width": half,
+    }
+
+
+def plot_extrapolation(models):
+    """Models that agree on the data and disagree beyond it."""
+    fine = models["angle"]
+    fig, ax = plt.subplots(figsize=(8.4, 4.8))
+    ax.axvspan(SLANT_MIN, SLANT_KNOWN, color="#f3f3f3", lw=0)
+    mean, half = models["gaussian process"], models["half width"]
+    ax.fill_between(fine, mean - half, mean + half, color=C.orange, alpha=0.18, lw=0)
+    ax.plot(fine, mean, color=C.orange, label="Gaussian process, 95% band")
+    ax.plot(fine, models["line"], color=C.aqua, label="line")
+    ax.plot(fine, models["quadratic"], color=C.violet, label="quadratic")
+    ax.plot(fine, drag_coefficient(fine), color=C.ink, lw=1.4, label="truth")
+    ax.plot(*models["samples"], "o", color=C.gray, ms=5)
+    ax.text(12.5, 0.213, "samples only here", color=C.gray, size=11, ha="center")
+    ax.set(xlabel=r"rear slant angle [$^\circ$]", ylabel="drag coefficient")
+    ax.set(xlim=(SLANT_MIN, SLANT_MAX), ylim=(0.205, 0.43))
+    ax.set_title("The data end before the drag falls")
+    ax.legend(fontsize=11, loc="upper left")
+    fig.tight_layout()
+    return fig
+
+
+def plot_break_even():
+    """Total cost of both routes against the number of queries."""
+    queries = np.logspace(0, 4, 200)
+    fixed = N_DATA_RUNS * COST_CFD + COST_TRAINING
+    fig, ax = plt.subplots(figsize=(7.6, 4.6))
+    ax.loglog(queries, queries * COST_CFD, color=C.blue, label="simulate every query")
+    ax.loglog(queries, np.full(200, fixed), color=C.orange, label="build a surrogate")
+    ax.axvline(break_even(), color=C.gray, ls=":", lw=1.3)
+    ax.text(1.12 * break_even(), 900, f"{break_even():.0f} queries", color=C.gray)
+    ax.set(xlabel="number of designs to evaluate", ylabel="core-hours")
+    ax.set_title("A surrogate is paid for in advance")
+    ax.legend(fontsize=11, loc="upper left")
     fig.tight_layout()
     return fig
 
@@ -254,12 +266,24 @@ def make_figure(seed=SEED):
 def main(argv=None):
     parser = create_parser(__doc__)
     args = parser.parse_args(argv)
+    use_note_style()
 
-    finish_figures(
-        {"ml_learning_paradigms.png": make_figure()},
-        output=args.output,
-        show=not args.no_show,
-    )
+    models = extrapolation_models()
+    truth = drag_coefficient(models["angle"])
+    inside = models["angle"] <= SLANT_KNOWN
+    print("RMS error in Cd     inside the data   beyond it")
+    for name in ("line", "quadratic", "gaussian process"):
+        error = models[name] - truth
+        rms = [np.sqrt(np.mean(error[part] ** 2)) for part in (inside, ~inside)]
+        print(f"{name:18s} {rms[0]:12.4f} {rms[1]:14.4f}")
+    print(f"break-even after {break_even():.1f} queries")
+
+    figures = {
+        "ml_learning_paradigms.png": make_figure(),
+        "learning_beyond_the_data.png": plot_extrapolation(models),
+        "surrogate_break_even.png": plot_break_even(),
+    }
+    finish_figures(figures, output=args.output, show=not args.no_show)
 
 
 if __name__ == "__main__":

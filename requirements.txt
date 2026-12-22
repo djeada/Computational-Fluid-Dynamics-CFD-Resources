@@ -1,4 +1,4 @@
-numpy>=1.24
+numpy>=2.0  # np.trapezoid
 scipy>=1.10
 matplotlib>=3.8  # 3D pane colours in the shared dark style
 numba>=0.58

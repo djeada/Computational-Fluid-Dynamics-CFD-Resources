@@ -13,18 +13,17 @@ from pathlib import Path
 
 import matplotlib.pyplot as plt
 import numpy as np
-from matplotlib.patches import Arc, Polygon
+from matplotlib.patches import Polygon
 
 # Allow execution with `python main.py` from any working directory.
-sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from _common import create_parser, finish_figures  # noqa: E402
+sys.path.append(str(Path(__file__).resolve().parents[2]))
+from _common import create_parser, finish_figures
+from _plotting import C, use_note_style
 
 SIGMA_X = 80.0  # normal stress on the x face (MPa, tension positive)
 SIGMA_Y = -40.0  # normal stress on the y face (MPa)
 TAU_XY = 50.0  # shear stress on the x face in +y direction (MPa)
 THETA = 30.0  # rotation of the x' axis from x, counterclockwise (degrees)
-
-COLORS = {"x": "tab:blue", "y": "tab:orange", "p": "tab:green", "s": "tab:red"}
 
 
 def transform(sigma_x, sigma_y, tau_xy, theta):
@@ -70,66 +69,105 @@ def max_shear(sigma_x, sigma_y, tau_xy, sigma_z=0.0):
     return in_plane, theta_p - np.pi / 4.0, absolute
 
 
+def inclined_plane(sigma, theta):
+    """Return (sigma_n, tau) on a cut through a bar in tension.
+
+    theta (rad) is the angle between the normal of the cut and the bar axis. The
+    inclined area is A/cos(theta), so the traction along the axis is sigma cos(theta).
+    """
+    traction = sigma * np.cos(theta)
+    return traction * np.cos(theta), traction * np.sin(theta)
+
+
+def arrow(ax, start, end, color, lw=2.0):
+    """Draw a force arrow from start to end in data coordinates."""
+    style = {"arrowstyle": "-|>", "color": color, "lw": lw, "mutation_scale": 14}
+    style |= {"shrinkA": 0, "shrinkB": 0}
+    ax.annotate("", xy=end, xytext=start, arrowprops=style)
+
+
+def plot_inclined_cut(sigma=100.0, theta_deg=40.0):
+    """A bar in tension cut obliquely, and the stresses on the cut against its angle."""
+    theta = np.radians(theta_deg)
+    fig, (sketch, curve) = plt.subplots(
+        1, 2, figsize=(11, 4.4), gridspec_kw={"width_ratios": [1.15, 1]}
+    )
+    shift = np.tan(theta)  # horizontal offset of the cut between bottom and top
+    face = [(-3.2, -1), (shift, -1), (-shift, 1), (-3.2, 1)]
+    sketch.add_patch(Polygon(face, facecolor=C.light, edgecolor=C.ink))
+    n = np.array([np.cos(theta), np.sin(theta)])
+    t = np.array([np.sin(theta), -np.cos(theta)])
+    s_n, tau = inclined_plane(1.0, theta)
+    scale = 2.6
+    arrow(sketch, (0, 0), scale * np.cos(theta) * np.array([1, 0]), C.gray, 2.4)
+    arrow(sketch, (0, 0), scale * s_n * n, C.blue, 2.4)
+    arrow(sketch, (0, 0), scale * tau * t, C.orange, 2.4)
+    corner = scale * np.cos(theta) * np.array([1, 0])
+    for tip in (scale * s_n * n, scale * tau * t):
+        sketch.plot(*np.array([tip, corner]).T, ":", color=C.gray, lw=1)
+    arrow(sketch, (-3.3, 0), (-4.5, 0), C.gray, 2.4)
+    sketch.text(-4.5, 0.25, "P", size=14)
+    sketch.text(corner[0] + 0.1, 0, "P/A'", va="center", size=13, color=C.gray)
+    sketch.text(*(scale * s_n * n + [0.1, 0.1]), r"$\sigma_n$", size=16, color=C.blue)
+    sketch.text(*(scale * tau * t + [0.1, -0.3]), r"$\tau$", size=16, color=C.orange)
+    sketch.set(xlim=(-4.7, 3.1), ylim=(-2, 2), aspect="equal")
+    sketch.set_title(f"The left part of a bar, cut at {theta_deg:.0f}°")
+    sketch.axis("off")
+
+    angle = np.linspace(0, 90, 181)
+    normal, shear = inclined_plane(sigma, np.radians(angle))
+    curve.plot(angle, normal, color=C.blue)
+    curve.plot(angle, shear, color=C.orange)
+    curve.axvline(45, color=C.gray, lw=1, ls="--")
+    curve.text(47, 75, r"normal stress $\sigma_n$", color=C.blue)
+    curve.text(59, 47, r"shear stress $\tau$", color=C.orange)
+    curve.set(
+        xlabel="angle of the cut [degrees]",
+        ylabel=r"stress on the cut [% of $P/A$]",
+        xticks=range(0, 91, 15),
+        ylim=(0, 105),
+        title="Shear peaks at 45°, at half the tension",
+    )
+    fig.tight_layout()
+    return fig
+
+
 def draw_element(ax, theta, sx, sy, txy, scale, title):
     """Draw a square element rotated by theta with its face stresses."""
     e1 = np.array([np.cos(theta), np.sin(theta)])
     e2 = np.array([-np.sin(theta), np.cos(theta)])
-    half = 1.0
-    corners = [
-        half * (a * e1 + b * e2) for a, b in ((1, 1), (-1, 1), (-1, -1), (1, -1))
-    ]
-    ax.add_patch(Polygon(corners, closed=True, facecolor="0.92", edgecolor="0.2"))
-    ax.plot([-1.6, 1.6], [0, 0], color="0.6", lw=0.6, ls=":")
-    ax.plot([0, 0], [-1.6, 1.6], color="0.6", lw=0.6, ls=":")
-
-    arrow = {"arrowstyle": "-|>", "lw": 1.6, "mutation_scale": 12}
-    for normal, tangent, sigma, color in (
-        (e1, e2, sx, COLORS["x"]),
-        (e2, e1, sy, COLORS["y"]),
-    ):
-        length = 0.25 + 0.75 * abs(sigma) / scale
+    corners = [a * e1 + b * e2 for a, b in ((1, 1), (-1, 1), (-1, -1), (1, -1))]
+    ax.add_patch(Polygon(corners, facecolor="#f0f0f0", edgecolor=C.ink))
+    for normal, sigma, color in ((e1, sx, C.blue), (e2, sy, C.orange)):
+        if abs(sigma) <= 1e-9 * scale:
+            continue
+        length = 0.3 + 0.8 * abs(sigma) / scale
         for side in (1.0, -1.0):
-            n = side * normal
-            base = (half + 0.05) * n
-            tip = base + length * n
-            start, end = (base, tip) if sigma >= 0 else (tip, base)
-            if abs(sigma) > 1e-9 * scale:
-                ax.annotate(
-                    "", xy=end, xytext=start, arrowprops={**arrow, "color": color}
-                )
-            if side > 0:
-                label = tip + 0.22 * n
-                ax.text(
-                    *label,
-                    f"{sigma:.1f}",
-                    ha="center",
-                    va="center",
-                    fontsize=10,
-                    color=color,
-                )
-    # Shear: +tau acts in +e2 on the +e1 face and in +e1 on the +e2 face.
+            inner = 1.22 * side * normal
+            outer = inner + length * side * normal
+            arrow(ax, *((inner, outer) if sigma > 0 else (outer, inner)), color)
+        ax.text(
+            *(-outer + (0.3 + 0.3 * abs(normal[0])) * normal),
+            f"{sigma:.1f}",
+            ha="center",
+            color=color,
+        )
     if abs(txy) > 1e-9 * scale:
-        shear_len = 0.4 + 0.5 * abs(txy) / scale
-        sign = np.sign(txy)
+        # +tau acts along +e2 on the +e1 face and along +e1 on the +e2 face.
+        half = np.sign(txy) * (0.3 + 0.5 * abs(txy) / scale)
         for normal, tangent in ((e1, e2), (e2, e1)):
             for side in (1.0, -1.0):
-                mid = side * (half + 0.12) * normal
-                d = side * sign * tangent * shear_len
-                ax.annotate(
-                    "",
-                    xy=mid + d,
-                    xytext=mid - d,
-                    arrowprops={**arrow, "color": "0.25"},
+                mid = 1.11 * side * normal
+                arrow(
+                    ax,
+                    mid - side * half * tangent,
+                    mid + side * half * tangent,
+                    C.violet,
+                    1.6,
                 )
-        ax.text(
-            *((half + 0.35) * (e1 + e2)),
-            rf"$\tau$ = {txy:.1f}",
-            fontsize=10,
-            ha="center",
-            va="center",
-            color="0.25",
-        )
-    ax.set(xlim=(-2.3, 2.3), ylim=(-2.3, 2.3), aspect="equal", title=title)
+        ax.text(0, 0, rf"$\tau$ = {txy:.1f}", ha="center", va="center", color=C.violet)
+    ax.set(xlim=(-2.7, 2.7), ylim=(-2.7, 2.7), aspect="equal")
+    ax.set_title(title, loc="center", fontsize=12)
     ax.set_axis_off()
 
 
@@ -140,121 +178,74 @@ def make_figure(sigma_x, sigma_y, tau_xy, theta):
     tau_max, theta_s, _ = max_shear(sigma_x, sigma_y, tau_xy)
     sxr, syr, txyr = transform(sigma_x, sigma_y, tau_xy, theta)
 
-    fig = plt.figure(figsize=(13.5, 7.2))
+    fig = plt.figure(figsize=(13, 6.6))
     grid = fig.add_gridspec(2, 4, width_ratios=[1.25, 1.25, 1, 1])
     ax = fig.add_subplot(grid[:, :2])
-
     phi = np.linspace(0.0, 2.0 * np.pi, 400)
-    ax.plot(centre + radius * np.cos(phi), radius * np.sin(phi), color="0.3", lw=1.5)
-    ax.axhline(0.0, color="0.5", lw=0.8)
-    ax.axvline(0.0, color="0.5", lw=0.8)
+    ax.plot(centre + radius * np.cos(phi), radius * np.sin(phi), color=C.ink, lw=1.5)
+    ax.axhline(0.0, color=C.gray, lw=0.8)
 
-    def point(s, t, color, label, offset):
-        ax.plot(s, t, "o", color=color, ms=7, zorder=5)
+    def point(s, t, color, label, offset, ha="left"):
+        ax.plot(s, t, "o", color=color, ms=8, zorder=5)
         ax.annotate(
-            label,
-            (s, t),
-            xytext=offset,
-            textcoords="offset points",
-            fontsize=10,
-            color=color,
+            label, (s, t), offset, textcoords="offset points", color=color, ha=ha
         )
 
-    ax.plot([sigma_x, sigma_y], [tau_xy, -tau_xy], color="0.3", lw=1.0, ls="--")
-    ax.plot([sxr, syr], [txyr, -txyr], color="tab:purple", lw=1.0, ls="--")
-    point(sigma_x, tau_xy, COLORS["x"], rf"X ({sigma_x:.0f}, {tau_xy:.0f})", (8, 4))
-    point(sigma_y, -tau_xy, COLORS["y"], rf"Y ({sigma_y:.0f}, {-tau_xy:.0f})", (8, -14))
+    ax.plot([sigma_x, sigma_y], [tau_xy, -tau_xy], color=C.gray, lw=1.2, ls="--")
+    point(sigma_x, tau_xy, C.blue, f"x face ({sigma_x:.0f}, {tau_xy:.0f})", (10, -8))
     point(
-        sxr,
-        txyr,
-        "tab:purple",
-        rf"X$'$ at $\theta$ = {np.degrees(theta):.0f}$^\circ$",
-        (8, 4),
+        sigma_y,
+        -tau_xy,
+        C.orange,
+        f"y face ({sigma_y:.0f}, {-tau_xy:.0f})",
+        (-10, 4),
+        "right",
     )
-    point(s1, 0.0, COLORS["p"], rf"$\sigma_1$ = {s1:.1f}", (6, -16))
-    point(s2, 0.0, COLORS["p"], rf"$\sigma_2$ = {s2:.1f}", (-78, -16))
-    point(centre, radius, COLORS["s"], rf"$\tau_{{max}}$ = {tau_max:.1f}", (8, 6))
-    point(centre, -radius, COLORS["s"], r"$-\tau_{max}$", (8, -14))
-    point(centre, 0.0, "0.3", rf"C = {centre:.1f}", (4, 6))
+    label = rf"plane at {np.degrees(theta):.0f}$^\circ$"
+    point(sxr, txyr, C.violet, label, (10, 2))
+    point(s1, 0.0, C.aqua, rf"$\sigma_1$ = {s1:.1f}", (8, 8))
+    point(s2, 0.0, C.aqua, rf"$\sigma_2$ = {s2:.1f}", (-8, 8), "right")
+    point(centre, radius, C.red, rf"$\tau_{{max}}$ = {tau_max:.1f}", (0, -20), "center")
+    point(centre, 0.0, C.gray, f"C = {centre:.1f}", (6, 8))
 
-    # 2 theta_p is measured from CX to the sigma_1 point; with tau plotted
-    # downward the screen sense matches the counterclockwise element rotation.
-    start = np.degrees(np.arctan2(tau_xy, sigma_x - centre))
-    ax.add_patch(
-        Arc(
-            (centre, 0.0),
-            0.5 * radius,
-            0.5 * radius,
-            theta1=min(start, 0.0),
-            theta2=max(start, 0.0),
-            color=COLORS["p"],
-            lw=1.4,
+    # The angle from CX to sigma_1. With tau plotted downward it has the same sense
+    # on the screen as the rotation of the element.
+    if radius > 0:
+        start = np.arctan2(tau_xy, sigma_x - centre)
+        arc = np.linspace(0, start, 60)
+        ax.plot(
+            centre + 0.3 * radius * np.cos(arc),
+            0.3 * radius * np.sin(arc),
+            color=C.aqua,
         )
-    )
-    ax.text(
-        centre + 0.3 * radius * np.cos(np.radians(0.5 * start)),
-        0.3 * radius * np.sin(np.radians(0.5 * start)),
-        rf"$2\theta_p$ = {2 * np.degrees(theta_p):.1f}$^\circ$",
-        fontsize=10,
-        color=COLORS["p"],
-    )
-
-    pad = 0.25 * radius
+        ax.text(
+            centre + 0.36 * radius * np.cos(start / 2),
+            0.36 * radius * np.sin(start / 2),
+            rf"$2\theta_p$ = {2 * np.degrees(theta_p):.1f}$^\circ$",
+            color=C.aqua,
+            va="center",
+        )
+    pad = 0.5 * radius if radius > 0 else 1.0
     ax.set(
-        xlim=(centre - radius - pad, centre + radius + pad),
-        ylim=(-radius - pad, radius + pad),
+        xlim=(centre - radius - 1.5 * pad, centre + radius + 1.5 * pad),
+        ylim=(radius + 0.6 * pad, -radius - 0.4 * pad),
         aspect="equal",
-        xlabel=r"normal stress $\sigma$ (MPa)",
-        ylabel=r"shear stress $\tau$ (MPa), positive downward",
-        title="Mohr's circle for plane stress",
+        xlabel=r"normal stress $\sigma$ [MPa]",
+        ylabel=r"shear stress $\tau$ [MPa], positive downward",
+        title="Every plane through the point is a point on the circle",
     )
-    ax.invert_yaxis()
-    ax.grid(True, lw=0.4, alpha=0.5)
 
     scale = max(abs(sigma_x), abs(sigma_y), abs(tau_xy), abs(s1), abs(s2), 1e-12)
-    draw_element(
-        fig.add_subplot(grid[0, 2]),
-        0.0,
-        sigma_x,
-        sigma_y,
-        tau_xy,
-        scale,
-        "Given element",
-    )
-    draw_element(
-        fig.add_subplot(grid[0, 3]),
-        theta,
-        sxr,
-        syr,
-        txyr,
-        scale,
-        rf"Rotated by $\theta$ = {np.degrees(theta):.0f}$^\circ$",
-    )
-    draw_element(
-        fig.add_subplot(grid[1, 2]),
-        theta_p,
-        s1,
-        s2,
-        0.0,
-        scale,
-        rf"Principal, $\theta_p$ = {np.degrees(theta_p):.1f}$^\circ$",
-    )
-    draw_element(
-        fig.add_subplot(grid[1, 3]),
-        theta_s,
-        centre,
-        centre,
-        tau_max,
-        scale,
-        rf"Max shear, $\theta_s$ = {np.degrees(theta_s):.1f}$^\circ$",
-    )
-    fig.text(
-        0.55,
-        0.02,
-        "Stresses in MPa; normal arrows point outward for tension; dotted lines are the x and y axes.",
-        fontsize=10,
-        color="0.3",
-    )
+    turned, along, across = np.degrees([theta, theta_p, theta_s])
+    elements = [
+        (0.0, sigma_x, sigma_y, tau_xy, "as given"),
+        (theta, sxr, syr, txyr, f"turned by {turned:.0f}°"),
+        (theta_p, s1, s2, 0.0, f"principal, {along:.1f}°"),
+        (theta_s, centre, centre, tau_max, f"largest shear, {across:.1f}°"),
+    ]
+    for k, (angle, sx, sy, txy, title) in enumerate(elements):
+        cell = fig.add_subplot(grid[k // 2, 2 + k % 2])
+        draw_element(cell, angle, sx, sy, txy, scale, title)
     fig.tight_layout()
     return fig
 
@@ -268,6 +259,7 @@ def main(argv=None):
         "--theta", type=float, default=THETA, help="rotation of the x' axis in degrees"
     )
     args = parser.parse_args(argv)
+    use_note_style()
     theta = np.radians(args.theta)
 
     centre, radius = circle(args.sx, args.sy, args.txy)
@@ -287,12 +279,11 @@ def main(argv=None):
         f"theta = {args.theta:.1f} deg: sigma_x' = {sxr:.2f}, sigma_y' = {syr:.2f}, "
         f"tau_x'y' = {txyr:.2f} MPa"
     )
-
-    finish_figures(
-        {"materials_mohr_circle.png": make_figure(args.sx, args.sy, args.txy, theta)},
-        output=args.output,
-        show=not args.no_show,
-    )
+    figures = {
+        "materials_mohr_circle.png": make_figure(args.sx, args.sy, args.txy, theta),
+        "materials_inclined_cut.png": plot_inclined_cut(),
+    }
+    finish_figures(figures, output=args.output, show=not args.no_show)
 
 
 if __name__ == "__main__":

@@ -7,14 +7,17 @@ m z'' + c z' + k z = m e Omega^2 exp(i Omega t). The script plots the
 steady-state whirl amplitude |z|/e and the phase lag between the heavy spot and
 the displacement against Omega/omega_n for several damping ratios, and checks
 the formula at a set of speeds by integrating the equation of motion in time
-until the transient has decayed.
+until the transient has decayed. It also draws the bent shaft and its heavy spot
+below, at and above the critical speed, and integrates a run-up through the
+critical speed at two rates.
 
 The second part is a rigid disk at the free end of a cantilever shaft, with
 translation and tilt coupled through the shaft flexibility and the gyroscopic
 moment I_p Omega acting on the tilt. The forward and backward whirl frequencies
 are the real roots of a quartic at each speed; plotted against speed they form
 the Campbell diagram, and its intersections with the synchronous (1X) line are
-the critical speeds, which the script also finds in closed form.
+the critical speeds, which the script also finds in closed form. A last figure
+shows single-plane balancing from two vibration measurements.
 """
 
 import sys
@@ -27,6 +30,7 @@ from scipy.integrate import solve_ivp
 # Allow execution with `python main.py` from any working directory.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from _common import create_parser, finish_figures  # noqa: E402
+from _plotting import C, use_note_style  # noqa: E402
 
 # Jeffcott rotor (non-dimensional: omega_n = 1, e = 1).
 DAMPING_RATIOS = (0.05, 0.1, 0.2, 0.5)  # zeta = c / (2 sqrt(k m))
@@ -41,6 +45,14 @@ SHAFT_LENGTH = 0.10  # bearing to disk (m)
 DISK_RADIUS = 0.15  # (m)
 DISK_THICKNESS = 0.030  # (m)
 MAX_RPM = 15000.0  # speed range of the Campbell diagram (rev/min)
+
+# Disk at mid-span of a simply supported shaft (worked example).
+MIDSPAN = {"span": 0.6, "diameter": 0.025, "mass": 15.0, "e": 20e-6, "zeta": 0.02}
+
+# Single-plane balancing: measured vibration (um) and trial mass (g).
+VIBRATION_BEFORE = 80 * np.exp(1j * np.radians(30))
+VIBRATION_TRIAL = 50 * np.exp(1j * np.radians(120))
+TRIAL_MASS = 10.0 + 0j
 
 
 def unbalance_response(speed_ratio, zeta):
@@ -150,78 +162,199 @@ def campbell_data(n=300):
     return spins, freqs, forward, backward
 
 
-def make_figure(checks, campbell):
-    fig, axes = plt.subplots(1, 3, figsize=(13, 4.4), constrained_layout=True)
-    s = np.linspace(0.0, 3.0, 1201)
-    colors = ("tab:blue", "tab:orange", "tab:green", "tab:red")
-    for zeta, col in zip(DAMPING_RATIOS, colors, strict=True):
-        amp, phase = unbalance_response(s, zeta)
-        axes[0].plot(s, amp, color=col, label=rf"$\zeta$ = {zeta:g}")
-        axes[1].plot(s, np.degrees(phase), color=col, label=rf"$\zeta$ = {zeta:g}")
-    s_chk, amp_chk, lag_chk = checks
-    axes[0].plot(s_chk, amp_chk, "ko", ms=5, mfc="none", label="time integration")
-    axes[1].plot(
-        s_chk, np.degrees(lag_chk), "ko", ms=5, mfc="none", label="time integration"
-    )
-    axes[0].set_ylim(0, 6)
-    axes[0].set_ylabel(r"whirl amplitude $|z|/e$")
-    axes[0].set_title("(a) Unbalance response amplitude")
-    axes[1].set_ylabel("phase lag of displacement behind heavy spot (deg)")
-    axes[1].set_yticks(range(0, 181, 30))
-    axes[1].axhline(90, color="0.5", lw=0.8)
-    axes[1].set_title("(b) Phase")
-    for ax in axes[:2]:
-        ax.axvline(1.0, color="0.5", lw=0.8, ls="--")
-        ax.set_xlabel(r"speed ratio $\Omega/\omega_n$")
-        ax.set_xlim(0, 3)
-        ax.grid(alpha=0.3)
-        ax.legend(fontsize=9)
+def midspan_critical_speed(data=None):
+    """Critical speed sqrt(48 E I / (m L^3)) (rad/s) of a disk at mid-span."""
+    d = MIDSPAN if data is None else data
+    second_moment = np.pi * d["diameter"] ** 4 / 64
+    stiffness = 48 * YOUNGS_MODULUS * second_moment / d["span"] ** 3
+    return np.sqrt(stiffness / d["mass"])
 
-    ax = axes[2]
+
+def run_up(turns, zeta, s_end=2.0):
+    """Whirl amplitude |z|/e while the speed rises linearly from 0 to s_end * omega_n.
+
+    `turns` is the number of free-vibration periods the run-up takes. Returns
+    the speed ratio and the amplitude.
+    """
+    duration = 2 * np.pi * turns
+    rate = s_end / duration
+
+    def rhs(t, y):
+        z, v = y[0] + 1j * y[1], y[2] + 1j * y[3]
+        s, angle = rate * t, 0.5 * rate * t**2
+        # the mass centre is at z + e exp(i angle): speed and acceleration both count
+        force = (s**2 - 1j * rate) * np.exp(1j * angle)
+        a = force - 2 * zeta * v - z
+        return [v.real, v.imag, a.real, a.imag]
+
+    t = np.linspace(0, duration, 40 * int(turns))
+    sol = solve_ivp(rhs, (0, duration), [0.0] * 4, t_eval=t, rtol=1e-8, atol=1e-10)
+    return rate * t, np.hypot(sol.y[0], sol.y[1])
+
+
+def balance(before=VIBRATION_BEFORE, trial=VIBRATION_TRIAL, mass=TRIAL_MASS):
+    """Influence coefficient and correction mass from one trial run (complex numbers)."""
+    alpha = (trial - before) / mass
+    return alpha, -before / alpha
+
+
+def make_figure(checks):
+    """Amplitude and phase of the unbalance response."""
+    fig, (ax, bx) = plt.subplots(1, 2, figsize=(12, 4.8))
+    s = np.linspace(0.0, 3.0, 1201)
+    colors = (C.blue, C.orange, C.aqua, C.violet)
+    for zeta, color in zip(DAMPING_RATIOS, colors, strict=True):
+        amplitude, phase = unbalance_response(s, zeta)
+        ax.plot(s, amplitude, color=color, label=rf"$\zeta$ = {zeta:g}")
+        bx.plot(s, np.degrees(phase), color=color)
+    s_chk, amp_chk, lag_chk = checks
+    marks = {"ls": "", "marker": "o", "mfc": "none", "mec": C.ink, "ms": 7}
+    ax.plot(s_chk, amp_chk, label="integrated in time", **marks)
+    bx.plot(s_chk, np.degrees(lag_chk), **marks)
+    ax.axhline(1, color=C.gray, lw=1, ls=":")
+    ax.set(ylim=(0, 6), ylabel="whirl radius / eccentricity")
+    ax.set_title("Large at the critical speed, then small")
+    ax.legend(loc="upper right")
+    bx.axhline(90, color=C.gray, lw=1, ls=":")
+    bx.set(ylim=(0, 180), yticks=range(0, 181, 30))
+    bx.set_ylabel("lag behind the heavy spot [deg]")
+    bx.set_title("Every curve passes 90° at the critical speed")
+    for axis in (ax, bx):
+        axis.axvline(1, color=C.gray, lw=1, ls=":")
+        axis.set(xlim=(0, 3), xlabel="speed / critical speed")
+    fig.tight_layout()
+    return fig
+
+
+def plot_campbell(campbell):
+    """Whirl frequencies of the overhung disk against speed."""
+    fig, ax = plt.subplots(figsize=(9, 5.4))
     spins, freqs, forward, backward = campbell
-    rpm = spins * 60 / (2 * np.pi)
-    ax.plot(rpm, freqs[:, 2] / (2 * np.pi), color="tab:blue", label="forward, mode 1")
-    ax.plot(rpm, freqs[:, 3] / (2 * np.pi), color="tab:green", label="forward, mode 2")
-    ax.plot(
-        rpm,
-        -freqs[:, 1] / (2 * np.pi),
-        color="tab:orange",
-        ls="--",
-        label="backward, mode 1",
+    rpm, hertz = spins * 30 / np.pi, np.abs(freqs) / (2 * np.pi)
+    ax.plot(rpm, hertz[:, 2], color=C.blue, label="whirling with the spin")
+    ax.plot(rpm, hertz[:, 3], color=C.blue)
+    ax.plot(rpm, hertz[:, 1], color=C.orange, ls="--", label="against the spin")
+    ax.plot(rpm, hertz[:, 0], color=C.orange, ls="--")
+    ax.plot(rpm, rpm / 60, color=C.ink, lw=1.4)
+    ax.text(13300, 200, "once per turn", rotation=0, ha="center")
+    for w in forward:
+        ax.plot(w * 30 / np.pi, w / (2 * np.pi), "o", color=C.red, ms=10, zorder=5)
+        ax.text(w * 30 / np.pi + 250, w / (2 * np.pi) - 21, f"{w * 30 / np.pi:.0f} rpm")
+    for w in backward:
+        ax.plot(w * 30 / np.pi, w / (2 * np.pi), "o", mfc="none", mec=C.gray, ms=9)
+    ax.plot([0, 7800], [hertz[0, 2]] * 2, color=C.gray, ls=":", lw=1.2)
+    ax.text(5200, hertz[0, 2] + 5, "frequency at rest", color=C.gray)
+    ax.set(
+        xlim=(0, MAX_RPM),
+        ylim=(0, 450),
+        xlabel="speed of the rotor [rpm]",
+        ylabel="whirl frequency [Hz]",
+        title="The spinning disk stiffens its own shaft",
     )
-    ax.plot(
-        rpm,
-        -freqs[:, 0] / (2 * np.pi),
-        color="tab:red",
-        ls="--",
-        label="backward, mode 2",
+    ax.legend(loc="upper left")
+    fig.tight_layout()
+    return fig
+
+
+def plot_orbits(zeta=0.25):
+    """Where the heavy spot stands on the whirl circle, below, at and above critical."""
+    fig, axes = plt.subplots(1, 3, figsize=(12, 4.4))
+    titles = (
+        "Half: heavy spot outside",
+        "Critical: a quarter turn",
+        "Three times: inside",
     )
-    ax.plot(rpm, rpm / 60, color="black", lw=1, label="1X (synchronous)")
-    for k, w in enumerate(forward):
-        label = "forward critical speed" if k == 0 else None
-        ax.plot(w * 60 / (2 * np.pi), w / (2 * np.pi), "ks", ms=7, label=label)
-        ax.annotate(
-            f"{w * 60 / (2 * np.pi):.0f} rpm", (w * 60 / (2 * np.pi), w / (2 * np.pi)),
-            textcoords="offset points", xytext=(8, -12), fontsize=9,
-        )  # fmt: skip
-    for k, w in enumerate(backward):
-        label = "backward crossing" if k == 0 else None
-        ax.plot(
-            w * 60 / (2 * np.pi), w / (2 * np.pi), "ko", ms=6, mfc="none", label=label
+    circ = np.linspace(0, 2 * np.pi, 300)
+    for ax, s, title in zip(axes, (0.5, 1.0, 3.0), titles, strict=True):
+        amplitude, lag = unbalance_response(s, zeta)
+        ax.plot(amplitude * np.cos(circ), amplitude * np.sin(circ), color=C.gray, lw=1)
+        heavy = amplitude + np.exp(1j * lag)
+        ax.plot([0, amplitude], [0, 0], color=C.blue, lw=3)
+        ax.plot([amplitude, heavy.real], [0, heavy.imag], color=C.red, lw=3)
+        ax.plot(0, 0, "+", color=C.ink, ms=14, mew=2)
+        ax.plot(amplitude, 0, "o", color=C.blue, ms=10)
+        ax.plot(heavy.real, heavy.imag, "o", color=C.red, ms=13)
+        ax.set(xlim=(-2.4, 3.4), ylim=(-2.4, 2.4), aspect="equal", title=title)
+        ax.axis("off")
+    axes[0].text(0.45, -0.55, "shaft", color=C.blue, ha="center")
+    axes[0].text(1.45, 0.75, "mass centre", color=C.red, ha="center")
+    fig.tight_layout()
+    return fig
+
+
+def plot_run_up():
+    """Whirl amplitude during a slow and a fast run-up through the critical speed."""
+    fig, ax = plt.subplots(figsize=(9, 4.6))
+    zeta = MIDSPAN["zeta"]
+    s = np.linspace(0, 2, 2000)
+    ax.plot(
+        s,
+        unbalance_response(s, zeta)[0],
+        color=C.gray,
+        ls="--",
+        label="speed held constant",
+    )
+    for turns, color in ((400, C.orange), (40, C.blue)):
+        ax.plot(*run_up(turns, zeta), color=color, label=f"up in {turns} vibrations")
+    ax.set(
+        xlim=(0, 2),
+        ylim=(0, 27),
+        xlabel="speed / critical speed",
+        ylabel="whirl radius / eccentricity",
+        title="Hurrying through leaves no time to build up",
+    )
+    ax.legend(loc="upper left")
+    fig.tight_layout()
+    return fig
+
+
+def plot_balancing():
+    """Vibration vectors before, with the trial mass, and the effect of the correction."""
+    fig, (ax, bx) = plt.subplots(1, 2, figsize=(12, 5.2))
+    v0, v1 = VIBRATION_BEFORE, VIBRATION_TRIAL
+    _, correction = balance()
+
+    def vector(axis, start, end, color, lw=3):
+        axis.annotate(
+            "",
+            (end.real, end.imag),
+            (start.real, start.imag),
+            arrowprops={
+                "arrowstyle": "-|>",
+                "color": color,
+                "lw": lw,
+                "mutation_scale": 18,
+                "shrinkA": 0,
+                "shrinkB": 0,
+            },
         )
-    ax.set_xlim(0, MAX_RPM)
-    ax.set_ylim(0, 450)
-    ax.set_xlabel("rotor speed (rpm)")
-    ax.set_ylabel("whirl frequency (Hz)")
-    ax.set_title("(c) Campbell diagram, overhung disk")
-    ax.grid(alpha=0.3)
-    ax.legend(fontsize=8, loc="upper left")
+
+    vector(ax, 0j, v0, C.red)
+    vector(ax, 0j, v1, C.orange)
+    vector(ax, v0, v1, C.blue)
+    ax.text(44, 12, "before: 80 µm", color=C.red)
+    ax.text(-19, 13, "with trial mass:\n50 µm", color=C.orange, ha="right")
+    ax.text(22, 50, "effect of 10 g at 0°", color=C.blue)
+    ax.set_title("What one trial mass did")
+    vector(bx, 0j, v0, C.red, lw=8)
+    vector(bx, v0, 0j, C.blue)
+    ax_text = f"{abs(correction):.2f} g at {np.degrees(np.angle(correction)):.0f}°"
+    bx.text(-20, 38, f"effect of {ax_text}", color=C.blue)
+    bx.text(38, 12, "before", color=C.red)
+    bx.set_title("Shrink and turn it to cancel the red arrow")
+    for axis in (ax, bx):
+        axis.axhline(0, color=C.gray, lw=0.8)
+        axis.axvline(0, color=C.gray, lw=0.8)
+        axis.set(xlim=(-65, 100), ylim=(-15, 75), aspect="equal", xlabel="[µm]")
+    ax.set_ylabel("[µm]")
+    fig.tight_layout()
     return fig
 
 
 def main(argv=None):
     parser = create_parser(__doc__)
     args = parser.parse_args(argv)
+    use_note_style()
 
     for zeta in DAMPING_RATIOS:
         s_peak, a_peak = peak_response(zeta)
@@ -254,11 +387,29 @@ def main(argv=None):
             + ", ".join(f"{w * 30 / np.pi:.0f} rpm" for w in speeds)
         )
 
+    w_c = midspan_critical_speed()
+    print(
+        f"disk at mid-span: critical speed {w_c:.1f} rad/s = {w_c * 30 / np.pi:.0f} rpm"
+    )
+    for turns in (400, 40):
+        s, amplitude = run_up(turns, MIDSPAN["zeta"])
+        print(
+            f"run-up in {turns} vibrations ({2 * np.pi * turns / w_c:.1f} s): largest "
+            f"|z|/e = {amplitude.max():.1f} at s = {s[amplitude.argmax()]:.2f}"
+        )
+    alpha, correction = balance()
+    print(
+        f"balancing: alpha = {abs(alpha):.2f} um/g at {np.degrees(np.angle(alpha)):.1f} deg, "
+        f"correction {abs(correction):.2f} g at {np.degrees(np.angle(correction)):.1f} deg"
+    )
+
     finish_figures(
         {
-            "rotor_jeffcott_campbell.png": make_figure(
-                (s_chk, amp_chk, lag_chk), campbell
-            )
+            "rotor_jeffcott_campbell.png": make_figure((s_chk, amp_chk, lag_chk)),
+            "campbell_diagram.png": plot_campbell(campbell),
+            "heavy_spot.png": plot_orbits(),
+            "run_up.png": plot_run_up(),
+            "balancing_vectors.png": plot_balancing(),
         },
         output=args.output,
         show=not args.no_show,

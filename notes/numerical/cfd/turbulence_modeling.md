@@ -1,308 +1,223 @@
 # Turbulence Modeling in CFD
 
-Most engineering flows are turbulent, and no practical grid resolves all of their eddies. A CFD calculation therefore decides which scales it computes and models the effect of the rest on them, and that choice sets the mesh, the time step, the boundary data, the run time and the accuracy that can be expected. This note covers the averaging that defines the modeled equations, the RANS closure problem, the main eddy-viscosity models with their standard constants, how the model equations are solved, near-wall treatment, large-eddy simulation, hybrid methods and DNS, and what each approach costs. The derivations and the full form of each model are in the fluid-mechanics notes on [Reynolds Decomposition](../../fluid_mechanics/turbulence/reynolds_decomposition.md), [RANS Equations](../../fluid_mechanics/turbulence/rans_equations.md) and [Turbulence Modeling](../../fluid_mechanics/turbulence/modeling.md); OpenFOAM settings are in [Turbulence Modeling in OpenFOAM](../../../practice/openfoam/turbulence_modeling.md).
+You want to know the friction on the flat floor of a delivery van, 4 m long, at 30 m/s. The geometry could not be simpler. You choose a turbulence model from a menu, make a mesh, press the button and get a number. It may be right, or it may be too small by a factor of two, and nothing on the screen gives the slightest hint which one it is.
 
-## Problem Statement
+What decides is mostly not the model. It is the height of the first cell at the wall, whether that height suits the wall treatment, and two numbers typed into a form for the inlet. This note is about these decisions. Where the models come from, their equations and constants, is told in [Turbulence Modeling](../../fluid_mechanics/turbulence/modeling.md). Why averaging leads to unknown stresses is in [RANS Equations](../../fluid_mechanics/turbulence/rans_equations.md).
 
-The incompressible Navier–Stokes equations describe turbulent flow exactly. The difficulty is the range of scales: the ratio of the largest eddies, of size $L$, to the Kolmogorov scale $\eta = (\nu^3/\varepsilon)^{1/4}$ grows as $Re^{3/4}$, so resolving everything in 3D needs of order $Re^{9/4}$ grid points and $Re^{3/4}$ time steps, a cost of roughly $Re^3$ (see [Energy Cascade](../../fluid_mechanics/turbulence/energy_cascade.md)). At the Reynolds numbers of a car or an aircraft ($10^6$ to $10^8$) this is far out of reach.
+## What the Solver Sees
 
-The modeling problem is therefore: given the geometry, the Reynolds number, the inflow (including its turbulence intensity and length scale) and the wall conditions, compute the statistics that matter (mean velocity and pressure, wall shear stress and heat flux, forces, separation and reattachment points, and in some cases spectra or fluctuating loads) from equations for averaged or filtered fields, with a model for the unresolved stresses. The unknowns are the mean or filtered velocity and pressure plus the model variables ($\tilde\nu$, $k$, $\varepsilon$ or $\omega$, or a subgrid viscosity), each with its own boundary conditions. A turbulent calculation counts as solved when the discretization error is small compared with the modeling error (grid-independent quantities of interest, see [Verification and Validation](./verification_and_validation.md)), the wall resolution matches the wall treatment of the model, and, for scale-resolving methods, the statistics are averaged over long enough samples. What makes it hard is that every closure is partly empirical and fails in identifiable flows, that the near-wall layer is thin but controls the friction, that the model equations are stiff and must stay positive, and that scale-resolving simulations need fine grids, small time steps and long averaging.
+Most models are built on one idea: turbulent eddies mix momentum like molecules do, only much more strongly. The unknown stresses are expressed through an **eddy viscosity** $\nu_t$. To the solver this is good news. The momentum equation looks as it does for laminar flow, with $\nu$ replaced by $\nu + \nu_t$, and the discretization and the coupling to the pressure stay as they are.
 
-## Averaging
+The eddy viscosity has to come from somewhere, and that is where the models differ. Spalart–Allmaras (SA) solves one additional transport equation. The $k$–$`\varepsilon`$ and $k$–$`\omega`$ families, including SST, solve two: one for the turbulent kinetic energy $k$, one for a quantity that fixes the size or the lifetime of the eddies. Then, for example, $\nu_t = k/\omega$. In compressible flow the averages are weighted with density (Favre averages), which keeps the equations in the same form.
 
-The Reynolds decomposition splits every variable into a mean and a fluctuation, $u = \overline{u} + u'$, with $\overline{u'} = 0$. For a statistically stationary flow the mean is the time average
+## How Much Turbulence to Compute
 
-```math
-\overline{u}(\mathbf{x}) = \lim_{T \to \infty} \frac{1}{T}\int_{t_0}^{t_0 + T} u(\mathbf{x}, t)\, dt
-```
+Before choosing a model, choose how much of the turbulence is left to it.
 
-For flows whose statistics change in time, such as a periodically forced flow or a transient, the mean is an ensemble average over repeated realizations, or a phase average for periodic forcing. Ergodicity lets time averages stand in for ensemble averages in stationary flows. Averaging is linear, commutes with derivatives, and leaves products of fluctuations, $\overline{u_i'u_j'} \ne 0$, which is where the closure problem comes from.
+| Approach | Computed | Modeled | Typical use |
+| --- | --- | --- | --- |
+| RANS | The mean flow | All eddies | Mean forces, pressure drop, heat transfer, many design variants |
+| Unsteady RANS | The mean flow and slow, regular motions | All turbulent eddies | Vortex shedding with a clear period |
+| Detached-eddy simulation (DES) | Large eddies in the wake | Eddies in attached boundary layers | Bluff bodies, landing gear, fluctuating loads |
+| Wall-modeled LES | Large eddies outside the wall layer | Small eddies and the wall layer | High Reynolds number where RANS fails |
+| Wall-resolved LES | Large eddies everywhere | Small eddies | Transition, noise, moderate Reynolds number |
+| DNS | Everything | Nothing | Research |
 
-![Time history of a velocity signal, its fluctuation and the squared fluctuation](../../../scripts/plots/turbulent_flow/turbulence_plots.png)
+Begin with the question that has to be answered. If it contains the word "mean", start with RANS. If it is about noise, vibration or gusts, no RANS model can answer it, since it removes exactly what is asked for. What a change of row costs is estimated below.
 
-The figure shows a synthetic velocity signal at a point with its time mean (dashed), the fluctuation $u'$, which averages to zero, and $u'^2$, whose mean $\overline{u'^2}$ measures the intensity of the fluctuations. RANS computes only the dashed line; LES and DNS compute the signal itself.
+Within RANS, SA and SST are good starting points for flow around bodies, and realizable $k$–$`\varepsilon`$ or SST for flow through ducts and equipment. A [table by type of flow](../../fluid_mechanics/turbulence/modeling.md#choosing-a-model) is in the sibling note. The choice of model deserves a second thought when the flow separates from a smooth surface, swirls strongly, or is partly laminar. For the van floor any of them will do. For the van's wake none will do very well.
 
-In compressible flow, Reynolds averaging of products with density produces many extra correlations such as $\overline{\rho' u_i'}$. Favre (density-weighted) averaging, $\tilde u = \overline{\rho u}/\overline{\rho}$ with $u = \tilde u + u''$, absorbs them, so the averaged compressible equations keep the form of the instantaneous ones with $\overline{\rho}$ and $\tilde u$ as variables. Compressible RANS and LES codes use Favre averages for velocity and temperature and Reynolds averages for density and pressure.
+## The First Cell
 
-## The RANS Equations and the Closure Problem
+At the wall the velocity goes to zero, and it does so within a remarkably thin layer. Distance and velocity there are measured with the **friction velocity** $u_\tau = \sqrt{\tau_w/\rho}$, formed from the wall stress $\tau_w$:
 
-Averaging the incompressible equations gives, for the mean velocity $U_i = \overline{u_i}$ and mean pressure $P$,
+$$
+y^+ = \frac{yu_\tau}{\nu},
+\qquad u^+ = \frac{U}{u_\tau}
+$$
 
-```math
-\frac{\partial U_i}{\partial x_i} = 0,
-\qquad
-\frac{\partial U_i}{\partial t} + U_j\frac{\partial U_i}{\partial x_j} = -\frac{1}{\rho}\frac{\partial P}{\partial x_i} + \frac{\partial}{\partial x_j}\left(\nu\frac{\partial U_i}{\partial x_j} - \overline{u_i'u_j'}\right)
-```
+Up to about $y^+ = 5$ viscosity rules and $u^+ = y^+$. Beyond $y^+ \approx 30$ the profile is logarithmic,
 
-The Reynolds stresses $\overline{u_i'u_j'}$ add six unknowns and no equations. Their exact transport equations contain further unknown correlations, so every level of averaging leaves more unknowns than equations: this is the closure problem. Most engineering models close it with the Boussinesq hypothesis,
+$$
+u^+ = \frac1\kappa\ln y^+ + B,
+\qquad \kappa = 0.41,
+\qquad B \approx 5
+$$
 
-```math
--\overline{u_i'u_j'} = 2\nu_t S_{ij} - \frac{2}{3}k\,\delta_{ij},
-\qquad
-S_{ij} = \frac{1}{2}\left(\frac{\partial U_i}{\partial x_j} + \frac{\partial U_j}{\partial x_i}\right),
-\qquad
-k = \frac{1}{2}\overline{u_i'u_i'}
-```
+The range in between is the **buffer layer**, where neither formula holds.
 
-which makes the stress proportional to the mean strain through a scalar eddy viscosity $\nu_t$. The isotropic part $\frac{2}{3}k$ is absorbed into a modified pressure. In the solver the momentum equations look laminar with $\nu$ replaced by $\nu + \nu_t$, so the discretization and pressure–velocity coupling of [Pressure–Velocity Coupling](../fvm/pressure_velocity_coupling.md) carry over unchanged. The hypothesis fails where the stresses are not aligned with the strain: strong curvature or swirl, secondary flows in non-circular ducts, and rapidly changing flows.
+A solver knows the velocity $U_P$ in the centre of the first cell, at a distance $y_P$. It needs the wall stress. There are two ways to get it.
 
-In fully developed channel flow of half-height $H$ the averaged equation reduces to
+**Resolve the wall.** Assume a straight line between the wall and the cell centre, $\tau_w = \mu U_P/y_P$. This is right if the cell centre lies in the viscous layer.
 
-```math
-\frac{d}{dy}\left(\nu\frac{dU}{dy} - \overline{u'v'}\right) = \frac{1}{\rho}\frac{dP}{dx}
-```
+**Bridge it.** Assume that the cell centre lies in the logarithmic range and solve the logarithmic law for $u_\tau$. This is a **wall function**.
 
-so the total shear stress varies linearly from zero on the centreline to $`\tau_w = -H\,dP/dx`$ at the wall (Exercise 2). Near the wall it is carried by viscosity, further out by the Reynolds stress; an eddy-viscosity model must reproduce that transition to give the right friction.
+What if the assumption is wrong?
 
-Unsteady RANS (URANS) keeps the time derivative and resolves large-scale unsteadiness, such as vortex shedding, that is well separated in time scale from the turbulence; it still models all turbulent fluctuations.
+![Wall stress reported by the two wall treatments, relative to the true value, against y+ of the first cell centre](../../../scripts/algorithms/turbulence_model_setup/wall_stress_against_y_plus.png)
 
-## Eddy-Viscosity Models
+The figure takes a complete velocity profile that covers all three ranges (Spalding's formula) and applies both treatments at various distances. The straight line is excellent up to $y^+ = 3$, loses 3% at 5, 17% at 10 and 58% at 30. The wall function is good above 30 and fails below. In the middle of the buffer layer even the better of the two is off by a quarter. This is the hidden factor of two from the introduction, and it is a matter of geometry, not of the model.
 
-On dimensional grounds $\nu_t$ is a velocity scale times a length scale. The models differ in how many transport equations they solve to obtain these scales.
+Many codes now offer automatic treatments, which blend the two. They soften the failure in the buffer layer but do not remove it.
 
-### Mixing Length
+### The Van Floor by Hand
 
-Prandtl's mixing-length model prescribes both scales algebraically, $`\nu_t = \ell_m^2\,|dU/dy|`$ in a thin shear layer (or $\ell_m^2 S$ with $S = \sqrt{2S_{ij}S_{ij}}$ in general). Near a wall $\ell_m = \kappa y$ with $\kappa = 0.41$, which reproduces the log law, and van Driest damping $\ell_m = \kappa y[1 - \exp(-y^+/26)]$ extends it through the viscous sublayer. It needs no extra equations and is still used in boundary-layer codes and as a building block of learned closures, but it needs a length-scale prescription that is hard to define in complex geometries, and it has no memory of upstream conditions.
+The height of the first cell has to be chosen before the run, but $u_\tau$ comes out of the run. So estimate it from the friction on a flat plate.
 
-### Spalart–Allmaras
+- Reynolds number: $Re_x = 30\times4/(1.5\times10^{-5}) = 8\times10^6$.
+- Friction coefficient: $`C_f = 0.0576\,Re_x^{-1/5} = 0.0576/24.0 = 0.0024`$.
+- Friction velocity: $u_\tau = U\sqrt{C_f/2} = 30\times0.0346 = 1.04$ m/s.
+- Viscous length: $\nu/u_\tau = 0.0144$ mm. This is $y^+ = 1$.
+- Boundary layer thickness: $`\delta = 0.37x\,Re_x^{-1/5} = 62`$ mm.
 
-The Spalart–Allmaras model (1992) solves one transport equation for a working variable $\tilde\nu$ that equals $\nu_t$ away from walls:
+To place the cell centre at $y^+ = 1$ the first cell must be $h_1 = 0.029$ mm high, less than half the thickness of a hair. For a wall function with the centre at $y^+ = 50$ it is $1.44$ mm.
 
-```math
-\frac{D\tilde\nu}{Dt} = c_{b1}\tilde S\tilde\nu - c_{w1}f_w\left(\frac{\tilde\nu}{d}\right)^2 + \frac{1}{\sigma}\left[\nabla\cdot\left((\nu + \tilde\nu)\nabla\tilde\nu\right) + c_{b2}\,|\nabla\tilde\nu|^2\right],
-\qquad \nu_t = \tilde\nu f_{v1}
-```
-
-with production, destruction by the wall through the wall distance $d$, and diffusion. The constants are $c_{b1} = 0.1355$, $c_{b2} = 0.622$, $\sigma = 2/3$, $\kappa = 0.41$, $c_{w1} = c_{b1}/\kappa^2 + (1 + c_{b2})/\sigma$, $c_{w2} = 0.3$, $c_{w3} = 2$ and $c_{v1} = 7.1$; the functions $f_{v1}$, $f_w$ and $\tilde S$ are given in [Turbulence Modeling](../../fluid_mechanics/turbulence/modeling.md). The wall condition is $\tilde\nu = 0$ and the free-stream value is typically $\tilde\nu/\nu = 3$ to 5. SA was calibrated for aerodynamic boundary layers, wakes and mixing layers. It is robust, cheap and resolved to the wall ($y^+ \approx 1$), and it is a standard choice for external aerodynamics with attached or mildly separated flow; it needs the wall distance field and provides no $k$.
-
-### Standard $k$–$`\varepsilon`$
-
-The model of Launder and Spalding (1974) transports the turbulent kinetic energy $k$ and its dissipation rate $\varepsilon$, and sets $\nu_t = C_\mu k^2/\varepsilon$:
+From there the cells may grow, each by a factor $G$. The total height of $n$ layers is $h_1(G^n - 1)/(G - 1)$. Setting this equal to $\delta$ and solving for $n$ with $G = 1.2$:
 
 ```math
-\frac{Dk}{Dt} = \nabla\cdot\left[\left(\nu + \frac{\nu_t}{\sigma_k}\right)\nabla k\right] + \mathcal{P}_k - \varepsilon,
-\qquad
-\frac{D\varepsilon}{Dt} = \nabla\cdot\left[\left(\nu + \frac{\nu_t}{\sigma_\varepsilon}\right)\nabla\varepsilon\right] + C_{\varepsilon 1}\frac{\varepsilon}{k}\mathcal{P}_k - C_{\varepsilon 2}\frac{\varepsilon^2}{k}
+n = \frac{\ln\left(1 + 0.2\,\delta/h_1\right)}{\ln1.2} = \frac{\ln427}{\ln1.2} = 33.2
 ```
 
-with production $`\mathcal{P}_k = \nu_t S^2`$ and constants $`C_\mu = 0.09`$, $C_{\varepsilon 1} = 1.44$, $C_{\varepsilon 2} = 1.92$, $\sigma_k = 1.0$ and $\sigma_\varepsilon = 1.3$. The $\varepsilon$ equation is singular at walls, so the model is used with wall functions or with low-Reynolds-number damping functions. It works well in free shear flows and attached flows with mild pressure gradients; it overpredicts turbulence at stagnation points and predicts separation in adverse pressure gradients too late. The realizable and RNG variants modify $C_\mu$ and the $\varepsilon$ equation to reduce these errors and are common defaults in industrial codes.
+so 34 layers, against 13 for the wall function.
 
-### $k$–$`\omega`$
+![Height of the stack of cells against the number of layers for the two wall treatments](../../../scripts/algorithms/turbulence_model_setup/layer_stack.png)
 
-Wilcox's models replace $\varepsilon$ by the specific dissipation rate $\omega$, with $\varepsilon = \beta^* k\omega$. In the 2006 version (Wilcox 2006):
+The two lines are parallel, 21 layers apart. This is the entire additional cost of resolving the wall, and it grows only with the logarithm of the Reynolds number. If the budget allows, resolve. Wall functions assume a boundary layer in equilibrium, with a logarithmic range. Near separation and reattachment, in strong pressure gradients and for heat transfer the assumption is poor.
+
+After the run plot $y^+$ on all walls. The estimate was for a flat plate, and at corners and stagnation points the friction is very different. A wall function has a further trap. Refining the mesh in a grid study moves the first cell from the logarithmic range into the buffer layer, and the result becomes worse. Keep the first cell and refine the rest, or resolve the wall.
+
+One detail concerns separation, where $\tau_w$ and with it $u_\tau$ go to zero and the formulas divide by zero. Codes therefore form the velocity scale from the kinetic energy in the first cell, $u^\ast = C_\mu^{1/4}k_P^{1/2}$ with $C_\mu = 0.09$ (Launder and Spalding, 1974). In equilibrium this equals $u_\tau$, and at separation it stays finite. The practical side of building the layers is in [Boundary-Layer Meshing](../../../practice/mesh_generation/boundary_layers.md).
+
+## What Comes In
+
+A two-equation model wants two numbers at the inlet. The first is easy. The **turbulence intensity** $I$ is the ratio of the fluctuating velocity to the mean velocity, about 5% in a duct and below 1% in a calm air stream, and
+
+$$
+k = \tfrac32(IU)^2
+$$
+
+The second is a length or, equivalently, a ratio $\nu_t/\nu$. For a duct, a length of 7% of its diameter works well, with a ratio of several hundred ([worked example](../../fluid_mechanics/turbulence/modeling.md#worked-example-inlet-values-for-a-duct)). For a free stream, textbooks recommend a ratio between 1 and 10. For SA the usual choice is $\tilde\nu/\nu$ between 3 and 5, which means "fully turbulent".
+
+Then something happens that surprises many users. In a uniform stream nothing produces turbulence, so it dies on its way to the body. In the $k$–$`\omega`$ model without shear
+
+$$
+U \frac{d\omega}{dx} = -\beta\omega^2,
+\qquad U \frac{dk}{dx} = -\beta^\ast k\omega
+$$
+
+with $\beta = 0.0828$ and $\beta^\ast = 0.09$ (the outer constants of SST). The first equation is solved by $\omega = \omega_0/g$ with $g = 1 + \beta\omega_0x/U$, and the second then gives
 
 ```math
-\frac{Dk}{Dt} = \mathcal{P}_k - \beta^* k\omega + \nabla\cdot\left[\left(\nu + \sigma^*\frac{k}{\omega}\right)\nabla k\right],
-\qquad
-\frac{D\omega}{Dt} = \alpha\frac{\omega}{k}\mathcal{P}_k - \beta\omega^2 + \frac{\sigma_d}{\omega}\nabla k\cdot\nabla\omega + \nabla\cdot\left[\left(\nu + \sigma\frac{k}{\omega}\right)\nabla\omega\right]
+k = k_0\, g^{-\beta^\ast/\beta} = k_0\, g^{-1.09}
 ```
 
-with $\alpha = 13/25$, $\beta = \beta_0 f_\beta$, $\beta_0 = 0.0708$, $\beta^* = 0.09$, $\sigma = 1/2$, $\sigma^* = 3/5$, and $\sigma_d = 1/8$ where $\nabla k \cdot \nabla\omega > 0$ and zero otherwise. The eddy viscosity $\nu_t = k/\tilde\omega$ uses a limited $\tilde\omega = \max\left(\omega,\ C_{\mathrm{lim}}\sqrt{2S_{ij}S_{ij}/\beta^*}\right)$ with $C_{\mathrm{lim}} = 7/8$, and $f_\beta$ corrects the spreading rate of round jets. The $\omega$ equation can be integrated through the viscous sublayer without damping functions, since $\omega \to 6\nu/(\beta y^2)$ at a smooth wall, which gives better behaviour than $k$–$`\varepsilon`$ in adverse pressure gradients. The 1988 version was sensitive to the free-stream value of $\omega$; the cross-diffusion term $\sigma_d$ of the 2006 version reduces that sensitivity.
+Suppose the inlet lies 10 m in front of the van, with $`I = 1\%`$ and $\nu_t/\nu = 10$. Then $k_0 = 1.5\times0.3^2 = 0.135\ \text{m}^2/\text{s}^2$ and $\omega_0 = k_0/\nu_t = 0.135/(1.5\times10^{-4}) = 900\ \text{s}^{-1}$. At the van $g = 1 + 0.0828\times900\times10/30 = 25.8$ and $k = 0.135/34.3 = 0.0039$. The intensity there is $`\sqrt{2k/3}/U = 0.17\%`$ and not 1%.
 
-### Menter SST
+![Decay of the turbulence intensity between the inlet and the body for three eddy viscosity ratios](../../../scripts/algorithms/turbulence_model_setup/inlet_turbulence_decay.png)
 
-Menter's shear-stress transport model (1994) blends $k$–$`\omega`$ near walls with a $k$–$`\varepsilon`$ model rewritten in terms of $\omega$ away from them, using a blending function $F_1$ of the wall distance, and limits the eddy viscosity:
+The three curves start with the same intensity. A small ratio $\nu_t/\nu$ means small eddies, and small eddies die quickly. For the flow around the van this may not matter much. For heat transfer at a stagnation point or for a transition model, which reacts to exactly this intensity, it decides the result.
 
-```math
-\nu_t = \frac{a_1 k}{\max\left(a_1\omega,\ S F_2\right)},
-\qquad a_1 = 0.31
-```
+So specify the intensity at the *body* and compute back to the inlet, or bring the inlet closer, or use a code option that keeps the free-stream values constant. In any case repeat one run with doubled inlet values and see whether the answer moves.
 
-The limiter enforces Bradshaw's observation that the shear stress in a boundary layer is about $a_1 k$; without it, two-equation models overpredict the shear stress in adverse pressure gradients and delay separation. The coefficients are blended between the inner set ($\sigma_k = 0.85$, $\sigma_\omega = 0.5$, $\beta = 0.075$) and the outer set ($\sigma_k = 1.0$, $\sigma_\omega = 0.856$, $\beta = 0.0828$), with $\beta^* = 0.09$ and $\kappa = 0.41$; $F_1$, $F_2$ and the cross-diffusion term are given in [Turbulence Modeling](../../fluid_mechanics/turbulence/modeling.md). SST resolved to $y^+ \approx 1$ is one of the most widely used general-purpose RANS models, especially for separating boundary layers.
+## Keeping the Equations Alive
 
-### Beyond Eddy Viscosity
+The model equations are transport equations with large sources, and their unknowns must stay positive. A negative $k$ has no square root and a negative $\nu_t$ makes the flow equation run backward in time. Discretization errors can easily cause both.
 
-Reynolds-stress models solve transport equations for all six stresses plus a scale equation. They capture curvature, rotation and duct secondary flows that linear eddy-viscosity models miss, at the price of seven equations and less robust convergence. Data-driven corrections of eddy-viscosity models are discussed in [Machine-Learned Turbulence Closures](../../machine_learning/flow/ml_turbulence_closures.md).
+Consider the decay term, $dk/dt = -\beta^\ast\omega k$, with a time step of $\Delta t = 0.031$ s and $\omega = 900\ \text{s}^{-1}$, so $\beta^\ast\omega\Delta t = 2.5$. If the term is evaluated with the old value, $k^{new} = k(1 - 2.5) = -1.5k$. If it is evaluated with the new one, $k^{new} = k/(1 + 2.5) = 0.29k$. The second can never become negative. That is the rule for all destruction terms: write them as $`-(\dots)\,k^{new}`$ and put them on the diagonal of the matrix, where they also help the linear solver. Production terms are positive and stay on the right-hand side.
 
-## Solving the Model Equations
+Two more habits follow from the same concern. The convection of the turbulence variables is discretized with a scheme that creates no new minima, upwind or a limited one ([Convection Schemes](../fvm/convection_schemes.md)). And the changes are under-relaxed, with factors of 0.5 to 0.8 in steady runs. Near stagnation points most codes also limit the production of $k$, to ten times its dissipation in the case of SST, because eddy-viscosity models exaggerate it there.
 
-The model equations are convection–diffusion equations with large source terms, solved after the momentum and pressure equations in each outer iteration of a segregated solver. They need some care:
+When a run with a turbulence model diverges, look for the largest $\nu_t/\nu$ in the field. Values of $10^5$ in a corner of the domain usually point to a poor cell, a boundary through which fluid flows back in, or an absurd inlet value.
 
-1. Positivity. $k$, $\varepsilon$, $\omega$ and $\tilde\nu$ must stay positive. Destruction terms are linearized into the diagonal, for example $-\varepsilon$ in the $k$ equation as $`-(\varepsilon/k)^{\mathrm{old}}\,k`$, so that a source $S = S_u + S_P\phi$ always has $S_P \le 0$ and the matrix remains diagonally dominant. Production stays explicit in $S_u \ge 0$.
+## When the Eddies Are to Be Computed
 
-2. Bounded convection. Upwind or bounded TVD schemes are used for the turbulence variables even when the momentum equations use a higher-order scheme, since oscillations can drive them negative (see [Convection Schemes](../fvm/convection_schemes.md)).
+Changing from RANS to LES is not a change of a menu entry. Take the van floor again, 4 m long and say 1.8 m wide.
 
-3. Under-relaxation. Factors of 0.5 to 0.8 for $k$, $\varepsilon$, $\omega$ and $\nu_t$ are typical in steady runs; limiters on $\nu_t/\nu$ or on production (the 2003 form of SST limits $\mathcal{P}_k$ to $10\beta^* k\omega$) prevent run-away values at stagnation points.
+**Mesh.** Near the wall the energetic eddies are streaks, whose size is fixed in viscous lengths. To resolve them one needs roughly $\Delta x^+ = 60$ in the flow direction and $\Delta z^+ = 20$ across, with $y^+ = 1$ at the wall. With $\nu/u_\tau = 0.0144$ mm these are cells of $0.87\times0.29$ mm. One layer of them on the floor contains $4600\times6200 = 29$ million cells. A RANS mesh gets by with cells of $20\times20$ mm, or 18,000 per layer.
 
-4. Inlet values. Without measurements, $k$ and the dissipation variable are set from a turbulence intensity $I$ and a length scale $\ell$:
+**Time step.** Fluid should not cross more than about one cell per step, so $\Delta t = 0.87\ \text{mm}/30\ \text{m/s} = 29\ \mu\text{s}$.
 
-   ```math
-   k = \frac{3}{2}(IU)^2,
-   \qquad
-   \varepsilon = C_\mu^{3/4}\frac{k^{3/2}}{\ell},
-   \qquad
-   \omega = \frac{k^{1/2}}{C_\mu^{1/4}\ell}
-   ```
+**Duration.** The mean has to be computed from the fluctuating solution. The van passes its own length in $0.13$ s. Ten such times, a modest sample, take $1.3$ s or 46,000 steps.
 
-   The resulting $\nu_t/\nu$ (hundreds in internal flows, 1 to 10 in external aerodynamics) should be checked, and the sensitivity of the result to these guesses tested. The modeled free-stream turbulence decays between the inlet and the body, so the inlet values must be chosen to give the intended level where it matters.
+This is why the boundary layer is so often left to a model. With a wall model the cells scale with the thickness $\delta$ instead of $\nu/u_\tau$. With DES the attached layer is left to RANS entirely, and eddies are computed only in the wake. The trap of DES is a mesh that is too fine along the wall, which switches the model to LES inside the boundary layer without there being any eddies. The delayed version (DDES, Spalart et al., 2006) avoids it in most cases.
 
-## Near-Wall Treatment
+LES also changes what is a good numerical scheme. The upwind scheme that keeps RANS stable drains more energy from the eddies than the subgrid model does. Central schemes or schemes with very little dissipation are the rule. And the inflow needs eddies, not just a value of $k$: they have to be synthesized or taken from a separate calculation.
 
-In wall units, $y^+ = y u_\tau/\nu$ with friction velocity $u_\tau = \sqrt{\tau_w/\rho}$, a turbulent boundary layer has a viscous sublayer ($y^+ < 5$, $u^+ = y^+$), a buffer layer ($5 < y^+ < 30$) and a log layer ($y^+ > 30$, $y/\delta < 0.3$) where
+## Before You Believe the Result
 
-```math
-u^+ = \frac{1}{\kappa}\ln y^+ + B,
-\qquad \kappa = 0.41, \quad B \approx 5.0\ \text{to}\ 5.2
-```
-
-(see [RANS Equations](../../fluid_mechanics/turbulence/rans_equations.md)). Since $u_\tau$ is not known before the run, the first cell height is estimated from a skin-friction correlation and checked afterwards. There are two strategies:
-
-|  | Wall-resolved (low-Re) | Wall functions |
-| --- | --- | --- |
-| First cell centre | $y^+ \approx 1$ | $30 < y^+ < 200$–300, inside the log layer |
-| Cells across the boundary layer | 15 to 30, growth ratio about 1.2 or less | a few |
-| Models | SA, $k$–$`\omega`$, SST, low-Re $k$–$`\varepsilon`$ | standard, realizable $k$–$`\varepsilon`$; SST with wall functions |
-| Wall shear stress | from the velocity gradient at the wall | from the log law at the first cell |
-| Valid for | attached, separating and reattaching flows, heat transfer | equilibrium boundary layers |
-
-A wall function (Launder and Spalding 1974) takes the velocity scale from the turbulent kinetic energy of the first cell, $u^* = C_\mu^{1/4}k_P^{1/2}$, which stays nonzero at separation where $u_\tau \to 0$, computes the wall shear stress from the log law at $`y_P^* = y_P u^*/\nu`$, and sets $\varepsilon_P = C_\mu^{3/4}k_P^{3/2}/(\kappa y_P)$ in the first cell instead of solving for it there. It saves most of the near-wall cells but assumes local equilibrium and a log layer, which fail near separation, reattachment, strong pressure gradients and low Reynolds numbers. A first cell in the buffer layer ($5 < y^+ < 30$) is wrong for both strategies; many codes now blend the two ("all-$`y^+`$" treatments), which reduces but does not remove this sensitivity. Meshing guidance for prism layers is in [Boundary-Layer Meshing](../../../practice/mesh_generation/boundary_layers.md).
-
-## Large-Eddy Simulation
-
-LES computes the large, energy-containing eddies, which depend on the geometry, and models the smaller, more universal ones. The equations are filtered with a kernel of width $\Delta$, usually the grid itself, $`\Delta = (\Delta x\,\Delta y\,\Delta z)^{1/3}`$, and the subgrid-scale stress $`\tau_{ij} = \overline{u_iu_j} - \overline{u}_i\,\overline{u}_j`$ replaces the Reynolds stress (here the overbar denotes filtering). The Smagorinsky model (1963) gives it an eddy viscosity built from the resolved strain rate:
-
-```math
-\tau_{ij} - \frac{1}{3}\tau_{kk}\delta_{ij} = -2\nu_{\mathrm{sgs}}\overline{S}_{ij},
-\qquad
-\nu_{\mathrm{sgs}} = (C_s\Delta)^2\,|\overline{S}|,
-\qquad
-|\overline{S}| = \sqrt{2\,\overline{S}_{ij}\overline{S}_{ij}}
-```
-
-Lilly's analysis for an inertial-range spectrum gives $C_s \approx 0.17$; shear flows such as channels need about 0.1. The model is too dissipative near walls and in laminar regions, where $|\overline{S}|$ is large without small-scale turbulence. The dynamic procedure of Germano et al. (1991) computes the coefficient from the resolved field. Filtering the resolved velocity again with a test filter $\widehat{\ \cdot\ }$ of width $\widehat\Delta = 2\Delta$ gives the Germano identity
-
-```math
-L_{ij} = \widehat{\overline{u}_i\,\overline{u}_j} - \widehat{\overline{u}}_i\,\widehat{\overline{u}}_j = T_{ij} - \widehat{\tau}_{ij}
-```
-
-in which $L_{ij}$ is computable. Inserting the Smagorinsky form for both $T_{ij}$ (at width $\widehat\Delta$) and $\tau_{ij}$ and minimizing the error in the least-squares sense (Lilly 1992) gives
-
-```math
-C_s^2 = \frac{\langle L_{ij}M_{ij}\rangle}{\langle M_{ij}M_{ij}\rangle},
-\qquad
-M_{ij} = 2\Delta^2\left(\widehat{|\overline{S}|\,\overline{S}_{ij}} - \frac{\widehat\Delta^2}{\Delta^2}\,|\widehat{\overline{S}}|\,\widehat{\overline{S}}_{ij}\right)
-```
-
-where $\langle\cdot\rangle$ averages over homogeneous directions or nearby cells and negative values are clipped. The coefficient then falls to zero at walls and in laminar regions by itself. The WALE model reaches the same near-wall behaviour algebraically.
-
-The numerics matter as much as the model. Upwind-biased schemes add numerical dissipation that can exceed the subgrid dissipation, so LES uses low-dissipation central or kinetic-energy-preserving schemes, often with a little upwinding for robustness; implicit LES relies on the numerical dissipation alone. The time step is set by the resolved eddies, with a convective Courant number around 1 or less. A well-resolved LES should resolve about 80 % of the turbulent kinetic energy. Near walls the energetic streaks scale with viscous units, so wall-resolved LES needs spacings of the order of $\Delta x^+ \approx 50$–100, $\Delta z^+ \approx 15$–40 and a first cell at $y^+ \lesssim 1$, and its cost grows almost as fast as DNS with Reynolds number. Wall-modeled LES resolves only the outer layer and supplies the wall shear stress from a wall model, which makes LES affordable at high Reynolds number. Results are statistics: the initial transient (several flow-through times) is discarded, averages are collected over many more, and turbulent inflow has to be generated with synthetic fluctuations or a precursor simulation.
-
-## Hybrid RANS–LES
-
-Detached-eddy simulation (DES, Spalart and co-workers, 1997) runs one model as RANS in attached boundary layers and as a subgrid model in separated regions. In SA-based DES the wall distance in the destruction term is replaced by
-
-```math
-\tilde d = \min\left(d,\ C_{\mathrm{DES}}\Delta\right),
-\qquad \Delta = \max(\Delta x, \Delta y, \Delta z),
-\qquad C_{\mathrm{DES}} = 0.65
-```
-
-so the switch is set by the grid, not the flow. If the wall-parallel spacing is refined below the boundary-layer thickness, LES mode starts inside an attached boundary layer whose grid cannot support resolved eddies, the modeled stress is depleted, and the solution can separate for numerical reasons. Delayed DES (DDES, Spalart et al. 2006) adds a shielding function that keeps attached boundary layers in RANS mode, and improved DDES adds wall-modeled LES behaviour. Hybrid methods suit massively separated flows (bluff bodies, landing gear, the wake of a car) where the separation is fixed by the geometry, and need care in the "grey area" where the solution switches from modeled to resolved turbulence.
-
-## Direct Numerical Simulation
-
-DNS solves the Navier–Stokes equations with no model. The grid must resolve the dissipative scales, typically $k_{\max}\eta \ge 1.5$ for spectral methods, or spacings of a few $\eta$; in wall units a channel DNS uses about $\Delta x^+ \approx 10$, $\Delta z^+ \approx 5$ and $\Delta y^+ < 1$ at the wall, with high-order or spectral discretizations. The time step is limited by the smallest resolved scales. Moser, Kim and Mansour (1999) computed channel flow up to $Re_\tau = 590$ this way, and such databases are the reference data for calibrating and testing RANS and LES models. DNS is a research tool for moderate Reynolds numbers and simple geometries.
-
-## Cost and Choice
-
-Choi and Moin (2012) estimated how the number of grid points for a flat-plate boundary layer of length $L_x$ scales with $Re_{L_x}$: $Re_{L_x}^{37/14}$ for DNS, $Re_{L_x}^{13/7}$ for wall-resolved LES, and $Re_{L_x}$ for wall-modeled LES. RANS grids depend only weakly on $Re$ apart from the first-cell height.
-
-| Approach | Resolved | Grid points (flat plate) | Time stepping | Typical outputs | Use when |
-| --- | --- | --- | --- | --- | --- |
-| RANS | mean flow only | weak $Re$ dependence | steady; $10^3$ to $10^4$ outer iterations | mean forces, pressure drop, mean heat transfer | design studies, attached flows, many configurations |
-| URANS | mean flow and large-scale periodic unsteadiness | as RANS | time step resolving the period of the unsteadiness | shedding frequency, mean and periodic loads | unsteadiness well separated from turbulence |
-| DDES and other hybrids | eddies in separated regions; RANS boundary layers | between RANS and wall-modeled LES | $C \lesssim 1$ in the LES region, long averaging | unsteady loads, wake spectra, separated mean flow | massive separation at high $Re$ |
-| Wall-modeled LES | outer-layer eddies | $\propto Re_{L_x}$ | $C \lesssim 1$, many flow-through times | as LES, at high $Re$ | high-$`Re`$ flows where RANS fails |
-| Wall-resolved LES | all energetic eddies | $\propto Re_{L_x}^{13/7}$ | $C \lesssim 1$, many flow-through times | turbulence statistics, acoustic sources | moderate $Re$, transition, aeroacoustics |
-| DNS | all scales | $\propto Re_{L_x}^{37/14}$; $Re^{9/4}$ in homogeneous turbulence | number of steps $\propto Re^{3/4}$ | complete statistics and budgets | physics, model calibration, low $Re$ |
-
-The choice follows from the quantity needed and the budget. Steady RANS with SA or SST, resolved to the wall, is the default for design studies; uncertain or separated cases should be run with more than one model, since the spread between reasonable models is a crude measure of the modeling error. Unsteady loads, noise and massively separated wakes need DDES or LES. A flow-by-flow table of reasonable starting models is in [Turbulence Modeling](../../fluid_mechanics/turbulence/modeling.md#choosing-a-model). In every case grid convergence comes first: comparing models on a grid that is not converged mixes discretization and modeling errors.
-
-## Key Takeaways
-
-- Averaging leaves the unclosed Reynolds stresses; eddy-viscosity models close them with $\nu_t$, so the solver sees a laminar-like momentum equation with $\nu + \nu_t$.
-- SA (one equation) and SST (two equations), integrated to the wall, are the standard RANS choices for aerodynamics; $k$–$`\varepsilon`$ with wall functions remains common for internal and industrial flows.
-- The first-cell $y^+$ must match the wall treatment: about 1 for wall-resolved models, 30 to 300 for wall functions, never in the buffer layer.
-- Turbulence equations need implicit destruction terms, bounded convection schemes and sensible inlet values to stay positive and converge.
-- LES needs low-dissipation numerics, fine near-wall grids unless the wall is modeled, and long averaging; the dynamic procedure removes the need to tune $C_s$.
-- Cost rises from RANS to DES, LES and DNS by orders of magnitude, and DNS scales roughly as $Re^3$.
+1. Is $y^+$ on all walls in the range that the wall treatment expects?
+2. Does the boundary layer contain at least ten to fifteen cells, and more if the wall is resolved?
+3. Is $\nu_t/\nu$ plausible everywhere: hundreds to thousands in ducts and wakes, small in the free stream?
+4. Is the result independent of the mesh? Comparing models on a mesh that is too coarse compares errors ([Verification and Validation](./verification_and_validation.md)).
+5. Does the answer survive doubled inlet values and a second model? The spread between two reasonable models is a crude estimate of what the modeling costs in accuracy.
 
 ## Related Scripts
 
 - [Turbulent Flow: Reynolds Decomposition](../../../scripts/plots/turbulent_flow/): splits a synthetic velocity signal into its time mean and fluctuation, following the Reynolds decomposition used in turbulence modelling.
 - [Learned Mixing-Length Closure](../../../scripts/algorithms/learned_mixing_length_closure/): learns a near-wall correction to Prandtl's mixing length from reference velocity data, then inserts the learned closure into a 1D RANS solver to check whether a good fit to the closure data also gives a good velocity profile.
-- [Laminar vs Turbulent Pipe Flow](../../../scripts/plots/laminar_vs_turbulent_pipe/): plots laminar and turbulent radial velocity profiles of pipe flow in side-by-side panels to show how much flatter the turbulent profile is.
+- [Laminar vs Turbulent Pipe Flow](../../../scripts/plots/laminar_vs_turbulent_pipe/): plots laminar and turbulent velocity profiles of pipe flow at the same flow rate to show how much flatter the turbulent profile is, and the share of the flow that each carries inside a given radius.
 - [Laminar vs. Turbulent Boundary Layer Profiles](../../../scripts/plots/laminar_vs_turbulent_boundary_layer/): plots normalised laminar and turbulent boundary-layer velocity profiles on the same axes to show how much fuller the turbulent profile is.
 - [Time-Averaged Velocity Field](../../../scripts/plots/time_averaged_velocity_field/): generates a synthetic noisy longitudinal velocity field on a $200 \times 60$ grid and compares it with its mean field, the first step of a Reynolds decomposition.
 - [Mean Pressure Coefficient Along Vehicle Centreline](../../../scripts/plots/mean_pressure_coefficient/): plots a mock validation figure of mean pressure coefficient $C_P$ against streamwise position, comparing "experimental" data with a "CFD SRS" (scale-resolving simulation) curve that under-predicts a separation plateau.
 - [Mean Velocity Magnitude: Experiment vs CFD Comparison](../../../scripts/plots/mean_velocity_magnitude/): plots a mock experimental profile and a mock CFD scale-resolving simulation (SRS) profile of the normalised mean velocity magnitude $|U|/U_0$ along an under-body centreline.
+- [Turbulence Model Setup](../../../scripts/algorithms/turbulence_model_setup/): computes the numbers needed before a turbulence model is switched on: first-cell height, number of prism layers, inlet values and their decay.
 
 ## Exercises
 
-**Exercise 1.** A hot-wire probe records $u = 10.2, 9.6, 10.5, 9.9, 9.8, 10.0$ m/s. Compute $\overline{u}$, the fluctuations $u'$, $\overline{u'^2}$, the rms fluctuation and the turbulence intensity $u_{\mathrm{rms}}/\overline{u}$. If the other two components have the same rms value, what inlet $k$ would you specify?
+**Exercise 1.** Water ($\nu = 10^{-6}\ \text{m}^2/\text{s}$) flows at 5 m/s along a hull 10 m long. Estimate $C_f$, $u_\tau$ and the first-cell height for $y^+ = 1$ at the cell centre at the stern. The formula for $C_f$ is meant for $Re < 10^7$; comment.
 
 <details>
 <summary>Answer</summary>
 
-$\overline{u} = 10.0$ m/s and $u' = (0.2, -0.4, 0.5, -0.1, -0.2, 0)$ m/s, which average to zero.
+$Re = 5\times10^7$, $C_f = 0.0576/34.7 = 0.00166$, $u_\tau = 5\sqrt{0.00083} = 0.144$ m/s, $\nu/u_\tau = 0.0069$ mm, and so $h_1 = 0.014$ mm.
 
-$\overline{u'^2} = (0.04 + 0.16 + 0.25 + 0.01 + 0.04 + 0)/6 = 0.0833\ \mathrm{m^2/s^2}$, so $u_{\mathrm{rms}} = 0.289$ m/s and the intensity is 2.9 %.
-
-With three equal components, $k = \tfrac{3}{2}\overline{u'^2} = 0.125\ \mathrm{m^2/s^2}$, the same as $\tfrac32(IU)^2$ with $I = 0.0289$ and $U = 10$ m/s. Six samples are far too few for a reliable estimate; a real record needs many integral time scales.
+The simple formula gives values that are too low at this Reynolds number, by 10% to 20%. For choosing a mesh this is no concern, since $u_\tau$ is affected by half of that. Check $y^+$ after the run.
 
 </details>
 
-**Exercise 2.** Integrate the averaged channel momentum equation from the centreline $y = 0$ to $y$ (with $y$ measured from the centreline and the wall at $y = H$) and show that the total shear stress varies linearly. Evaluate it at the wall to show that $`\tau_w = -H\,dP/dx`$.
+**Exercise 2.** The inlet is 10 m upstream of the van and $U = 30$ m/s. At the van you want an intensity of 0.5% with $\nu_t/\nu = 10$. Is this possible?
 
 <details>
 <summary>Answer</summary>
 
-Integrating $\frac{d}{dy}\left(\nu\frac{dU}{dy} - \overline{u'v'}\right) = \frac{1}{\rho}\frac{dP}{dx}$ from 0 to $y$, with $dU/dy = 0$ and $\overline{u'v'} = 0$ on the centreline by symmetry:
+At the van $k = 1.5\times0.15^2 = 0.03375\ \text{m}^2/\text{s}^2$ and $\omega = k/(1.5\times10^{-4}) = 225\ \text{s}^{-1}$.
 
-```math
-\nu\frac{dU}{dy} - \overline{u'v'} = \frac{y}{\rho}\frac{dP}{dx}
-```
+Going back, $\omega_0 = \omega/(1 - \beta\omega x/U)$. But $\beta\omega x/U = 0.0828\times225/3 = 6.2 > 1$, so there is no solution. Even infinitely strong turbulence of this kind would have decayed further by then.
 
-At the wall the fluctuations vanish, so $`\mu\,dU/dy|_H = H\,dP/dx`$. With $dP/dx < 0$ the velocity gradient there is negative (velocity falls towards the wall), and the magnitude of the wall shear stress is $`\tau_w = -H\,dP/dx`$.
+The largest possible $\omega$ at the van is $U/(\beta x) = 36\ \text{s}^{-1}$, so $\nu_t/\nu$ must be above 62. Otherwise bring the inlet to less than 1.6 m, or keep the free-stream values constant artificially.
 
 </details>
 
-**Exercise 3.** Water ($\rho = 1000\ \mathrm{kg/m^3}$, $\nu = 10^{-6}\ \mathrm{m^2/s}$) flows in a channel of half-height $H = 0.05$ m under $dP/dx = -2$ Pa/m. Compute $\tau_w$, $u_\tau$ and $Re_\tau = u_\tau H/\nu$, and the first-cell-centre heights for $y^+ = 1$ (wall-resolved SST) and $y^+ = 30$ (wall functions). How many cells of growth ratio 1.2 does the wall-resolved mesh need to reach the height of the wall-function cell?
+**Exercise 3.** A colleague refines a wall-function mesh by a factor of 2 in all directions, three times. The first cell centre starts at $y^+ = 60$. What will the grid study show?
 
 <details>
 <summary>Answer</summary>
 
-$\tau_w = 0.05 \times 2 = 0.1$ Pa, $u_\tau = \sqrt{0.1/1000} = 0.01$ m/s and $Re_\tau = 0.01 \times 0.05/10^{-6} = 500$.
+The cell centre goes to 30, 15 and 7.5. The first refinement is still acceptable. Then the wall function is used in the buffer layer, where it reports a wall stress that is too low by roughly a fifth and then by almost half.
 
-$y^+ = 1$ means $y = \nu/u_\tau = 10^{-4}$ m (0.1 mm), and $y^+ = 30$ means $y = 3$ mm.
-
-Taking the first cell height as $2 \times 10^{-4}$ m (centre at $10^{-4}$ m) and the wall-function cell height as $6 \times 10^{-3}$ m, a geometric stack of $n$ cells covers $2\times10^{-4}(1.2^n - 1)/0.2$, which reaches $6\times10^{-3}$ m for $1.2^n = 7$, i.e. $n = 10.7$, so 11 cells replace each wall-function cell.
+The friction will seem to converge at first and then drift away. The grid is not the cause. The model is being changed under way.
 
 </details>
 
-**Exercise 4.** A $k$–$`\varepsilon`$ solution gives $k = 0.375\ \mathrm{m^2/s^2}$ and $\varepsilon = 0.5\ \mathrm{m^2/s^3}$ in air ($\nu = 1.5 \times 10^{-5}\ \mathrm{m^2/s}$). Compute $\nu_t = C_\mu k^2/\varepsilon$ and $\nu_t/\nu$, then the Kolmogorov scale $\eta = (\nu^3/\varepsilon)^{1/4}$. Estimate the number of grid points a DNS of a 1 m cube at this dissipation rate would need with a spacing of $\eta$.
+**Exercise 4.** Repeat the estimate of 34 layers with a growth factor of 1.1 and of 1.4. What speaks against 1.4?
 
 <details>
 <summary>Answer</summary>
 
-$\nu_t = 0.09 \times 0.375^2/0.5 = 0.0253\ \mathrm{m^2/s}$, about 1690 times $\nu$: turbulent mixing dominates momentum transport.
+$\delta/h_1 = 61.6/0.0289 = 2130$. For $G = 1.1$: $\ln(1 + 213)/\ln1.1 = 56.3$, so 57 layers. For $G = 1.4$: $\ln(1 + 853)/\ln1.4 = 20.1$, so 21 layers.
 
-$\eta = \left((1.5\times10^{-5})^3/0.5\right)^{1/4} = 2.9 \times 10^{-4}$ m.
-
-A 1 m cube with spacing $\eta$ needs $(1/2.9\times10^{-4})^3 \approx 4 \times 10^{10}$ points, before counting the time steps, which is why engineering calculations model the turbulence.
+With 1.4 the outermost cell is 24 mm high, 40% of the boundary layer. The outer part of the profile would be described by two or three cells, and the truncation error grows with the jump in cell size.
 
 </details>
 
-**Exercise 5.** An SA-based DES of a wing uses wall-parallel spacings $\Delta x = \Delta z = 5$ mm over a boundary layer of thickness $\delta = 20$ mm. Where does the model switch to LES mode, and what is the risk? What wall-parallel spacing keeps the whole boundary layer in RANS mode?
+**Exercise 5.** In a $k$–$`\omega`$ run a cell has $k = 0.2$, $\omega = 50\ \text{s}^{-1}$ and production $P = 3\ \text{m}^2/\text{s}^3$. Advance $dk/dt = P - \beta^\ast\omega k$ by $\Delta t = 0.5$ s with explicit and with implicit destruction. What is the steady value?
 
 <details>
 <summary>Answer</summary>
 
-The largest spacing is $\Delta = 5$ mm (the wall-normal spacing is much smaller), so $C_{\mathrm{DES}}\Delta = 0.65 \times 5 = 3.25$ mm. LES mode starts at $d = 3.25$ mm, inside the boundary layer, which spans 0 to 20 mm.
+$\beta^\ast\omega = 4.5\ \text{s}^{-1}$. Explicit: $`0.2 + 0.5\,(3 - 0.9) = 1.25`$. Implicit: $(0.2 + 1.5)/(1 + 2.25) = 0.523$.
 
-On a 5 mm grid the boundary layer cannot sustain resolved eddies, so in the outer 84 % of it the modeled stress is reduced without resolved stress to replace it. The skin friction drops and the boundary layer can separate too early (grid-induced separation).
-
-Plain DES needs $C_{\mathrm{DES}}\Delta > \delta$, i.e. $\Delta > 20/0.65 = 31$ mm. DDES removes this constraint by shielding the boundary layer.
+The steady value is $3/4.5 = 0.667$. The explicit step overshoots it by almost a factor of two, and the next one gives $`1.25 + 0.5\,(3 - 5.625) = -0.06`$, a negative energy. The implicit value approaches the steady one from below and stays positive.
 
 </details>
 

@@ -16,11 +16,13 @@ from pathlib import Path
 
 import matplotlib.pyplot as plt
 import numpy as np
+from matplotlib.colors import LogNorm
 from scipy.linalg import solve_banded
 
 # Allow execution with `python main.py` from any working directory.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from _common import create_parser, finish_figures  # noqa: E402
+from _plotting import BLUES, C, use_note_style  # noqa: E402
 
 LENGTH = 2.0  # nozzle length L [m]
 AREA_IN = 0.5  # inlet area [m^2]
@@ -32,7 +34,7 @@ INITIAL_MASS_FLOW = 1.0  # initial guess for m [kg/s], as in the textbook
 TOLERANCE = 1e-6  # stop when the continuity residual drops below this [kg/s]
 MAX_ITERATIONS = 2000
 DIVERGED = 1e3  # a continuity residual above this [kg/s] counts as divergence
-N_NODES_DEMO = (5, 9, 17, 33)  # pressure nodes shown in the profile panel
+N_NODES_DEMO = (5, 9, 33)  # pressure nodes shown in the pressure panel
 N_NODES_STUDY = (5, 9, 17, 33, 65, 129, 257)  # grid study of the mass flow
 # (algorithm, alpha_u, alpha_p) runs compared in the residual panel
 RELAXATION_RUNS = (
@@ -184,108 +186,93 @@ def iteration_map(n_nodes=N_NODES_RELAXATION):
     return counts
 
 
-def plot_results(demo, study, runs, counts):
-    fig, axes = plt.subplots(2, 3, figsize=(16, 9), constrained_layout=True)
-    colors = plt.cm.viridis(np.linspace(0.0, 0.85, len(demo)))
+def plot_solution(demo, study):
+    """Pressure along the nozzle and the convergence of the mass flow."""
+    fig, axes = plt.subplots(1, 2, figsize=(13, 5), constrained_layout=True)
     x = np.linspace(0.0, LENGTH, 400)
     m_exact = exact_mass_flow()
 
-    ax = axes[0, 0]
-    ax.plot(x, m_exact / (DENSITY * area(x)), "k-", lw=2, label="Bernoulli")
+    ax = axes[0]
+    ax.plot(x, exact_pressure(x), color=C.blue, lw=3, label="Bernoulli")
+    colors = (C.orange, C.aqua, C.violet)
     for color, result in zip(colors, demo, strict=True):
-        ax.plot(result.x_u, result.u, "o-", color=color, ms=4,
-                label=f"{len(result.x_p)} p nodes")  # fmt: skip
-    ax.set(title="Velocity at the velocity nodes", xlabel="x [m]", ylabel="u [m/s]")
-    ax.legend(fontsize=10)
-    ax.grid(alpha=0.3)
+        ax.plot(result.x_p, result.p, "o-", color=color, lw=1.4, ms=5,
+                label=f"{len(result.x_p)} nodes")  # fmt: skip
+    ax.set(
+        title="Refining the grid brings the pressure to Bernoulli's",
+        xlabel="distance along the nozzle $x$ [m]", ylabel="pressure $p$ [Pa]",
+    )  # fmt: skip
+    ax.legend()
 
-    ax = axes[0, 1]
-    ax.plot(x, exact_pressure(x), "k-", lw=2, label="Bernoulli")
-    for color, result in zip(colors, demo, strict=True):
-        ax.plot(result.x_p, result.p, "s-", color=color, ms=4,
-                label=f"{len(result.x_p)} p nodes")  # fmt: skip
-    ax.set(title="Pressure at the pressure nodes", xlabel="x [m]", ylabel="p [Pa]")
-    ax.legend(fontsize=10)
-    ax.grid(alpha=0.3)
-
-    ax = axes[0, 2]
-    n = np.array([len(r.x_p) for r in study])
+    ax = axes[1]
+    h = np.array([LENGTH / (len(r.x_p) - 1) for r in study])
     error = np.array([abs(r.mass_flow.mean() - m_exact) / m_exact for r in study])
-    h = LENGTH / (n - 1)
-    slope = np.polyfit(np.log(h), np.log(error), 1)[0]
-    ax.loglog(
-        h, error, "o-", color="tab:blue", label=f"converged SIMPLE (slope {slope:.2f})"
-    )
-    ax.loglog(h, error[0] * h / h[0], "k--", lw=1, label=r"$\propto \Delta x$")
+    ax.loglog(h, 100 * error, "o-", color=C.orange, label="converged SIMPLE")
+    ax.loglog(h, 100 * error[-1] * h / h[-1], "--", color=C.gray, label="first order")
     ax.set(
-        title="Mass-flow error against grid spacing",
-        xlabel=r"$\Delta x$ [m]",
-        ylabel=r"$|\dot m - \dot m_{\mathrm{exact}}|\,/\,\dot m_{\mathrm{exact}}$ [-]",
+        title="The error in the mass flow is halved with the spacing",
+        xlabel=r"node spacing $\Delta x$ [m]", ylabel="error in mass flow [%]",
     )  # fmt: skip
-    ax.legend(fontsize=10)
-    ax.grid(alpha=0.3, which="both")
+    ax.legend()
+    return fig
 
-    ax = axes[1, 0]
-    for (variant, alpha_u, alpha_p), result in zip(RELAXATION_RUNS, runs, strict=True):
-        status = f"{result.iterations} it." if result.converged else "diverges"
+
+def plot_relaxation(runs, counts):
+    """Residual histories and the map of iteration counts."""
+    fig, axes = plt.subplots(1, 2, figsize=(13, 5.2), constrained_layout=True)
+    ax = axes[0]
+    colors = (C.red, C.violet, C.blue, C.aqua, C.orange)
+    for color, (variant, alpha_u, alpha_p), result in zip(
+        colors, RELAXATION_RUNS, runs, strict=True
+    ):
+        if (alpha_u, alpha_p) == (0.5, 0.5):
+            continue  # printed, not drawn
+        end = f"{result.iterations} iterations" if result.converged else "diverges"
         ax.semilogy(
-            np.arange(1, result.iterations + 1), result.residuals,
-            label=rf"{variant} $\alpha_u$ = {alpha_u}, $\alpha_p$ = {alpha_p} ({status})",
+            np.arange(1, result.iterations + 1), result.residuals, color=color,
+            ls="--" if variant == "SIMPLEC" else "-",
+            label=f"{variant} {alpha_u} / {alpha_p}: {end}",
         )  # fmt: skip
-    ax.axhline(TOLERANCE, color="0.4", ls=":", lw=1)
+    ax.axhline(TOLERANCE, color=C.gray, ls=":", lw=1)
     ax.set(
-        title=f"Continuity residual, {N_NODES_RELAXATION} p nodes",
-        xlabel="outer iteration [-]", ylabel=r"$\sum |b|$ [kg/s]", ylim=(1e-7, 1e3),
+        title=r"Mass imbalance for four choices of $\alpha_u / \alpha_p$",
+        xlabel="iteration", ylabel=r"$\sum |b|$ [kg/s]", ylim=(1e-7, 1e5),
     )  # fmt: skip
-    ax.legend(fontsize=9, loc="upper right")
-    ax.grid(alpha=0.3, which="both")
+    ax.legend(loc="upper right", fontsize=11)
 
-    ax = axes[1, 1]
+    ax = axes[1]
     du = ALPHA_U_SCAN[1] - ALPHA_U_SCAN[0]
     dp = ALPHA_P_SCAN[1] - ALPHA_P_SCAN[0]
     extent = (
         ALPHA_P_SCAN[0] - dp / 2, ALPHA_P_SCAN[-1] + dp / 2,
         ALPHA_U_SCAN[0] - du / 2, ALPHA_U_SCAN[-1] + du / 2,
     )  # fmt: skip
-    cmap = plt.cm.viridis.with_extremes(bad="0.85")
+    # Clipped at 300 so that the few very slow runs do not use up the colours.
     image = ax.imshow(
-        counts, origin="lower", extent=extent, aspect="auto", cmap=cmap,
-        norm=plt.matplotlib.colors.LogNorm(vmin=np.nanmin(counts), vmax=np.nanmax(counts)),
+        counts, origin="lower", extent=extent, aspect="auto",
+        cmap=BLUES.with_extremes(bad="#f6b9b9"), norm=LogNorm(vmin=45, vmax=300),
     )  # fmt: skip
-    fig.colorbar(image, ax=ax, label="iterations [-]")
-    line = np.linspace(0.0, 1.0, 50)
-    ax.plot(line, 1.0 - line, "w--", lw=1.5, label=r"$\alpha_u + \alpha_p = 1$")
+    ax.grid(False)
+    bar = fig.colorbar(image, ax=ax, label="iterations", extend="max")
+    bar.set_ticks([50, 100, 200, 300], labels=["50", "100", "200", "300"])
+    bar.minorticks_off()
+    line = np.array([0.0, 1.0])
+    ax.plot(line, 1.0 - line, "--", color=C.orange, label=r"$\alpha_u + \alpha_p = 1$")
+    ax.legend(loc="lower right", frameon=True, framealpha=1.0)
+    ax.text(0.86, 0.86, "fails", color=C.red, fontsize=13, ha="center")
     ax.set(
         xlim=extent[:2], ylim=extent[2:],
-        title=f"SIMPLE iterations, {N_NODES_RELAXATION} p nodes (grey: no convergence)",
-        xlabel=r"pressure under-relaxation $\alpha_p$ [-]",
-        ylabel=r"momentum under-relaxation $\alpha_u$ [-]",
+        title="Fast settings lie next to the cliff",
+        xlabel=r"pressure relaxation $\alpha_p$",
+        ylabel=r"momentum relaxation $\alpha_u$",
     )  # fmt: skip
-    ax.legend(loc="lower left", fontsize=10)
-
-    ax = axes[1, 2]
-    simple = [solve_nozzle(N_NODES_RELAXATION, a, 1.0 - a) for a in ALPHA_U_SCAN]
-    simplec = [
-        solve_nozzle(N_NODES_RELAXATION, a, 1.0, "SIMPLEC") for a in ALPHA_U_SCAN
-    ]
-    for results, label, marker in (
-        (simple, r"SIMPLE, $\alpha_p = 1 - \alpha_u$", "o-"),
-        (simplec, r"SIMPLEC, $\alpha_p = 1$", "s-"),
-    ):
-        its = [r.iterations if r.converged else np.nan for r in results]
-        ax.plot(ALPHA_U_SCAN, its, marker, label=label)
-    ax.set(
-        title="Iterations against momentum under-relaxation",
-        xlabel=r"$\alpha_u$ [-]", ylabel="iterations to converge [-]", yscale="log",
-    )  # fmt: skip
-    ax.legend(fontsize=10)
-    ax.grid(alpha=0.3, which="both")
     return fig
 
 
 def main(argv=None):
     parser = create_parser(__doc__)
     args = parser.parse_args(argv)
+    use_note_style()
     m_exact = exact_mass_flow()
     print(f"Bernoulli mass flow: {m_exact:.5f} kg/s")
     demo = [solve_nozzle(n) for n in N_NODES_DEMO]
@@ -310,7 +297,10 @@ def main(argv=None):
         f"(alpha_u, alpha_p) pairs; fewest iterations {int(np.nanmin(counts))}"
     )
     finish_figures(
-        {"simple_1d_nozzle.png": plot_results(demo, study, runs, counts)},
+        {
+            "simple_1d_nozzle.png": plot_solution(demo, study),
+            "simple_relaxation.png": plot_relaxation(runs, counts),
+        },
         output=args.output,
         show=not args.no_show,
     )

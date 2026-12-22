@@ -6,7 +6,7 @@ This script draws the standard planar supports and connections next to the react
 
 - Covers eight supports: cable, weightless link, roller, smooth surface, pinned collar on a smooth rod, smooth pin or hinge, fixed collar on a smooth rod, and fixed support.
 - Stores each support's name, reaction symbols and a one-line description in `SUPPORTS`; the captions and the printed table are generated from it.
-- Draws every support with matplotlib patches (rectangles, circles, polygons and hatched ground lines) and the reactions as red arrows and curved moment arrows.
+- Draws every support with matplotlib patches (rectangles, circles, polygons and hatched ground lines) and the reactions as orange arrows and curved moment arrows.
 - Prints the number of unknowns for each support.
 
 ## Mathematical Background
@@ -54,4 +54,3 @@ In each cell the left sketch is the support and the right sketch is what goes on
 ## Related Notes
 
 - [Free-Body Diagrams](../../../notes/applied_mechanics/fundamentals/free_body_diagrams.md)
-- [Force Systems and Resultants](../../../notes/applied_mechanics/fundamentals/force_systems.md)

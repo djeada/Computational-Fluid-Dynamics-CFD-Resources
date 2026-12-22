@@ -1,169 +1,157 @@
 # Axial Loading
 
-A bar loaded along its axis is the simplest structural member: truss members, cables, tie rods, bolts, columns short enough not to buckle, and the struts and links of mechanisms all carry axial force only. This note derives the axial force, stress and deformation of bars with varying section, material and load; solves statically indeterminate bars, where equilibrium alone does not give the forces, by adding compatibility; treats thermal stress in constrained bars; explains Saint-Venant's principle and the stress concentration at a hole in a finite plate; and uses strain energy to find deflections and impact stresses. The same equations, discretized element by element, are the simplest case of the [finite element method](../../numerical/fem/intro.md).
+A steel cable hangs a thousand metres down a mine shaft. Nothing is attached to it yet. How far has it stretched under its own weight, and how close is it to breaking?
 
-## Problem Statement
+A cable, a tie rod, a bolt, a truss member and a short column have in common that the force acts along their axis. This is the simplest way to load a body, and it already shows the three ideas on which all of structural mechanics rests: equilibrium gives forces, the material turns forces into stretch, and the stretches of the parts have to fit together. The third idea allows us to solve problems for which equilibrium alone is not enough.
 
-A straight bar occupies $0 \le x \le L$. Its cross-section has area $A(x)$, its material Young's modulus $E(x)$ and thermal expansion coefficient $\alpha(x)$, and the cross-section may change abruptly between segments. It carries concentrated axial forces $P_i$ at points $x_i$, a distributed axial load $p(x)$ (N/m, for example self-weight), and a temperature change $\Delta T(x)$. One or both ends are fixed, or an end may close a gap $\Delta$ against a rigid support. Find the internal axial force $N(x)$, the stress $\sigma(x) = N/A$, the displacement $u(x)$, the change of length $\delta$ and the support reactions.
+## Force, Stress, Stretch
 
-The assumptions are linear elasticity, small displacements, loads applied along the centroidal axis, cross-sections that remain plane so that $\sigma$ is uniform over each section (valid away from load points, by Saint-Venant's principle), and, in compression, a bar short enough not to buckle (see [Buckling and Stability](buckling.md)). The governing equations are
+Cut the cable at a depth $y$. The part below, of length $L - y$, hangs on the cut, so the force there is the weight below it, $N = \rho gA(L - y)$. Dividing by the area removes $A$:
+
+$$
+\sigma = \frac{N}{A} = \rho g(L - y)
+$$
+
+The stress is zero at the lower end and largest at the winch. For steel with $\rho = 7850$ kg/m³ it is $7850\times9.81\times1000 = 77$ MPa. A thicker cable has the same stress, since it is heavier in proportion.
+
+In general the internal force $N(x)$ of a bar, positive in tension, is found by cutting it and balancing one of the parts. It jumps wherever a force is applied and changes gradually where weight or friction acts along the bar.
+
+Now the stretch. By [Hooke's law](./stress_strain.md#hookes-law) a piece of length $dx$ becomes longer by $`\sigma\,dx/E`$, and the changes add up:
 
 ```math
-\frac{dN}{dx} + p = 0,
-\qquad \varepsilon = \frac{du}{dx},
-\qquad N = EA\left(\frac{du}{dx} - \alpha\,\Delta T\right)
+\delta = \int_0^L \frac{N}{EA}\, dx
 ```
 
-which combine into $`\dfrac{d}{dx}\left[EA\left(\dfrac{du}{dx} - \alpha\,\Delta T\right)\right] + p = 0`$, a second-order equation that needs one boundary condition at each end: a prescribed displacement or a prescribed force.
-
-## Axial Force and Stress
-
-The internal force at a section is found by the method of sections: cut the bar at $x$, draw the free body of either part, and sum forces along the axis. $N$ is taken positive in tension, pointing away from the cut face. Between concentrated loads $N$ is constant if $p = 0$; it jumps by $-P_i$ at a load $P_i$ acting in the $+x$ direction, and it varies linearly under a uniform $p$. The plot of $N(x)$ is the axial force diagram, and the stress $\sigma = N/A$ follows section by section. The largest stress need not occur where $N$ is largest, because the area can change.
-
-## Deformation
-
-Integrating $`du/dx = N/(EA) + \alpha\,\Delta T`$ over the length gives the elongation
+For the cable with $E = 200$ GPa,
 
 ```math
-\delta = u(L) - u(0) = \int_0^L \frac{N(x)}{E(x)A(x)}\, dx + \int_0^L \alpha\,\Delta T\,
-dx
+\delta = \int_0^L \frac{\rho g(L - y)}{E}\,
+dy = \frac{\rho gL^2}{2E} = \frac{7850\times9.81\times10^6}{4\times10^{11}} = 0.19\ \text{m}
 ```
 
-For a bar made of $n$ prismatic segments with constant force in each, the mechanical part reduces to
+![Stress and displacement along a hanging cable, empty and with a load at the end](../../../scripts/algorithms/materials_axial_bar_fem/materials_hanging_cable.png)
+
+The orange lines show the same cable, with 500 mm² of steel, carrying 40 kN at its end. The payload adds 80 MPa everywhere, and the stretch grows to 0.59 m. This softness is noticeable. When twenty miners of 80 kg leave the cage at the bottom, the load falls by 15.7 kN and the cage rises by 16 cm. (Real wire ropes are softer than solid steel because their strands tighten; their effective modulus is given by the manufacturer.)
+
+If the bar consists of pieces with constant force and section, the integral is a sum:
 
 $$
-\delta = \sum_{i=1}^{n} \frac{N_i L_i}{E_i A_i}
+\delta = \sum_i \frac{N_iL_i}{E_iA_i}
 $$
 
-The quantity $f = L/(EA)$ is the **flexibility** of a segment (m/N) and its inverse $k = EA/L$ the **axial stiffness** (N/m).
+Each piece behaves as a spring. Its **stiffness** is $k = EA/L$, its **flexibility** $f = L/(EA)$. Pieces in a row add their flexibilities, pieces side by side their stiffnesses.
 
-A bar hanging under its own weight is the standard case with distributed load. With density $\rho$ and constant area, the force at height $x$ above the free end is the weight below, $N = \rho g A x$, so the stress is largest at the support, $\sigma_{\max} = \rho g L$, and
+### A Tapered Bar
 
-```math
-\delta = \int_0^L \frac{\rho g A x}{EA}\, dx = \frac{\rho g L^2}{2E}
-```
-
-half of what a concentrated load equal to the total weight would produce. A steel cable ($\rho = 7850$ kg/m³, $E = 200$ GPa) hanging 1000 m down a mine shaft stretches 0.19 m under its own weight and carries 77 MPa at the top before any payload is attached.
-
-For a tapered flat bar of thickness $t$ whose width varies linearly from $w_0$ at the fixed end to $w_1$ at the loaded end, $A(x) = t[w_0 + (w_1 - w_0)x/L]$ and an end load $P$ gives
+A flat steel bar is 1 m long and 10 mm thick. Its width falls from $w_0 = 60$ mm to $w_1 = 20$ mm at the end, where 20 kN pull. The average width is 40 mm. May we calculate with it? The integral gives
 
 $$
-\delta = \frac{P}{E}\int_0^L \frac{dx}{A(x)} = \frac{PL}{E t (w_0 - w_1)}\ln
-\frac{w_0}{w_1}
+\delta = \frac{PL}{Et(w_0 - w_1)}\ln
+\frac{w_0}{w_1} = \frac{20000\times1000}{200000\times10\times40}\ln 3 = 0.275\ \text{mm}
 $$
 
-With $L = 1$ m, $w_0 = 60$ mm, $w_1 = 20$ mm, $t = 10$ mm, $E = 200$ GPa and $P = 20$ kN, $\delta = 0.2747$ mm. A prismatic bar with the mean width of 40 mm would give 0.2500 mm, 9% less: the narrow end dominates the flexibility. The [axial bar finite element script](../../../scripts/algorithms/materials_axial_bar_fem/) approximates this bar by prismatic elements with the area at each element midpoint; the error falls as the square of the element length (lower-right panel of the figure below).
+A bar of the average width stretches by 0.250 mm, 9% less. The thin end contributes more than the thick end saves. If the bar is divided into four straight pieces, each with its own average width, the sum is 0.272 mm, and the error has dropped below 1%. This is a [finite element](../../numerical/fem/intro.md) calculation in its simplest form.
 
 ## Statically Indeterminate Bars
 
-A bar is statically indeterminate when it has more unknown reactions or internal forces than independent equilibrium equations. A bar fixed at both ends has two unknown reactions but only one equation along the axis; a column of two materials side by side has two unknown internal forces. The missing equations come from the geometry of the deformation, and the solution procedure is:
+Now fix the bar at both ends. A steel piece (0.4 m, 600 mm²) and an aluminium piece (0.3 m, 900 mm²) are joined at B and held between two walls. A force $P = 60$ kN pushes the joint towards the aluminium. How much of it does each wall take?
 
-1. Write the equilibrium equations for the free bodies, with the unknown forces in them.
-2. Write the compatibility conditions: the deformations that the supports and connections impose (zero total elongation between rigid walls, equal elongation of parts bonded together, elongation equal to a gap).
-3. Express each deformation through the force–deformation law, $`\delta_i = N_i L_i/(E_i A_i) + \alpha_i\,\Delta T\,L_i`$.
-4. Solve the combined equations for the forces, then compute stresses and displacements.
+Equilibrium says that the wall forces add up to 60 kN, and nothing more. There are two unknowns and one equation. A structure with this property is called **statically indeterminate**. The missing equation is geometric: the walls do not move, so whatever the steel gains in length the aluminium has to lose.
 
-Indeterminate structures share load in proportion to stiffness: the stiffer path attracts more force.
+Let $N_1$ be the force in the steel. Behind the joint it is $N_2 = N_1 - P$. The flexibilities are
 
-### Bar Between Two Walls
-
-A bar is fixed at A and C, and a force $P$ acts towards C at the joint B between segment AB (flexibility $`f_1 = L_1/(E_1A_1)`$) and segment BC ($`f_2 = L_2/(E_2A_2)`$). Equilibrium of the joint gives $N_{BC} = N_{AB} - P$. Compatibility requires the total elongation to vanish:
-
-```math
-N_{AB} f_1 + (N_{AB} - P) f_2 + \Delta T\,(\alpha_1 L_1 + \alpha_2 L_2) = 0
-```
-
-so
-
-```math
-N_{AB} = \frac{P f_2 - \Delta T\,(\alpha_1 L_1 + \alpha_2 L_2)}{f_1 + f_2},
-\qquad u_B = N_{AB} f_1 + \alpha_1\,\Delta T\, L_1
-```
-
-For a single material and section with $\Delta T = 0$ this reduces to $R_A = N_{AB} = P L_2/L$ and $R_C = -N_{BC} = P L_1/L$: the load splits in inverse proportion to the segment lengths.
-
-As a worked case, take segment AB of steel ($L_1 = 0.4$ m, $A_1 = 600$ mm², $E_1 = 200$ GPa, $\alpha_1 = 12 \times 10^{-6}$ K⁻¹), segment BC of aluminium ($L_2 = 0.3$ m, $A_2 = 900$ mm², $E_2 = 70$ GPa, $\alpha_2 = 23 \times 10^{-6}$ K⁻¹), $P = 60$ kN and a temperature rise of 30 K. Then $f_1 = 3.333 \times 10^{-9}$ m/N, $f_2 = 4.762 \times 10^{-9}$ m/N, $Pf_2 = 0.2857$ mm and the free thermal elongation is $30(12 \times 0.4 + 23 \times 0.3) \times 10^{-6}$ m $= 0.351$ mm, so
-
-```math
-N_{AB} = \frac{0.2857 - 0.351}{8.095 \times 10^{-9}} \times 10^{-3} = -8.07 \text{ kN},
+$$
+f_1 = \frac{0.4}{200\times10^9\times600\times10^{-6}} = 3.33\times10^{-9}\ \text{m/N},
 \qquad
-N_{BC} = -68.07 \text{ kN}
-```
+f_2 = \frac{0.3}{70\times10^9\times900\times10^{-6}} = 4.76\times10^{-9}\ \text{m/N}
+$$
 
-The stresses are $-13.4$ MPa in the steel and $-75.6$ MPa in the aluminium, and B moves 0.117 mm towards C. The force alone would put the steel in tension (58.8 MPa); the heating adds 43.4 kN of compression to both segments.
-
-![Two-material bar between walls: finite element displacement and stress for the force alone, the temperature rise alone and both, and convergence for the tapered bar](../../../scripts/algorithms/materials_axial_bar_fem/materials_axial_bar_fem.png)
-
-The figure, from the [axial bar finite element script](../../../scripts/algorithms/materials_axial_bar_fem/), solves the same bar with eight two-node elements per segment. Each element contributes the stiffness matrix $`(EA/L_e)\begin{bmatrix} 1 & -1 \\ -1 & 1 \end{bmatrix}`$ and the thermal load $`EA\,\alpha\,\Delta T\,[-1,\ 1]^{\mathsf{T}}`$; the nodal displacements agree with the hand solution to machine precision, because linear elements are exact for a prismatic bar with nodal loads. The displacement panel shows that the temperature rise alone barely moves B: the steel's free expansion (0.144 mm) and the aluminium's (0.207 mm) are each almost cancelled by the walls. The stress panel shows superposition: the green line (both loads) is the sum of the blue (force) and orange (temperature) lines.
-
-### Bars in Parallel
-
-When two materials are bonded side by side and loaded through rigid end plates, they share the same elongation. A steel tube of outer diameter 60 mm and inner diameter 50 mm ($A_s = 863.9$ mm², $E_s = 200$ GPa) is filled with concrete ($A_c = 1963.5$ mm², $E_c = 25$ GPa) and compressed by 200 kN over a length of 1.5 m. Equal strain means $N_s/(E_sA_s) = N_c/(E_cA_c)$, so each material carries a share proportional to its axial stiffness $EA$:
+Zero total stretch means $N_1f_1 + (N_1 - P)f_2 = 0$, hence
 
 ```math
-N_s = \frac{E_sA_s}{E_sA_s + E_cA_c}\,P = \frac{172.8}{172.8 + 49.1} \times 200 = 155.8 \text{ kN},
-\qquad
-N_c = 44.2 \text{ kN}
+N_1 = P\, \frac{f_2}{f_1 + f_2} = 60\times \frac{4.76}{8.10} = 35.3\ \text{kN},
+\qquad N_2 = -24.7\ \text{kN}
 ```
 
-The stresses are $\sigma_s = 180.3$ MPa and $\sigma_c = 22.5$ MPa, in the ratio $E_s/E_c = 8$, and the shortening is $\delta = N_sL/(E_sA_s) = 1.35$ mm. Reinforced concrete columns are designed the same way, using the modular ratio $E_s/E_c$ to convert the steel into an equivalent area of concrete.
+The steel is pulled and carries more than half of the load, because it is stiffer. This is the general rule for indeterminate structures: **stiffness attracts force**. Strengthening a member by making it thicker also makes it stiffer, so it receives more load than before.
 
-## Thermal Stress in Constrained Bars
+### And If It Gets Warm?
 
-A free bar heated by $\Delta T$ lengthens by $`\alpha\,\Delta T\,L`$ with no stress. Between rigid walls the total elongation must be zero, so $`N L/(EA) + \alpha\,\Delta T\,L = 0`$ and
+Heat the bar by 30 K. Unrestrained, the steel would grow by $12\times10^{-6}\times30\times0.4 = 0.144$ mm and the aluminium by $23\times10^{-6}\times30\times0.3 = 0.207$ mm. The walls do not allow it, and a compressive force must take back the sum of 0.351 mm:
 
-```math
-\sigma = -E\alpha\,\Delta T
-```
+$$
+N_T = -\frac{0.351\times10^{-3}}{8.10\times10^{-9}} = -43.4\ \text{kN}
+$$
 
-independent of the length and the area. An aluminium bar ($E = 70$ GPa, $\alpha = 23 \times 10^{-6}$ K⁻¹) heated from 20 °C to 80 °C between rigid walls develops $`\sigma = -70\,000 \times 23 \times 10^{-6} \times 60 = -96.6`$ MPa. If a gap $\Delta$ is left, the bar first expands freely; stress develops only after the gap closes, and compatibility becomes $\delta = \Delta$. Rail expansion joints, pipe loops and bridge bearings use this principle. A long slender bar that is heated between walls may buckle before it reaches the compressive stress above, at the Euler load treated in [Buckling and Stability](buckling.md).
+Since everything is linear, the two effects are simply added: $N_1 = 35.3 - 43.4 = -8.1$ kN and $N_2 = -24.7 - 43.4 = -68.1$ kN. The stresses are $-13.4$ MPa in the steel and $-75.6$ MPa in the aluminium.
 
-## Saint-Venant's Principle
+![The bar between walls with the stresses and displacements from force, heating and both, and the error for the tapered bar](../../../scripts/algorithms/materials_axial_bar_fem/materials_axial_bar_fem.png)
 
-The formula $\sigma = N/A$ assumes the stress is uniform across the section. Near a concentrated load, a support or a change of section this is false: a bolt head or a clamp introduces the force over a small area. Saint-Venant's principle states that statically equivalent load distributions (same resultant force and moment) produce stress fields that differ only within a region whose size is about the largest cross-sectional dimension. Beyond that distance the elementary formula holds whatever the details of the load introduction.
+Look at the lower left panel. Heating changes the forces more than the 60 kN load does in either piece, but it hardly moves the joint, only by half a micrometre. Large stress without visible deformation is typical of temperature, and it is why such stresses are easily overlooked.
 
-The Kirsch solution for a hole in a plate, plotted in [Stress and Strain](stress_strain.md#stress-concentration), shows the decay quantitatively. Along the ligament the stress falls from $3\sigma_\infty$ at the edge to $1.22\sigma_\infty$ at one radius from the edge, $1.07\sigma_\infty$ at two radii and $1.02\sigma_\infty$ at four. Strain gauges should therefore be placed a few section widths from grips and holes, and a finite element model can represent a bolted connection crudely if only the stress far from it is needed.
+The recipe is the same for all indeterminate structures. Write equilibrium with the unknown forces. Express the stretch of each part, $`N_iL_i/(E_iA_i) + \alpha_i\,\Delta T\,L_i`$. Demand that the parts fit. Solve.
 
-## Stress Concentration in a Finite Plate
+For a bar of one material between rigid walls the length and area drop out, and $`\sigma = -E\alpha\,\Delta T`$. For steel this is 2.4 MPa per kelvin. Continuously welded rails live with it. They are laid at a moderate temperature, so that on hot days the compression stays small enough for the track not to [buckle](./buckling.md) sideways, and on cold days the tension does not break them. Bridges and pipelines instead get a gap or a bend that takes up the motion.
 
-A plate of width $w$ and thickness $t$ with a central hole of diameter $d$ carries an axial load $P$. The nominal stress on the net section is $\sigma_{\mathrm{nom}} = P/[(w - d)t]$, and the peak stress at the hole edge is $\sigma_{\max} = K_t\sigma_{\mathrm{nom}}$. For a small hole $K_t \to 3$ (Kirsch, based on the gross stress, which equals the net stress in that limit). Based on the net section, $K_t$ falls towards 2 as the hole fills the plate; Heywood's approximation, reproduced in Peterson's,
+### Side by Side
+
+A steel tube (60 mm outside, 50 mm inside) is filled with concrete and compressed by 200 kN through stiff end plates. Both materials are shortened by the same amount, so each takes a share in proportion to $EA$. With $E_s = 200$ GPa and $E_c = 25$ GPa:
+
+- steel: $EA = 200\times863.9 = 172.8\times10^3$ kN, which gets $172.8/221.9 \times 200 = 155.8$ kN, or 180 MPa;
+- concrete: $EA = 25\times1963.5 = 49.1\times10^3$ kN, which gets 44.2 kN, or 22.5 MPa.
+
+The concrete fills two thirds of the section and carries a fifth of the load. The stresses are in the ratio of the moduli, 8 to 1. Reinforced concrete columns are calculated in the same way, with one complication. Concrete creeps, so over the years the load migrates to the steel.
+
+## How Local Is Local?
+
+The formula $\sigma = N/A$ assumes that the stress is spread evenly over the section. Near a bolt, a clamp or a sudden step it is not. How far does the disturbance reach?
+
+**Saint-Venant's principle** answers: about as far as the body is wide. If one way of applying a force is replaced by another with the same resultant, the stresses change only within roughly one width of the place. The plate with a hole in [Stress and Strain](./stress_strain.md#stress-concentration) shows the decay. The stress next to the hole is three times the distant one, one radius further it is 22% above it, and four radii from the edge 2%.
+
+This is a licence to be careless in the right places. A model of a bridge member needs no bolts if the question is how much the member stretches. It also says where to glue a strain gauge: a few widths away from the grips. There is a warning attached, too. Thin-walled open sections and strongly anisotropic materials carry disturbances much further.
+
+### Stress Concentration in a Finite Plate
+
+At the disturbance itself the peak has to be known. It is expressed through a factor $K_t$ on the **net** stress, the force divided by the area that remains beside the hole. For a central hole of diameter $d$ in a plate of width $w$, a convenient fit due to Heywood is
 
 $$
 K_t = 2 + \left(1 - \frac{d}{w}\right)^3
 $$
 
-is a convenient fit to the chart. Other common values: a shoulder fillet in a stepped bar has $K_t$ between about 1.5 and 2.5 depending on the radius ratio $r/d$ and the step $D/d$; a semicircular edge notch about 3.
+It gives Kirsch's 3 for a very small hole and tends to 2 for a very large one.
 
-For $w = 50$ mm, $t = 10$ mm, $d = 10$ mm and $P = 20$ kN, the net area is 400 mm², $\sigma_{\mathrm{nom}} = 50$ MPa, $d/w = 0.2$ gives $K_t = 2.51$, and $\sigma_{\max} = 126$ MPa.
+A plate 50 mm wide and 10 mm thick with a 10 mm hole carries 20 kN. The net area is $40\times10 = 400$ mm² and the net stress 50 MPa. With $d/w = 0.2$ the factor is $2 + 0.8^3 = 2.51$, and the peak 126 MPa. Charts always say whether $K_t$ refers to the net or to the full section. Confusing them here would be an error of 25%.
 
-## Strain Energy
+## Energy, and a Falling Weight
 
-A bar stretched elastically stores the work done on it as strain energy. Integrating $u = \sigma^2/(2E)$ over the volume gives
-
-```math
-U = \int_0^L \frac{N^2}{2EA}\, dx = \sum_i \frac{N_i^2 L_i}{2E_iA_i}
-```
-
-For a single load $P$ that rises slowly from zero, $U = \frac{1}{2}P\delta$ (Clapeyron's theorem); for the steel–aluminium bar under the force alone, the script finds $U = 3.529$ J, equal to $`\frac{1}{2} \times 60\,000 \times 0.1176 \times 10^{-3}`$ J. **Castigliano's theorem** gives the displacement at any load $P_j$ as $\delta_j = \partial U/\partial P_j$, which is the basis of energy methods for trusses and frames; a dummy load can be added where a displacement is wanted and set to zero after differentiation.
-
-Energy also gives a first estimate of impact stress. A mass $m$ falls through a height $h$ onto a collar at the end of a vertical rod. If the rod is massless and elastic and no energy is lost, $`mg(h + \delta_{\max}) = \frac{1}{2}k\,\delta_{\max}^2`$ with $k = EA/L$, so
+Stretching a bar slowly from zero to $\delta$ takes the work $\frac12P\delta$, half the product because the force grows with the stretch. It is stored as **strain energy**
 
 ```math
-\delta_{\max} = \delta_{\mathrm{st}}\left(1 + \sqrt{1 + \frac{2h}{\delta_{\mathrm{st}}}}\right),
-\qquad
-\delta_{\mathrm{st}} = \frac{mgL}{EA}
+U = \int_0^L \frac{N^2}{2EA}\, dx
 ```
 
-A 10 kg mass dropped 50 mm onto a steel rod 2 m long and 20 mm in diameter gives $\delta_{\mathrm{st}} = 3.12$ μm and an impact factor of 180: the peak stress is 56 MPa instead of the static 0.31 MPa. Even a load applied suddenly with $h = 0$ doubles the static deflection and stress. The estimate is conservative, because the rod's inertia and local plasticity absorb part of the energy.
+In the bar between the walls (force alone) this is 3.53 J, and $\frac12\times60000\times0.1176\times10^{-3}$ gives the same. Castigliano's theorem, $\delta = \partial U/\partial P$, turns the energy into a method for finding displacements in trusses and frames.
 
-## Key Takeaways
+Energy also gives an estimate for impact. A mass of 10 kg slides down a steel rod, 2 m long and 20 mm thick, falls through $h = 50$ mm and hits a collar at its lower end. If the rod had no mass, all of the potential energy would go into stretching it:
 
-- Draw the axial force diagram first; the critical section is where $N/A$, not $N$, is largest.
-- $`\delta = \int N/(EA)\,dx`$, or $\sum N_iL_i/(E_iA_i)$ for prismatic segments; flexibilities $L/(EA)$ add in series, stiffnesses $EA/L$ add in parallel.
-- Indeterminate bars need compatibility; the stiffer load path carries more force.
-- A fully constrained bar develops $`\sigma = -E\alpha\,\Delta T`$, independent of its length; a gap relieves part of it.
-- The uniform-stress formula holds a section width or so away from loads and discontinuities (Saint-Venant); at the discontinuity multiply by $K_t$.
-- Strain energy gives deflections by Castigliano's theorem and shows that impact loads can multiply the static stress many times.
+```math
+mg(h + \delta) = \frac12k\delta^2
+\quad\Longrightarrow\quad
+\delta = \delta_{st}\left(1 + \sqrt{1 + \frac{2h}{\delta_{st}}}\right),
+\qquad \delta_{st} = \frac{mg}{k}
+```
+
+At rest the weight stretches the rod by $`\delta_{st} = 3.1\ \mu`$m, with a stress of 0.31 MPa. The bracket is 180, so the impact produces 56 MPa. Even with $h = 0$, a weight placed on the collar and suddenly released, the bracket is 2: sudden loads count double.
+
+Is the estimate safe? It is often said to be, because the rod's own mass takes up some of the energy. A calculation with the mass of the rod included shows the opposite.
+
+![Stress at the upper end of the rod after the impact, with jumps when the wave arrives, against the energy estimate](../../../scripts/algorithms/materials_axial_bar_fem/materials_rod_impact.png)
+
+The rod does not notice the impact everywhere at once. A stress wave of $`v\sqrt{E\rho} = 0.99\times\sqrt{200\times10^9\times7850} = 39`$ MPa travels upward at 5000 m/s. At the fixed end it is reflected and doubles. After another round trip the reflections pile up to 108 MPa, nearly twice the energy estimate. The simple formula is good if the falling mass is many times heavier than the rod. Here the ratio is only 2. In practice a rubber washer or a yielding collar blunts the wave, but one should not rely on the formula being conservative.
+
+## What Was Assumed
+
+The bar is straight, the force passes through the centroid of the section, and the stress stays below the yield strength. An eccentric force also bends the bar ([Combined Loading](./combined_loading.md)). In compression the bar must be short: if its length exceeds some twenty times its radius of gyration, buckling has to be checked. Walls are never perfectly rigid, so thermal stresses calculated with rigid walls are upper limits.
 
 ## Related Scripts
 
@@ -190,35 +178,16 @@ C moves 0.125 mm to the right.
 
 </details>
 
-**Exercise 2.** A bar of cross-section 300 mm² is fixed between two walls. A 60 kN axial load is applied 0.4 m from wall A and 0.6 m from wall B. Find both reactions and the stress in each segment.
+**Exercise 2.** An aluminium bar 0.5 m long ($E = 70$ GPa, $`\alpha = 23\times10^{-6}`$ per kelvin) lies between two rigid walls and is heated by 60 K. Find the stress if it fits exactly, and if there was a gap of 0.2 mm.
 
 <details>
 <summary>Answer</summary>
 
-```math
-R_A = P\frac{L_2}{L_1 + L_2} = 60 \times 0.6 = 36 \text{ kN}, \qquad R_B = 60 \times 0.4 = 24 \text{ kN}
-```
-
-The shorter, stiffer segment takes more load. The segment next to A is in tension, $`36\,000/300 = 120`$ MPa, and the segment next to B in compression, $`24\,000/300 = 80`$ MPa.
+Exact fit: $\sigma = -70000\times23\times10^{-6}\times60 = -96.6$ MPa. With the gap, the free expansion of $23\times10^{-6}\times60\times500 = 0.69$ mm is hindered by only 0.49 mm, and $\sigma = -70000\times0.49/500 = -68.6$ MPa. A gap of the thickness of two sheets of paper removes 29% of the stress.
 
 </details>
 
-**Exercise 3.** Repeat the constrained aluminium bar ($L = 0.5$ m, $E = 70$ GPa, $\alpha = 23 \times 10^{-6}$ K⁻¹, temperature rise 60 K), but with a gap of 0.2 mm between the bar and one wall at the start. Find the stress after heating.
-
-<details>
-<summary>Answer</summary>
-
-Free expansion is $`\alpha\,\Delta T\,L = 23 \times 10^{-6} \times 60 \times 500 = 0.69`$ mm. The gap absorbs 0.2 mm, so the walls suppress the remaining 0.49 mm:
-
-```math
-\sigma = -E\,\frac{0.49}{500} = -70\,000 \times 9.8 \times 10^{-4} = -68.6 \text{ MPa}
-```
-
-The small gap removes 29% of the thermal stress.
-
-</details>
-
-**Exercise 4.** For the concrete-filled steel tube above, what axial load makes the steel reach its yield stress of 250 MPa? What is the concrete stress at that load, and is it likely to be acceptable?
+**Exercise 3.** For the concrete-filled steel tube above, what axial load makes the steel reach its yield stress of 250 MPa? What is the concrete stress at that load, and is it likely to be acceptable?
 
 <details>
 <summary>Answer</summary>
@@ -233,7 +202,7 @@ The concrete stress is $\sigma_c = E_c\varepsilon = 31.3$ MPa, close to or above
 
 </details>
 
-**Exercise 5.** The plate with a hole above ($w = 50$ mm, $t = 10$ mm, $d = 10$ mm) is made of a steel whose allowable peak stress is 180 MPa. What is the largest axial load? Why do designers often ignore $K_t$ for a single static load on a ductile plate, but never for fatigue?
+**Exercise 4.** The plate with a hole above ($w = 50$ mm, $t = 10$ mm, $d = 10$ mm) is made of a steel whose allowable peak stress is 180 MPa. What is the largest axial load? Why do designers often ignore $K_t$ for a single static load on a ductile plate, but never for fatigue?
 
 <details>
 <summary>Answer</summary>
@@ -245,6 +214,15 @@ P_{\max} = \frac{\sigma_{\mathrm{allow}}A_{\mathrm{net}}}{K_t} = \frac{180 \time
 ```
 
 Under a single static load a ductile material yields locally at the hole edge and redistributes the stress across the net section, so the net-section stress $P/A_{\mathrm{net}}$ governs failure. Under cyclic loading, fatigue cracks start at the stress peak, so the concentration (through the fatigue factor $K_f$) directly shortens the life; see [Fatigue](fatigue.md).
+
+</details>
+
+**Exercise 5.** How long may a steel cable be before it breaks under its own weight, if its strength is 1770 MPa? Would a thicker cable help? What shape would?
+
+<details>
+<summary>Answer</summary>
+
+$L = \sigma/(\rho g) = 1770\times10^6/(7850\times9.81) = 23.0$ km, whatever the thickness. This breaking length measures the strength of a material against its own weight. A cable that is thicker at the top does better. For equal stress everywhere, the area must satisfy $dA/dy = -\rho gA/\sigma$ with $y$ measured downward, so it grows exponentially towards the top. Very deep hoists and deep-sea cables use stepped versions of this.
 
 </details>
 

@@ -1,13 +1,13 @@
 # Cable Force Polygon
 
-This script solves the tensions of a mass held by two cables, draws its free-body diagram and closed force polygon to scale, and plots how the tension of a sagging cable grows as the sag angle shrinks. A 100 kg mass hangs from cables at $30^\circ$ and $45^\circ$ above the horizontal; the same linear solver also handles the three-cable system of the particle-equilibrium note.
+Solves the tensions of weights held by cables in the plane and in space, and draws the forces and their closed polygon to scale. It also finds how far an elastic wire sags under a load, when a cable goes slack, and how an arch relates to a hanging cable.
 
 ## Overview
 
-- Solves $\sum_i T_i\mathbf{u}_i + \mathbf{F} = \mathbf{0}$ for the cable tensions as a linear system, in 2D and 3D, and compares the 2D result with the closed form.
-- Panel (a): free-body diagram of the mass with both tensions and the weight drawn to the same scale.
-- Panel (b): the weight and the two tensions placed head to tail; the printed closure error is the magnitude of their sum.
-- Panel (c): $T/W = 1/(2\sin\theta)$ for a symmetric cable carrying a load at its midpoint, with the 20 kg traffic light at $15^\circ$ marked.
+- Solves $\sum_i T_i\mathbf{u}_i + \mathbf{F} = \mathbf{0}$ as a linear system in two and three dimensions, and compares the plane case with its closed form.
+- Finds the slope at which a stretched wire supplies the tension that its load demands.
+- Pushes a weight on three cables sideways until the first cable has no tension left.
+- Computes the bending moment in a three-hinged parabolic arch with its load on the whole span or on a part of it.
 
 ## Mathematical Background
 
@@ -25,33 +25,42 @@ T_1 = \frac{W\cos\theta_2}{\sin(\theta_1 + \theta_2)}, \qquad T_2 = \frac{W\cos\
 
 and for a symmetric cable with both halves at the sag angle $\theta$, $T = W/(2\sin\theta)$.
 
+A wire of rigidity $EA$, straight and unstressed before the load $W$ acts at midspan, settles at the slope $\theta$ with $`EA(1/\cos\theta - 1) = W/(2\sin\theta)`$. For small angles $\theta^3 = W/(EA)$.
+
+A parabolic arch of span $L$ and rise $h$ under a uniform load $w$ carries the thrust $wL^2/(8h)$ and no moment. With half of the span loaded the moment reaches $\pm wL^2/64$ at the quarter points.
+
 ## Implementation
 
-- `concurrent_tensions(directions, load)` normalises the direction vectors and solves the system with `numpy.linalg.solve`.
-- `two_cable_closed_form(weight, theta1, theta2)` evaluates the closed form.
-- `arrow(ax, start, vector, color, ...)` draws a force arrow; `make_figure(weight, t1, t2)` draws the three panels.
-- Constants `MASS`, `GRAVITY`, `ANGLE_RIGHT`, `ANGLE_LEFT`, `TRAFFIC_LIGHT_MASS` and `TRAFFIC_LIGHT_ANGLE` set the cases.
+- `concurrent_tensions(directions, load)` normalizes the directions and solves the system; `two_cable_closed_form(weight, theta1, theta2)` is the check.
+- `elastic_cable(load, half_span, ea, pretension)` returns slope, tension and sag, with a bracketing root finder.
+- `slack_push(anchors, weight)` returns the horizontal push at which each cable goes slack.
+- `arch_moment(x, span, rise, w, loaded)` returns the moment with the fraction `loaded` of the span under load, from the left.
 
 ## Usage
 
 ```bash
-python main.py                          # print the tensions and show the figure
-python main.py --no-show --output .     # save statics_cable_force_polygon.png in the current directory
+python main.py                          # print the results and show the figures
+python main.py --no-show --output .     # save the figures in the current directory
 ```
 
 | Flag | Meaning |
 | --- | --- |
 | `--no-show` | Do not open a plot window |
-| `--output DIR` | Create `DIR` and save the figure as a PNG |
+| `--output DIR` | Create `DIR` and save the figures as PNGs |
 
 ## Output
 
-The script prints $T_1 = 718.1$ N and $T_2 = 879.5$ N for the two-cable case, equal to the closed form, and $T_A = 103.1$ N, $T_B = 266.5$ N, $T_C = 209.8$ N for the three cables anchored at $(3, 0, 4)$, $(-2, 2, 5)$ and $(1, -3, 6)$ m holding 500 N.
+![Forces on a hook, their polygon, and cable tension against slope](statics_cable_force_polygon.png)
 
-![Free-body diagram, force polygon and cable tension against sag angle](statics_cable_force_polygon.png)
+![Tension demanded and supplied for an elastic wire](elastic_cable.png)
 
-The force polygon closes to round-off ($2 \times 10^{-13}$ N). The traffic light at $15^\circ$ sag puts 379 N, 1.93 times its weight, into each half of the cable.
+![Three cables with a sideways push and their tensions](cable_slack.png)
+
+![An arch, its mirror image as a cable, and the moment under half load](cable_and_arch.png)
+
+The two cables carry 718.1 and 879.5 N. The three cables carry 103.1, 266.5 and 209.8 N, and the first goes slack at a push of 74.1 N. The wire settles at $3.33^\circ$ with 1690 N and a sag of 0.291 m. The arch has no moment under full load and 500 kN·m under half load.
 
 ## Related Notes
 
 - [Particle Equilibrium](../../../notes/applied_mechanics/statics/particle_equilibrium.md)
+- [Structural Analysis](../../../notes/applied_mechanics/statics/structural_analysis.md)

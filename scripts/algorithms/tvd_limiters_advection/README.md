@@ -8,6 +8,7 @@ This script advects a Gaussian, a square wave and a triangle once around a perio
 - Advances $`\partial\phi/\partial t + u\,\partial\phi/\partial x = 0`$ with $u = 1$ m/s and Courant number $C = 0.5$ for 400 steps, one period, so the exact solution is the initial profile.
 - Uses one conservative update with a limiter function $\psi(r)$ for all seven schemes: upwind ($\psi = 0$), Lax–Wendroff ($\psi = 1$), minmod, van Leer, superbee, MC and van Albada.
 - Records the total variation and the integral $\sum_i\phi_i\Delta x$ after every step and prints the L1 error, the extreme values, the final total variation, the largest one-step increase of the total variation and the largest drift of the integral.
+- Solves steady convection of a step at 45° across a $40 \times 40$ grid with upwinding and with the van Leer limiter, the classical test of false diffusion.
 - Repeats the transport for a sine wave on $N = 25, 50, \dots, 800$ cells and prints the L1 error and the observed order on the two finest grids.
 
 ## Mathematical Background
@@ -48,19 +49,24 @@ because then $\psi(r_i)/r_i - \psi(r_{i-1}) \in [-2, 2]$ and $c_i \in [C^2,\ C(2
 
 All five are zero for $r \le 0$ and satisfy $\psi(r)/r = \psi(1/r)$, so a profile and its mirror image are treated alike.
 
+### Flow at 45 Degrees
+
+For $u = v$ on square cells the steady upwind equations are $\phi_P = (\phi_W + \phi_S)/2$. The limited face value $`\phi_f = \phi_U + \tfrac12\psi(r)(\phi_D - \phi_U)`$ is added by deferred correction: the upwind matrix is factorized once and the difference of the face values goes to the right-hand side.
+
 ## Implementation
 
 - `psi_upwind`, `psi_lax_wendroff`, `psi_minmod`, `psi_van_leer`, `psi_superbee`, `psi_mc` and `psi_van_albada` are collected in the dictionary `LIMITERS`.
-- `smoothness_ratio(phi)` returns $r_i$ and $\phi_{i+1} - \phi_i$ on the periodic grid; `step(phi, psi, courant)` performs one update.
+- `smoothness_ratio(phi)` returns $r_i$ and $\phi_{i+1} - \phi_i$ on the periodic grid, with $|r_i|$ clipped at `RATIO_LIMIT` so that $r^2$ cannot overflow; `step(phi, psi, courant)` performs one update.
 - `advect(phi0, psi, n_steps)` returns the final field and the histories of total variation and integral.
-- `profile_test()` and `convergence_test()` run the two studies; `make_profile_figure` and `make_sweby_figure` draw the two figures.
+- `profile_test()` and `convergence_test()` run the two studies; `diagonal_flow(n, psi)` solves the 45° test and returns the field and the number of corrections.
+- `make_profile_figure`, `make_sweby_figure` and `make_diagonal_figure` draw the figures.
 - Constants `VELOCITY`, `LENGTH`, `N_CELLS`, `COURANT`, `PERIODS`, `N_CONVERGENCE` and `SUBSAMPLES` set the runs.
 
 ## Usage
 
 ```bash
-python main.py                          # print the tables and show both figures
-python main.py --no-show --output .     # save tvd_advection_profiles.png and sweby_diagram.png
+python main.py                          # print the tables and show the figures
+python main.py --no-show --output .     # save the three figures
 ```
 
 | Flag | Meaning |
@@ -86,11 +92,15 @@ The integral drifts by at most $2\times10^{-16}$ for every scheme. On the sine w
 
 ![Profiles after one period](tvd_advection_profiles.png)
 
-Panels (a) to (e) compare the transported profile with the exact one. Upwind loses 42% of the Gaussian peak, Lax–Wendroff develops trailing oscillations behind the square wave, minmod is the most diffusive limiter and clips the smooth peaks, and superbee keeps the square wave sharpest but flattens the Gaussian into a plateau. Panel (f) shows that the total variation of Lax–Wendroff jumps in the first steps while that of every TVD scheme only decreases.
+The first five panels compare the transported profile with the exact one. Upwind loses 42% of the Gaussian peak, Lax–Wendroff develops trailing oscillations behind the square wave, minmod is the most diffusive limiter and clips the smooth peaks, and superbee keeps the square wave sharpest but flattens the Gaussian into a plateau. The last panel shows that the total variation of Lax–Wendroff jumps in the first steps while that of every TVD scheme only decreases.
 
 ![Sweby diagram and convergence on a smooth wave](sweby_diagram.png)
 
-Panel (a) is the Sweby diagram: the light region satisfies the TVD condition, the dark region is its second-order part bounded by minmod and superbee, and every limiter passes through $(1, 1)$. Panel (b) shows the L1 error on the sine wave against the number of cells.
+In the Sweby diagram the gray and blue regions satisfy the TVD condition, and the blue one, bounded by minmod and superbee, is its second-order part. The right panel shows the L1 error on the sine wave.
+
+![A step at 45 degrees to the grid](tvd_diagonal_flow.png)
+
+The upwind edge has the standard width 0.112 m at the middle of the diagonal, exactly what the false-diffusion coefficient $\rho U\Delta x/(2\sqrt2)$ predicts. The van Leer edge is a third as wide. Its deferred correction needs 173 iterations to reach a change of $10^{-5}$ on this grid, and on $80 \times 80$ cells it stalls above that level.
 
 ## Related Notes
 

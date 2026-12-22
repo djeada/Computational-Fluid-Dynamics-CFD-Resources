@@ -1,240 +1,170 @@
 # Neural-Network Surrogates for Aerodynamics
 
-A steady RANS solution around a car or a wing costs hours of compute, so a design study is limited by how many CFD runs it can afford. A neural-network surrogate is trained once on a set of solved cases and then predicts force coefficients or flow fields for a new geometry in milliseconds. This note sets up the learning problem, organises the methods by how the geometry is fed to the network, compares data-driven, physics-informed and hybrid strategies, and gives a break-even formula for deciding whether a surrogate pays for the CFD needed to train it.
+A designer drags a control point, and the pressure on the car body changes while the mouse is still moving. Behind the picture is no solver. A neural network has seen some hundreds of simulated cars and guesses what the solver would say about this one.
 
-The case-study notes in [automotive_aerodynamics](../automotive_aerodynamics/ml_process.md) follow one such workflow end to end. Graph networks, physics-informed networks and neural operators have their own notes, linked below.
+Such a model is a *surrogate*, a cheap stand-in for an expensive computation. To build one we have to answer three questions. How do we describe a shape to a network, which accepts only lists of numbers? How do we measure whether its answers are good enough? And how many answers must it give before it has earned back what its training data have cost? This note takes them in turn. For classical surrogates with a few inputs, see [Surrogate Models](../../numerical/surrogates/intro.md). How networks are built and trained is explained in [Neural Networks](../fundamentals/neural_networks.md).
 
-## Problem Statement
+## Describing a Shape
 
-Let $g$ denote a geometry (a CAD surface or a body-fitted mesh) and $\mathbf{c}$ the operating conditions, for example angle of attack $\alpha$, Reynolds number $Re$, Mach number $M$ or yaw angle. A CFD solver maps $(g, \mathbf{c})$ to one of three kinds of output $\mathbf{y}$:
+A flow speed is a number. A car is not. Here is one airfoil, described in four ways.
 
-- scalar coefficients such as the drag and lift coefficients $C_d = F_D / (\tfrac{1}{2}\rho U_\infty^2 A)$ and $C_l = F_L / (\tfrac{1}{2}\rho U_\infty^2 A)$, with force $F$, density $\rho$, free-stream speed $U_\infty$ and reference area $A$;
-- surface fields, the pressure coefficient $C_p$ and skin-friction coefficient $C_f$ at the $M_s$ wall nodes;
-- volume fields, velocity $\mathbf{u}$, pressure $p$ and turbulence variables at the $M_v$ cells of the mesh.
+![An airfoil as five parameters, as a distance field on a grid, as a cloud of points, and as a mesh](../../../scripts/plots/surrogate_input_representations/surrogate_input_representations.png)
 
-A dataset of $N$ solved cases $`\mathcal{D} = \{(g_i, \mathbf{c}_i, \mathbf{y}_i)\}_{i=1}^N`$ is available. The geometry is not a fixed-length vector, so it first passes through a representation $`R(g)`$: a parameter vector, a grid, a latent code, a point cloud or a graph. The task is to find network parameters $`\boldsymbol\theta`$ of $`f_{\boldsymbol\theta}`$ that minimise
+*Parameters* (top left). Three numbers fix the shape of this NACA 2412 section: camber, position of the camber, thickness. Two more describe the flow. A small network, or [kriging](../../numerical/surrogates/kriging.md), can do the rest. This is the shortest description, and it needs the fewest simulations. Its limit is just as clear. The model knows NACA sections and nothing else. If someone adds a flap, there is no number for it.
 
-```math
-\mathcal{L}(\boldsymbol\theta) = \frac{1}{N}\sum_{i=1}^{N} \sum_{j=1}^{M_i} w_{ij}\,\bigl\| f_{\boldsymbol\theta}\bigl(R(g_i), \mathbf{c}_i\bigr)_j - \mathbf{y}_{ij} \bigr\|^2 + \lambda\, \Omega(\boldsymbol\theta)
-```
+*A grid* (top right). Each cell stores its distance to the surface, negative inside the body. Any shape can be written like this, and convolutional networks are made for such pictures. But look at the trailing edge. The orange contour, which is all the network can see, ends before the dashed line of the real airfoil does. Over the last $`9\%`$ of the chord the section is thinner than a cell, and it has vanished. Finer grids help, but in three dimensions each halving of the cell size costs a factor of eight. A car of 5 m on 128 cells has cells of 4 cm, thicker than most spoiler lips. The boundary layer is lost altogether.
 
-where $j$ runs over the $M_i$ output locations of case $i$ ($M_i = 1$ for a scalar), $w_{ij}$ are weights such as normalised cell volumes or face areas, and $`\lambda\,\Omega(\boldsymbol\theta)`$ is a regulariser. Without area or volume weights the loss is dominated by the densely meshed boundary layer. The goal is low error on geometries that are not in $\mathcal{D}$, not on $\mathcal{D}$ itself.
+*A cloud of points* (bottom left) keeps the exact surface and says nothing about which points are neighbours. The points have no order either, so the network must give the same answer when they are shuffled. PointNet (Qi et al., 2017) does this by applying the same small network to each point and taking the maximum over all points.
 
-Four things make this hard. Each sample costs a CFD run, so $N$ is in the tens to thousands, while field outputs have $10^5$ to $10^8$ entries. Geometries differ in topology and mesh size, so the network must accept inputs of varying size. Small geometric changes, a sharper edge or a gap, can move a separation line and change $C_d$ by several percent. Finally, the training labels carry the discretisation and turbulence-model error of the solver that produced them, and the surrogate cannot be more accurate than that solver.
+*A mesh* (bottom right) keeps the surface, the neighbours, and the fine resolution where it is needed. It is the natural description for data from a CFD solver, and [graph networks](graph_neural_networks.md) work on it. It is also the most expensive one.
 
-## Input Representations
+There is no best choice. The rule is to take the shortest description that contains everything that matters for the flow. How to find short descriptions for families of shapes is the subject of [ML on CAD](../geometry/ml_on_cad.md).
 
-The representation $R(g)$ decides which network family applies, how much geometric detail reaches the network, and whether a model trained on one mesh can be evaluated on another. The figure shows one airfoil in four of the forms discussed below.
+## What Comes Out
 
-![One NACA 2412 airfoil as a parameter vector, a signed distance field, a point cloud and a mesh graph](../../../scripts/plots/surrogate_input_representations/surrogate_input_representations.png)
+The output may be a single coefficient or a whole field. For a coefficient, each simulation gives one training example. For a field, each cell gives one, and it is tempting to count them all. A hundred cars with a million surface cells each are still only a hundred cars.
 
-Panel (a) holds five numbers. Panel (b) loses the thin trailing edge because the section is thinner than one grid cell over the last 9 % of the chord. Panels (c) and (d) keep the exact wall, and (d) adds the connectivity and near-wall clustering of a CFD mesh.
+Fields have an advantage all the same. A pressure map shows *where* the drag comes from, and a wrong one can often be recognized by eye. A wrong drag coefficient looks like any other number.
 
-### Explicit Parameter Vectors
+The usual network for fields on a grid is the *U-Net* (Ronneberger et al., 2015). It shrinks the picture step by step, so that distant points can influence each other, and then enlarges it again. At each size, the details from the way down are handed over to the way up. Thuerey et al. (2020) trained such networks on simulated flows around airfoils and report a mean error of less than $`3\%`$ in pressure and velocity on airfoils that were not in the training set. We have to ask what such a number means.
 
-When the geometry comes from a parametric CAD model or a morphing tool, $R(g) = \mathbf{p} \in \mathbb{R}^{n_p}$ holds the design parameters (camber, thickness, hood angle, diffuser angle). Inputs $\mathbf{x} = (\mathbf{p}, \mathbf{c})$ are scaled to $[0, 1]$ or to zero mean and unit variance, and a multilayer perceptron maps them to the outputs:
+## Which Error?
 
-```math
-f_{\boldsymbol\theta}(\mathbf{x}) = W_L\, \sigma\bigl(W_{L-1} \cdots \sigma(W_1 \mathbf{x} + \mathbf{b}_1) \cdots + \mathbf{b}_{L-1}\bigr) + \mathbf{b}_L
-```
+### Cells Are Not Areas
 
-with weight matrices $W_k$, biases $\mathbf{b}_k$ and activation $\sigma$ (see [neural network fundamentals](../fundamentals/neural_networks.md)). For scalar outputs and $N$ below a few hundred, Gaussian-process regression ([kriging](../../numerical/surrogates/kriging.md)) or [radial basis functions](../../numerical/surrogates/radial_basis_functions.md) are usually as accurate and also give an error estimate. The parameter vector is compact and smooth to learn from, but the model only knows the shapes its parameterisation can produce; a new feature, such as an added spoiler, needs a new parameter and new data. The [deformation parameters](../automotive_aerodynamics/deformation_parameters.md) note discusses how such parameters are chosen for cars.
+**Example.** A profile through a boundary layer has 100 cells. Eighty of them lie in the layer, which takes up $`1\%`$ of the height. A model is wrong by $0.01$ in the layer and by $0.1$ outside. The mean over the cells gives the root-mean-square error
 
-### Grids: Images, Voxels and Signed Distance Fields
+$$
+\sqrt{0.8 \times 0.01^2 + 0.2 \times 0.1^2} = 0.046
+$$
 
-Sampling the geometry on a Cartesian grid gives a tensor that convolutional neural networks (CNNs) can process. A binary occupancy mask marks cells inside the body; the signed distance field
+The mean over the height gives $\sqrt{0.01 \times 0.01^2 + 0.99 \times 0.1^2} = 0.100$. The error is twice as large, for the same model.
 
-```math
-\phi(\mathbf{x}) = \pm \min_{\mathbf{y} \in \partial\Omega} \|\mathbf{x} - \mathbf{y}\|
-```
+If the training minimizes the first measure, the network spends its effort where the cells are, and not where the flow is. Weights proportional to the cell volumes remove this accident of the mesh. Whether they are the right weights is another question. For friction the layer is what counts, and then one should say so in the loss.
 
-(negative inside the body $\Omega$) is a smoother input because it varies continuously across the wall and tells every cell how far it is from it. A convolution layer computes
+### Fields Are Not Forces
 
-```math
-z_{ij}^{(k)} = \sigma\Bigl(\sum_{c}\sum_{a,b=-1}^{1} K^{(k)}_{c,ab}\, x_{c,\,i+a,\,j+b} + b^{(k)}\Bigr)
-```
+**Example.** A blunt body has a front face and a rear face of the same area as the reference area. Its pressure drag is the difference of the mean pressure coefficients, $C_D = C_{p,\text{front}} - C_{p,\text{rear}}$. Model A predicts pressures that are too high by $0.02$ everywhere. Model B is too high by $0.02$ on the front and too low by $0.02$ on the rear.
 
-for output channel $k$, input channel $c$ and a $3 \times 3$ kernel $K$. The same kernel is applied at every cell, so the layer is translation-equivariant and has few parameters, but each layer only sees a $3 \times 3$ neighbourhood. Encoder-decoder networks downsample with pooling to reach a global receptive field and upsample back to full resolution; the U-Net (Ronneberger et al., 2015) adds skip connections between matching resolutions so that the decoder keeps the fine detail.
+Both have the same error in the field, $0.02$ at every point. Model A gets the drag exactly right. Model B is wrong by $0.04$, which is 400 drag counts, and useless.
 
-Guo et al. (2016) trained a CNN to map the signed distance field of 2D and 3D shapes, including car profiles, to the steady laminar velocity field computed by a lattice-Boltzmann solver, at a fraction of the solver cost. Thuerey et al. (2020) trained U-Nets on about $10^4$ RANS solutions of airfoils from the UIUC database: the input is a $128 \times 128$ grid with the free-stream velocity components and the airfoil mask, the output is the pressure and velocity fields, and the mean relative error of the larger models is a few percent.
+So the error of a field says little about the error of a force. What matters is whether the error is correlated with the direction of the surface. Forces have to be checked separately, and it often helps to include them in the loss.
 
-Grid methods need the CFD solution interpolated from the body-fitted mesh to the grid, which smears the boundary layer. Memory grows as $n^3$ for a 3D grid of $n$ cells per side, so resolution is limited to roughly $128^3$ to $256^3$, which is coarse compared with near-wall CFD spacing. Cells inside the body must be masked out of the loss.
+### Compared with What?
 
-### Latent Shape Codes from Autoencoders
+A designer who compares two mirrors wants to see a difference of a few counts. A model with an error of $`3\%`$ on a drag of $0.300$ is off by 90 counts. It cannot see mirrors, however fast it is. This does not make it worthless. Often the errors for two similar shapes are similar, too, and cancel in the difference. But that must be tested on pairs of similar shapes, and it is rarely reported.
 
-An autoencoder compresses a shape, given as a voxel grid, an SDF or a fixed set of surface points, to a latent vector $\mathbf{z} \in \mathbb{R}^{m}$ with an encoder $E$ and reconstructs it with a decoder $D$. The two are trained on geometries alone, which are cheap compared with CFD:
+There is a floor below all this. The network learns what the solver says, not what the air does. If the training data place the separation 5 cm too far back, so will the network.
 
-```math
-\min_{E,\,D}\; \frac{1}{N_g}\sum_{k=1}^{N_g} \bigl\| D\bigl(E(g_k)\bigr) - g_k \bigr\|^2
-```
+## Keeping the Solver
 
-A regression network then maps $(\mathbf{z}, \mathbf{c})$ to the aerodynamic outputs, so the code plays the role of a learned parameter vector. With linear $E$ and $D$ this reduces to principal component analysis, the same decomposition as [proper orthogonal decomposition](../../numerical/pod/pod_intro.md) applied to shape coordinates. The latent code allows shape families that have no CAD parameterisation, and many unlabelled geometries can be used. The reconstruction loss weights all of the surface equally, so small features that matter aerodynamically (mirror edges, gaps, trailing edges) are the first to be lost, and nothing guarantees that nearby codes give similar flows.
+Between "only solver" and "only network" there is a wide middle ground, and it is often the better place to be.
 
-### Point Clouds
+*Learn the difference.* Suppose a panel method gives a lift coefficient of $0.44$ and $0.88$ at $4^\circ$ and $8^\circ$, and an expensive simulation gives $0.42$ and $0.80$. The corrections are $-0.02$ and $-0.08$. A model of the correction can be wrong by $`25\%`$ and still leave an error of only $0.02$ at $8^\circ$, where a model of the lift itself would be wrong by $0.2$. The cheap method has already done most of the work. The classical version of this idea is [hierarchical kriging](../../numerical/surrogates/hierarchical_kriging.md).
 
-A point cloud $`\{\mathbf{x}_j\}_{j=1}^{M}`$ sampled on the surface, optionally with normals, keeps the exact geometry without a grid. Because the points have no order, the network must be permutation-invariant. PointNet (Qi et al., 2017) achieves this with a shared per-point network $h$ followed by a symmetric pooling:
+*Learn a part.* The network replaces the turbulence model and the solver does the rest ([ML Turbulence Closures](../flow/ml_turbulence_closures.md)). Mass and momentum are then conserved by the scheme, whatever the network says.
 
-```math
-f_{\boldsymbol\theta}\bigl(\{\mathbf{x}_j\}\bigr) = \gamma\Bigl(\max_{j=1,\dots,M} h(\mathbf{x}_j)\Bigr)
-```
+*Correct a coarse solution.* A solver $S$ on a coarse mesh takes a time step, and a network adds what the coarse mesh has missed:
 
-where the maximum is taken element-wise over the feature vectors and $\gamma$ is an MLP. For a surface field such as $C_p$, the pooled global feature is concatenated with each point's own feature and decoded point by point. Plain PointNet has no notion of neighbourhood, so local curvature is captured poorly; hierarchical variants such as PointNet++ group nearby points first. Point clouds can be resampled to any density, which makes them mesh-independent, but they carry no connectivity, so wall-normal structure has to be inferred.
+$$
+\mathbf{u}^{n+1} = S(\mathbf{u}^n) + c_{\boldsymbol\theta}\big(S(\mathbf{u}^n)\big)
+$$
 
-### Meshes and Graphs
+Here $c_{\boldsymbol\theta}$ is the network. There is a trap in this formula. If the network is trained on single steps, it sees only perfect states as input. In use it sees its own results, which are slightly wrong, and has never learned what to do with those. Um et al. (2020) therefore train through many steps of the solver at once, so that the network meets the consequences of its own errors, and report stable runs over several hundred steps.
 
-The CFD mesh itself is a graph: nodes are vertices or cells and edges join neighbours. A graph neural network passes messages along the edges, so it works on the native mesh with its near-wall clustering, accepts any number of nodes, and predicts fields at the solver's own nodes without interpolation. The price is memory proportional to the number of edges and a receptive field that grows by one hop per layer. Both are treated in [Graph Neural Networks for CFD](graph_neural_networks.md).
+*Start from the guess.* The simplest combination needs no trust at all. The predicted field is used as the initial condition of the solver. A good guess saves iterations and a bad one costs some. The converged answer is the same.
 
-### Comparison
+## Does It Pay?
 
-| Representation | Network | Geometric resolution | Mesh-independent | Data need | Typical accuracy issues |
-| --- | --- | --- | --- | --- | --- |
-| Parameter vector | MLP, GP, RBF | Exact within the family, nothing outside it | Yes (no mesh) | Lowest, tens to hundreds of cases | Cannot represent shapes outside the parameterisation; extrapolation in $\mathbf{p}$ |
-| Grid / voxels / SDF | CNN, U-Net | One grid cell, $10^{-2}$ of the domain at $128$ cells per side | No, tied to the grid | High, $10^3$ to $10^4$ cases for fields | Thin features and boundary layers blurred; interpolation error near walls |
-| Latent code | Autoencoder + MLP | Limited by the decoder and $m$ | Yes once encoded | Many cheap geometries, fewer CFD cases | Small but critical features lost; latent space not aligned with flow sensitivity |
-| Point cloud | PointNet and variants | Exact at sampled points | Yes | Moderate to high | Weak local structure; no wall-normal information |
-| Mesh graph | GNN | Exact, follows the CFD mesh | Yes, within similar mesh densities | High for volume fields | Limited receptive field; memory; sensitivity to mesh density changes |
+Let one simulation cost $c$. We need $N$ of them for training and $N_t$ for testing, the training costs $T$, and at the end the best $N_c$ designs are confirmed with the solver. An evaluation of the network is practically free. Answering $Q$ questions by simulation costs $Qc$. The surrogate costs the same amount, however many questions there are:
 
-## Modelling Strategies
+$$
+Q^\star = N + N_t + N_c + \frac{T}{c}
+$$
 
-### Pure Data-Driven Surrogates
+For fewer than $Q^\star$ questions the solver is the cheaper choice.
 
-The network learns the map from inputs to outputs only from the labelled cases, with the loss of the problem statement. It is fast to evaluate and makes no assumption about the physics, which also means it has no protection against unphysical predictions (non-zero divergence, wrong far-field behaviour) away from the training data. Training and validation practice, including splitting by geometry rather than by sample, is covered in [training and validation](../fundamentals/training_and_validation.md) and applied to the car case in [model training](../automotive_aerodynamics/model_training.md).
+![Cost of simulating every design and cost of a surrogate, against the number of designs](../../../scripts/plots/ml_learning_paradigms/surrogate_break_even.png)
 
-### Physics-Informed Training
+**Example.** A run takes 500 core-hours. With 200 runs for training, 20 for testing and 100 core-hours of training, the horizontal line in the figure lies at $`110\,100`$ core-hours. It meets the blue line at 220 designs. For ten thousand designs, the surrogate is 45 times cheaper. Both axes are logarithmic, so the distance between the lines on the left is as real as that on the right: for ten designs the surrogate is 22 times more *expensive*.
 
-A physics-informed neural network represents the field $(\mathbf{u}, p)(\mathbf{x})$ with a network and adds the residuals of the governing equations at collocation points to the loss. For steady incompressible flow,
+The training itself hardly matters here. What counts is the number of runs, and this is where good [sampling](../../numerical/surrogates/one_stage_sampling.md) saves money.
 
-```math
-\mathcal{L} = \mathcal{L}_{\mathrm{data}} + \lambda_1 \bigl\| \nabla\cdot\mathbf{u} \bigr\|^2 + \lambda_2 \Bigl\| (\mathbf{u}\cdot\nabla)\mathbf{u} + \frac{1}{\rho}\nabla p - \nu\,\nabla^2\mathbf{u} \Bigr\|^2 + \mathcal{L}_{\mathrm{BC}}
-```
+There is a competitor that is easily forgotten. If the goal is a single improved design, an optimizer with adjoint gradients may need 40 steps, each costing one flow solution and one adjoint solution of about the same price. That is 80 runs, less than the training data, and the number hardly depends on how many design variables there are. A surrogate makes sense when the questions are many and different: when several teams use it, when the whole design space is to be explored, when uncertain inputs require thousands of samples, or when the answer must come while the mouse is moving.
 
-with derivatives obtained by automatic differentiation, kinematic viscosity $\nu$, and $\mathcal{L}_{\mathrm{BC}}$ penalising the boundary conditions (Raissi et al., 2019). The residual terms let the model use far fewer labelled solutions, or none, but each new geometry generally needs a new optimisation, and the weights $\lambda_k$ and the stiffness of high-$`Re`$ residuals make training difficult. Details are in [physics-informed neural networks](pinns.md); operator-learning architectures that map whole input functions to solution fields are in [neural operators](neural_operators.md).
+## When It Goes Wrong
 
-### Hybrid Solver-Network Methods
+A network answers every question in the same time and with the same confidence. Three situations are typical.
 
-Hybrid methods keep a CFD solver in the loop and learn only the part it gets wrong or computes slowly.
+The shape is of a new kind. A model trained on sedans is asked about a pickup. The input has the right format, and the output is a drag coefficient like any other. How to notice this is discussed in [Training and Validation](../fundamentals/training_and_validation.md).
 
-- A learned closure replaces or corrects a term of the turbulence model, for example the Reynolds-stress anisotropy or a source term in the Spalart–Allmaras equation, while the solver still enforces conservation (Duraisamy et al., 2019). See [ML turbulence closures](../flow/ml_turbulence_closures.md) and the classical models in [turbulence modelling](../../numerical/cfd/turbulence_modeling.md).
-- A correction network runs alongside a coarse solver $S$: $\mathbf{u}^{n+1} = S(\mathbf{u}^n) + c_{\boldsymbol\theta}\bigl(S(\mathbf{u}^n)\bigr)$, trained so that the corrected coarse trajectory follows a fine reference. Training through several solver steps ("solver-in-the-loop", Um et al., 2020) exposes the network to its own errors and gives much more stable rollouts than training on single steps; Kochkov et al. (2021) used learned interpolation inside a differentiable solver to reach the accuracy of a much finer grid in 2D turbulence.
-- A multi-fidelity surrogate learns the difference $`\mathbf{y}_{\mathrm{fine}} - \mathbf{y}_{\mathrm{coarse}}`$ between a cheap solution (potential flow, coarse RANS) and the high-fidelity one. The difference is usually smaller and smoother than $\mathbf{y}_{\mathrm{fine}}$ itself, so it needs less data.
+The flow changes its character. Between two training shapes, the separation line jumps from one edge to another. The network connects them smoothly and predicts a flow that exists on neither side.
 
-## Cost and Break-Even Analysis
-
-A surrogate is worthwhile only if the CFD spent on its training data is less than the CFD it replaces. Let $c_{\mathrm{CFD}}$ be the cost of one CFD run, $N$ the training runs, $N_v$ the validation and test runs, $C_{\mathrm{train}}$ the cost of training (in the same units, for example core-hours), $c_s$ the cost of one surrogate evaluation, $M$ the number of evaluations the study needs, and $M_c$ the number of final designs that are re-checked with CFD. Running the study with CFD costs $M c_{\mathrm{CFD}}$; with the surrogate it costs
-
-```math
-C_{\mathrm{sur}}(M) = (N + N_v + M_c)\, c_{\mathrm{CFD}} + C_{\mathrm{train}} + M\, c_s
-```
-
-The two are equal at the break-even number of evaluations
-
-```math
-M^{*} = \frac{(N + N_v + M_c)\, c_{\mathrm{CFD}} + C_{\mathrm{train}}}{c_{\mathrm{CFD}} - c_s} \approx N + N_v + M_c + \frac{C_{\mathrm{train}}}{c_{\mathrm{CFD}}}
-```
-
-where the approximation uses $c_s \ll c_{\mathrm{CFD}}$. Three consequences follow. A surrogate needs at least $N + N_v$ evaluations to pay off, so it does not help a study that needs fewer evaluations than the training set, such as an adjoint-based gradient optimisation whose cost is nearly independent of the number of design variables. It pays off for global optimisation, uncertainty quantification and interactive design, which need $10^3$ to $10^6$ evaluations, and when the same surrogate is reused across several studies, since $M$ then sums over all of them. Space-filling or adaptive sampling ([one-stage sampling](../../numerical/surrogates/one_stage_sampling.md), [adaptive sampling](../../numerical/surrogates/adaptive_sampling.md)) reduces $N$ for a given accuracy and so lowers $M^{*}$ directly.
-
-## Validation Pitfalls
-
-- Splitting by sample instead of by geometry leaks information: the same shape at a different $\alpha$ in the training set makes the test error look small. Hold out whole geometries, and a whole shape family if generalisation across families is claimed.
-- Errors in integrated forces depend on how the field error correlates with the surface normal, not on its mean size. Report $C_d$ and $C_l$ errors in addition to field errors.
-- Extrapolation in the input space, the latent space or the operating conditions gives confident but wrong predictions. A distance to the nearest training case, an ensemble spread or a GP variance flags such queries.
-- A drag change of one count ($\Delta C_d = 10^{-4}$) is often what a design decision depends on, which is far below the error of most field surrogates. Compare the surrogate's error with the differences it must resolve, not with the absolute value of $C_d$.
-
-## Key Takeaways
-
-- The surrogate learns $f_{\boldsymbol\theta}: (R(g), \mathbf{c}) \to \mathbf{y}$ from $N$ CFD solutions; $N$ is small, the outputs are large, and the geometry has no natural fixed-size encoding.
-- The representation $R(g)$ chooses the network: parameter vectors for MLPs and GPs, grids and SDFs for CNNs and U-Nets, latent codes from autoencoders, point clouds for PointNet, and meshes for GNNs.
-- Grid inputs lose features thinner than a cell; parameter vectors cannot leave their family; mesh and point-cloud inputs keep the exact wall at higher memory cost.
-- Physics-informed losses reduce the data need but make training harder; hybrid methods keep the solver and learn a closure or a correction.
-- A surrogate breaks even only after about $N + N_v + M_c + C_{\mathrm{train}}/c_{\mathrm{CFD}}$ evaluations, so it pays off for many-query studies, not for a single gradient-based optimisation.
-- Validate on held-out geometries and on integrated forces, and flag inputs far from the training data.
+An optimizer has been let loose on it. It searches for low drag, and it finds the designs where the model is wrong in the favourable direction. The remedy is to run the solver for the proposed design, add the result to the data, and repeat ([Adaptive Sampling](../../numerical/surrogates/adaptive_sampling.md)).
 
 ## Related Scripts
 
-- [Surrogate Input Representations](../../../scripts/plots/surrogate_input_representations/): This script draws one NACA 2412 airfoil in the four forms a neural-network surrogate can take as input: a parameter vector, a signed distance field on a Cartesian grid, a surface point cloud, and a mesh graph.
-- [GNN Message Passing on a Cylinder Mesh](../../../scripts/plots/gnn_message_passing/): This script shows how far information travels through a graph neural network on an unstructured CFD mesh, and that a linear message-passing layer with the right weights is a finite-volume diffusion scheme.
-- [Drag Coefficient Prediction](../../../scripts/plots/drag_coefficient_prediction/): compares two synthetic drag-coefficient surrogates with held-out CFD values in a parity plot and an error plot, and shows that a high $R^2$ can hide errors of ten drag counts.
+- [Surrogate Input Representations](../../../scripts/plots/surrogate_input_representations/): the four descriptions of an airfoil.
+- [Learning Paradigms on Flow Data](../../../scripts/plots/ml_learning_paradigms/): the break-even cost.
+- [MLP Regression](../../../scripts/algorithms/mlp_regression/): a network against kriging and a quadratic for three inputs.
+- [Drag Coefficient Prediction](../../../scripts/plots/drag_coefficient_prediction/): parity and error plots of two synthetic surrogates.
 
 ## Exercises
 
-**Exercise 1.** A surrogate maps $n_p = 8$ geometry parameters to two outputs $(C_d, C_l)$ through dense layers of 128, 128 and 64 neurons. Count the trainable parameters and compare with a training set of 120 CFD designs.
+**Exercise 1.** A network maps 8 geometry parameters through layers of 128, 128 and 64 neurons to drag and lift. How many parameters does it have? There are 120 simulated designs. What would you try first?
 
 <details>
 <summary>Answer</summary>
 
-A dense layer from $a$ to $b$ neurons has $ab + b$ parameters:
+The layers have $9 \times 128 = 1152$, $`129 \times 128 = 16\,512`$, $129 \times 64 = 8256$ and $65 \times 2 = 130$ parameters, in total $`26\,050`$. The data contain 240 numbers.
 
-- $8 \to 128$: $8 \times 128 + 128 = 1{,}152$
-- $128 \to 128$: $16{,}512$
-- $128 \to 64$: $8{,}256$
-- $64 \to 2$: $130$
-
-That is 26,050 parameters in total. With 120 designs there are 240 target values, so the network is heavily over-parameterised. Weight decay, early stopping on a held-out set, a much smaller network, or a Gaussian process are all worth trying, and the comparison should be made on held-out geometries.
+Kriging or a quadratic, and a much smaller network. A quadratic in 8 variables has 45 coefficients for each output, which is already a lot for 120 points.
 
 </details>
 
-**Exercise 2.** A physics-informed candidate for steady 2D channel flow between $y = \pm h$ is $\mathbf{u} = (U(1 - y^2/h^2), 0)$ with $p = p_0 + Gx$. Evaluate the continuity and momentum residuals of the loss in the physics-informed section. For what $G$ does the loss vanish? Evaluate it for $\mu = \rho\nu = 1.8 \times 10^{-5}$ Pa s, $U = 1$ m/s and $h = 0.01$ m.
+**Exercise 2.** One run takes 8 hours on 64 cores. A surrogate needs 120 runs for training, 20 for testing and 10 for confirming the final designs, and the training costs 5000 core-hours. Find $Q^\star$. An optimization needs 2000 evaluations. How much cheaper is the surrogate? What if a gradient-based optimization needs 40 steps at two runs each?
 
 <details>
 <summary>Answer</summary>
 
-Continuity: $\partial u/\partial x + \partial v/\partial y = 0$, so the first residual is zero.
+One run costs 512 core-hours, and $Q^\star = 150 + 5000/512 = 160$.
 
-Momentum: $`(\mathbf{u}\cdot\nabla)\mathbf{u} = (u\, \partial u/\partial x, 0) = \mathbf{0}`$, $\nabla p / \rho = (G/\rho, 0)$ and $\nu\nabla^2\mathbf{u} = (-2\nu U/h^2, 0)$. The residual is $(G/\rho + 2\nu U/h^2, 0)$.
+The surrogate route costs $`160 \times 512 = 81\,800`$ core-hours instead of $`1\,024\,000`$, which is 12.5 times less.
 
-It vanishes for
-
-```math
-G = -\frac{2\rho\nu U}{h^2} = -\frac{2\mu U}{h^2} = -\frac{2 \times 1.8 \times 10^{-5} \times 1}{10^{-4}} = -0.36\ \mathrm{Pa/m}
-```
-
-This is plane Poiseuille flow. The PDE residual fixes the pressure gradient, and the boundary term enforces $u = 0$ at $y = \pm h$, which the candidate already satisfies.
+The gradient method needs 80 runs, half of $Q^\star$. For this single task it wins.
 
 </details>
 
-**Exercise 3.** A 3D CNN autoencoder encodes a $128^3$ voxel geometry into $\mathbf{z} \in \mathbb{R}^{256}$. What is the compression ratio? For a 5 m car, how large is a voxel, and what does that imply for small aerodynamic features?
+**Exercise 3.** A network of $3 \times 3$ convolutions works on a grid of $128 \times 128$ cells. After one layer a cell depends on a $3 \times 3$ patch, and each further layer adds one cell on each side. How many layers are needed until a cell can feel the whole width of 128 cells? Why does it help to shrink the picture in between?
 
 <details>
 <summary>Answer</summary>
 
-$128^3 = 2{,}097{,}152$ voxels, so the ratio is $2{,}097{,}152/256 = 8{,}192$.
+After $L$ layers the patch is $2L + 1$ cells wide, so $L = 64$ layers are needed.
 
-The voxel size is $5/128 \approx 0.039$ m, about 3.9 cm. Mirror edges, small spoilers and panel gaps are at most one voxel wide before any compression, and the first near-wall CFD cell is several orders of magnitude smaller. The grid cannot represent the features that often decide small drag differences.
+If the picture is halved, one cell of the small picture covers two of the original, and each layer adds twice the distance. After four halvings a layer reaches 16 cells further on each side. In a U-Net with two convolutions per level, the patch grows to 5, 14, 32, 68 and 140 cells at the end of the first five levels. Ten layers do what would otherwise take 64. Pressure needs this, since it depends on the whole flow.
 
 </details>
 
-**Exercise 4.** A CNN maps a $128 \times 128$ SDF to a pressure field. (a) How many $3 \times 3$ convolution layers with stride 1 are needed before one output cell can depend on the whole input? (b) In a U-Net encoder, each level has two $3 \times 3$ convolutions followed by $2 \times 2$ max pooling with stride 2. After how many levels does the receptive field at the end of the level's convolutions exceed 128 cells? Use the recursion $`r \leftarrow r + (k - 1)\,j`$ for a layer of kernel size $k$, where $j$ is the product of the strides of the preceding layers.
+**Exercise 4.** The drag of a family of cars varies between $0.26$ and $0.34$. A model that ignores its input and always answers $0.30$ has which largest relative error? What does this say about a report that quotes "less than $`5\%`$ mean error"?
 
 <details>
 <summary>Answer</summary>
 
-(a) Each layer grows the receptive field by 2 cells, so $L$ layers see $2L + 1$ cells. $2L + 1 \ge 128$ needs $L = 64$ layers.
+The largest error is $`0.04/0.26 = 15\%`$. If the drag is spread evenly over the interval, the mean error is $0.02$, or about $`7\%`$.
 
-(b) Starting from $r = 1$, $j = 1$:
-
-- level 1: convolutions give $r = 5$; pooling gives $r = 6$, $j = 2$
-- level 2: $r = 14$; pooling gives $r = 16$, $j = 4$
-- level 3: $r = 32$; pooling gives $r = 36$, $j = 8$
-- level 4: $r = 68$; pooling gives $r = 76$, $j = 16$
-- level 5: $r = 76 + 2 \times 16 + 2 \times 16 = 140$
-
-The fifth level, after 4 poolings and 10 convolutions, has a 140-cell receptive field. Downsampling buys a global view with far fewer layers, which is why encoder-decoder networks are used for elliptic quantities such as pressure, and the skip connections restore the detail that pooling discards.
+A model with $`5\%`$ mean error is thus only slightly better than one that has learned nothing. The error should be compared with the spread of the data, or with this trivial model.
 
 </details>
 
-**Exercise 5.** One CFD run costs 8 h on 64 cores. A surrogate needs $N = 120$ training runs, $N_v = 20$ test runs and $M_c = 10$ verification runs of the final designs, plus training equivalent to 5,000 core-hours; its evaluation cost is negligible. (a) Compute the break-even number of evaluations $M^{*}$. (b) An optimisation needs 2,000 evaluations. How much cheaper is the surrogate route? (c) Would the surrogate pay off for an adjoint optimisation that converges in 40 flow-plus-adjoint solves, each costing about twice a flow solve?
+**Exercise 5.** In the blunt-body example, a third model has a random error with standard deviation $0.02$ in each of 100 equal panels on the front and 100 on the rear, all independent. What is the standard deviation of its error in drag? Why are real networks worse?
 
 <details>
 <summary>Answer</summary>
 
-One run costs $c_{\mathrm{CFD}} = 8 \times 64 = 512$ core-hours.
+The mean over 100 panels has the standard deviation $0.02/\sqrt{100} = 0.002$. The difference of two such means has $0.002\sqrt{2} = 0.0028$, or 28 counts.
 
-(a) $M^{*} = \bigl((120 + 20 + 10) \times 512 + 5000\bigr)/512 = (76{,}800 + 5{,}000)/512 \approx 160$ evaluations.
-
-(b) Direct CFD costs $2000 \times 512 = 1{,}024{,}000$ core-hours; the surrogate route costs $81{,}800$ core-hours, about 12.5 times less.
-
-(c) The adjoint optimisation costs about $40 \times 2 \times 512 = 40{,}960$ core-hours, the equivalent of 80 flow solves, below $M^{*} = 160$. The surrogate does not pay off for that single study; it would if the surrogate were reused for several studies or for uncertainty quantification.
+The errors of a real network are not independent from panel to panel. If the pressure behind an edge is too low, it is too low in the whole region, and nothing averages out. Models A and B are the extreme cases.
 
 </details>
 

@@ -1,50 +1,48 @@
 # The Boltzmann Equation
 
-The Boltzmann equation governs the one-particle distribution function $f(\mathbf{x}, \boldsymbol{\xi}, t)$ of a dilute gas. Molecules stream freely along their velocities and occasionally collide, and collisions drive $f$ towards a local Maxwell–Boltzmann equilibrium. This note states the equation and its collision operator, shows why mass, momentum and energy are conserved and why entropy increases (the H-theorem), introduces the BGK relaxation model that lattice Boltzmann methods use, and outlines the Chapman–Enskog expansion that turns the kinetic equation into the Navier–Stokes equations with a viscosity set by the relaxation time. The distribution function and its moments are defined in [From Newton to Navier–Stokes](from_newton_to_nse.md).
+Two layers of air slide past each other, and each drags the other along. Friction, we say, and look up the viscosity. But air is mostly empty space. Its molecules hardly ever touch, and there is nothing in it that could rub. Where does the drag come from, and could one calculate its size?
 
-## Problem Statement
+Boltzmann's equation answers both questions. It follows the distribution function $f(\mathbf{x}, \boldsymbol{\xi}, t)$, the mass of gas at position $\mathbf{x}$ with molecular velocity $\boldsymbol{\xi}$, which [the previous note](from_newton_to_nse.md) introduced. The central idea is a contest. Collisions push $f$ towards one particular shape, and any variation of the flow in space pulls it away. Viscosity measures the small distance at which the two balance.
 
-Find $f(\mathbf{x}, \boldsymbol{\xi}, t)$, the mass density in the six-dimensional phase space of position $\mathbf{x}$ and molecular velocity $\boldsymbol{\xi}$, such that
+## Streaming and Collisions
+
+Without collisions every molecule keeps its velocity, apart from an acceleration $\mathbf{a}$ by outside forces such as gravity. The value of $f$ simply travels along with the molecules. Collisions change velocities suddenly, at a rate $\Omega$ to be found. Together,
 
 $$
 \frac{\partial f}{\partial t} + \boldsymbol{\xi} \cdot \nabla_{\mathbf{x}} f +
 \mathbf{a} \cdot \nabla_{\boldsymbol{\xi}} f = \Omega(f)
 $$
 
-for given initial data $f(\mathbf{x}, \boldsymbol{\xi}, 0)$ and conditions at walls and open boundaries. Here $\mathbf{a}$ is the acceleration due to an external force, such as gravity, and $\Omega(f)$ is the collision operator. The second part of the problem is to show that, when the Knudsen number $\mathrm{Kn} = \lambda/L$ is small, the moments $\rho$, $\mathbf{u}$ and $T$ of the solution obey the Navier–Stokes equations, and to find the viscosity and thermal conductivity that follow from the collision model.
+The left side is free flight, the right side collisions. The lattice Boltzmann method keeps the same split: its streaming step is the left side, its collision step the right.
 
-The difficulties are the dimension (six phase-space coordinates and time), the nonlinear five-fold collision integral, and the stiffness at small Kn: collisions act on the time scale $\tau \sim \lambda/\bar{v}$, which is many orders of magnitude shorter than the flow time $L/U$.
-
-## Streaming and Collisions
-
-The left-hand side is the rate of change of $f$ along a molecular trajectory in phase space, $d\mathbf{x}/dt = \boldsymbol{\xi}$ and $d\boldsymbol{\xi}/dt = \mathbf{a}$. Without collisions, $f$ is constant along these trajectories: molecules simply stream. For a uniform force-free gas this gives $f(\mathbf{x}, \boldsymbol{\xi}, t) = f(\mathbf{x} - \boldsymbol{\xi} t, \boldsymbol{\xi}, 0)$, an advection at the molecular velocity. The lattice Boltzmann method keeps this structure exactly: its streaming step moves each population by one lattice link per time step.
-
-For a dilute gas of molecules of mass $m$ with binary collisions, Boltzmann's collision operator is
+For $\Omega$, Boltzmann counted. Consider a molecule with velocity $\boldsymbol{\xi}$ that meets a partner with velocity $`\boldsymbol{\xi}_\star`$. Afterwards they have $\boldsymbol{\xi}'$ and $`\boldsymbol{\xi}_\star'`$. In an elastic collision momentum and kinetic energy survive:
 
 ```math
-\Omega(f) = \frac{1}{m}\int_{\mathbb{R}^3} \int_{S^2} \lvert\boldsymbol{\xi} - \boldsymbol{\xi}_\star\rvert \, \sigma(\lvert\boldsymbol{\xi} - \boldsymbol{\xi}_\star\rvert, \Theta) \left[f(\boldsymbol{\xi}')\,f(\boldsymbol{\xi}_\star') - f(\boldsymbol{\xi})\,f(\boldsymbol{\xi}_\star)\right] d\Omega \; d^3\xi_\star
+\boldsymbol{\xi}' + \boldsymbol{\xi}_\star' = \boldsymbol{\xi} + \boldsymbol{\xi}_\star,
+\qquad |\boldsymbol{\xi}'|^2 +
+|\boldsymbol{\xi}_\star'|^2 = |\boldsymbol{\xi}|^2 +
+|\boldsymbol{\xi}_\star|^2
 ```
 
-where $`\boldsymbol{\xi}_\star`$ is the velocity of the collision partner, $`\boldsymbol{\xi}'`$ and $`\boldsymbol{\xi}_\star'`$ are the velocities after a collision with scattering angle $\Theta$, and $\sigma$ is the differential cross-section (for hard spheres of diameter $d$, $\sigma = d^2/4$). The first term counts collisions that produce a molecule with velocity $\boldsymbol{\xi}$ (gain), and the second those that remove one (loss). All functions are evaluated at the same $\mathbf{x}$ and $t$. The post-collision velocities follow from conservation of momentum and kinetic energy in an elastic collision:
+If the two were strangers before they met, the number of such meetings is proportional to the product $`f(\boldsymbol{\xi})f(\boldsymbol{\xi}_\star)`$. Each one removes a molecule from the velocity $\boldsymbol{\xi}$. The reverse collisions, from $\boldsymbol{\xi}'$ and $`\boldsymbol{\xi}_\star'`$, bring one back. Hence
 
-$$
-\boldsymbol{\xi}' + \boldsymbol{\xi}_\star' = \boldsymbol{\xi} + \boldsymbol{\xi}_\star,
-\qquad \lvert\boldsymbol{\xi}'\rvert^2 +
-\lvert\boldsymbol{\xi}_\star'\rvert^2 = \lvert\boldsymbol{\xi}\rvert^2 +
-\lvert\boldsymbol{\xi}_\star\rvert^2
-$$
+```math
+\Omega(f) = \frac{1}{m}\int \int |\boldsymbol{\xi} - \boldsymbol{\xi}_\star| \, \sigma \left[f(\boldsymbol{\xi}')\,f(\boldsymbol{\xi}_\star') - f(\boldsymbol{\xi})\,f(\boldsymbol{\xi}_\star)\right] d\Theta \; d^3\xi_\star
+```
+
+where $m$ is the mass of a molecule, $\sigma$ the target area it presents per unit solid angle $d\Theta$ of deflection ($d^2/4$ for hard spheres of diameter $d$), and the factor in front the relative speed, because fast pairs meet more often. The integral is five-dimensional and must be evaluated at every point of a six-dimensional space. We will learn what we need from it without ever computing it.
 
 ## Collision Invariants and Conservation Laws
 
-A function $\psi(\boldsymbol{\xi})$ is a collision invariant if $`\psi(\boldsymbol{\xi}') + \psi(\boldsymbol{\xi}_\star') = \psi(\boldsymbol{\xi}) + \psi(\boldsymbol{\xi}_\star)`$ for every collision. By the conservation laws above, $\psi = 1$, $\xi_\alpha$ and $|\boldsymbol{\xi}|^2$ are invariants, and every collision invariant is a linear combination of these five. Exchanging the roles of the colliding molecules and of pre- and post-collision states in the integral shows that
+The first lesson: collisions reshuffle, but they create nothing. Whatever each collision conserves, the integral conserves:
 
 ```math
-\int \psi(\boldsymbol{\xi}) \, \Omega(f) \, d^3\xi = 0
-\qquad \text{for } \psi \in \left\lbrace 1, \boldsymbol{\xi},
-\tfrac{1}{2}\lvert\boldsymbol{\xi}\rvert^2 \right\rbrace
+\int \Omega \, d^3\xi = 0,
+\qquad \int \boldsymbol{\xi}\, \Omega \, d^3\xi = 0,
+\qquad \int \tfrac12|\boldsymbol{\xi}|^2\, \Omega \, d^3\xi = 0
 ```
 
-Collisions redistribute velocities but create no mass, momentum or energy. Multiplying the Boltzmann equation by each invariant and integrating over $\boldsymbol{\xi}$ therefore gives exact balance laws, written with the moments $\rho$, $\mathbf{u}$, $e$, $\mathbf{P}$ and $\mathbf{q}$ of [From Newton to Navier–Stokes](from_newton_to_nse.md#macroscopic-fields-as-moments) and the total specific energy $E = e + \frac{1}{2}|\mathbf{u}|^2$:
+Multiply the Boltzmann equation by $1$, $\boldsymbol{\xi}$ and $\frac12|\boldsymbol{\xi}|^2$ in turn and integrate over all velocities. The right side disappears each time, and the left side becomes
 
 $$
 \frac{\partial \rho}{\partial t} + \nabla \cdot (\rho\mathbf{u}) = 0
@@ -61,132 +59,131 @@ $$
 \mathbf{u}
 $$
 
-These are the continuum conservation laws. They hold for any $f$, but they are closed only once $\mathbf{P}$ and $\mathbf{q}$ are known in terms of $\rho$, $\mathbf{u}$ and $T$.
+with the total energy $E = e + \frac12|\mathbf{u}|^2$. The pressure tensor $\mathbf{P}$ and the heat flux $\mathbf{q}$ are [moments of $`f`$](from_newton_to_nse.md#the-fields-as-moments). These are the conservation laws of continuum mechanics, and they are exact. What is missing is $`\mathbf{P}`$ and $`\mathbf{q}`$ in terms of $`\rho`$, $`\mathbf{u}`$ and $`T`$, and for that we need the shape of $`f`$.
 
-## The H-Theorem and the Maxwell–Boltzmann Equilibrium
+## Where Collisions Lead
 
-Boltzmann's H-function is
+Watch a gas that is as far from normal as possible: two beams of molecules running into each other. Let pairs collide at random. Each collision turns the relative velocity of the pair by a random angle and leaves its momentum and energy alone.
+
+![Two beams of molecules relax to a Maxwellian within a few collisions, while the H function falls](../../../scripts/algorithms/kinetic_gas_relaxation/collision_relaxation.png)
+
+The simulation uses 400,000 molecules in two dimensions. After one collision per molecule the beams are blurred, after three they are nearly gone, and after twelve the velocities follow a smooth bell curve. Nothing in the rules mentions a bell curve.
+
+Boltzmann found the quantity that can only go one way. Define $`H = \int f\ln f\,d^3\xi`$, which is minus the entropy per unit volume apart from a constant factor. By exchanging the names of the four velocities in the collision integral one finds, in a uniform gas,
 
 ```math
-H(t) = \int \int f \ln f \; d^3\xi \; d^3x
+\frac{dH}{dt} = -\frac{1}{4m}\int\int\int |\boldsymbol{\xi} - \boldsymbol{\xi}_\star|\, \sigma \left(f' f_\star' - f f_\star\right) \ln\frac{f' f_\star'}{f f_\star} \, d\Theta \, d^3\xi_\star \, d^3\xi \le 0
 ```
 
-For the collision operator above, the same symmetrisation gives
+The sign is certain because $(a - b)\ln(a/b)$ is never negative. This is the **H-theorem**. The right panel shows it at work: in the simulation $H$ falls from $-1.44$ to $-2.37$ and stays there.
 
-```math
-\int \ln f \; \Omega(f) \, d^3\xi = -\frac{1}{4m}\iiint \lvert\boldsymbol{\xi} - \boldsymbol{\xi}_\star\rvert \sigma \left(f' f_\star' - f f_\star\right) \ln\frac{f' f_\star'}{f f_\star} \, d\Omega \, d^3\xi_\star \, d^3\xi \le 0
-```
-
-because $(y - x)\ln(y/x) \ge 0$ for all positive $x$ and $y$. In a closed or periodic domain, $dH/dt \le 0$. This is the **H-theorem**. Since $-H$ is proportional to the entropy, collisions make entropy grow. Equality holds only when $f' f_\star' = f f_\star$ for all collisions, which means that $\ln f$ is a collision invariant, $\ln f = a + \mathbf{b} \cdot \boldsymbol{\xi} + c|\boldsymbol{\xi}|^2$. Fixing the five constants with the local density, velocity and temperature gives the **Maxwell–Boltzmann equilibrium**
+The fall stops when $`f'f_\star' = ff_\star`$ for every possible collision. Then $\ln f$ has the same total before and after each collision, so it must be a combination of the conserved quantities, $\ln f = a + \mathbf{b}\cdot\boldsymbol{\xi} + c|\boldsymbol{\xi}|^2$. The constants follow from the density, velocity and temperature, and the result is the **Maxwell–Boltzmann distribution**, or Maxwellian:
 
 $$
 f^{\mathrm{eq}}(\boldsymbol{\xi}) = \frac{\rho}{(2\pi RT)^{3/2}}
-\exp\left(-\frac{\lvert\boldsymbol{\xi} - \mathbf{u}\rvert^2}{2RT}\right)
+\exp\left(-\frac{|\boldsymbol{\xi} - \mathbf{u}|^2}{2RT}\right)
 $$
 
-with specific gas constant $R = k_B/m$. Its moments are $\rho$, $\rho\mathbf{u}$, $`\mathbf{P} = \rho RT\,\mathbf{I}`$ and $\mathbf{q} = 0$. Inserted into the balance laws, these give the Euler equations of an ideal monatomic gas with $p = \rho RT$: a gas in exact local equilibrium has neither viscosity nor heat conduction.
+It is round: the same in all directions about $\mathbf{u}$. Its pressure tensor is $`p\,\mathbf{I}`$ with $p = \rho RT$, and its heat flux is zero. A gas in perfect local equilibrium obeys the Euler equations. It has no friction at all.
 
-## The BGK Collision Model
+## A Simpler Collision Term
 
-Bhatnagar, Gross and Krook (1954) replaced the collision integral by a relaxation towards the local equilibrium:
-
-$$
-\Omega_{\mathrm{BGK}}(f) = -\frac{1}{\tau}\left(f - f^{\mathrm{eq}}\right)
-$$
-
-where $\tau$ is a relaxation time of the order of the mean collision time and $f^{\mathrm{eq}}$ is the Maxwellian built from the $\rho$, $\mathbf{u}$ and $T$ of $f$ itself. Because $f$ and $f^{\mathrm{eq}}$ share these moments, the BGK operator has the same collision invariants as the full operator, and it also satisfies an H-theorem. It keeps the two properties that matter for hydrodynamics, conservation and relaxation to the right equilibrium, while removing the integral.
-
-The price is a single time scale for all non-equilibrium moments. Stress and heat flux relax at the same rate, so the BGK gas has a Prandtl number of 1, while real monatomic gases have $\mathrm{Pr} \approx 2/3$ and air about 0.71. For isothermal lattice Boltzmann simulations this does not matter. Thermal lattice models fix it with a second distribution or with multiple relaxation times.
-
-## Chapman–Enskog Expansion
-
-The Chapman–Enskog expansion seeks solutions of the BGK equation that depend on time only through the slowly varying fields $\rho$, $\mathbf{u}$ and $T$. Measuring $t$ in units of $L/\bar{v}$ and $\mathbf{x}$ in units of $L$, the collision term is multiplied by $1/\mathrm{Kn}$, so with $\varepsilon = \mathrm{Kn}$:
+For most purposes the only thing that matters about collisions is that they drive $f$ to $f^{\mathrm{eq}}$ while keeping mass, momentum and energy. Bhatnagar, Gross and Krook (1954) wrote down the simplest rule that does this, now called **BGK**:
 
 $$
-\varepsilon\left(\frac{\partial f}{\partial t} + \boldsymbol{\xi} \cdot \nabla f +
-\mathbf{a} \cdot \nabla_{\boldsymbol{\xi}} f\right) = -\left(f - f^{\mathrm{eq}}\right)
+\Omega_{\mathrm{BGK}}(f) = -\frac{f - f^{\mathrm{eq}}}{\tau}
 $$
 
-The outline is:
+The Maxwellian must be built from the $\rho$, $\mathbf{u}$ and $T$ of $f$ itself, or conservation is lost. Left alone, any departure decays like $e^{-t/\tau}$, and $\tau$ is called the *relaxation time*. In the simulation above, the difference $\langle v_x^2\rangle - \langle v_y^2\rangle$ follows this law closely with $\tau$ equal to two collision times. Each collision on average erases half the difference in the pair that takes part.
 
-1. Expand $f = f^{(0)} + \varepsilon f^{(1)} + \varepsilon^2 f^{(2)} + \ldots$, and require that the corrections $f^{(k)}$, $k \ge 1$, carry no mass, momentum or energy, so that $\rho$, $\mathbf{u}$ and $T$ are defined by $f^{(0)}$ alone.
+One number cannot do everything. In BGK stress and heat flux fade at the same rate, which gives a Prandtl number of 1. Monatomic gases have $2/3$ and air about $0.71$. For flows at constant temperature this does no harm.
 
-2. At order $\varepsilon^0$, $f^{(0)} = f^{\mathrm{eq}}$. Its moments give the Euler equations, which define the time derivatives of $\rho$, $\mathbf{u}$ and $T$ at this order.
+## How Shear Becomes Stress
 
-3. At order $\varepsilon^1$, back in dimensional form, $`f^{(1)} = -\tau\left(\partial_t + \boldsymbol{\xi} \cdot \nabla + \mathbf{a} \cdot \nabla_{\boldsymbol{\xi}}\right) f^{\mathrm{eq}}`$, with the time derivatives replaced by their Euler values. After some algebra this becomes
-
-   ```math
-   f^{(1)} = -\tau f^{\mathrm{eq}} \left[\frac{1}{RT}\left(v_\alpha v_\beta - \frac{1}{3}\lvert\mathbf{v}\rvert^2\delta_{\alpha\beta}\right)\frac{\partial u_\alpha}{\partial x_\beta} + \left(\frac{\lvert\mathbf{v}\rvert^2}{2RT} - \frac{5}{2}\right) \mathbf{v} \cdot \nabla \ln T\right]
-   ```
-
-   where $\mathbf{v} = \boldsymbol{\xi} - \mathbf{u}$ is the peculiar velocity and repeated indices are summed.
-
-4. The moments of $f^{(1)}$ give Newton's law of viscosity and Fourier's law,
-
-   ```math
-   \mathbf{P} = p\mathbf{I} - \mu\left(\nabla\mathbf{u} + (\nabla\mathbf{u})^T - \tfrac{2}{3}(\nabla \cdot \mathbf{u})\mathbf{I}\right), \qquad \mathbf{q} = -k\nabla T
-   ```
-
-   with $\mu = p\tau$ and $`k = \frac{5}{2}R\,p\tau`$. Substituted into the balance laws, they give the compressible Navier–Stokes–Fourier equations, with errors of order $\mathrm{Kn}^2$ (the Burnett terms).
-
-The relation $\mu = p\tau$ makes physical sense. For air at 1 atm, $\mu = 1.8 \times 10^{-5}$ Pa s gives $\tau = \mu/p \approx 1.8 \times 10^{-10}$ s, the mean collision time.
-
-### The Isothermal Case Used by LBM
-
-Standard lattice Boltzmann models use an equilibrium at a fixed reference temperature $T_0$ and do not conserve energy. With $c_s^2 = RT_0$ the equilibrium pressure is $p = c_s^2\rho$, and the first-order non-equilibrium stress becomes
+Now the question from the beginning. Let the gas flow in the $x$ direction with a velocity that grows with height, $u_x = Gy$. The flow is steady, and there are no forces. The BGK equation is then
 
 $$
-\mathbf{P}^{(1)} = -\tau\left(\partial_t \mathbf{\Pi}^{\mathrm{eq}} + \nabla \cdot
-\mathbf{Q}^{\mathrm{eq}}\right) = -\rho c_s^2 \tau
-\left(\nabla\mathbf{u} + (\nabla\mathbf{u})^T\right) + O(u^3)
+\xi_y \frac{\partial f}{\partial y} = -\frac{f - f^{\mathrm{eq}}}{\tau}
 $$
 
-where $`\mathbf{\Pi}^{\mathrm{eq}} = \int \boldsymbol{\xi}\boldsymbol{\xi} f^{\mathrm{eq}} \, d^3\xi`$ and $`\mathbf{Q}^{\mathrm{eq}} = \int \boldsymbol{\xi}\boldsymbol{\xi}\boldsymbol{\xi} f^{\mathrm{eq}} \, d^3\xi`$. The $O(u^3)$ terms cancel for the exact Maxwellian but not on the standard lattices, which is the origin of the $\mathrm{Ma}^3$ error of lattice Boltzmann models. The kinematic shear viscosity is $\nu = c_s^2\tau$. Because the stress has no $-\frac{2}{3}(\nabla \cdot \mathbf{u})\mathbf{I}$ term, the isothermal model also has a bulk viscosity, $\mu_b = \frac{2}{3}\mu$ in three dimensions, which only acts on compressive motion.
-
-### The Lattice Relaxation Time
-
-The lattice Boltzmann equation discretises the BGK equation along its characteristics:
-
-$$
-f_i(\mathbf{x} + \mathbf{c}_i\Delta t, t + \Delta t) -
-f_i(\mathbf{x}, t) = -\frac{\Delta t}{\tau}\left(f_i - f_i^{\mathrm{eq}}\right)
-$$
-
-With $D_i = \partial_t + \mathbf{c}_i \cdot \nabla$ and $f_i^{\mathrm{neq}} = f_i - f_i^{\mathrm{eq}}$, a Taylor expansion of the left-hand side to second order gives
+If $\tau$ is small, $f$ is close to $f^{\mathrm{eq}}$ and we may put $f^{\mathrm{eq}}$ on the left. It depends on $y$ through $v_x = \xi_x - Gy$ only, so $`\partial f^{\mathrm{eq}}/\partial y = f^{\mathrm{eq}}\,G v_x/(RT)`$, and therefore
 
 ```math
-\Delta t\, D_i f_i + \frac{\Delta t^2}{2} D_i^2 f_i = -\frac{\Delta t}{\tau}
-f_i^{\mathrm{neq}}
+f = f^{\mathrm{eq}}\left(1 - \frac{\tau G}{RT}\, v_x v_y\right)
 ```
 
-At leading order $f_i^{\mathrm{neq}} \approx -\tau D_i f_i^{\mathrm{eq}}$, as in the continuous case. Using it in the second-order term, $\frac{\Delta t^2}{2} D_i^2 f_i \approx -\frac{\Delta t^2}{2\tau} D_i f_i^{\mathrm{neq}}$, so
+![Contours of the Maxwellian and of the sheared distribution, and the four-lobed difference between them](../../../scripts/algorithms/kinetic_gas_relaxation/sheared_distribution.png)
+
+The round Maxwellian becomes an ellipse. The right panel shows why. Molecules that come *down* ($v_y < 0$) have come from a faster layer, so there are too many with $v_x > 0$ among them. Molecules that come *up* have come from a slower one. Both kinds push the same way: they carry $x$ momentum downwards. The amount is
+
+```math
+P_{xy} = \int v_x v_y f \, d^3\xi = -\frac{\tau G}{RT}\,\rho\,(RT)^2 = -p\,\tau\, G
+```
+
+Newton's law of friction says that the stress is $\mu G$. So the viscosity of the gas is
+
+```math
+\mu = p\,\tau
+```
+
+There is no rubbing. Friction in a gas is the transport of momentum by molecules that have not yet noticed that they are in a different layer.
+
+**Example.** For air at $20\ ^\circ\text{C}$, $\mu = 1.8\times10^{-5}\ \text{Pa s}$ and $p = 101\ \text{kPa}$, so
 
 $$
-D_i f_i^{\mathrm{eq}} + \left(1 - \frac{\Delta t}{2\tau}\right) D_i
-f_i^{\mathrm{neq}} = -\frac{1}{\tau} f_i^{\mathrm{neq}}
+\tau = \frac{\mu}{p} = 1.8\times10^{-10}\ \text{s}
 $$
 
-The non-equilibrium part enters the momentum flux multiplied by $1 - \Delta t/(2\tau)$, so the viscous stress is $\rho c_s^2 \tau (1 - \Delta t/(2\tau))(\nabla\mathbf{u} + (\nabla\mathbf{u})^T)$ and
+This agrees with the time between collisions of hard spheres, $1.4\times10^{-10}\ \text{s}$, as well as a one-line theory can hope for. Near the wall of a boundary layer the shear may be $G = 10^4\ \text{s}^{-1}$. The distortion $\tau G$ is then $1.8\times10^{-6}$. All the friction drag of an aircraft comes from a departure from equilibrium of a few parts in a million. The figure uses $\tau G = 0.3$ to make it visible.
 
-$$
-\nu = c_s^2\left(\tau - \frac{\Delta t}{2}\right)
-$$
+The formula makes a surprising prediction. Halve the pressure and $\tau$ doubles, since collisions become half as frequent. The viscosity of a gas does not depend on its density. Maxwell doubted the result, tested it, and found it true.
 
-The $-\Delta t/2$ is the numerical diffusion of the explicit streaming step. It is negative and is absorbed exactly into the physical viscosity, which is why the scheme is second-order accurate despite its first-order appearance. It also explains the stability limit $\tau > \Delta t/2$, below which the viscosity would be negative. The same result follows from a trapezoidal integration with a change of variables, derived in [From Boltzmann to Lattice Boltzmann](from_boltzmann_to_lattice_boltzmann.md#integration-along-characteristics), and the [Taylor–Green decay script](../../../scripts/algorithms/lbm_taylor_green_decay/) confirms it numerically.
+## The General Expansion
 
-## Key Takeaways
+Chapman and Enskog turned this argument into a systematic method. In units of the flow, the collision term carries a factor $1/\mathrm{Kn}$, where the Knudsen number compares the mean free path with the flow. Write $f = f^{(0)} + f^{(1)} + f^{(2)} + \dots$ in powers of $\mathrm{Kn}$, and demand that the corrections contain no mass, momentum or energy.
 
-- The Boltzmann equation balances free streaming of molecules against binary collisions. It is closed by the molecular-chaos assumption and valid for dilute gases at any Kn.
-- The collision invariants $1$, $\boldsymbol{\xi}$ and $|\boldsymbol{\xi}|^2/2$ give exact but unclosed conservation laws for mass, momentum and energy.
-- The H-theorem shows that collisions increase entropy and that the only equilibrium is the local Maxwell–Boltzmann distribution, whose moments give the Euler equations.
-- The BGK model relaxes $f$ towards $f^{\mathrm{eq}}$ with one time scale $\tau$. It conserves the invariants and gives $\mu = p\tau$ and $\mathrm{Pr} = 1$.
-- The Chapman–Enskog expansion recovers the Navier–Stokes equations at first order in Kn. In the isothermal lattice form, $\nu = c_s^2(\tau - \Delta t/2)$.
+At order zero, $f^{(0)} = f^{\mathrm{eq}}$, and the conservation laws become the Euler equations. At order one, $f^{\mathrm{eq}}$ is put into the left side of the BGK equation, exactly as for the shear flow. The Euler equations replace the time derivatives, and
+
+```math
+f^{(1)} = -\tau f^{\mathrm{eq}} \left[\frac{1}{RT}\left(v_\alpha v_\beta - \frac{1}{3}|\mathbf{v}|^2\delta_{\alpha\beta}\right)\frac{\partial u_\alpha}{\partial x_\beta} + \left(\frac{|\mathbf{v}|^2}{2RT} - \frac{5}{2}\right) \mathbf{v} \cdot \nabla \ln T\right]
+```
+
+with a sum over $\alpha$ and $\beta$. The first part is the four-lobed pattern above for a general flow. The second is its counterpart for a temperature gradient. Their moments are
+
+```math
+\mathbf{P} = p\mathbf{I} - \mu\left(\nabla\mathbf{u} + (\nabla\mathbf{u})^T - \tfrac{2}{3}(\nabla \cdot \mathbf{u})\mathbf{I}\right),
+\qquad \mathbf{q} = -k\nabla T,
+\qquad \mu = p\tau,
+\qquad k = \tfrac{5}{2}R\,p\,\tau
+```
+
+Newton's law of friction and Fourier's law of heat conduction are derived, not assumed, and inserting them in the conservation laws gives the Navier–Stokes equations.
+
+The lattice Boltzmann method uses a gas at a *fixed* temperature $T_0$, because its few velocities cannot carry energy correctly. With $c_s^2 = RT_0$ the pressure is $c_s^2\rho$ and the stress is
+
+```math
+\mathbf{P} = c_s^2\rho\,\mathbf{I} - \rho
+c_s^2\tau\left(\nabla\mathbf{u} + (\nabla\mathbf{u})^T\right)
+```
+
+so $\nu = c_s^2\tau$. The term with $\nabla\cdot\mathbf{u}$ is missing, which amounts to an extra resistance to compression, a bulk viscosity of $\frac23\mu$ in three dimensions. On a lattice the formula for $\nu$ also changes a little, because time advances in steps: $\tau$ is replaced by $\tau - \Delta t/2$. [The next note](from_boltzmann_to_lattice_boltzmann.md#integration-along-characteristics) shows why.
+
+## Where Viscosity Stops Making Sense
+
+The expansion assumed that $f$ hardly changes over one mean free path. What if it does? For BGK there is a case that can be solved without approximation. Take a shear wave, layers sliding alternately left and right with wavenumber $k$. Navier–Stokes predicts that it decays at the rate $\nu k^2$. Inserting $u \propto e^{iky - st}$ in the BGK equation leads to a relation for the true rate $s$, solved here numerically:
+
+![Decay rate of a shear wave relative to the Navier–Stokes value against the mean free path over the wavelength](../../../scripts/algorithms/kinetic_gas_relaxation/shear_wave_knudsen.png)
+
+The horizontal axis is $K = k c_s\tau$, about four mean free paths divided by the wavelength. At $K = 0.1$ the Navier–Stokes rate is 1% too high, at $0.3$ it is 7% too high, and at $K = 1$ it is 43% too high. Molecules now cross from crest to trough without a collision, and a wave cannot decay faster than they arrive. Beyond $K = \sqrt{\pi/2} = 1.25$ no single decay rate exists any more, and the word viscosity loses its meaning.
+
+The orange curve is the same calculation with only three velocities across the layers, which is what the D2Q9 lattice offers. For small $K$ it agrees, and this is all the lattice Boltzmann method claims. Outside that range it is wrong in its own way: at $K = 1$ it gives $0.28$ where the full equation gives $0.70$. Putting more nodes in a nanochannel does not turn a standard LBM into a solver for rarefied gas.
 
 ## Related Scripts
 
+- [Kinetic Gas Relaxation](../../../scripts/algorithms/kinetic_gas_relaxation/): simulates the colliding beams, evaluates the sheared distribution and solves the shear-wave problem.
 - [Maxwell-Boltzmann Speed Distribution of N₂ Molecules](../../../scripts/plots/probability_distribution_function_of_nitrogen_molecules/): plots the Maxwell-Boltzmann speed distribution of nitrogen (N₂) molecules at 300 K, 600 K, 900 K and 1200 K, and marks the most probable, mean and root-mean-square speed on each curve.
-- [Microscopic vs. Macroscopic View of a Fluid](../../../scripts/plots/microscopic_view/): draws two side-by-side panels that contrast the microscopic (molecular) and macroscopic (continuum) views of a fluid.
-- [LBM Taylor–Green Decay](../../../scripts/algorithms/lbm_taylor_green_decay/): measures the viscosity of the D2Q9 BGK lattice Boltzmann scheme from the decay of a Taylor–Green vortex and compares it with $\nu = c_s^2(\tau - 1/2)$.
+- [LBM Taylor–Green Decay](../../../scripts/algorithms/lbm_taylor_green_decay/): measures the viscosity of the lattice scheme, including the shift by half a time step.
+- [Microscopic vs. Macroscopic View of a Fluid](../../../scripts/plots/microscopic_view/): shows when a crowd of molecules can be treated as a continuous fluid, by counting the molecules of air in boxes of growing size.
 
 ## Exercises
 
@@ -205,7 +202,16 @@ At $t = 3\tau$ the remaining fraction is $e^{-3} \approx 0.0498$, about 5%. The 
 
 </details>
 
-**Exercise 2.** Show that the BGK collision term conserves mass and momentum at every point only if the equilibrium has the same density and momentum as $f$, that is $`\int f^{\mathrm{eq}} \, d^3\xi = \rho`$ and $`\int \boldsymbol{\xi} f^{\mathrm{eq}} \, d^3\xi = \rho\mathbf{u}`$.
+**Exercise 2.** Two molecules of equal mass have velocities $(3, 1)$ and $(-1, 1)$. A collision turns their relative velocity by 90 degrees. Find the new velocities and check momentum and energy.
+
+<details>
+<summary>Answer</summary>
+
+The mean velocity is $(1, 1)$ and the relative velocity $(4, 0)$. Turned by 90 degrees it becomes $(0, 4)$. The new velocities are the mean plus and minus half of that, $(1, 3)$ and $(1, -1)$. The sum is $(2, 2)$ before and after. The sum of the squares is $10 + 2 = 12$ before and $10 + 2 = 12$ after. All the $x$ motion relative to the mean has become $y$ motion: this is how collisions make a distribution round.
+
+</details>
+
+**Exercise 3.** Show that the BGK collision term conserves mass and momentum at every point only if the equilibrium has the same density and momentum as $f$, that is $`\int f^{\mathrm{eq}} \, d^3\xi = \rho`$ and $`\int \boldsymbol{\xi} f^{\mathrm{eq}} \, d^3\xi = \rho\mathbf{u}`$.
 
 <details>
 <summary>Answer</summary>
@@ -220,35 +226,7 @@ This vanishes for every $f$ only if $`\int f^{\mathrm{eq}} \, d^3\xi = \rho`$. T
 
 </details>
 
-**Exercise 3.** In one velocity dimension the Maxwellian is $`f^{\mathrm{eq}}(\xi) = \rho \, (2\pi RT)^{-1/2} \exp\left(-(\xi - u)^2/(2RT)\right)`$. Compute its zeroth, first and second moments, and show that the pressure is $p = \rho RT$. Evaluate $p$ for air with $\rho = 1.2$ kg/m³, $R = 287$ J/(kg K) and $T = 300$ K.
-
-<details>
-<summary>Answer</summary>
-
-Substitute $v = \xi - u$ and use $\int e^{-v^2/(2RT)} dv = \sqrt{2\pi RT}$, $`\int v \, e^{-v^2/(2RT)} dv = 0`$ and $\int v^2 e^{-v^2/(2RT)} dv = RT\sqrt{2\pi RT}$:
-
-```math
-\int f^{\mathrm{eq}} d\xi = \rho,
-\qquad \int \xi f^{\mathrm{eq}} d\xi = \rho u,
-\qquad \int \xi^2 f^{\mathrm{eq}} d\xi = \rho u^2 + \rho R T
-```
-
-The pressure is the second moment of the peculiar velocity, $`p = \int v^2 f^{\mathrm{eq}} \, dv = \rho R T`$, the ideal-gas law. For the given air, $p = 1.2 \times 287 \times 300 = 103320$ Pa.
-
-</details>
-
-**Exercise 4.** Using the Knudsen-number regimes of the [introduction](intro.md#scales-of-description) and $\lambda \approx 68$ nm for air at atmospheric conditions, classify flow through a channel of width (a) 10 µm and (b) 100 nm, and say whether the Navier–Stokes equations or a Boltzmann-level description is needed.
-
-<details>
-<summary>Answer</summary>
-
-(a) $\mathrm{Kn} = 68 \times 10^{-9} / 10 \times 10^{-6} = 6.8 \times 10^{-3}$. This is in the continuum range, close to the slip threshold, so the Navier–Stokes equations with no-slip walls are adequate.
-
-(b) $\mathrm{Kn} = 68 \times 10^{-9} / 100 \times 10^{-9} = 0.68$, transitional flow. The Chapman–Enskog expansion behind the Navier–Stokes equations assumes small Kn, so a kinetic method such as DSMC or a discrete-velocity solver of the Boltzmann equation is needed. A standard lattice Boltzmann model is also built for the small-Kn limit and is not automatically accurate here.
-
-</details>
-
-**Exercise 5.** For the BGK gas, $\mu = p\tau$ and $`k = \frac{5}{2}R\,p\tau`$. Show that the Prandtl number $\mathrm{Pr} = \mu c_p/k$ of a monatomic BGK gas is 1. For argon at 1 atm and 300 K, $\mu = 2.27 \times 10^{-5}$ Pa s; what relaxation time does this imply, and what thermal conductivity would the BGK model predict? The measured value is about 0.0177 W/(m K).
+**Exercise 4.** For the BGK gas, $\mu = p\tau$ and $`k = \frac{5}{2}R\,p\tau`$. Show that the Prandtl number $\mathrm{Pr} = \mu c_p/k$ of a monatomic BGK gas is 1. For argon at 1 atm and 300 K, $\mu = 2.27 \times 10^{-5}$ Pa s; what relaxation time does this imply, and what thermal conductivity would the BGK model predict? The measured value is about 0.0177 W/(m K).
 
 <details>
 <summary>Answer</summary>
@@ -256,6 +234,15 @@ The pressure is the second moment of the peculiar velocity, $`p = \int v^2 f^{\m
 For a monatomic gas $c_p = \frac{5}{2}R$, so $`\mathrm{Pr} = p\tau \cdot \frac{5}{2}R / (\frac{5}{2}R\,p\tau) = 1`$.
 
 For argon, $\tau = \mu/p = 2.27 \times 10^{-5}/101325 \approx 2.24 \times 10^{-10}$ s. With $R = 208.1$ J/(kg K), the BGK conductivity is $k = \frac{5}{2} \times 208.1 \times 2.27 \times 10^{-5} \approx 0.0118$ W/(m K), about two thirds of the measured value. This is the Prandtl-number defect of the BGK model; the full Boltzmann operator gives $\mathrm{Pr} \approx 2/3$.
+
+</details>
+
+**Exercise 5.** For a shear wave, expand the exact relation for small $K$: the decay rate is $\nu k^2(1 - K^2 + \dots)$. In air at one atmosphere, $`c_s\tau = \sqrt{RT}\,\tau = 290 \times 1.8\times10^{-10}\ \text{m}`$. For which wavelength is the Navier–Stokes rate 1% too high?
+
+<details>
+<summary>Answer</summary>
+
+An error of 1% needs $K^2 = 0.01$, so $K = 0.1$. With $`c_s\tau = 5.2\times10^{-8}`$ m, $`k = 0.1/5.2\times10^{-8} = 1.9\times10^6\ \text{m}^{-1}`$, and the wavelength is $`2\pi/k = 3.3\times10^{-6}`$ m. Structures of a few micrometres are the smallest for which the Navier–Stokes equations are accurate to a percent in ordinary air.
 
 </details>
 

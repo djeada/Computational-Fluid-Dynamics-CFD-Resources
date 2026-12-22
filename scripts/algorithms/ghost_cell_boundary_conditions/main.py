@@ -21,6 +21,7 @@ from scipy.linalg import solve_banded
 # Allow execution with `python main.py` from any working directory.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from _common import create_parser, finish_figures  # noqa: E402
+from _plotting import C, use_note_style  # noqa: E402
 
 # Dimensionless fin: x = X / L, theta = (T - T_inf) k / (q_base L).
 FIN_PARAMETER = 1.0  # m = sqrt(h_c P / (k A_c)) L [-]
@@ -31,18 +32,27 @@ N_SEQUENCE = (4, 8, 16, 32, 64, 128, 256, 512)  # intervals or cells
 N_PLOT = 4  # coarse grid of the solution panel
 
 VARIANTS = (
-    ("fd", 1, "FD, one-sided boundary differences", "tab:orange", "s--"),
-    ("fd", 2, "FD, ghost nodes", "tab:blue", "o-"),
-    ("fv", 1, "FV, face value = cell value", "tab:red", "^--"),
-    ("fv", 2, "FV, ghost cells", "tab:green", "D-"),
+    ("fd", 1, "FD, one-sided boundary differences", C.orange, "s--"),
+    ("fd", 2, "FD, ghost nodes", C.aqua, "o-"),
+    ("fv", 1, "FV, face value = cell value", C.red, "^--"),
+    ("fv", 2, "FV, ghost cells", C.violet, "D-"),
 )
 
 
 def exact_solution(x, m=FIN_PARAMETER, q=BASE_FLUX, bi=TIP_BIOT):
-    """theta = A cosh(m x) + B sinh(m x) with -theta'(0) = q, -theta'(1) = Bi theta(1)."""
-    b = -q / m
-    a = -b * (m * np.cosh(m) + bi * np.sinh(m)) / (m * np.sinh(m) + bi * np.cosh(m))
-    return a * np.cosh(m * x) + b * np.sinh(m * x)
+    """Solution with -theta'(0) = q and -theta'(1) = Bi theta(1).
+
+    theta = q [cosh(m y) + Bi sinh(m y) / m] / [m sinh(m) + Bi cosh(m)] with
+    y = 1 - x. The hyperbolic functions are divided by exp(m) so that a large m
+    does not overflow; m = 0 is a rod without heat loss from its sides.
+    """
+    y = 1.0 - np.asarray(x, dtype=float)
+    if m == 0:
+        return q * (1.0 + bi * y) / bi
+    cosh_y = 0.5 * (np.exp(m * (y - 1.0)) + np.exp(-m * (y + 1.0)))
+    sinh_y = 0.5 * (np.exp(m * (y - 1.0)) - np.exp(-m * (y + 1.0)))
+    cosh_1, sinh_1 = 0.5 * (1.0 + np.exp(-2.0 * m)), -0.5 * np.expm1(-2.0 * m)
+    return q * (cosh_y + bi * sinh_y / m) / (m * sinh_1 + bi * cosh_1)
 
 
 def _solve_tridiagonal(lower, diag, upper, rhs):
@@ -87,7 +97,7 @@ def solve_fv(n, order, m=FIN_PARAMETER, q=BASE_FLUX, bi=TIP_BIOT):
     prescribed flux q exactly. At the tip face, ``order=1`` takes the face
     value equal to the cell value, F_b = Bi theta_P; ``order=2`` places a ghost
     cell so that the linear profile through theta_P and theta_G satisfies the
-    Robin condition at the face, which gives F_b = theta_P / (1/Bi + h/2).
+    Robin condition at the face, which gives F_b = Bi theta_P / (1 + Bi h/2).
     """
     if order not in (1, 2):
         raise ValueError("order must be 1 or 2")
@@ -99,7 +109,7 @@ def solve_fv(n, order, m=FIN_PARAMETER, q=BASE_FLUX, bi=TIP_BIOT):
     rhs = np.zeros(n)
     diag[0] -= 1.0  # base face flux is q, not a difference
     rhs[0] = h * q
-    tip_conductance = bi if order == 1 else 1.0 / (1.0 / bi + 0.5 * h)
+    tip_conductance = bi if order == 1 else bi / (1.0 + 0.5 * h * bi)
     diag[-1] += -1.0 + h * tip_conductance
     x = (np.arange(n) + 0.5) * h
     return x, _solve_tridiagonal(lower, diag, upper, rhs)
@@ -132,19 +142,19 @@ def convergence_study(n_sequence=N_SEQUENCE):
 
 def _draw_stencils(ax):
     """Sketch of the ghost node (FD) and ghost cell (FV) at the tip x = 1."""
-    ax.axvline(3.0, color="k", linewidth=2.5)
+    ax.axvline(3.0, color=C.ink, linewidth=2.5)
     ax.text(3.05, 1.82, "boundary x = 1", fontsize=10, va="top")
-    ax.axvspan(3.0, 4.2, color="0.92", zorder=0)
+    ax.axvspan(3.0, 4.2, color=C.light, alpha=0.4, zorder=0)
     ax.text(3.6, -0.55, "outside the domain", fontsize=10, ha="center")
 
     # FD row: nodes at x_{N-2}, x_{N-1}, x_N on the boundary, ghost x_{N+1}.
     y_fd = 1.2
-    ax.plot([0.6, 3.0], [y_fd, y_fd], color="k", linewidth=1)
-    ax.plot([3.0, 3.8], [y_fd, y_fd], color="k", linewidth=1, linestyle=":")
+    ax.plot([0.6, 3.0], [y_fd, y_fd], color=C.ink, linewidth=1)
+    ax.plot([3.0, 3.8], [y_fd, y_fd], color=C.ink, linewidth=1, linestyle=":")
     for xi, label in ((1.0, "$N-2$"), (2.0, "$N-1$"), (3.0, "$N$")):
-        ax.plot(xi, y_fd, "o", color="tab:blue", markersize=11)
+        ax.plot(xi, y_fd, "o", color=C.aqua, markersize=11)
         ax.text(xi - 0.04, y_fd + 0.18, label, ha="right", fontsize=10)
-    ax.plot(4.0, y_fd, "o", markersize=11, markerfacecolor="white", color="tab:blue")
+    ax.plot(4.0, y_fd, "o", markersize=11, markerfacecolor="white", color=C.aqua)
     ax.text(4.0, y_fd + 0.18, "ghost $N+1$", ha="center", fontsize=10)
     ax.text(3.05, 0.42, "face b", fontsize=10)
     ax.text(
@@ -165,7 +175,7 @@ def _draw_stencils(ax):
                 0.4,
                 fill=False,
                 linestyle=":" if ghost else "-",
-                edgecolor="tab:green",
+                edgecolor=C.violet,
                 linewidth=1.5,
             )
         )
@@ -173,9 +183,9 @@ def _draw_stencils(ax):
             x0 + 0.5,
             y_fv,
             "s",
-            color="tab:green",
+            color=C.violet,
             markersize=9,
-            markerfacecolor="white" if ghost else "tab:green",
+            markerfacecolor="white" if ghost else C.violet,
         )
         ax.text(x0 + 0.5, y_fv + 0.25, label, ha="center", fontsize=10)
     ax.text(
@@ -188,7 +198,7 @@ def _draw_stencils(ax):
     ax.set_xlim(0.4, 4.3)
     ax.set_ylim(-0.7, 1.9)
     ax.axis("off")
-    ax.set_title("(a) Boundary stencils at the convective tip", fontsize=11)
+    ax.set_title("A ghost value outside the domain carries the boundary condition")
 
 
 def make_figure(n_seq, errors):
@@ -198,14 +208,13 @@ def make_figure(n_seq, errors):
 
     ax = fig.add_subplot(grid[1, 0])
     xf = np.linspace(0.0, 1.0, 200)
-    ax.plot(xf, exact_solution(xf), "k-", linewidth=2, label="exact")
+    ax.plot(xf, exact_solution(xf), color=C.blue, linewidth=2, label="exact")
     for method, order, label, color, fmt in VARIANTS:
         x, theta = solve(method, N_PLOT, order)
         ax.plot(x, theta, fmt, color=color, label=label, markersize=7)
-    ax.set_xlabel("x [-]")
-    ax.set_ylabel(r"Fin temperature $\theta$ [-]")
-    ax.set_title(f"(b) Solutions on N = {N_PLOT} intervals or cells", fontsize=11)
-    ax.grid(True, linestyle="--", linewidth=0.5, alpha=0.6)
+    ax.set_xlabel("position $x$")
+    ax.set_ylabel(r"fin temperature $\theta$")
+    ax.set_title(f"Four treatments on {N_PLOT} intervals or cells")
     ax.legend(fontsize=9, loc="upper right")
 
     ax = fig.add_subplot(grid[1, 1])
@@ -214,12 +223,11 @@ def make_figure(n_seq, errors):
         e = errors[(method, order)]
         p = observed_orders(e)[-1]
         ax.loglog(h, e, fmt, color=color, label=f"{label}: p = {p:.2f}")
-    ax.loglog(h, 2.0 * h, "k-.", linewidth=1, label="slope 1")
-    ax.loglog(h, 0.01 * h**2, "k:", linewidth=1, label="slope 2")
-    ax.set_xlabel("Grid spacing h [-]")
-    ax.set_ylabel(r"Max error $|\theta_h - \theta|$ [-]")
-    ax.set_title("(c) Error against h, observed order on the finest pair", fontsize=11)
-    ax.grid(True, which="both", linestyle="--", linewidth=0.5, alpha=0.6)
+    ax.loglog(h, 2.0 * h, "-.", color=C.gray, linewidth=1, label="slope 1")
+    ax.loglog(h, 0.01 * h**2, ":", color=C.gray, linewidth=1, label="slope 2")
+    ax.set_xlabel("grid spacing $h$")
+    ax.set_ylabel("largest error")
+    ax.set_title("A first-order boundary spoils the whole solution")
     ax.legend(fontsize=9, loc="lower right")
     fig.tight_layout()
     return fig
@@ -239,6 +247,7 @@ def main(argv=None):
         print("  max errors:", " ".join(f"{v:.2e}" for v in e))
         print("  observed p:", " ".join(f"{v:.3f}" for v in p))
 
+    use_note_style()
     fig = make_figure(n_seq, errors)
     finish_figures(
         {"ghost_cell_boundary_conditions.png": fig},

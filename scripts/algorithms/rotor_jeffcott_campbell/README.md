@@ -1,6 +1,6 @@
 # Jeffcott Rotor and Campbell Diagram
 
-This script computes the unbalance response of a Jeffcott rotor, amplitude and phase against speed for several damping ratios, and the Campbell diagram of an overhung disk whose gyroscopic moment splits each whirl mode into a forward and a backward branch. The amplitude curves show the resonance peak at the critical speed and the self-centring of the rotor above it; the phase curves show the 90° lag at the critical speed and the inversion of the heavy spot through resonance. The steady-state formula is checked by integrating the equation of motion in time. The Campbell diagram finds the critical speeds where the whirl frequencies cross the synchronous line, both numerically and in closed form.
+This script computes the unbalance response of a Jeffcott rotor, amplitude and phase against speed for several damping ratios, and the Campbell diagram of an overhung disk whose gyroscopic moment splits each whirl mode into a forward and a backward branch. It also simulates a slow and a fast run-up through the critical speed, and balances a rotor from two vibration measurements.
 
 ## Overview
 
@@ -9,6 +9,8 @@ This script computes the unbalance response of a Jeffcott rotor, amplitude and p
 - Builds a two-degree-of-freedom model of a steel disk (radius 150 mm, thickness 30 mm) on the free end of a steel cantilever shaft (diameter 20 mm, length 100 mm): disk translation and tilt, coupled by the shaft stiffness, with the gyroscopic moment on the tilt.
 - Solves the quartic frequency equation at 300 speeds up to 15 000 rpm and plots the forward and backward whirl frequencies with the 1X line.
 - Computes the forward and backward critical speeds from a quadratic in $\Omega^2$.
+- Integrates a run-up at constant acceleration to twice the critical speed within 400 and within 40 vibrations.
+- Computes an influence coefficient and the correction mass for single-plane balancing.
 
 ## Mathematical Background
 
@@ -60,26 +62,46 @@ For a thin disk $I_p > I_d$, so the forward equation has one positive root only:
 - `overhung_rotor()` returns $m$, $I_p$, $I_d$ and the stiffness matrix from the constants `SHAFT_DIAMETER`, `SHAFT_LENGTH`, `DISK_RADIUS`, `DISK_THICKNESS`, `YOUNGS_MODULUS` and `DENSITY`.
 - `whirl_frequencies(spin, ...)` solves the quartic with `numpy.roots`; `critical_speeds(..., direction)` solves the quadratic for forward (`+1`) or backward (`-1`) whirl.
 - `campbell_data()` sweeps the speed up to `MAX_RPM`.
+- `midspan_critical_speed()` returns $\sqrt{48EI/(mL^3)}$ for the worked example; `run_up(turns, zeta)` integrates the run-up; `balance(before, trial, mass)` returns the influence coefficient and the correction.
+- One `plot_` or `make_` function draws each figure.
 
 ## Usage
 
 ```bash
-python main.py                          # print the results and show the figure
-python main.py --no-show --output .     # save rotor_jeffcott_campbell.png in the current directory
+python main.py                          # print the results and show the figures
+python main.py --no-show --output .     # save the figures in the current directory
 ```
 
 | Flag | Meaning |
 | --- | --- |
 | `--no-show` | Do not open a plot window |
-| `--output DIR` | Create `DIR` and save the figure as a PNG |
+| `--output DIR` | Create `DIR` and save the figures as PNG files |
 
 ## Output
 
 The peak amplitude ratios are 10.01, 5.03, 2.55 and 1.15 for $\zeta = 0.05, 0.1, 0.2, 0.5$, at speed ratios 1.0025, 1.0102, 1.0426 and 1.414. The time integration agrees with the steady formula to $1.1\times10^{-6}$ in amplitude and $1.5\times10^{-5}$ degrees in phase. The overhung disk has $m = 16.65$ kg, $I_p = 0.1873$ kg m² and $I_d = 0.0949$ kg m², and non-rotating natural frequencies of 53.1 Hz and 206.5 Hz. Its only forward critical speed is 8101 rpm (135 Hz), well above the 3186 rpm that the non-rotating first frequency would suggest; the backward branches cross the 1X line at 2097 rpm and 10 916 rpm.
 
-![Jeffcott rotor response and Campbell diagram](rotor_jeffcott_campbell.png)
+In the run-up with $\zeta = 0.02$ the largest amplitude ratio is 21.0 for 400 vibrations and 12.2 for 40, against 25 at constant speed. The balancing example gives 9.43 µm/g at 178.0° and a correction of 8.48 g at 32.0°.
 
-Panel (a) shows the amplitude ratio, with the time-integration results as circles on the $\zeta = 0.1$ curve. Panel (b) shows that every damping ratio passes through 90° at $\Omega = \omega_n$, which is how critical speeds are located from run-up measurements. Panel (c) shows the forward branches (solid) rising and the backward branches (dashed) falling with speed. Unbalance excites forward synchronous whirl only, so in a rotor with isotropic supports only the square marks a resonance; the circles become resonances when the bearings have different stiffness in two directions.
+![Whirl radius and phase against speed](rotor_jeffcott_campbell.png)
+
+All phase curves pass 90° at the critical speed; the circles are the time integration.
+
+![Shaft position and mass centre at three speeds](heavy_spot.png)
+
+Below the critical speed the mass centre is outside, far above it is inside.
+
+![Whirl radius during two run-ups](run_up.png)
+
+A fast run-up leaves no time for the full amplitude.
+
+![Campbell diagram of the overhung disk](campbell_diagram.png)
+
+The red dot is the only forward critical speed. The gray circles are crossings with backward whirl, which an unbalance does not excite in equally stiff bearings.
+
+![Vibration vectors before and after a trial mass, and the correction](balancing_vectors.png)
+
+The effect of the trial mass is scaled and turned until it cancels the first measurement.
 
 ## Related Notes
 

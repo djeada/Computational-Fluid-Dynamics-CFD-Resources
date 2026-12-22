@@ -1,14 +1,11 @@
 # Wall Shear in Pipe Cross-Section
 
-This script sketches fully developed laminar (Hagen-Poiseuille) flow in a circular pipe, with velocity arrows whose lengths follow the parabolic profile $u(r) = u_{max}(1 - (r/R)^2)$. Labels mark the no-slip condition at the wall, the high-shear region at the wall, the velocity gradient and the maximum velocity on the centreline.
+This script plots fully developed laminar (Hagen-Poiseuille) flow in a circular pipe, with velocity arrows that follow the parabolic profile $u(r) = u_{max}(1 - (r/R)^2)$ next to the shear stress, which grows linearly from the axis to the wall. The view is a lengthwise cut through the pipe.
 
 ## Overview
 
-- Draws the pipe as a grey circle of radius $R = 1$.
-- Draws velocity arrows at 5 evenly spaced radii $r = 0, R/4, R/2, 3R/4, R$, on both sides of the centreline, with length proportional to $u(r)$ ($u_{max} = 2$). At the wall, where $u = 0$, a dot replaces the arrow.
-- Draws the parabola through the arrow tips as a dashed line.
-- Labels the maximum velocity at $r = 0$, the velocity gradient $du/dr$, the no-slip condition ($u = 0$) at the wall, and the high-shear region at the wall.
-- The velocity is along the pipe axis, perpendicular to the cross-section; the arrows are drawn in the plane of the figure for illustration.
+- Draws velocity arrows across a pipe of 20 mm diameter carrying an oil of 0.1 Pa s at 1 m/s on the axis.
+- Plots the magnitude of the shear stress $\mu|du/dr|$ over the same diameter and marks its value at the wall, 20 Pa.
 
 ## Mathematical Background
 
@@ -49,10 +46,9 @@ $$
 
 ## Implementation
 
-- `ARROW_SCALE`: plot length per unit velocity.
 - `poiseuille_velocity(r, pipe_radius, max_velocity)` returns $u(r)$.
-- `plot_wall_shear(pipe_radius=1, max_velocity=2, n_radii=5)` draws the circle, the arrows (`ax.arrow` with `length_includes_head=True`, so arrow length is proportional to $u$), the dashed profile, and the text annotations, with the axes hidden. Returns the figure.
-- `main(argv=None)` parses the flags, saves the figure if requested, and shows it.
+- `shear_stress(r, pipe_radius, max_velocity, viscosity)` returns $2\mu u_{max}|r|/R^2$.
+- `plot_wall_shear(pipe_radius, max_velocity, viscosity, n_radii)` draws both panels; `PIPE_RADIUS`, `MAX_VELOCITY` and `VISCOSITY` are the defaults.
 
 ## Usage
 
@@ -68,9 +64,9 @@ python main.py --no-show --output . # save wall_shear_pipe_cross_section.png wit
 
 ## Output
 
-The pipe section with parabolic velocity arrows, longest on the centreline and shrinking to zero at the wall, the dashed profile through their tips, and labels for the no-slip wall, the high-shear wall region and the centreline maximum.
+The velocity is largest on the axis and zero at the wall. The shear stress is zero on the axis, where the profile is flat, and largest at the wall.
 
-![Wall shear in pipe cross-section](wall_shear_pipe_cross_section.png)
+![Velocity and shear stress across a pipe](wall_shear_pipe_cross_section.png)
 
 ## Related Notes
 

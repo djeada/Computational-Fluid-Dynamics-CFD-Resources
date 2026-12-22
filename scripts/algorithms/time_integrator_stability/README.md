@@ -8,6 +8,7 @@ This script draws the absolute-stability regions of explicit Euler, RK2, RK3, RK
 - Overlays $\lambda\Delta t$ for the periodic semi-discrete operators on 64 Fourier modes: central advection at $C = 1$, first-order upwind advection at $C = 0.8$ and central diffusion at $r = 0.5$.
 - Integrates $y' = y\cos t$, $y(0) = 1$ (exact $e^{\sin t}$) to $t = 2$ s with 10 to 320 steps using explicit Euler, implicit Euler, RK2 (Heun), AB2, BDF2, Crank–Nicolson, SSP-RK3 and RK4, and reports the observed order from the two finest runs.
 - Integrates the Prothero–Robinson problem $y' = \lambda(y - \cos t) - \sin t$ with $\lambda = -1000$ s$`^{-1}`$ and $y(0) = 2$ with implicit Euler, BDF2 and Crank–Nicolson at $\Delta t = 0.05$ s ($\lambda\Delta t = -50$) and with RK4 at $\Delta t = 0.05$ s and $0.002$ s.
+- Integrates the undamped rotation $y' = \mathrm{i}y$ with 12 steps of 0.5 s to show growth, decay and conservation of the amplitude.
 - Plots the growth factor per step on the negative real axis for implicit Euler, Crank–Nicolson, BDF2 and RK4.
 - Prints the real- and imaginary-axis stability limits of the RK methods, the observed orders, the errors on the stiff problem and $|R(-50)|$ for each method.
 
@@ -50,20 +51,21 @@ A method is A-stable when its region contains the whole left half-plane and L-st
 - `real_axis_limit(name)` and `imaginary_axis_limit(name)` scan the axes for the stability limits.
 - `operator_eigenvalues(n, c, c_up, r)` returns the scaled eigenvalues of the three semi-discrete operators.
 - `integrate(method, a, b, y0, t_end, n_steps)` integrates the linear equation $y' = a(t)y + b(t)$ with any of the eight methods, solving the implicit stages exactly. AB2 starts with one RK2 step and BDF2 with one implicit Euler step.
+- `orbit(method, dt, n_steps)` returns the iterates for the rotating mode.
 - `order_test_problem()`, `stiff_problem()`, `order_study()` and `observed_order(errors)` set up and evaluate the two test problems.
-- Constants: `ADVECTION_COURANT`, `UPWIND_COURANT`, `DIFFUSION_NUMBER`, `N_MODES`, `ORDER_STEPS`, `STIFF_LAMBDA`, `STIFF_DT`, `STIFF_DT_EXPLICIT_STABLE`, `STIFF_PERTURBATION`.
+- Constants: `ADVECTION_COURANT`, `UPWIND_COURANT`, `DIFFUSION_NUMBER`, `N_MODES`, `ORDER_STEPS`, `STIFF_LAMBDA`, `STIFF_DT`, `STIFF_DT_EXPLICIT_STABLE`, `STIFF_PERTURBATION`, `ORBIT_DT`, `ORBIT_STEPS`.
 
 ## Usage
 
 ```bash
-python main.py                          # print the limits and orders and show the figure
-python main.py --no-show --output .     # save time_integrator_stability.png without opening a window
+python main.py                          # print the limits and orders and show the figures
+python main.py --no-show --output .     # save the four figures without opening a window
 ```
 
 | Flag | Meaning |
 | --- | --- |
 | `--no-show` | Do not open a plot window |
-| `--output DIR` | Create `DIR` and save the figure as a PNG |
+| `--output DIR` | Create `DIR` and save the figures as PNGs |
 
 ## Output
 
@@ -80,9 +82,21 @@ python main.py --no-show --output .     # save time_integrator_stability.png wit
 
 On the stiff problem with $\lambda\Delta t = -50$: $|R| = 0.0196$ for implicit Euler, 0.0985 for BDF2, 0.923 for Crank–Nicolson and $2.4 \times 10^5$ for RK4. The largest error of implicit Euler and BDF2 is 0.0196, the remnant of the transient after the first step (BDF2 takes that step with implicit Euler), and the error is below $10^{-3}$ from the third step on; Crank–Nicolson carries an oscillation of amplitude up to 0.92 that decays by only 8% per step, and RK4 overflows. RK4 with $\Delta t = 0.002$ s ($|\lambda|\Delta t = 2$, inside its limit of 2.785) is accurate but needs 1000 steps.
 
-![Stability regions, order of accuracy, stiff test and damping of stiff modes](time_integrator_stability.png)
+![Three integrators on a rotating mode](time_integrator_orbits.png)
 
-Panel (a) shows the stability regions with the operator eigenvalues: the upwind circle fits inside the explicit Euler disc, the diffusion segment reaches its edge at $-2$, and the central-advection segment on the imaginary axis is only covered by RK3 and RK4. Panel (b) shows the errors with their observed orders. Panel (c) shows the stiff problem, and panel (d) explains it: on the negative real axis the growth factor of RK4 exceeds 1 beyond $-2.785$, Crank–Nicolson tends to 1, and implicit Euler and BDF2 tend to 0.
+The mode $y' = \mathrm{i}y$ should stay on the unit circle. After 12 steps of 0.5 s explicit Euler has grown to 3.81, implicit Euler has shrunk to 0.26, and Crank–Nicolson is still at 1.
+
+![Stability regions with the eigenvalues of advection and diffusion](time_integrator_stability.png)
+
+The upwind circle fits into the explicit Euler disc, the diffusion segment reaches its edge at $-2$, and the segment of central advection on the imaginary axis is covered only by RK3 and RK4.
+
+![Error against step size and against the number of evaluations](time_integrator_order.png)
+
+RK4 needs four evaluations per step and is still the cheapest way to a small error on this smooth problem.
+
+![The stiff test problem, and the factor per step on the negative real axis](time_integrator_stiff.png)
+
+Crank–Nicolson is stable but hardly damps the fast mode, since its factor tends to $-1$. Implicit Euler and BDF2 remove it.
 
 ## Related Notes
 

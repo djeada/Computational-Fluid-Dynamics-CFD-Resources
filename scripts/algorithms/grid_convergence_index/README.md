@@ -8,6 +8,7 @@ This script estimates discretization error from three meshes with Richardson ext
 - Takes the wall gradient $du/dx$ at $x = 1$ as the output quantity, computed with a second-order one-sided difference. It plays the role of a skin-friction or force coefficient.
 - Runs the three-grid procedure on the meshes $N = 16, 32, 64$: observed order $p$, extrapolated value, approximate and extrapolated relative errors and the fine-grid GCI with safety factor $F_s = 1.25$.
 - Computes the observed order of every consecutive triple of the refinement sequence to show how $p$ approaches the formal order 2.
+- Repeats the grid study with a wrong diffusivity to show how a model error and a grid error can cancel.
 - Repeats the procedure for illustrative $C_d$ values on three 3D meshes with unequal refinement ratios, where $p$ must be found iteratively.
 
 ## Mathematical Background
@@ -23,6 +24,8 @@ q(p) = \ln\left(\frac{r_{21}^p - s}{r_{32}^p - s}\right)
 ```
 
 For a constant ratio $r$, $q = 0$ and $p = \ln(\varepsilon_{32}/\varepsilon_{21})/\ln r$. A negative $s$ means oscillatory convergence.
+
+For $p \to 0$ the ratio $`\varepsilon_{32}/\varepsilon_{21}`$ tends to $`\ln r_{32}/\ln r_{21}`$. A positive ratio below this limit, or a negative one above $-1$, means that the changes grow under refinement. The absolute value in the formula would still return a positive order, so such triples are classified as diverging, and $p$, the extrapolated value and the GCI are reported as NaN.
 
 ### Extrapolated Value and GCI
 
@@ -53,6 +56,8 @@ The interior scheme is $a(u_{i+1} - u_{i-1})/(2h) = \varepsilon(u_{i+1} - 2u_i +
 - `observed_order(phi1, phi2, phi3, r21, r32)` iterates the fixed-point equation for $p$ and returns $(p, s)$.
 - `richardson_extrapolate(phi1, phi2, r21, p)` and `gci(phi_fine, phi_coarse, r, p)` implement the formulas above.
 - `gci_study(phi, h)` runs the full procedure on values ordered fine to coarse and returns a dictionary of results.
+- `convergence_behaviour(phi1, phi2, phi3, r21, r32)` returns "monotone", "oscillatory" or "diverging".
+- `cancellation_study()` returns the deviations for the wrong diffusivity `WRONG_DIFFUSIVITY`.
 - `local_orders(values, h)` gives the observed order of every consecutive triple of a sequence.
 - `representative_size(cells)` converts cell counts to $h = N^{-1/3}$ (up to the constant volume factor, which cancels in the ratios).
 - Constants `N_SEQUENCE`, `N_GCI`, `CD_CELLS`, `CD_VALUES` and `SAFETY_FACTOR` set the meshes and the example data.
@@ -60,14 +65,14 @@ The interior scheme is $a(u_{i+1} - u_{i-1})/(2h) = \varepsilon(u_{i+1} - 2u_i +
 ## Usage
 
 ```bash
-python main.py                          # print the tables and show the figure
-python main.py --no-show --output .     # save grid_convergence_index.png in the current directory
+python main.py                          # print the tables and show the figures
+python main.py --no-show --output .     # save both figures in the current directory
 ```
 
 | Flag | Meaning |
 | --- | --- |
 | `--no-show` | Do not open a plot window |
-| `--output DIR` | Create `DIR` and save the figure as a PNG |
+| `--output DIR` | Create `DIR` and save the figures as PNGs |
 
 ## Output
 
@@ -77,9 +82,14 @@ For the model problem on $N = 16, 32, 64$ the script prints $p = 1.563$, $\phi_{
 
 Panel (a) shows the three model-problem solutions against $h/h_1$, the $h^p$ curve through them, the extrapolated value at $h = 0$ and the GCI error bar on the fine value. Panel (b) shows the error approaching the slope-2 line only on fine meshes, and panel (c) shows the observed order of each consecutive triple. Panel (d) is the same construction as (a) for the drag coefficients.
 
+![Deviation of the wall gradient from the truth for the right and for a wrong diffusivity](error_cancellation.png)
+
+With a diffusivity that is 8.5% too low the converged gradient is 9.3% too high. Coarse grids underpredict, so the two errors cancel between 12 cells (−1.4%) and 16 cells (+2.2%).
+
 ## Related Notes
 
 - [Generating CFD Training Data](../../../notes/machine_learning/automotive_aerodynamics/generating_cfd_datasets.md)
 - [Building and Validating a Mesh Dataset](../../../notes/machine_learning/automotive_aerodynamics/dataset_of_meshes.md)
 - [The Strategy of CFD](../../../notes/numerical/cfd/cfd_process.md)
 - [Iterative Convergence](../../../notes/numerical/cfd/iterative_convergence.md)
+- [Verification and Validation](../../../notes/numerical/cfd/verification_and_validation.md)

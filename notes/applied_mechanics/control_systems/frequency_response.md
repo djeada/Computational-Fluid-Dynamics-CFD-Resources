@@ -1,240 +1,180 @@
 # Frequency Response
 
-The frequency response describes how a linear system amplifies and delays sinusoids of each frequency. It is the basis of the most widely used design tools in classical control: Bode plots, which can be sketched by hand from straight-line asymptotes; the Nyquist criterion, which decides closed-loop stability from the open-loop response alone, even with a time delay or with nothing but measured data; and the gain and phase margins, which say how far a stable loop is from instability. This note develops these tools on a pump-fed tank level loop, with and without a transport delay in the supply pipe, and relates the margins to the damping of the closed-loop step response.
+Hold a microphone too close to its loudspeaker and it howls. Nobody has made that sound. Some tiny noise at one particular pitch leaves the loudspeaker, enters the microphone, and is amplified back to exactly the size it had, just in time to join its own next wave. So it goes round for ever. Lower the volume a little and there is silence.
 
-## Problem Statement
+This gives a way to test any loop. Cut it open, send a wave in at one side of the cut, and look at what comes back at the other. If, at some frequency, the wave returns with the same size and in step, the closed loop can keep it going by itself. How close a loop comes to that is the best measure of its safety that control engineering has. The test needs no roots, works on measured data, and treats a delay as easily as anything else.
 
-Given the loop transfer function of a feedback system, $L(s) = C(s)G(s)H(s)$, either as a rational function multiplied by a delay $e^{-sT}$ or as measured values of $L(j\omega)$ from a sine-sweep test, determine:
+## Cutting the Tank Loop
 
-1. whether the closed loop $1 + L(s) = 0$ is stable, counting any closed-loop right-half-plane poles;
-2. the gain margin, phase margin and delay margin, and the peak sensitivity;
-3. the closed-loop bandwidth and the damping to expect in the step response;
-4. how to modify $C(s)$ so that $L(j\omega)$ is large at low frequency, small at high frequency, and crosses unity with enough phase margin.
-
-The loop is assumed linear and time-invariant; $L$ may contain poles on the imaginary axis (integrators) and a finite number of right-half-plane poles, whose number $P$ must be known.
-
-## The Frequency Response
-
-If a stable LTI system $G(s)$ is driven by $u(t) = \sin\omega t$, then once the transients have decayed its output is
+A pump fills a tank of $A = 1$ m² while a machine draws off a steady flow. A sensor reports the level, and a controller speeds the pump up by $K_c = 10$ V for each metre that is missing. The pump gives 0.05 m³/s per volt after a lag of 2 s, and the sensor has a lag of 0.5 s. Going once around the loop multiplies a wave by
 
 $$
-y_{ss}(t) = \lvert G(j\omega)\rvert\sin\left(\omega t + \angle G(j\omega)\right)
+L(s) = \frac{K}{s(2s + 1)(0.5s + 1)},
+\qquad K = \frac{10 \times 0.05}{1} = 0.5\ \text{s}^{-1}
 $$
 
-The complex number $G(j\omega)$ is the frequency response: its magnitude is the amplitude ratio and its argument the phase shift. It follows from the partial-fraction expansion of $`Y(s) = G(s)\,\omega/(s^2 + \omega^2)`$: the terms from the poles of $G$ decay, and the two terms from $s = \pm j\omega$ combine into the sinusoid above. Because it can be measured by applying sinusoids to a running plant, the frequency response is available even when no model is.
+In a second version of the plant the water needs one second to travel through a long pipe from the pump to the tank. A signal that arrives $T$ later keeps its size, so $L$ is only multiplied by $e^{-sT}$.
+
+When a sine of the frequency $\omega$ has passed through a linear system for a while, a sine comes out. The factor between them is the transfer function at $s = j\omega$. Its magnitude is the ratio of the sizes, its angle is the shift.
+
+![A slow and a fast sine sent through the opened tank loop with the delay](../../../scripts/algorithms/control_bode_nyquist/frequency_response_sines.png)
+
+On the left, at 0.2 rad/s, the wave comes back 2.3 times larger and shifted by $129^\circ$. On the right, at 0.8 rad/s, it comes back at 0.31 of its size, shifted by $216^\circ$.
+
+The loop subtracts the measured level from the reference, which turns every wave upside down once more. So the dangerous case is a shift of $180^\circ$ in $L$. If the wave has size 1 at that frequency, then $L = -1$, and the loop howls.
 
 ## Bode Plots
 
-A Bode plot draws $20\log_{10}\lvert G(j\omega)\rvert$ (in decibels) and $\angle G(j\omega)$ (in degrees) against $\log\omega$. Because $G$ is a product of factors, the logarithm of its magnitude and its phase are sums of the contributions of the factors, each of which has a simple straight-line approximation:
+Two curves show everything: the magnitude of $L$ against frequency, and its angle. A product becomes a sum when we take logarithms, so the magnitude is drawn in decibels, $20\log_{10}|L|$. A factor of 10 is 20 dB and a factor of 2 is 6 dB. The parts of $L$ can then be added by eye:
 
-| Factor | Magnitude asymptotes | Phase |
+| Factor | Magnitude | Angle |
 | --- | --- | --- |
-| Gain $K$ | Constant $20\log_{10}K$ | $0^\circ$ (for $K > 0$) |
-| Integrator $1/s$ | $-20$ dB/decade, through 0 dB at $\omega = 1$ | $-90^\circ$ |
-| Lag $1/(\tau s + 1)$ | 0 dB below the corner $1/\tau$, $-20$ dB/decade above it; actual curve 3 dB below the corner of the asymptotes | 0 to $-90^\circ$; $-45^\circ$ at $1/\tau$; straight line between $0.1/\tau$ and $10/\tau$, error at most $5.7^\circ$ |
-| Lead $\tau s + 1$ | Mirror image of the lag: $+20$ dB/decade above $1/\tau$ | 0 to $+90^\circ$ |
-| Second-order $\omega_n^2/(s^2 + 2\zeta\omega_n s + \omega_n^2)$ | 0 dB, then $-40$ dB/decade above $\omega_n$; resonant peak $M_r = 1/(2\zeta\sqrt{1 - \zeta^2})$ at $\omega_r = \omega_n\sqrt{1 - 2\zeta^2}$ for $\zeta < 0.707$ | 0 to $-180^\circ$, $-90^\circ$ at $\omega_n$, steeper for small $\zeta$ |
-| Delay $e^{-sT}$ | 0 dB at all frequencies | $-\omega T$ (in radians), growing without bound |
+| gain $K$ | constant | $0^\circ$ |
+| integrator $1/s$ | falls by 20 dB per decade, 0 dB at 1 rad/s | $-90^\circ$ |
+| lag $1/(\tau s + 1)$ | flat up to $1/\tau$, then falls by 20 dB per decade | from 0 to $-90^\circ$, half-way at $1/\tau$ |
+| second order | flat up to $\omega_n$, then falls by 40 dB per decade, with a peak at small $\zeta$ | from 0 to $-180^\circ$, half-way at $\omega_n$ |
+| delay $e^{-sT}$ | flat | $-\omega T$ in radians, without end |
 
-A rational factor with all its poles and zeros in the left half-plane is minimum phase: for such a system the phase is fixed by the slope of the magnitude curve (Bode's gain–phase relation), roughly $-90^\circ$ per $-20$ dB/decade of slope sustained over a decade or more. A delay or a right-half-plane zero adds phase lag without changing the magnitude, and so cannot be seen in the magnitude plot.
+The straight lines of a lag are wrong by at most 3 dB, at the corner.
 
-### Example: Tank Level Loop
+![Bode plot and Nyquist plot of the tank loop with and without the delay](../../../scripts/algorithms/control_bode_nyquist/control_bode_nyquist.png)
 
-A tank of area $A = 1$ m² is filled by a pump whose flow responds to its voltage command $u$ with gain $k_q = 0.05$ m³/(s V) and time constant $\tau_p = 2$ s, and emptied by a positive-displacement pump at a fixed rate, so the level integrates the flow imbalance ([System Modeling](./system_modeling.md)). The level sensor has a lag $\tau_m = 0.5$ s, and a proportional controller sets $u = K_c(r - h_m)$ with $K_c = 10$ V/m. In a second configuration the water spends $T = 1$ s in the supply pipe between pump and tank. The loop transfer function is
+Look at the two curves on the left. Both loops have the same magnitude. Someone who measures only the sizes of the waves cannot see the pipe at all. The angle shows it, and the higher the frequency, the more. At 0.388 rad/s one second costs $22^\circ$; ten times faster it would cost $222^\circ$.
+
+Without a delay, and with all poles and zeros on the left, the two curves are not independent. Where the magnitude falls steadily by 20 dB per decade, the angle is near $-90^\circ$, and near $-180^\circ$ where it falls by 40. Bode worked out this relation. It explains an old rule for a good loop: pass through 0 dB with a slope of 20 dB per decade.
+
+## Two Margins
+
+Two places on the plot show how far the loop is from $-1$.
+
+Where the magnitude is 1, at the **gain crossover** $\omega_c$, the angle still has some way to go to $-180^\circ$. That distance is the **phase margin**. Where the angle is $-180^\circ$, the magnitude is still below 1. The factor by which it could grow is the **gain margin**.
+
+For the tank without the delay the second point can be found by hand. The angle is $-90^\circ - \arctan 2\omega - \arctan 0.5\omega$. The two arctangents add up to $90^\circ$ when the product of their arguments is 1, so at $\omega = 1$ rad/s. There
 
 $$
-L(s) = \frac{K}{s(\tau_p s + 1)(\tau_m s + 1)}e^{-sT},
-\qquad K = \frac{K_c k_q}{A} = 0.5 \text{ s}^{-1}
+|L| = \frac{0.5}{1 \times \sqrt{5} \times \sqrt{1.25}} = 0.2
 $$
 
-The magnitude asymptote falls at $-20$ dB/decade from 34 dB at 0.01 rad/s to 0 dB at the first corner $1/\tau_p = 0.5$ rad/s, at $-40$ dB/decade to $-24$ dB at $1/\tau_m = 2$ rad/s, and at $-60$ dB/decade above. The phase starts at $-90^\circ$ and tends to $-270^\circ$ without delay; with delay it falls without bound.
+The gain could be five times larger. The other margin needs a few trials for $|L| = 1$, which end at $\omega_c = 0.388$ rad/s.
 
-![Bode magnitude and phase with asymptotes and margins, and Nyquist plot with the -1 point, for the tank level loop with and without a 1 s delay](../../../scripts/algorithms/control_bode_nyquist/control_bode_nyquist.png)
+|  | no delay | 1 s delay |
+| --- | --- | --- |
+| gain crossover (rad/s) | 0.388 | 0.388 |
+| phase margin | $41^\circ$ | $19^\circ$ |
+| gain margin | 5.0 (14 dB) | 1.53 (3.7 dB) |
+| delay it could still bear (s) | 1.86 | 0.86 |
 
-In panel (a) the magnitude curves of the two loops coincide, and the dotted asymptotes follow them to within 3 dB except near the corners. In panel (b) the delay pulls the phase down by $\omega T$, which at the gain crossover costs $22^\circ$ of phase margin and moves the phase crossover from 1.0 to 0.52 rad/s, where the magnitude is much larger, so the gain margin falls from 14.0 to 3.7 dB.
+The last line follows from the phase margin: an extra delay turns the angle at the crossover by $\omega_c T$, so the loop can bear $T = 0.720/0.388 = 1.86$ s, with the margin in radians. After spending one second on the pipe, 0.86 s remain.
 
-## The Nyquist Criterion
+Usual demands are a gain margin of at least 2 and a phase margin of $45^\circ$ to $60^\circ$. The tank with the pipe meets neither.
 
-The Nyquist criterion follows from the argument principle: if a closed contour in the $s$-plane encircles $Z$ zeros and $P$ poles of a function $F(s)$ clockwise, then the image of the contour under $F$ encircles the origin $Z - P$ times clockwise. Taking $F(s) = 1 + L(s)$, whose zeros are the closed-loop poles and whose poles are the open-loop poles, and a contour that encloses the whole right half-plane, gives the criterion.
+## The Nyquist Plot
 
-The Nyquist contour runs up the imaginary axis from $-j\infty$ to $+j\infty$ and closes along a semicircle of infinite radius through the right half-plane; poles of $L$ on the imaginary axis, such as an integrator, are bypassed on small semicircles into the right half-plane. Encircling the origin with $1 + L$ is the same as encircling $-1$ with $L$, so with $N$ the number of clockwise encirclements of $-1 + 0j$ by the image of the contour under $L$:
+The right half of the last figure draws the same data in another way: each frequency gives one complex number $L(j\omega)$, a point in the plane, and the points form a curve. The red cross is $-1$. The margins are visible at once. The squares show where each curve enters the circle of radius 1, and their angle to the negative axis is the phase margin. The dots on the axis are at $-0.20$ and $-0.65$, the inverse of the gain margins.
+
+Raising the gain blows the curve up like a balloon. When it touches the cross, the closed loop swings. When the cross has been swallowed, the loop is unstable. Nyquist made this exact in 1932. Follow the curve for all frequencies from $-\infty$ to $\infty$, and close it at zero, where an integrator makes it jump, with a large clockwise arc. Count how many times it goes clockwise around $-1$ and call this $N$. If $L$ itself has $P$ poles on the right, then the closed loop has
 
 $$
 Z = N + P
 $$
 
-where $Z$ is the number of closed-loop poles in the right half-plane and $P$ the number of open-loop poles there. The loop is stable if and only if $Z = 0$, that is $N = -P$: the plot must encircle $-1$ counterclockwise once for each unstable open-loop pole, and not at all if the open loop is stable.
+poles on the right. It is stable when $Z = 0$.
 
-In practice only the positive-frequency half $L(j\omega)$, $\omega$ from $0^+$ to $\infty$, is drawn; the negative-frequency half is its mirror image in the real axis, the infinite semicircle maps to the origin for a strictly proper $L$, and the small semicircle around an integrator maps to a large arc that swings clockwise through the right half-plane from the $\omega = 0^-$ end to the $\omega = 0^+$ end.
+The reason is a fact about complex functions. When $s$ walks once around the right half-plane, the angle of $1 + L(s)$ gains one full turn for every zero of that function inside and loses one for every pole. The zeros of $1 + L$ are the closed-loop poles, and its poles are those of $L$. Counting turns of $1 + L$ around 0 is the same as counting turns of $L$ around $-1$.
 
-For the level loop, $P = 0$ (the integrator is on the axis and bypassed). In panel (c) both plots start far down near the negative imaginary axis; at low frequency their real part tends to $-K(\tau_p + \tau_m + T)$, which is $-1.25$ without delay and $-1.75$ with it. Both cross the negative real axis to the right of $-1$, at $-0.200$ and $-0.652$, so $N = 0$ and the loop is stable. The script counts the encirclements along the full contour numerically: $N = 0$ at the nominal gain, and $N = 2$, so two unstable closed-loop poles, when the gain is raised 10% beyond the gain margin.
+For the tank, $P = 0$ and neither curve goes round the cross, so both loops are stable. With the gain raised to 1.2 times the gain margin, the count gives $N = 2$, a pair of growing swings.
 
-A delay has no rational transfer function, so the Routh array and the root locus cannot treat it exactly; the Nyquist plot can, because it needs only $L(j\omega)$. The delay multiplies $L(j\omega)$ by $e^{-j\omega T}$, a pure rotation, which winds the high-frequency end of the plot into a spiral around the origin.
+A warning is hidden in the formula. If the plant is unstable by itself, $P = 1$, then a curve that does not go around $-1$ means an *unstable* loop. It must go round once, counter-clockwise. Such a loop can also have a smallest gain, below which it falls over.
 
-## Gain, Phase and Delay Margins
+## What the Margins Feel Like
 
-The point $-1$ corresponds to $\lvert L\rvert = 1$ and $\angle L = -180^\circ$ simultaneously. The margins measure how far the plot stays from it, along the two directions in which the plant is most often wrong: gain and phase.
+![How much feedback reduces or amplifies a disturbance at each frequency, and the level after a step of the set-point](../../../scripts/algorithms/control_bode_nyquist/control_sensitivity.png)
 
-The gain margin is the factor by which the loop gain can be multiplied before the plot reaches $-1$. It is read at the phase crossover frequency $\omega_{pc}$, where $\angle L(j\omega_{pc}) = -180^\circ$:
+The left panel shows $|S| = 1/|1 + L|$, the factor by which the feedback changes a disturbance. (Its other meanings are in [Feedback Control](./feedback_control.md).) Slow disturbances are reduced to a few percent. Very fast ones pass as if there were no controller. In between, near the crossover, the curve rises above 1: there the feedback comes at the wrong moment and makes matters worse. The pipe raises the peak from 1.85 to 4.13.
 
-$$
-GM = \frac{1}{\lvert L(j\omega_{pc})\rvert},
-\qquad GM_{\mathrm{dB}} = -20\log_{10}\lvert L(j\omega_{pc})\rvert
-$$
+This peak, called $M_s$, has a simple meaning on the Nyquist plot. The distance of the curve from the cross is $|1 + L|$, so the closest approach is $1/M_s$: 0.54 without the pipe and 0.24 with it. One number covers both margins, and values between 1.4 and 2 are thought good.
 
-On the Nyquist plot, the crossing of the negative real axis is at $-1/GM$.
+On the right is the result in the tank. After a step of 1 m, the short loop overshoots by 29%, the one with the pipe by 65% and swings for a minute.
 
-The phase margin is the additional phase lag that would bring the plot to $-1$. It is read at the gain crossover frequency $\omega_{gc}$, where $\lvert L(j\omega_{gc})\rvert = 1$:
+There is a rule for this. For a loop whose closed form is of second order, the phase margin depends only on the damping ratio, and up to about $65^\circ$
 
 $$
-PM = 180^\circ + \angle L(j\omega_{gc})
+\zeta \approx \frac{\text{phase margin in degrees}}{100}
 $$
 
-On the Nyquist plot, it is the angle between the negative real axis and the point where the plot crosses the unit circle. Because a delay $T$ adds a phase lag $\omega T$ without changing $\omega_{gc}$, the delay margin, the largest extra delay the loop tolerates, is
+For the tank, $41^\circ$ gives $\zeta = 0.41$ and an overshoot of 24%, against the true 29%. For $19^\circ$ it predicts 54% against 65%. It is a guide, not a proof. The crossover sets the speed: with $\zeta$ between 0.3 and 0.7 the rise time is 1.2 to $1.4/\omega_c$.
 
-$$
-T_{dm} = \frac{PM\ (\text{rad})}{\omega_{gc}}
-$$
+## Shaping a Loop
 
-The distance from $-1$ to the nearest point of the plot is $1/M_s$, where $M_s = \max_\omega\lvert 1/(1 + L(j\omega))\rvert$ is the peak sensitivity. It is a single robustness measure that bounds both classical margins:
+Good loops look alike on the Bode plot. At low frequencies $|L|$ is large, so slow disturbances are suppressed; an integrator makes it infinite at zero. At high frequencies $|L|$ is small, so that noise and everything we did not model stay out. In between it crosses 0 dB once, gently, over about a decade. All methods of the next two notes push the curve towards this shape.
 
-$$
-GM \geq \frac{M_s}{M_s - 1},
-\qquad PM \geq 2\arcsin \frac{1}{2M_s}
-$$
+There are limits that no controller can lift. A delay costs $\omega_c T$ of phase. To keep $45^\circ$ in a loop that has already used $90^\circ$ for its slope, $\omega_c T$ must stay below $\pi/4$, so the crossover cannot be higher than about $0.8/T$. With one second of pipe the tank will never react faster than in a second or two.
 
-Common targets are $GM \geq 2$ (6 dB), $PM$ between $45^\circ$ and $60^\circ$, and $M_s$ between 1.4 and 2. For the level loop the script finds:
+And there is a law of conservation, found by Bode. For a stable $L$ that falls off with at least two more poles than zeros,
 
-| Quantity | No delay | Delay $T = 1$ s |
-| --- | --- | --- |
-| Gain crossover $\omega_{gc}$ (rad/s) | 0.388 | 0.388 |
-| Phase margin | $41.2^\circ$ | $19.0^\circ$ |
-| Phase crossover $\omega_{pc}$ (rad/s) | 1.000 | 0.517 |
-| Gain margin | 5.00 (14.0 dB) | 1.53 (3.7 dB) |
-| Nyquist crossing $`\mathrm{Re}\,L`$ at $\omega_{pc}$ | $-0.200$ | $-0.652$ |
-| Delay margin $T_{dm}$ (s) | 1.86 | 0.86 |
-| Peak sensitivity $M_s$ | 1.85 | 4.13 |
+```math
+\int_0^\infty \ln|S(j\omega)|\, d\omega = 0
+```
 
-Without delay the phase crossover can be found by hand: $\arctan(2\omega) + \arctan(0.5\omega) = 90^\circ$ requires $2\omega \cdot 0.5\omega = 1$, so $\omega_{pc} = 1$ rad/s, and $\lvert L(j1)\rvert = 0.5/(1 \cdot \sqrt{5} \cdot \sqrt{1.25}) = 0.2$. The margins computed from the Bode functions and the crossings read off the Nyquist curve agree to the precision of the frequency grid, as the unit tests check. The delay margin of 1.86 s without delay equals the 1 s pipe delay plus the 0.86 s that remain with it.
+Every bit of suppression at low frequencies is paid for with amplification somewhere else. Push the curve of $|S|$ down on the left and it bulges on the right, like a waterbed. A good design makes the bulge wide and flat.
 
-Both margins are needed. A loop can have a large gain margin and a small phase margin, or the reverse, and in either case come close to $-1$; $M_s$ measures the closest approach directly.
-
-## Bandwidth and Closed-Loop Damping
-
-The closed-loop bandwidth $\omega_{BW}$ is the frequency at which $\lvert T(j\omega)\rvert = \lvert L/(1 + L)\rvert$ falls 3 dB below its low-frequency value. For a loop with a single crossover, $\omega_{gc} \leq \omega_{BW} \leq 2\omega_{gc}$ for phase margins between about $30^\circ$ and $90^\circ$, so the crossover frequency sets the speed of response: for the standard second-order loop with $0.3 \leq \zeta \leq 0.7$ the 10–90% rise time lies between $1.2/\omega_{gc}$ and $1.4/\omega_{gc}$.
-
-The phase margin sets the damping. For the loop $L(s) = \omega_n^2/[s(s + 2\zeta\omega_n)]$, whose closed loop is the standard second-order system, solving $\lvert L(j\omega_{gc})\rvert = 1$ gives
-
-$$
-PM = \arctan \frac{2\zeta}{\sqrt{\sqrt{1 + 4\zeta^4} - 2\zeta^2}}
-$$
-
-| $\zeta$ | 0.1 | 0.2 | 0.3 | 0.4 | 0.5 | 0.6 | 0.7 |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| $PM$ | $11.4^\circ$ | $22.6^\circ$ | $33.3^\circ$ | $43.1^\circ$ | $51.8^\circ$ | $59.2^\circ$ | $65.2^\circ$ |
-| $M_r$ | 5.03 | 2.55 | 1.75 | 1.36 | 1.15 | 1.04 | 1.00 |
-| $\omega_{BW}/\omega_n$ | 1.54 | 1.51 | 1.45 | 1.37 | 1.27 | 1.15 | 1.01 |
-
-Up to about $65^\circ$ the table is close to the rule of thumb $\zeta \approx PM/100$ with $PM$ in degrees. Applied to other loops it is an estimate: for the level loop, $PM = 41.2^\circ$ corresponds to $\zeta = 0.38$ and a predicted overshoot of 27.5%, against 28.8% in the simulated response; with the delay, $PM = 19.0^\circ$ gives $\zeta = 0.17$ and a predicted 58.7%, against 64.8%.
-
-![Sensitivity and complementary sensitivity magnitudes, and closed-loop level responses to a 1 m set-point step, with and without delay](../../../scripts/algorithms/control_bode_nyquist/control_sensitivity.png)
-
-Panel (a) shows the cost of the delay as a sensitivity peak of $M_s = 4.13$ (12.3 dB) near 0.45 rad/s: disturbances near that frequency are amplified four times instead of being attenuated. Panel (b) shows the matching set-point responses.
-
-## Loop Shaping
-
-Design in the frequency domain is a matter of shaping $\lvert L(j\omega)\rvert$, with $S = 1/(1 + L)$ and $T = L/(1 + L)$ as the closed-loop functions ([Feedback Control](./feedback_control.md)):
-
-1. At low frequency, where references and disturbances live, make $\lvert L\rvert \gg 1$, so that $\lvert S\rvert \approx 1/\lvert L\rvert$ is small. An integrator in $L$ makes $\lvert L\rvert$ infinite at $\omega = 0$ and removes steady-state error to steps.
-2. At high frequency, where sensor noise and unmodelled dynamics (structural modes, actuator lags) live, make $\lvert L\rvert \ll 1$, so that $\lvert T\rvert \approx \lvert L\rvert$ is small.
-3. Cross over between the two at the frequency that gives the required speed, with a slope of about $-20$ dB/decade over roughly a decade around $\omega_{gc}$. By the gain–phase relation this gives a phase near $-90^\circ$ to $-120^\circ$ there, so a phase margin of $60^\circ$ to $90^\circ$; a slope of $-40$ dB/decade at crossover leaves almost no margin.
-
-Lead compensation adds phase near the crossover, lag compensation adds low-frequency gain without moving the crossover, and PI and PID controllers do both in a fixed form. The crossover frequency cannot be pushed arbitrarily high: a delay $T$ costs $\omega T$ radians of phase at crossover, which limits $\omega_{gc}$ to roughly $1/T$, and Bode's sensitivity integral states that, for a stable open loop with at least two more poles than zeros, $`\int_0^\infty \ln\lvert S(j\omega)\rvert\,d\omega = 0`$: attenuation at some frequencies must be paid for with amplification at others.
-
-## Key Takeaways
-
-- $G(j\omega)$ is the steady-state amplitude ratio and phase shift for a sinusoid of frequency $\omega$, and can be measured without a model.
-- On a Bode plot the factors add; straight-line asymptotes are accurate to 3 dB and $6^\circ$ away from the corners.
-- The Nyquist criterion $Z = N + P$ decides closed-loop stability from the open-loop plot, including loops with time delay.
-- Gain margin, phase margin and delay margin measure the distance from instability; $M_s$ bounds the first two and is the most compact robustness measure.
-- The phase margin sets the closed-loop damping ($\zeta \approx PM/100$), and the crossover frequency sets its speed.
-- A delay leaves the magnitude unchanged but costs $\omega T$ of phase, and limits the achievable crossover to roughly $1/T$.
+All this holds for a linear loop. A pump that has reached its full speed gives waves that are no longer sines, and the plot no longer describes them.
 
 ## Related Scripts
 
-- [Bode and Nyquist Margins](../../../scripts/algorithms/control_bode_nyquist/): computes the Bode magnitude and phase with straight-line asymptotes, the gain, phase and delay margins, the Nyquist plot and its encirclements of $-1$, the sensitivity functions and the closed-loop step response of a tank level loop with and without a transport delay.
-- [Second-Order Step Response](../../../scripts/algorithms/control_second_order_response/): simulates the step response of the standard second-order system for six damping ratios, measures rise time, peak time, overshoot and settling time, and compares them with the closed-form formulas and the pole locations.
+- [Bode and Nyquist Margins](../../../scripts/algorithms/control_bode_nyquist/): computes the plots, margins, encirclements, sensitivities and step responses of the tank loop with and without the delay.
+- [Second-Order Step Response](../../../scripts/algorithms/control_second_order_response/): step responses against the damping ratio.
 
 ## Exercises
 
-**Exercise 1.** Find the gain crossover frequency, phase margin and gain margin of $L(s) = \frac{10}{s(s+1)}$. Sketch the magnitude asymptotes and compare the asymptotic crossover with the exact one.
+**Exercise 1.** Find the crossover and both margins of $L = 10/[s(s + 1)]$. What overshoot do you expect?
 
 <details>
 <summary>Answer</summary>
 
-$\lvert L(j\omega)\rvert = \frac{10}{\omega\sqrt{\omega^2+1}} = 1$ gives $\omega^4 + \omega^2 - 100 = 0$, so $\omega^2 = 9.51$ and $\omega_{gc} = 3.08$ rad/s.
+$\omega\sqrt{\omega^2 + 1} = 10$ gives $\omega^2 = 9.51$ and $\omega_c = 3.08$ rad/s. The phase margin is $90^\circ - \arctan 3.08 = 18.0^\circ$. The angle reaches $-180^\circ$ only at infinity, so the gain margin is infinite. This loop is never unstable, but at $\zeta \approx 0.18$ it overshoots by some 56% (exactly 60%).
+
+</details>
+
+**Exercise 2.** The amplifier of Exercise 1 has a further lag of 0.1 s. Find the gain margin, and the delay that would make the loop swing.
+
+<details>
+<summary>Answer</summary>
+
+$\arctan\omega + \arctan 0.1\omega = 90^\circ$ at $\omega = \sqrt{10} = 3.16$ rad/s, where $|L| = 10/(3.162 \times \sqrt{11} \times \sqrt{1.1}) = 0.909$. The gain margin is 1.10. The crossover is at 3.01 rad/s with the phase margin $90^\circ - 71.6^\circ - 16.8^\circ = 1.6^\circ$, so $0.028/3.01 = 0.009$ s of delay is enough. A harmless-looking lag has used up all the reserve.
+
+</details>
+
+**Exercise 3.** A plant has one unstable pole. Is the closed loop stable if the Nyquist curve goes around $-1$ (a) once counter-clockwise, (b) not at all, (c) once clockwise?
+
+<details>
+<summary>Answer</summary>
+
+$Z = N + 1$. (a) $N = -1$, $Z = 0$, stable. (b) $Z = 1$, unstable. (c) $Z = 2$, unstable.
+
+</details>
+
+**Exercise 4.** Which controller gain gives the tank with the pipe a phase margin of $45^\circ$? What does it cost?
+
+<details>
+<summary>Answer</summary>
+
+The gain does not change the angle. First find where the angle is $-135^\circ$:
 
 ```math
-PM = 180^\circ - 90^\circ - \arctan(3.08) = 18.0^\circ
+\arctan 2\omega + \arctan 0.5\omega + \omega = \frac{\pi}{4} \quad \implies \quad \omega = 0.233\ \text{rad/s}
 ```
 
-The phase only approaches $-180^\circ$ as $\omega \to \infty$, so there is no phase crossover and the gain margin is infinite. The phase margin is far below $45^\circ$, so the step response is oscillatory ($\zeta \approx 0.16$).
-
-The asymptotes are $20$ dB at $\omega = 1$ falling at $-20$ dB/decade, then $-40$ dB/decade above the corner at 1 rad/s; they reach 0 dB at $\omega = \sqrt{10} = 3.16$ rad/s, close to the exact 3.08 rad/s.
+This has to become the crossover, so $K = 0.233\sqrt{1 + 4 \times 0.233^2}\sqrt{1 + 0.25 \times 0.233^2} = 0.259$ s⁻¹, or $K_c = 5.2$ V/m. The gain margin grows from 1.53 to 2.96. The loop is slower by the factor $0.388/0.233 = 1.7$.
 
 </details>
 
-**Exercise 2.** For $L(s) = \frac{10}{s(s+1)(0.1s+1)}$, find the phase crossover frequency and the gain margin by hand, the phase margin numerically, and the smallest time delay that destabilizes the loop.
+**Exercise 5.** The microphone howls at 850 Hz when it is 2 m from the loudspeaker. Take the electronics as instantaneous and the speed of sound as 340 m/s. Which other pitches could howl instead? Why is one chosen?
 
 <details>
 <summary>Answer</summary>
 
-The phase is $-90^\circ - \arctan\omega - \arctan(0.1\omega)$. It reaches $-180^\circ$ when $\arctan\omega + \arctan(0.1\omega) = 90^\circ$, that is when $\omega \cdot 0.1\omega = 1$: $\omega_{pc} = \sqrt{10} = 3.16$ rad/s.
-
-```math
-\lvert L(j\omega_{pc})\rvert = \frac{10}{3.162\sqrt{11}\sqrt{1.1}} = 0.909, \qquad GM = 1.10 \ (0.83 \text{ dB})
-```
-
-Solving $\lvert L(j\omega)\rvert = 1$ numerically gives $\omega_{gc} = 3.01$ rad/s and $PM = 180^\circ - 90^\circ - \arctan 3.01 - \arctan 0.301 = 1.6^\circ$. The delay margin is $T_{dm} = (1.6^\circ \times \pi/180)/3.01 = 0.009$ s: a delay of 9 ms destabilizes the loop. The Routh array of $0.1s^3 + 1.1s^2 + s + K$ confirms that the loop becomes unstable at $K = 11$, only 10% above the actual gain.
-
-</details>
-
-**Exercise 3.** An open-loop transfer function has one right-half-plane pole ($P = 1$). Using $Z = N + P$, state whether the closed loop is stable when the Nyquist plot (a) encircles $-1$ once counterclockwise, (b) does not encircle $-1$, (c) encircles $-1$ once clockwise.
-
-<details>
-<summary>Answer</summary>
-
-(a) $N = -1$, so $Z = 0$: stable. (b) $N = 0$, so $Z = 1$: one closed-loop right-half-plane pole, unstable. (c) $N = +1$, so $Z = 2$: unstable.
-
-An open-loop unstable plant can only be stabilized by a loop whose Nyquist plot encircles $-1$ counterclockwise once for every unstable open-loop pole; for such a plant, "no encirclement" does not mean stable.
-
-</details>
-
-**Exercise 4.** A unity-feedback loop has $L(s) = \frac{K}{s(s+2)}$. Find $K$ for a phase margin of $50^\circ$ and predict the overshoot of the closed-loop step response.
-
-<details>
-<summary>Answer</summary>
-
-The closed loop is $K/(s^2 + 2s + K)$, so $\omega_n = \sqrt{K}$ and $2\zeta\omega_n = 2$. Solving the phase-margin formula for $PM = 50^\circ$ gives $\zeta = 0.478$, then $\omega_n = 1/\zeta = 2.09$ rad/s and $K = \omega_n^2 = 4.38$. A direct check: $\lvert L(j\omega)\rvert = 1$ at $\omega_{gc} = 1.68$ rad/s, where $PM = 90^\circ - \arctan(1.68/2) = 50.0^\circ$.
-
-The overshoot is $`M_p = e^{-\pi\zeta/\sqrt{1-\zeta^2}} = 18.1\%`$. The rule $\zeta \approx PM/100 = 0.5$ would predict 16.3%.
-
-</details>
-
-**Exercise 5.** In the tank level loop with the 1 s pipe delay, the phase margin is only $19^\circ$. Find the loop gain $K$ and the controller gain $K_c$ that restore a phase margin of $45^\circ$, and the resulting gain margin. What is lost?
-
-<details>
-<summary>Answer</summary>
-
-The phase does not depend on $K$, so first find the frequency where the phase is $-135^\circ$:
-
-```math
-90^\circ + \arctan(2\omega) + \arctan(0.5\omega) + \frac{180^\circ}{\pi}\,\omega \cdot 1 = 135^\circ \quad\Rightarrow\quad \omega = 0.233 \text{ rad/s}
-```
-
-This must become the gain crossover, so $K = \omega\sqrt{1 + 4\omega^2}\sqrt{1 + 0.25\omega^2} = 0.259$ s⁻¹ and $K_c = KA/k_q = 5.2$ V/m, about half the original gain. The phase crossover stays at 0.517 rad/s, where the gain margin is now 2.96 (9.4 dB).
-
-The crossover frequency falls from 0.388 to 0.233 rad/s, so the loop responds and rejects disturbances about 1.7 times more slowly: the delay, not the controller, limits the achievable speed.
+The sound needs $2/340 = 5.88$ ms. It returns in step when this is a whole number of periods, so at multiples of 170 Hz. 850 Hz is the fifth. Among all these, the howl comes at the one where microphone, loudspeaker and room together give the largest amplification, because it is the first to reach the size 1 when the volume is turned up.
 
 </details>
 

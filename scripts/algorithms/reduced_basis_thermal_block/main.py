@@ -9,7 +9,7 @@ matrix is affine in the parameters, A(mu) = sum_q theta_q(mu) A_q, so all
 reduced quantities, including the dual norm of the residual, split into
 parameter-independent pieces computed offline. The weak greedy algorithm adds
 the truth solution at the training parameter where the error bound
-||r(mu)||_X' / alpha_LB(mu) is largest. The figure shows the decay of the
+||r(mu)||_X' / alpha_LB(mu) is largest. The figures show the decay of the
 bound and of the true error, the effectivity of the bound and the online cost
 compared with a truth solve.
 """
@@ -27,6 +27,7 @@ import scipy.sparse.linalg as spla
 # Allow execution with `python main.py` from any working directory.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from _common import create_parser, finish_figures  # noqa: E402
+from _plotting import BLUES, C, use_note_style  # noqa: E402
 
 N_CELLS = 64  # mesh cells per side of the unit square (m)
 BLOCKS = 2  # blocks per side; block 0 (bottom left) has conductivity 1 W/(m K)
@@ -330,128 +331,107 @@ def time_queries(model, operators, rb, mus):
     return truth_time, sizes, np.array(online), certified
 
 
-def plot_results(model, operators, rb, history, timing):
-    """Four panels: example solution, greedy decay, effectivity, online cost."""
-    fig, axes = plt.subplots(2, 2, figsize=(12, 9.4), constrained_layout=True)
-    ax = axes[0, 0]
+def plot_greedy(model, operators, history):
+    """One truth solution, and the greedy decay of the bound and the error."""
+    fig, (left, right) = plt.subplots(
+        1, 2, figsize=(13, 5.2), layout="constrained", width_ratios=(1, 1.35)
+    )
     mu = np.array(EXAMPLE_MU)
     u = np.zeros(len(model.points))
     u[model.free] = truth_solve(model, operators, mu)
-    contour = ax.tricontourf(
-        model.points[:, 0],
-        model.points[:, 1],
-        model.triangles,
-        u,
-        levels=20,
-        cmap="viridis",
+    contour = left.tricontourf(
+        *model.points.T, model.triangles, u, levels=20, cmap=BLUES
     )
-    fig.colorbar(contour, ax=ax, label="temperature u [K]")
+    fig.colorbar(contour, ax=left, label="temperature  [K]")
     for k in range(1, BLOCKS):
-        ax.axvline(k / BLOCKS, color="white", lw=1.2)
-        ax.axhline(k / BLOCKS, color="white", lw=1.2)
-    conductivity = theta(mu)[0]
-    for q, value in enumerate(conductivity):
-        cx = (q % BLOCKS + 0.5) / BLOCKS
-        cy = (q // BLOCKS + 0.5) / BLOCKS
-        ax.text(
-            cx,
-            cy,
-            f"k = {value:g}",
-            color="white",
+        left.axvline(k / BLOCKS, color="white", lw=1.5)
+        left.axhline(k / BLOCKS, color="white", lw=1.5)
+    for q, value in enumerate(theta(mu)[0]):
+        left.text(
+            (q % BLOCKS + 0.5) / BLOCKS,
+            (q // BLOCKS + 0.5) / BLOCKS,
+            f"$k = {value:g}$",
             ha="center",
             va="center",
-            fontsize=11,
-            bbox={"facecolor": "black", "alpha": 0.35, "lw": 0},
+            bbox={"facecolor": "white", "alpha": 0.8, "lw": 0},
         )
-    ax.set(
+    left.grid(False)
+    left.set(
         aspect="equal",
-        xlabel="x [m]",
-        ylabel="y [m]",
-        title="(a) Truth solution; flux in at y = 0, u = 0 at y = 1",
+        xlabel="$x$  [m]",
+        ylabel="$y$  [m]",
+        title="Heat enters below, leaves above",
     )
-
-    ax = axes[0, 1]
     n = np.arange(1, len(history["bound"]) + 1)
-    ax.semilogy(
-        n, history["bound"], "o-", ms=4, label=r"max$_{train}$ $\Delta_N / \|u_N\|_X$"
+    right.semilogy(
+        n, history["bound"], "o-", ms=5, color=C.orange, label="error bound, worst case"
     )
-    ax.semilogy(
-        n,
-        history["error"],
-        "s-",
-        ms=4,
-        label=r"max$_{test}$ $\|u_h - u_N\|_X / \|u_h\|_X$",
+    right.semilogy(
+        n, history["error"], "o-", ms=5, color=C.blue, label="true error, worst case"
     )
-    ax.semilogy(
-        n,
-        history["naive"],
-        "--",
-        color="0.5",
-        label="bound from the Gram matrix (round-off floor)",
+    right.semilogy(
+        n, history["naive"], "--", color=C.red, label="same bound, squared residual"
     )
-    ax.set(
-        xlabel="reduced basis size N [-]",
-        ylabel="relative error [-]",
-        title="(b) Weak greedy: error bound and true error",
+    right.set(
+        xlabel="reduced basis size $N$",
+        ylabel="relative error",
+        title="The bound is safe, unless it is computed carelessly",
     )
-    ax.grid(True, which="both", alpha=0.3)
-    ax.legend(fontsize=10)
+    right.legend(loc="lower left")
+    return fig
 
-    ax = axes[1, 0]
-    ax.fill_between(
-        n,
-        history["eta_min"],
-        history["eta_max"],
-        color="tab:blue",
-        alpha=0.25,
-        label="range over test set",
+
+def plot_bound_and_cost(model, rb, history, timing):
+    fig, (left, right) = plt.subplots(1, 2, figsize=(13, 5), layout="constrained")
+    n = np.arange(1, len(history["bound"]) + 1)
+    left.fill_between(
+        n, history["eta_min"], history["eta_max"], color=C.blue, alpha=0.18, lw=0
     )
-    ax.semilogy(n, history["eta_med"], "o-", ms=4, color="tab:blue", label="median")
-    ax.axhline(1.0, color="k", lw=1.2, label=r"$\eta = 1$ (rigour limit)")
-    ax.axhline(
+    left.semilogy(
+        n, history["eta_med"], "o-", ms=5, color=C.blue, label="median (band: range)"
+    )
+    left.axhline(1.0, color=C.red, lw=1.5, label="below 1 the bound would be wrong")
+    left.axhline(
         MU_RANGE[1] / MU_RANGE[0],
-        color="tab:red",
+        color=C.gray,
         ls="--",
-        label=r"$\gamma_{UB} / \alpha_{LB}$ worst case",
+        label=r"theoretical worst case $\gamma/\alpha$",
     )
-    ax.set(
-        ylim=(0.5, 300),
-        xlabel="reduced basis size N [-]",
-        ylabel=r"effectivity $\eta = \Delta_N / \|e\|_X$ [-]",
-        title="(c) Effectivity of the error bound",
+    left.set(
+        ylim=(0.5, 1500),
+        xlabel="reduced basis size $N$",
+        ylabel="bound / true error",
+        title="Typically three or four times too large",
     )
-    ax.grid(True, which="both", alpha=0.3)
-    ax.legend(fontsize=10, loc="upper left")
+    left.legend(loc="upper left")
 
-    ax = axes[1, 1]
     truth_time, sizes, online, certified = timing
-    ax.semilogy(sizes, 1e3 * online, "o-", ms=4, label="online reduced solve")
-    ax.axhline(
+    right.semilogy(
+        sizes, 1e3 * online, "o-", ms=5, color=C.orange, label="reduced solve"
+    )
+    right.plot(
+        rb.size, 1e3 * certified, "D", ms=9, color=C.violet, label="with error bound"
+    )
+    right.axhline(
         1e3 * truth_time,
-        color="k",
+        color=C.blue,
         ls="--",
-        label=f"truth assembly + sparse solve ({model.n_dofs} DOF)",
+        label=f"finite elements, {model.n_dofs} unknowns",
     )
-    ax.axhline(
-        1e3 * certified,
-        color="tab:orange",
-        ls=":",
-        label=f"reduced solve + error bound, N = {rb.size}",
+    right.set(
+        ylim=(1e-3, 100),
+        xlabel="reduced basis size $N$",
+        ylabel="time per query  [ms]",
+        title="Hundreds of times faster per query",
     )
-    ax.set(
-        ylim=(1e-3, 30),
-        xlabel="reduced basis size N [-]",
-        ylabel="time per query [ms]",
-        title="(d) Online cost against a truth solve",
-    )
-    ax.grid(True, which="both", alpha=0.3)
-    ax.legend(fontsize=10, loc="center right")
+    right.legend(loc="upper left")
     return fig
 
 
 def main(argv=None):
     parser = create_parser(__doc__)
     args = parser.parse_args(argv)
+    use_note_style()
     model = build_model()
     rb, operators, history, train, test = greedy(model)
     timing = time_queries(
@@ -476,9 +456,13 @@ def main(argv=None):
         f"{1e3 * online[-1]:.4f} ms; with bound {1e3 * certified:.4f} ms; "
         f"speed-up {truth_time / certified:.0f}x"
     )
-    figure = plot_results(model, operators, rb, history, timing)
     finish_figures(
-        {"reduced_basis_thermal_block.png": figure},
+        {
+            "reduced_basis_thermal_block.png": plot_greedy(model, operators, history),
+            "thermal_block_bound_and_cost.png": plot_bound_and_cost(
+                model, rb, history, timing
+            ),
+        },
         output=args.output,
         show=not args.no_show,
     )

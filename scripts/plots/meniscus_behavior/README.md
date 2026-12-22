@@ -1,74 +1,57 @@
 # Meniscus Behavior
 
-This script sketches the meniscus of water and of mercury in a glass tube, showing how wetting determines whether the free surface curves up or down at the wall. Panel (a) shows water, which wets glass: its concave meniscus stands above the outside liquid level. Panel (b) shows mercury, which does not wet glass: its convex meniscus sits below the outside level. Each meniscus is drawn as the parabola $y = \pm 0.5x^2$ between tube walls at $x = \pm 1$. The contact angle implied by that shape is computed and annotated.
+This script computes the exact meniscus of water and of mercury in a glass tube and compares its height with Jurin's law.
 
 ## Overview
 
-- Draws two side-by-side panels, each with tube walls, the liquid inside the tube, and the flat liquid surface outside the tube.
-- Uses $y = +0.5x^2$ (concave, water) and $y = -0.5x^2$ (convex, mercury) for the meniscus.
-- Computes the contact angle where each parabola meets the wall (45° for water, 135° for mercury), prints it and annotates it.
-- Marks the height difference $h$ between the meniscus apex and the outside level: $h > 0$ for water (capillary rise) and $h < 0$ for mercury (capillary depression).
-- The figure is a schematic. Its lengths are arbitrary, and the drawn angles are not measured values: real water–glass angles are close to $0^\circ$, and mercury–glass angles are about $140^\circ$.
+- Solves the Young–Laplace equation for the free surface in a round tube of 2 mm radius, for water (contact angle 0°) and mercury (140°), and draws both to scale.
+- Marks the capillary rise or depression, measured at the axis of the tube. The surface outside is drawn flat; its small curvature near the outer wall is left out.
+- Plots the exact height difference and Jurin's law against tube radius from 0.05 mm to 10 mm.
+- Prints both values for the drawn tube.
 
 ## Mathematical Background
 
-### Meniscus shape and contact angle
-
-Inside the tube the free surface is $`y(x) = \pm c\,x^2`$ with $c = 0.5$. The wall is vertical at $x = x_w = 1$, so the contact angle, measured through the liquid between the wall and the free surface, is
-
-```math
-\theta_c = 90^\circ - \arctan\left(\frac{dy}{dx}\bigg|_{x_w}\right) = 90^\circ -
-\arctan\left(\pm 2 c\, x_w\right)
-```
-
-This gives $\theta_c = 45^\circ$ for the upward parabola and $\theta_c = 135^\circ$ for the downward one.
-
-- $\theta_c < 90^\circ$: the liquid wets the wall, the meniscus is concave and the liquid rises.
-- $\theta_c > 90^\circ$: the liquid does not wet the wall, the meniscus is convex and the liquid is depressed.
-
-### Young's equation
-
-The contact angle comes from the force balance at the contact line between solid (S), liquid (L) and gas (G):
+The pressure in the liquid at a height $z$ above the outside level is $\rho gz$ below atmospheric, and the curvature of the surface has to supply this difference. With the arc length $s$, the distance $r$ from the axis and the slope angle $\psi$ of the surface,
 
 $$
-\sigma_{SG} = \sigma_{SL} + \sigma_{LG}\cos\theta_c
+\frac{d\psi}{ds} + \frac{\sin\psi}{r} = \frac{z}{\ell_c^2},
+\qquad \ell_c = \sqrt{\frac{\sigma}{\rho g}}
 $$
 
-### Capillary rise
-
-The equilibrium height of liquid in a tube of radius $r$ (Jurin's law) is
+At the wall $\psi = 90^\circ - \theta$, where $\theta$ is the contact angle. For a narrow tube the solution approaches Jurin's law,
 
 $$
-h = \frac{2\sigma\cos\theta_c}{\rho g r}
+h = \frac{2\sigma\cos\theta}{\rho gr}
 $$
 
-where $\sigma$ is the liquid–gas surface tension, $\rho$ the liquid density and $g$ the gravitational acceleration. $h < 0$ when $\theta_c > 90^\circ$. The script only illustrates the sign of $h$; it does not evaluate this formula.
+If $\theta > 90^\circ$ the liquid is pushed down.
 
 ## Implementation
 
-- Constants: `CURVATURE = 0.5`, `X_WALL = 1.0` (tube walls), `X_OUTSIDE = 2.0` (drawing half-width) and `OUTSIDE_LEVEL = 0.3` (drawn distance between the apex and the outside level).
-- `meniscus_height(x, wetting)` returns $\pm$ `CURVATURE` $x^2$.
-- `contact_angle_deg(wetting)` evaluates the contact-angle formula above.
-- `draw_panel(ax, wetting, ...)` fills the liquid inside and outside the tube, draws the meniscus, outside surface and walls, and adds the $h$ arrow and the text labels.
-- `plot_menisci()` builds the two-panel figure. `main(argv)` handles the flags.
+- `_march(apex, slope_angle)` integrates outward from the axis with $\psi$ as the independent variable.
+- `meniscus(radius, sigma, rho, theta_deg)` finds, by bracketing, the height at the axis for which the surface reaches the wall at the right angle, and returns the profile in metres.
+- `jurin_height` and `capillary_length` evaluate the formulas above.
+- `LIQUIDS` holds the properties and `TUBE_RADIUS` the drawn radius.
 
 ## Usage
 
 ```bash
 python main.py                      # open the plot window
-python main.py --no-show --output . # save meniscus_behavior.png without opening a window
+python main.py --no-show --output . # save the PNGs without opening a window
 ```
 
 | Flag | Effect |
 | --- | --- |
 | `--no-show` | Do not open a plot window |
-| `--output DIR` | Create `DIR` and save `meniscus_behavior.png` in it |
+| `--output DIR` | Create `DIR` and save the PNGs in it |
 
 ## Output
 
-On the left, water fills the tube up to a concave meniscus that stands above the flat water surface outside. On the right, mercury ends in a convex meniscus below the outside mercury surface. Each panel is labelled with its contact angle.
+![Menisci of water and mercury](meniscus_behavior.png)
 
-![meniscus_behavior](meniscus_behavior.png)
+![Capillary rise against tube radius](capillary_rise.png)
+
+For the 2 mm tube the exact values are 6.83 mm for water and −2.41 mm for mercury. Jurin's law gives 7.44 mm and −2.80 mm.
 
 ## Related Notes
 

@@ -1,27 +1,21 @@
 # From Boltzmann to Lattice Boltzmann
 
-The lattice Boltzmann equation is a discretisation of the BGK Boltzmann equation in three steps. Velocity space is reduced to a few discrete velocities by a Hermite expansion and Gauss–Hermite quadrature. Space and time are then discretised along the characteristics of these velocities, so that one time step moves each population exactly to a neighbouring node. Finally, a change of variables makes the scheme explicit and second-order accurate and shifts the relaxation time by $\Delta t/2$. This note derives each step, lists the standard velocity sets, and ends with the second-order equilibrium used in every lattice Boltzmann code. The kinetic background is in [The Boltzmann Equation](boltzmann_equation.md); the resulting algorithm is in [The Lattice Boltzmann Algorithm](lattice_boltzmann_algorithm.md).
+A gas molecule can have any velocity whatever. The lattice Boltzmann method allows nine. It sounds like a hopeless approximation, as if one tried to paint a landscape with nine dots. Yet the method recovers the viscous stress of a real fluid, and it does so with an error that has nothing to do with the number nine.
 
-## Problem Statement
+The explanation is that we never look at the velocity distribution itself, only at a few of its averages. [An earlier note](from_newton_to_nse.md#moments-do-not-tell-everything) showed that two beams can have the same density, velocity and pressure as a smooth bell curve. Here we choose the beams so that *every* average the fluid equations need comes out right. Then space and time are made discrete, in such a way that the beams hop from node to node.
 
-Start from the isothermal BGK equation for $f(\mathbf{x}, \boldsymbol{\xi}, t)$ with relaxation time $\tau_0$ and reference temperature $T_0$, $c_s^2 = RT_0$:
+The starting point is the [BGK equation](boltzmann_equation.md#a-simpler-collision-term) for a gas at constant temperature $T_0$. We write $c_s^2 = RT_0$, and $\tau_0$ for its relaxation time:
 
 $$
 \frac{\partial f}{\partial t} + \boldsymbol{\xi} \cdot \nabla
 f = -\frac{1}{\tau_0}\left(f - f^{\mathrm{eq}}\right)
 $$
 
-Its Chapman–Enskog limit is the weakly compressible Navier–Stokes system with $p = c_s^2\rho$ and $\nu = c_s^2\tau_0$. The task is to replace $f$ by $Q$ functions $f_i(\mathbf{x}, t)$, attached to discrete velocities $\mathbf{c}_i$ on a lattice of spacing $\Delta x$ with time step $\Delta t$, such that:
+On scales much larger than the mean free path this gas has the pressure $p = c_s^2\rho$ and the viscosity $\nu = c_s^2\tau_0$.
 
-- the moments $\rho$, $\rho\mathbf{u}$ and the momentum flux $\mathbf{\Pi}$ of the equilibrium are reproduced exactly, and the third moment well enough that the Chapman–Enskog analysis still gives the Navier–Stokes viscous stress;
-- every $\mathbf{c}_i \Delta t$ is a lattice vector, so streaming needs no interpolation;
-- the update is explicit and second-order accurate in $\Delta x$ and $\Delta t$.
+## Which Averages Are Needed
 
-The unknowns of the construction are the velocity set $\lbrace \mathbf{c}_i, w_i \rbrace$, the discrete equilibrium $f_i^{\mathrm{eq}}(\rho, \mathbf{u})$ and the relation between $\tau_0$ and the lattice relaxation time $\tau$.
-
-## Which Moments Must Be Kept
-
-The Chapman–Enskog expansion uses the equilibrium moments up to third order:
+The derivation of the viscous stress used the Maxwellian only under integrals, multiplied by powers of the velocity up to the third:
 
 ```math
 \int f^{\mathrm{eq}} \, d^3\xi = \rho,
@@ -30,26 +24,24 @@ The Chapman–Enskog expansion uses the equilibrium moments up to third order:
 \delta_{\alpha\beta} + \rho u_\alpha u_\beta
 ```
 
-and $`\int \xi_\alpha\xi_\beta\xi_\gamma f^{\mathrm{eq}} \, d^3\xi = \rho c_s^2(u_\alpha\delta_{\beta\gamma} + u_\beta\delta_{\alpha\gamma} + u_\gamma\delta_{\alpha\beta}) + \rho u_\alpha u_\beta u_\gamma`$, whose divergence produces the viscous stress. Nothing else of the continuous velocity dependence of $f$ matters for isothermal hydrodynamics. A discrete set of velocities can therefore work, provided its sums reproduce these integrals.
-
-## Hermite Expansion of the Equilibrium
-
-Measure velocities in units of $c_s$, $\hat{\boldsymbol{\xi}} = \boldsymbol{\xi}/c_s$ and $\hat{\mathbf{u}} = \mathbf{u}/c_s$, and define the Gaussian weight function in $D$ dimensions
-
-$$
-\omega(\hat{\boldsymbol{\xi}}) = \frac{1}{(2\pi)^{D/2}}
-e^{-|\hat{\boldsymbol{\xi}}|^2/2}
-$$
-
-The Hermite polynomials orthogonal with respect to $\omega$ are $H^{(0)} = 1$, $`H^{(1)}_\alpha = \hat\xi_\alpha`$, $`H^{(2)}_{\alpha\beta} = \hat\xi_\alpha\hat\xi_\beta - \delta_{\alpha\beta}`$, and so on. Any $f$ with finite moments can be expanded as
-
 ```math
-f(\hat{\boldsymbol{\xi}}) = \omega(\hat{\boldsymbol{\xi}}) \sum_{n=0}^{\infty}
-\frac{1}{n!} \mathbf{a}^{(n)}: \mathbf{H}^{(n)}(\hat{\boldsymbol{\xi}}),
-\qquad \mathbf{a}^{(n)} = \int f \, \mathbf{H}^{(n)} \, d^D\hat\xi
+\int \xi_\alpha\xi_\beta\xi_\gamma f^{\mathrm{eq}} \, d^3\xi = \rho c_s^2(u_\alpha\delta_{\beta\gamma} + u_\beta\delta_{\alpha\gamma} + u_\gamma\delta_{\alpha\beta}) + \rho u_\alpha u_\beta u_\gamma
 ```
 
-where $:$ denotes full contraction over the $n$ indices. The coefficient $\mathbf{a}^{(n)}$ is a combination of the moments of order up to $n$, and by orthogonality the moments of order $\le N$ depend only on the terms $n \le N$. For the isothermal Maxwellian the coefficients are $a^{(0)} = \rho$, $`a^{(1)}_\alpha = \rho\hat u_\alpha`$ and $`a^{(2)}_{\alpha\beta} = \rho\hat u_\alpha\hat u_\beta`$. Truncating after $n = 2$ gives
+The first three give the Euler equations. The divergence of the fourth produces the viscous stress. A discrete set of velocities that gets these four right is as good as the full Maxwellian, for our purpose.
+
+## A Polynomial Instead of an Exponential
+
+Take one dimension and measure velocities in units of $c_s$, so that $\hat\xi = \xi/c_s$ and $\hat u = u/c_s$. The Maxwellian is a bell curve centred at $\hat u$. Pull out the bell curve centred at zero, $\omega(\hat\xi) = e^{-\hat\xi^2/2}/\sqrt{2\pi}$:
+
+```math
+f^{\mathrm{eq}} = \rho\,\omega(\hat\xi)\, e^{\hat\xi\hat u - \hat u^2/2}
+\approx \rho\,\omega(\hat\xi)\left[1 + \hat\xi\hat u + \tfrac12\hat u^2\left(\hat\xi^2 - 1\right)\right]
+```
+
+The bracket is the Taylor series of the exponential in $\hat u$, up to the second power. For a flow much slower than sound it is an excellent approximation. In fact it is better than a Taylor series has any right to be. The polynomials $1$, $\hat\xi$, $\hat\xi^2 - 1$ and so on are the *Hermite polynomials*. They are orthogonal: the integral of $\omega$ times the product of two different ones is zero. A term with $\hat\xi^3$ that we left out can therefore not contribute to an average with $1$, $\hat\xi$ or $\hat\xi^2$. The truncated form has *exactly* the density, momentum and momentum flux of the Maxwellian. Only the third moment is damaged. It loses the piece $\rho u_\alpha u_\beta u_\gamma$, which is smaller than the rest by a factor $\mathrm{Ma}^2$.
+
+The same argument in several dimensions gives (Shan, Yuan and Chen, 2006)
 
 ```math
 f^{\mathrm{eq}} \approx \rho\, \omega(\hat{\boldsymbol{\xi}})
@@ -58,33 +50,35 @@ f^{\mathrm{eq}} \approx \rho\, \omega(\hat{\boldsymbol{\xi}})
 \hat{\mathbf{u}})^2 - |\hat{\mathbf{u}}|^2\right)\right]
 ```
 
-which has exactly the density, momentum and momentum flux of the Maxwellian. The third moment loses the $\rho u_\alpha u_\beta u_\gamma$ term, which is the source of the $O(\mathrm{Ma}^3)$ error of lattice Boltzmann models (Shan, Yuan and Chen, 2006).
+## Three Velocities Are Enough
 
-## Gauss–Hermite Quadrature
-
-The moments needed above are integrals of $`\omega(\hat{\boldsymbol{\xi}})\,p(\hat{\boldsymbol{\xi}})`$, where $p$ is the quadratic bracket times a monomial of degree up to 3, so $p$ has degree at most 5. A Gauss–Hermite quadrature with abscissae $\hat{\boldsymbol{\xi}}_i$ and weights $w_i$,
+Every average we need is now an integral of $\omega$ times a polynomial. The bracket has degree 2, the averages multiply it by at most degree 3, so the degree is at most 5. And integrals of polynomials can be replaced by sums without any error. We want points $\hat\xi_i$ and weights $w_i$ such that
 
 ```math
-\int \omega(\hat{\boldsymbol{\xi}})\, p(\hat{\boldsymbol{\xi}}) \,
-d^D\hat\xi = \sum_{i=0}^{Q-1} w_i\, p(\hat{\boldsymbol{\xi}}_i)
+\int \omega(\hat\xi)\,\hat\xi^n\, d\hat\xi = \sum_i w_i\,\hat\xi_i^n
+\qquad \text{for } n = 0, \dots, 5
 ```
 
-that is exact for all polynomials of degree $\le 5$ reproduces them exactly. Defining the discrete populations as
+Try one point at rest with weight $w_0$ and two at $\pm a$ with weight $w_1$. The odd powers cancel by symmetry. The even moments of the bell curve are $1$, $1$ and $3$, for $n = 0$, $2$ and $4$. So
 
-```math
-f_i = \frac{w_i\, f(\hat{\boldsymbol{\xi}}_i)}{\omega(\hat{\boldsymbol{\xi}}_i)}
-```
+$$
+w_0 + 2w_1 = 1,
+\qquad 2w_1a^2 = 1,
+\qquad 2w_1a^4 = 3
+$$
 
-turns every required moment integral into a sum, $`\int \psi f \, d^D\hat\xi = \sum_i \psi(\hat{\boldsymbol{\xi}}_i) f_i`$.
+Dividing the third by the second gives $a^2 = 3$. Then $w_1 = 1/6$ and $w_0 = 2/3$. This is the three-point *Gauss–Hermite rule*. The three velocities are $0$ and $`\pm\sqrt3\,c_s`$.
 
-In one dimension, the three-point Gauss–Hermite rule has abscissae $\hat\xi = 0, \pm\sqrt{3}$ with weights $2/3, 1/6, 1/6$ and is exact up to degree $2 \times 3 - 1 = 5$. Choosing the lattice velocity $`\Delta x/\Delta t = \sqrt{3}\,c_s`$ maps the abscissae to $c_i = 0, \pm\Delta x/\Delta t$, so that
+To make the moving populations land on nodes, the speed $`\sqrt3\,c_s`$ must be one grid spacing per time step. That fixes the speed of sound of the lattice:
 
 $$
 c_s = \frac{1}{\sqrt{3}} \frac{\Delta x}{\Delta t},
-\qquad c_s^2 = \frac{1}{3} \quad \text{in lattice units } (\Delta x = \Delta t = 1)
+\qquad c_s^2 = \frac{1}{3} \quad \text{in lattice units}
 $$
 
-Evaluating the truncated equilibrium at the abscissae gives the **second-order lattice equilibrium**
+The famous $1/3$ is not a property of any fluid. It comes from the fourth moment of a bell curve. Lattice units, $\Delta x = \Delta t = 1$, are used from here on where nothing else is said.
+
+The populations are the truncated Maxwellian sampled at the points, with the weight $w_i$ in place of $\omega$:
 
 $$
 f_i^{\mathrm{eq}} = w_i \rho
@@ -93,11 +87,15 @@ f_i^{\mathrm{eq}} = w_i \rho
 \frac{\mathbf{u} \cdot \mathbf{u}}{2c_s^2}\right]
 $$
 
-which in lattice units reads $`f_i^{\mathrm{eq}} = w_i\rho\,[1 + 3\,\mathbf{c}_i\cdot\mathbf{u} + \frac{9}{2}(\mathbf{c}_i\cdot\mathbf{u})^2 - \frac{3}{2}|\mathbf{u}|^2]`$. Its moments are $\sum_i f_i^{\mathrm{eq}} = \rho$, $\sum_i \mathbf{c}_i f_i^{\mathrm{eq}} = \rho\mathbf{u}$ and $\sum_i \mathbf{c}_i\mathbf{c}_i f_i^{\mathrm{eq}} = \rho c_s^2\mathbf{I} + \rho\mathbf{u}\mathbf{u}$, all exact.
+**Check.** Take $\rho = 1$ and $u = 0.1$ on the three-velocity lattice. The rest population is $\frac23(1 - 0.015) = 0.6567$. The other two are $\frac16(1 \pm 0.3 + 0.045 - 0.015) = 0.2217$ and $0.1217$. The sum is $1.0000$, the momentum $0.2217 - 0.1217 = 0.1000$, and the momentum flux $0.2217 + 0.1217 = 0.3433 = \frac13 + 0.1^2$. All three are exact.
+
+![The truncated equilibrium against the Maxwellian at Mach 0.3 and 1.5, and the three populations against the Mach number](../../../scripts/plots/lattice_velocity_sets/discrete_equilibrium.png)
+
+The figure shows what the truncation does. At Mach 0.3 the polynomial and the bell curve cannot be told apart. At Mach 1.5 the polynomial is hopeless and even goes negative, and so does the population at rest, which crosses zero at $\mathrm{Ma} = \sqrt2 = 1.41$. A negative amount of mass is a sign that the picture of a gas no longer applies. Practical runs stay below $\mathrm{Ma} \approx 0.2$, where the lost term is a few percent of the viscous stress at most.
 
 ## Velocity Sets
 
-Tensor products of the one-dimensional rule give D2Q9 in two dimensions and D3Q27 in three. The 27 velocities of D3Q27 are more than isothermal hydrodynamics needs, so the 19- and 15-velocity sets are obtained by removing velocities while keeping the moment conditions up to fifth order. They are not tensor products, but they satisfy the same conditions. In the names, D2Q9 means 9 velocities in 2 dimensions.
+In two dimensions use the rule once for each direction. The nine pairs $(c_x, c_y)$ with $c_x, c_y \in \lbrace-1, 0, 1\rbrace$ form **D2Q9**: 2 dimensions, 9 velocities. The weights are products: $\frac23\cdot\frac23 = \frac49$ for rest, $\frac16\cdot\frac23 = \frac19$ along the axes and $\frac16\cdot\frac16 = \frac1{36}$ on the diagonals. In three dimensions the same recipe gives D3Q27. Some of its velocities can be left out without spoiling the averages we need, which leads to two smaller sets.
 
 | Lattice | Velocity groups (lattice units) | Number | Weight $w_i$ |
 | --- | --- | --- | --- |
@@ -107,7 +105,13 @@ Tensor products of the one-dimensional rule give D2Q9 in two dimensions and D3Q2
 | D3Q19 | rest; face neighbours; edge neighbours $(\pm 1, \pm 1, 0), \ldots$ | 1; 6; 12 | 1/3; 1/18; 1/36 |
 | D3Q27 | rest; faces; edges; corners | 1; 6; 12; 8 | 8/27; 2/27; 1/54; 1/216 |
 
-All five have $c_s^2 = 1/3$, and their weights satisfy the conditions that make the equilibrium moments exact:
+![The D2Q9 and D3Q19 velocity sets, one streaming step and the reflection at a wall](../../../scripts/plots/lattice_velocity_sets/lattice_velocity_sets.png)
+
+The numbering of D2Q9 in this figure is used throughout these notes. D3Q19 is the usual choice in three dimensions. D3Q27 needs 40% more memory and is preferred for turbulent flow and for some advanced collision rules.
+
+### Why the Diagonals Are There
+
+All these sets satisfy the same conditions on their weights:
 
 ```math
 \sum_i w_i = 1, \qquad \sum_i w_i c_{i\alpha} = 0, \qquad \sum_i w_i c_{i\alpha} c_{i\beta} = c_s^2 \delta_{\alpha\beta}, \qquad \sum_i w_i c_{i\alpha} c_{i\beta} c_{i\gamma} = 0
@@ -117,34 +121,33 @@ All five have $c_s^2 = 1/3$, and their weights satisfy the conditions that make 
 \sum_i w_i c_{i\alpha} c_{i\beta} c_{i\gamma} c_{i\delta} = c_s^4 \left(\delta_{\alpha\beta}\delta_{\gamma\delta} + \delta_{\alpha\gamma}\delta_{\beta\delta} + \delta_{\alpha\delta}\delta_{\beta\gamma}\right)
 ```
 
-The fourth-order condition makes the viscous stress isotropic. It is the reason the square lattice needs the diagonal velocities: D2Q5 (rest plus four axis directions) cannot satisfy it and gives an anisotropic viscosity. D3Q19 is the usual choice for 3D flow; D3Q27 is preferred for turbulent flows at higher Reynolds number and for some advanced collision models, at 40% more memory.
+The last one decides about friction, since it is what makes the viscous stress the same in all directions. For D2Q9 it demands $\sum w_ic_x^4 = 3c_s^4 = \frac13$ and $\sum w_ic_x^2c_y^2 = c_s^4 = \frac19$. The sums are $\frac29 + \frac4{36} = \frac13$ and $\frac4{36} = \frac19$. Both hold.
 
-![D2Q9 and D3Q19 velocity sets, streaming and half-way bounce-back](../../../scripts/plots/lattice_velocity_sets/lattice_velocity_sets.png)
+Now remove the diagonals. A lattice with five velocities can still have the right density, momentum and pressure. But $c_xc_y$ is zero for all its velocities, so the second sum is zero whatever the weights.
 
-Panel (a) shows the D2Q9 velocities in the counter-clockwise ordering used throughout these notes, $i = 0$ (rest), 1 to 4 (east, north, west, south), 5 to 8 (north-east, north-west, south-west, south-east), with their weights. Panel (b) shows that D3Q19 has the six face and twelve edge neighbours of D3Q27 but not the eight corners. Panels (c) to (e) belong to [the algorithm](lattice_boltzmann_algorithm.md).
+![Measured viscosity of a shear wave against its direction, for nine and five velocities](../../../scripts/algorithms/lbm_taylor_green_decay/lbm_velocity_set_isotropy.png)
 
-## The Discrete-Velocity Boltzmann Equation
+The figure measures the consequence with shear waves that cross the lattice at different angles. With nine velocities the viscosity is within about 1% of the theory in every direction. With five it depends on the angle $\theta$ as $\frac32\sin^2 2\theta$. A wave along an axis feels no friction at all, one at 45 degrees feels half too much. This lattice does not simulate a fluid.
 
-With the populations $f_i$ defined at the abscissae, the BGK equation becomes $Q$ advection equations with constant velocities, coupled only through the local collision term:
+## Integration Along Characteristics
+
+With the velocities fixed, the BGK equation becomes one equation for each population:
 
 $$
-\frac{\partial f_i}{\partial t} + \mathbf{c}_i \cdot \nabla
-f_i = -\frac{1}{\tau_0}\left(f_i - f_i^{\mathrm{eq}}\right) + F_i,
-\qquad i = 0, \ldots, Q - 1
+\frac{\partial f_i}{\partial t} + \mathbf{c}_i \cdot \nabla f_i = \Omega_i,
+\qquad \Omega_i = -\frac{1}{\tau_0}\left(f_i - f_i^{\mathrm{eq}}\right) + F_i
 $$
 
-where $F_i$ is the discrete form of the force term $-\mathbf{a} \cdot \nabla_{\boldsymbol{\xi}} f$. Its Hermite expansion to second order is
+Here $F_i$ stands for the effect of a body force $\mathbf{F}$ per volume. The same expansion applied to the acceleration term of the Boltzmann equation gives
 
 ```math
 F_i = w_i\left[\frac{\mathbf{c}_i - \mathbf{u}}{c_s^2} +
 \frac{(\mathbf{c}_i \cdot \mathbf{u})\,\mathbf{c}_i}{c_s^4}\right] \cdot \mathbf{F}
 ```
 
-with force density $\mathbf{F} = \rho\mathbf{a}$. It satisfies $\sum_i F_i = 0$ and $\sum_i \mathbf{c}_i F_i = \mathbf{F}$. This discrete-velocity Boltzmann equation can be solved with any PDE method (finite differences, finite volumes on unstructured meshes); the lattice Boltzmann method is the special choice that integrates it exactly along its characteristics.
+It adds no mass and exactly the momentum $\mathbf{F}$: $\sum_i F_i = 0$ and $\sum_i \mathbf{c}_i F_i = \mathbf{F}$.
 
-## Integration Along Characteristics
-
-Each equation is an advection at velocity $\mathbf{c}_i$, so along the characteristic $\mathbf{x} + \mathbf{c}_i s$ it reduces to an ordinary differential equation. With $\Omega_i = -(f_i - f_i^{\mathrm{eq}})/\tau_0 + F_i$, integration over one time step gives exactly
+Any method for partial differential equations could take over now. The lattice Boltzmann method does something neater. Travel along with the population. An observer moving with velocity $\mathbf{c}_i$ sees only an ordinary differential equation in time, whose integral over one step is
 
 ```math
 f_i(\mathbf{x} + \mathbf{c}_i\Delta t, t + \Delta t) -
@@ -152,24 +155,21 @@ f_i(\mathbf{x}, t) = \int_0^{\Delta t} \Omega_i(\mathbf{x} + \mathbf{c}_i s, t +
 ds
 ```
 
-If $\mathbf{c}_i\Delta t$ is a lattice vector, which holds by construction since $\Delta x/\Delta t$ is the lattice speed, the left-hand side connects two lattice nodes and needs no interpolation: this is the streaming step. Only the integral of the collision term is approximated.
+The left side is exact. Since $\mathbf{c}_i\Delta t$ leads from node to node, no interpolation is needed and streaming causes none of the [numerical diffusion](../fvm/convection_schemes.md) that plagues other schemes for convection. The only approximation is the integral on the right.
 
-The rectangle rule, $`\int_0^{\Delta t} \Omega_i \, ds \approx \Delta t\, \Omega_i(\mathbf{x}, t)`$, gives an explicit but only first-order scheme. The trapezoidal rule is second order,
-
-$$
-f_i(\mathbf{x} + \mathbf{c}_i\Delta t, t + \Delta t) -
-f_i(\mathbf{x}, t) = \frac{\Delta t}{2}\left[\Omega_i(\mathbf{x}, t) +
-\Omega_i(\mathbf{x} + \mathbf{c}_i\Delta t, t + \Delta t)\right]
-$$
-
-but implicit, because $\Omega_i$ at the new time depends on the unknown $f_i$. The implicitness is removed by the change of variables (He, Shan and Doolen, 1998)
+Taking $\Omega_i$ at the start of the step would be first-order accurate. The trapezoidal rule, the average of start and end, is second-order accurate, but the end value contains the unknown new populations. He, Shan and Doolen (1998) removed that difficulty with a change of variables. Define
 
 $$
-\bar{f}_i = f_i - \frac{\Delta t}{2}\Omega_i = f_i +
-\frac{\Delta t}{2\tau_0}\left(f_i - f_i^{\mathrm{eq}}\right) - \frac{\Delta t}{2} F_i
+\bar{f}_i = f_i - \frac{\Delta t}{2}\Omega_i
 $$
 
-Moving the new-time collision term to the left gives $`\bar{f}_i(\mathbf{x} + \mathbf{c}_i\Delta t, t + \Delta t) = \bar{f}_i(\mathbf{x}, t) + \Delta t\,\Omega_i(\mathbf{x}, t)`$. Since $\bar f_i - f_i^{\mathrm{eq}} = (1 + \Delta t/(2\tau_0))(f_i - f_i^{\mathrm{eq}}) - (\Delta t/2)F_i$, the collision term can be expressed in terms of $\bar f_i$, and the result is the **lattice Boltzmann equation**
+and move the end value of the trapezoidal rule to the left side. The left side then becomes $\bar f_i$ at the new place and time, and the right side is $`f_i + \frac{\Delta t}{2}\Omega_i = \bar f_i + \Delta t\,\Omega_i`$ at the old one:
+
+```math
+\bar{f}_i(\mathbf{x} + \mathbf{c}_i\Delta t, t + \Delta t) = \bar{f}_i(\mathbf{x}, t) + \Delta t\,\Omega_i(\mathbf{x}, t)
+```
+
+Nothing implicit is left. It remains to write $\Omega_i$ in terms of $\bar f_i$. From the definition, $`\bar f_i - f_i^{\mathrm{eq}} = \left(1 + \frac{\Delta t}{2\tau_0}\right)(f_i - f_i^{\mathrm{eq}}) - \frac{\Delta t}{2}F_i`$. Solving for $f_i - f_i^{\mathrm{eq}}$ and inserting it gives the **lattice Boltzmann equation**
 
 ```math
 \bar{f}_i(\mathbf{x} + \mathbf{c}_i\Delta t, t + \Delta t) = \bar{f}_i(\mathbf{x}, t) -
@@ -177,7 +177,7 @@ Moving the new-time collision term to the left gives $`\bar{f}_i(\mathbf{x} + \m
 t)\right] + \left(1 - \frac{\Delta t}{2\tau}\right)\Delta t\, F_i
 ```
 
-with the lattice relaxation time
+with
 
 $$
 \tau = \tau_0 + \frac{\Delta t}{2}
@@ -185,41 +185,49 @@ $$
 \qquad \nu = c_s^2 \tau_0 = c_s^2\left(\tau - \frac{\Delta t}{2}\right)
 $$
 
-The scheme is explicit, second-order accurate, and uses only $\bar f_i$; in practice the bar is dropped. Two details follow from the change of variables:
+A code stores only $\bar f_i$, and from now on we drop the bar.
 
-- The density is unchanged, $\sum_i \bar f_i = \rho$, because collisions conserve mass and $\sum_i F_i = 0$. The momentum is shifted by half a force step, $\sum_i \mathbf{c}_i \bar f_i = \rho\mathbf{u} - \mathbf{F}\Delta t/2$, so the physical velocity is $\rho\mathbf{u} = \sum_i \mathbf{c}_i \bar f_i + \mathbf{F}\Delta t/2$.
-- The forcing term carries the factor $1 - \Delta t/(2\tau)$. Together with the half-step velocity, this is the forcing scheme of Guo, Zheng and Shi (2002), described in [the algorithm note](lattice_boltzmann_algorithm.md#body-forces).
+### What Half a Time Step Does
 
-The $\Delta t/2$ shift of the viscosity is not a small correction. At $\tau = 0.6$ in lattice units, using $\nu = c_s^2\tau$ instead of $c_s^2(\tau - 1/2)$ overestimates the viscosity by a factor of 6. The Taylor–Green vortex in the figure below decays at the rate predicted by $c_s^2(\tau - 1/2)$ for every $\tau$.
+The shift looks like a technicality, but it is the reason the method is useful. Consider a population that is $1$ away from equilibrium. The exact equation reduces the distance in one step to $e^{-1/\tau_0}$. The lattice reduces it to
 
-![Taylor–Green vortex decay measuring the lattice viscosity](../../../scripts/algorithms/lbm_taylor_green_decay/lbm_taylor_green_decay.png)
+$$
+1 - \frac1\tau = \frac{\tau_0 - \frac12}{\tau_0 + \frac12}
+$$
 
-Panel (b) shows the kinetic energy decaying as $\exp(-4\nu k^2 t)$, and panel (c) shows that the fitted viscosity lies on $c_s^2(\tau - 1/2)$, far from the unshifted line $c_s^2\tau$. The remaining discrepancy, up to 3% at $\tau = 2$ on a $32 \times 32$ lattice, decreases as $1/N^2$ (panel d).
+For $\tau_0 = 1$ these are $0.368$ and $0.333$: a fair copy. For $\tau_0 = 0.1$ the exact value is $0.00005$ and the lattice gives $-0.667$. The population jumps to the other side of equilibrium. That is no longer an accurate description of the relaxation, yet the viscosity is still right. The method can therefore run at viscosities far below $c_s^2\Delta t$, with time steps much longer than the collision time. The price shows up when $\tau_0 \to 0$. The factor tends to $-1$, disturbances flip sign at every step and hardly decay, and [the scheme becomes unstable](lattice_boltzmann_algorithm.md#when-the-collision-blows-up).
 
-## Summary of the Discretisation
+Does the viscosity really come out as $c_s^2(\tau - \frac12)$? Decaying vortices give a clean test, because their kinetic energy falls as $e^{-4\nu k^2t}$ for wavenumber $k$ in both directions.
 
-| Step | Continuous object | Discrete replacement | What is kept exactly | Error |
-| --- | --- | --- | --- | --- |
-| Equilibrium | Maxwellian | Hermite series truncated at second order | $\rho$, $\rho\mathbf{u}$, $\mathbf{\Pi}^{\mathrm{eq}}$ | $O(\mathrm{Ma}^3)$ in the viscous stress |
-| Velocity space | $\boldsymbol{\xi} \in \mathbb{R}^D$ | $Q$ Gauss–Hermite abscissae $\mathbf{c}_i$ | moments of degree $\le 5$ with weight $\omega$ | higher moments (heat flux, Burnett terms) |
-| Space and time | $\mathbf{x}$, $t$ | lattice with $\Delta x = \lvert\mathbf{c}_i\rvert\Delta t$ for axis velocities | streaming along characteristics | $O(\Delta x^2)$, $O(\Delta t^2)$ |
-| Collision integral | $`\int_0^{\Delta t} \Omega_i \, ds`$ | trapezoidal rule with variable change | conservation of $\rho$ and $\rho\mathbf{u}$ | $O(\Delta t^2)$; $\tau = \tau_0 + \Delta t/2$ |
+![Decay of Taylor–Green vortices on the lattice: fields, energy, measured viscosity and its error](../../../scripts/algorithms/lbm_taylor_green_decay/lbm_taylor_green_decay.png)
 
-## Key Takeaways
+The measured viscosity lies on the shifted line. At $\tau = 0.6$, forgetting the shift would give a viscosity six times too large. The remaining error is 0.3% at $\tau = 1$ and 2.9% at $\tau = 2$ on a $32 \times 32$ lattice. It falls by a factor of four when the number of nodes per side is doubled, as a second-order scheme should.
 
-- Only the equilibrium moments up to third order matter for isothermal hydrodynamics, so the continuous velocity space can be replaced by a quadrature exact for polynomials of degree 5.
-- The three-point Gauss–Hermite rule in each direction gives the abscissae $`0, \pm\sqrt{3}\,c_s`$, hence $c_s^2 = 1/3$ in lattice units and the weights 4/9, 1/9 and 1/36 of D2Q9.
-- The second-order equilibrium $`f_i^{\mathrm{eq}} = w_i\rho[1 + \mathbf{c}_i\cdot\mathbf{u}/c_s^2 + (\mathbf{c}_i\cdot\mathbf{u})^2/(2c_s^4) - |\mathbf{u}|^2/(2c_s^2)]`$ has exact density, momentum and momentum flux.
-- Streaming is exact along characteristics. The trapezoidal rule with the variable change $`\bar f_i = f_i - \Delta t\,\Omega_i/2`$ makes the scheme explicit and second order, with $\tau = \tau_0 + \Delta t/2$ and $\nu = c_s^2(\tau - \Delta t/2)$.
-- The same variable change explains the half-force shift in the velocity and the factor $1 - \Delta t/(2\tau)$ in the forcing term.
+The change of variables has one more consequence that is easy to overlook. The sum $\sum_i\mathbf{c}_i\bar f_i$ is not quite the momentum. It lags behind by half a time step of force, so the velocity must be computed from
+
+$$
+\rho\mathbf{u} = \sum_i \mathbf{c}_i \bar f_i + \frac{\Delta t}{2}\mathbf{F}
+$$
+
+Together with the factor in front of $F_i$ this is the [forcing scheme of Guo, Zheng and Shi](lattice_boltzmann_algorithm.md#body-forces).
+
+## What Was Lost on the Way
+
+| Step | Replacement | Kept exactly | Error |
+| --- | --- | --- | --- |
+| Equilibrium | polynomial of degree 2 | density, momentum, momentum flux | $O(\mathrm{Ma}^3)$ in the viscous stress |
+| Velocities | three per direction | averages up to degree 5 | heat flux, rarefied-gas effects |
+| Space and time | hops between nodes, trapezoidal rule | streaming, mass, momentum | $O(\Delta x^2)$, $O(\Delta t^2)$ |
+
+The second line explains why the standard lattices cannot handle temperature. The energy flux needs higher averages than three velocities per direction can deliver. Thermal and supersonic models use larger velocity sets or a second set of populations.
 
 ## Related Scripts
 
-- [Lattice Velocity Sets](../../../scripts/plots/lattice_velocity_sets/): draws the D2Q9 and D3Q19 velocity sets with their indices and weights, the streaming step on a small lattice, and half-way bounce-back at a wall.
-- [LBM Taylor–Green Decay](../../../scripts/algorithms/lbm_taylor_green_decay/): measures the viscosity of the D2Q9 BGK lattice Boltzmann scheme from the decay of a Taylor–Green vortex and compares it with $\nu = c_s^2(\tau - 1/2)$.
-- [Maxwell-Boltzmann Speed Distribution of N₂ Molecules](../../../scripts/plots/probability_distribution_function_of_nitrogen_molecules/): plots the Maxwell-Boltzmann speed distribution of nitrogen (N₂) molecules at 300 K, 600 K, 900 K and 1200 K, and marks the most probable, mean and root-mean-square speed on each curve.
+- [Lattice Velocity Sets](../../../scripts/plots/lattice_velocity_sets/): draws the velocity sets, checks their moment conditions and compares the discrete equilibrium with the Maxwellian.
+- [LBM Taylor–Green Decay](../../../scripts/algorithms/lbm_taylor_green_decay/): measures the viscosity of the scheme, and its dependence on direction with nine and with five velocities.
+- [LBM Poiseuille Validation](../../../scripts/algorithms/lbm_poiseuille_validation/): applies the scheme with a body force and compares it with the exact channel flow.
 - [Lattice Boltzmann Cylinder Flow Simulation](../../../scripts/simulations/lattice_boltzmann_cylinder_flow/): simulates 2D flow past a circular cylinder with the lattice Boltzmann method (D2Q9 lattice, BGK collision operator) and animates the velocity magnitude and the vorticity with Matplotlib.
-- [LBM Poiseuille Validation](../../../scripts/algorithms/lbm_poiseuille_validation/): validates a D2Q9 BGK lattice Boltzmann solver against the exact solution for body-force-driven channel flow with half-way bounce-back walls.
+- [Maxwell-Boltzmann Speed Distribution of N₂ Molecules](../../../scripts/plots/probability_distribution_function_of_nitrogen_molecules/): plots the Maxwell-Boltzmann speed distribution of nitrogen (N₂) molecules at 300 K, 600 K, 900 K and 1200 K, and marks the most probable, mean and root-mean-square speed on each curve.
 
 ## Exercises
 
@@ -232,40 +240,16 @@ The lattice speed is $c = \Delta x/\Delta t = 10^{-3}/10^{-4} = 10$ m/s. The set
 
 </details>
 
-**Exercise 2.** At one D2Q9 node, with the populations in the counter-clockwise order of the figure, the values in lattice units are $f = (0.40, 0.12, 0.10, 0.08, 0.10, 0.03, 0.02, 0.02, 0.03)$. Compute $\rho$ and $\mathbf{u}$.
+**Exercise 2.** The three-point rule is exact up to degree 5. Compute both sides for degree 6, where the moment of the bell curve is 15. Then explain why the missing piece does not matter for the Navier–Stokes equations at constant temperature, but does for the heat flux.
 
 <details>
 <summary>Answer</summary>
 
-The velocities are $c_0 = (0,0)$, $c_1 = (1,0)$, $c_2 = (0,1)$, $c_3 = (-1,0)$, $c_4 = (0,-1)$, $c_5 = (1,1)$, $c_6 = (-1,1)$, $c_7 = (-1,-1)$, $c_8 = (1,-1)$.
-
-- $\rho = \sum_i f_i = 0.90$.
-- $\rho u_x = f_1 - f_3 + f_5 - f_6 - f_7 + f_8 = 0.12 - 0.08 + 0.03 - 0.02 - 0.02 + 0.03 = 0.06$.
-- $\rho u_y = f_2 - f_4 + f_5 + f_6 - f_7 - f_8 = 0.10 - 0.10 + 0.03 + 0.02 - 0.02 - 0.03 = 0$.
-
-So $\mathbf{u} = (0.06/0.90, 0) \approx (0.0667, 0)$ in lattice units.
+The sum is $2 \times \frac16 \times (\sqrt3)^6 = 9$, not 15. At constant temperature the averages needed are of degree 3 at most and the equilibrium is $\omega$ times a polynomial of degree 2, so the integrands never exceed degree 5. The diffusion of heat follows from the average of $|\boldsymbol{\xi}|^2\xi_\alpha\xi_\beta$, which is of degree 4. Multiplied by an equilibrium of degree 2 that is already degree 6, and the rule fails.
 
 </details>
 
-**Exercise 3.** For the one-dimensional rule with abscissae $0, \pm\sqrt{3}$ and weights $2/3, 1/6, 1/6$, compare $\sum_i w_i \hat\xi_i^n$ with $`\int \omega(\hat\xi)\,\hat\xi^n \, d\hat\xi`$ for $n = 0, 2, 4, 6$. (The Gaussian moments are 1, 1, 3 and 15; odd moments vanish on both sides.) Why is exactness up to degree 5 enough for the Navier–Stokes equations, but not for a thermal model?
-
-<details>
-<summary>Answer</summary>
-
-| $n$ | Quadrature $\sum_i w_i \hat\xi_i^n$ | Gaussian moment |
-| --- | --- | --- |
-| 0 | $2/3 + 2 \times 1/6 = 1$ | 1 |
-| 2 | $2 \times (1/6) \times 3 = 1$ | 1 |
-| 4 | $2 \times (1/6) \times 9 = 3$ | 3 |
-| 6 | $2 \times (1/6) \times 27 = 9$ | 15 |
-
-The rule is exact up to $n = 4$ (and, trivially, $n = 5$) and fails at $n = 6$.
-
-The isothermal Chapman–Enskog analysis needs the equilibrium moments up to third order. The equilibrium is $\omega$ times a quadratic, so these integrands are $\omega$ times polynomials of degree at most 5, which the rule integrates exactly. A thermal model must also reproduce the energy flux, a third-order moment of the peculiar velocity whose own equilibrium needs third- and fourth-order Hermite terms. That raises the required degree beyond 5, so larger velocity sets are needed.
-
-</details>
-
-**Exercise 4.** Verify that D3Q19 contains one rest velocity, 6 velocities of length 1 and 12 of length $\sqrt{2}$ (lattice units), and that with weights $1/3$, $1/18$ and $1/36$ it satisfies $\sum_i w_i = 1$ and $\sum_i w_i c_{i\alpha} c_{i\beta} = \frac{1}{3}\delta_{\alpha\beta}$.
+**Exercise 3.** Verify that D3Q19 contains one rest velocity, 6 velocities of length 1 and 12 of length $\sqrt{2}$ (lattice units), and that with weights $1/3$, $1/18$ and $1/36$ it satisfies $\sum_i w_i = 1$ and $\sum_i w_i c_{i\alpha} c_{i\beta} = \frac{1}{3}\delta_{\alpha\beta}$.
 
 <details>
 <summary>Answer</summary>
@@ -280,7 +264,7 @@ For $\alpha = x$, $\beta = y$: only $(\pm 1, \pm 1, 0)$ contribute. $(1,1,0)$ an
 
 </details>
 
-**Exercise 5.** Using $\bar f_i = f_i - \frac{\Delta t}{2}\Omega_i$ with $\Omega_i = -(f_i - f_i^{\mathrm{eq}})/\tau_0 + F_i$, show that $\sum_i \bar f_i = \rho$ and $`\sum_i \mathbf{c}_i \bar f_i = \rho\mathbf{u} - \mathbf{F}\Delta t/2`$. A fluid with $`\rho = 1`$ feels a force density $`F_x = 10^{-4}`$ (lattice units). If a code reports $`\sum_i c_{ix}\bar f_i/\rho`$ as the velocity, how large is its error?
+**Exercise 4.** Using $\bar f_i = f_i - \frac{\Delta t}{2}\Omega_i$ with $\Omega_i = -(f_i - f_i^{\mathrm{eq}})/\tau_0 + F_i$, show that $\sum_i \bar f_i = \rho$ and $`\sum_i \mathbf{c}_i \bar f_i = \rho\mathbf{u} - \mathbf{F}\Delta t/2`$. A fluid with $`\rho = 1`$ feels a force density $`F_x = 10^{-4}`$ (lattice units). If a code reports $`\sum_i c_{ix}\bar f_i/\rho`$ as the velocity, how large is its error?
 
 <details>
 <summary>Answer</summary>

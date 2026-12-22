@@ -20,6 +20,7 @@ from scipy.stats import qmc
 # Allow execution with `python main.py` from any working directory.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from _common import create_parser, finish_figures  # noqa: E402
+from _plotting import C, use_note_style  # noqa: E402
 
 SEED = 11
 CD_BASE = 0.30  # drag coefficient of the baseline car (x = 0)
@@ -128,19 +129,17 @@ def make_figure(first, total, first_exact, total_exact, n_values, errors):
     k = first.size
     pos = np.arange(k)
     width = 0.38
-    ax_bar.bar(pos - width / 2, first, width, color="tab:blue", label="$S_i$ estimate")
-    ax_bar.bar(
-        pos + width / 2, total, width, color="tab:orange", label="$S_{Ti}$ estimate"
-    )
+    ax_bar.bar(pos - width / 2, first, width, color=C.blue, label="$S_i$ estimate")
+    ax_bar.bar(pos + width / 2, total, width, color=C.orange, label="$S_{Ti}$ estimate")
     ax_bar.scatter(
-        pos - width / 2, first_exact, marker="_", s=600, color="k", lw=2.5, zorder=3
+        pos - width / 2, first_exact, marker="_", s=600, color=C.ink, lw=2.5, zorder=3
     )
     ax_bar.scatter(
         pos + width / 2,
         total_exact,
         marker="_",
         s=600,
-        color="k",
+        color=C.ink,
         lw=2.5,
         zorder=3,
         label="analytic value",
@@ -153,21 +152,20 @@ def make_figure(first, total, first_exact, total_exact, n_values, errors):
     ax_bar.set_ylim(0.0, 0.7)
     ax_bar.set_title(f"Indices from N = {N_BAR} base samples ({N_BAR * (k + 2)} runs)")
     ax_bar.legend(loc="upper right")
-    ax_bar.grid(True, axis="y", alpha=0.3)
+    ax_bar.grid(False, axis="x")
 
     evaluations = n_values * (k + 2)
+    ax_conv.loglog(evaluations, errors["mc"], "o-", color=C.gray, label="Monte Carlo")
     ax_conv.loglog(
-        evaluations, errors["mc"], "o-", color="tab:blue", label="Monte Carlo"
-    )
-    ax_conv.loglog(
-        evaluations, errors["qmc"], "s-", color="tab:green", label="scrambled Sobol"
+        evaluations, errors["qmc"], "s-", color=C.aqua, label="scrambled Sobol"
     )
     ref = errors["mc"][0] * np.sqrt(evaluations[0] / evaluations)
-    ax_conv.loglog(evaluations, ref, "k--", lw=1, label=r"$\propto N^{-1/2}$")
+    ax_conv.loglog(
+        evaluations, ref, "--", color=C.gray, lw=1.2, label=r"$\propto N^{-1/2}$"
+    )
     ax_conv.set_xlabel("model evaluations $N(k+2)$")
     ax_conv.set_ylabel("RMS of largest index error")
     ax_conv.set_title(f"Convergence ({N_REPEATS} repetitions per point)")
-    ax_conv.grid(True, which="both", alpha=0.3)
     ax_conv.legend()
 
     fig.tight_layout()
@@ -180,6 +178,7 @@ def parse_args(argv=None):
 
 def main(argv=None):
     args = parse_args(argv)
+    use_note_style()
     rng = np.random.default_rng(SEED)
     first_exact, total_exact, variance = analytic_indices()
     a, b = sample_matrices(N_BAR, LINEAR.size, rng, "qmc")

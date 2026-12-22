@@ -7,9 +7,10 @@ convection). Snapshots from the first half of the run are compressed by POD,
 and the semi-discrete equations are projected onto r modes. Because the
 convection term is quadratic, the reduced constant, linear and quadratic
 operators are computed once offline, so an online time step costs O(r^3)
-operations instead of O(N). The figure compares the FOM with ROMs of size
-r = 2, 5 and 10, plots the error against r inside the training window, in a
-later time window and at a new viscosity, and reports the wall-clock times.
+operations instead of O(N). The figures compare the FOM with ROMs of size
+r = 2, 5 and 10, plot the error against r inside the training window, in a
+later time window and at a new viscosity, report the wall-clock times, and
+show why the ROM fails later: the front has left the span of the snapshots.
 """
 
 import sys
@@ -25,6 +26,7 @@ from scipy.linalg import solve_banded
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from _common import create_parser, finish_figures  # noqa: E402
 from _numerics import compute_pod  # noqa: E402
+from _plotting import BLUES, C, use_note_style  # noqa: E402
 
 N_POINTS = 2000  # interior grid points on (0, 1) m
 NU_TRAIN = 0.005  # kinematic viscosity of the training run (m^2/s)
@@ -38,6 +40,7 @@ PULSE_WIDTH = 0.08  # initial pulse width (m)
 SHOWN_RANKS = (2, 5, 10)  # ROM sizes drawn in the solution panels
 SWEEP_RANKS = (1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 25, 30)  # error-vs-r sweep
 PROFILE_TIME = T_TRAIN  # time of the profile panel (s)
+LATE_RANK = 20  # ROM size drawn outside the training window
 TIMING_REPEATS = 3  # wall-clock times are the best of this many runs
 
 
@@ -210,7 +213,7 @@ def run_study():
     pod_time = time.perf_counter() - offline_start
 
     sweep = {}
-    for r in sorted(set(SWEEP_RANKS) | set(SHOWN_RANKS)):
+    for r in sorted({*SWEEP_RANKS, *SHOWN_RANKS, LATE_RANK}):
         start = time.perf_counter()
         ops = build_rom(pod.mean, pod.modes[:, :r], grid)
         build_time = time.perf_counter() - start
@@ -226,9 +229,14 @@ def run_study():
         modes = pod.modes[:, :r]
         fluctuations = fom[:, :n_train] - pod.mean
         projected = pod.mean + modes @ (modes.T @ fluctuations)
+        best_later = pod.mean + modes @ (modes.T @ (fom[:, n_train:] - pod.mean))
         sweep[r] = {
             "fields": fields,
             "projection": window_error(relative_errors(projected, fom[:, :n_train])),
+            "projection_later": window_error(
+                relative_errors(best_later, fom[:, n_train:])
+            ),
+            "best_final": best_later[:, -1],
             "errors": errors,
             "train": window_error(errors[:n_train]),
             "later": window_error(errors[n_train:]),
@@ -249,131 +257,126 @@ def run_study():
     }
 
 
-def plot_study(study):
-    """Six panels: field, profiles, POD spectrum, energy, error vs r, timing."""
-    grid, times = study["grid"], study["times"]
-    fom, sweep, pod = study["fom"], study["sweep"], study["pod"]
-    colors = dict(zip(SHOWN_RANKS, plt.cm.tab10.colors[:3], strict=True))
+ROM_COLORS = dict(zip(SHOWN_RANKS, (C.red, C.orange, C.aqua), strict=True))
 
-    fig, axes = plt.subplots(2, 3, figsize=(13, 7.6), constrained_layout=True)
-    ax = axes[0, 0]
-    mesh = ax.pcolormesh(grid.x, times, fom.T, shading="auto", cmap="viridis")
-    ax.axhline(T_TRAIN, color="white", ls="--", lw=1.2)
-    ax.text(0.97, T_TRAIN + 0.02, "end of snapshots", color="white", ha="right")
-    fig.colorbar(mesh, ax=ax, label="u [m/s]")
-    ax.set(xlabel="x [m]", ylabel="t [s]", title="(a) FOM solution u(x, t)")
 
-    ax = axes[0, 1]
+def plot_solution(study):
+    """The FOM field and the ROM profiles at the end of the training window."""
+    grid, times, fom = study["grid"], study["times"], study["fom"]
+    fig, (left, right) = plt.subplots(1, 2, figsize=(13, 5), layout="constrained")
+    mesh = left.pcolormesh(
+        grid.x, times, fom.T, shading="auto", cmap=BLUES, rasterized=True
+    )
+    left.axhline(T_TRAIN, color=C.orange, ls="--")
+    left.text(0.97, T_TRAIN - 0.02, "snapshots up to here", ha="right", va="top")
+    left.grid(False)
+    fig.colorbar(mesh, ax=left, label="$u$  [m/s]")
+    left.set(xlabel="$x$  [m]", ylabel="$t$  [s]", title="A pulse steepens and moves")
+
     k = int(np.argmin(np.abs(times - PROFILE_TIME)))
-    ax.plot(grid.x, fom[:, 0], color="0.6", lw=1.5, label="initial condition")
-    ax.plot(grid.x, fom[:, k], "k", lw=2.6, label="FOM")
+    right.plot(grid.x, fom[:, 0], color=C.light, lw=3, label="initial pulse")
+    right.plot(grid.x, fom[:, k], color=C.blue, lw=4, label="full model")
     for r in SHOWN_RANKS:
-        ax.plot(
+        right.plot(
             grid.x,
-            sweep[r]["fields"][:, k],
-            color=colors[r],
-            lw=1.4,
-            label=f"ROM r = {r}",
+            study["sweep"][r]["fields"][:, k],
+            color=ROM_COLORS[r],
+            lw=1.7,
+            label=f"{r} modes",
         )
-    ax.set(
+    right.set(
         xlim=(0, 0.8),
-        xlabel="x [m]",
-        ylabel="u [m/s]",
-        title=f"(b) Profiles at t = {times[k]:.2f} s",
+        ylim=(-0.2, 1.45),
+        xlabel="$x$  [m]",
+        ylabel="$u$  [m/s]",
+        title=f"At $t = {times[k]:g}$ s, ten modes are enough",
     )
-    ax.legend(fontsize=9, loc="upper right")
+    right.legend(loc="upper left", ncols=2)
+    return fig
 
-    ax = axes[0, 2]
-    energy = np.cumsum(pod.energy_fractions)
-    ranks = np.arange(1, pod.singular_values.size + 1)
-    ax.semilogy(
-        ranks,
-        pod.singular_values / pod.singular_values[0],
-        "o-",
-        ms=3,
-        color="tab:blue",
-        label=r"$\sigma_r / \sigma_1$",
-    )
-    ax.semilogy(
-        ranks,
-        1.0 - energy + 1e-17,
-        "s-",
-        ms=3,
-        color="tab:orange",
-        label="unresolved energy fraction",
-    )
-    ax.set(
-        xlim=(0, 40),
-        ylim=(1e-8, 2),
-        xlabel="mode number r [-]",
-        ylabel="[-]",
-        title="(c) POD spectrum of the snapshots",
-    )
-    ax.grid(True, which="both", alpha=0.3)
-    ax.legend(fontsize=9)
 
-    ax = axes[1, 0]
-    for r in SHOWN_RANKS:
-        ax.plot(times, sweep[r]["energy"], color=colors[r], label=f"ROM r = {r}")
-    ax.axhline(1.0, color="k", lw=1)
-    ax.axvspan(0, T_TRAIN, color="0.9", zorder=0)
-    ax.set(
-        xlabel="t [s]",
-        ylabel=r"$\|u_{ROM}\| / \|u_{FOM}\|$ [-]",
-        title="(d) Norm of the ROM solution relative to the FOM",
-    )
-    ax.text(0.03, 0.95, "training window", transform=ax.transAxes, va="top")
-    ax.legend(fontsize=9, loc="lower right")
-
-    ax = axes[1, 1]
-    sweep_r = np.array(SWEEP_RANKS)
-    for key, label, marker in (
-        ("train", rf"training window, $\nu$ = {NU_TRAIN}", "o"),
-        ("new_nu", rf"training window, new $\nu$ = {NU_TEST}", "^"),
-        ("later", f"later window {T_TRAIN} < t <= {T_END} s", "s"),
+def plot_error_and_cost(study):
+    sweep = study["sweep"]
+    fig, (left, right) = plt.subplots(1, 2, figsize=(13, 5), layout="constrained")
+    for key, label, color, marker in (
+        ("train", "inside the snapshots", C.blue, "o"),
+        ("new_nu", f"new viscosity {NU_TEST}", C.orange, "^"),
+        ("later", f"later, {T_TRAIN} to {T_END:g} s", C.red, "s"),
     ):
-        ax.semilogy(
-            sweep_r,
-            [sweep[r][key] for r in SWEEP_RANKS],
-            marker=marker,
-            ms=4,
-            label=label,
+        errors = [sweep[r][key] for r in SWEEP_RANKS]
+        left.semilogy(
+            SWEEP_RANKS, errors, marker=marker, ms=5, color=color, label=label
         )
-    ax.semilogy(
-        sweep_r,
+    left.semilogy(
+        SWEEP_RANKS,
         [sweep[r]["projection"] for r in SWEEP_RANKS],
-        "k:",
-        lw=1.5,
-        label="best fit: projection of the snapshots",
+        ":",
+        color=C.gray,
+        label="best fit to the snapshots",
     )
-    ax.set(
-        xlim=(0, max(SWEEP_RANKS) + 1),
-        ylim=(1e-6, 2),
-        xlabel="r [-]",
-        ylabel="RMS relative error [-]",
-        title="(e) ROM error against basis size",
+    left.set(
+        ylim=(1e-7, 2),
+        xlabel="number of modes $r$",
+        ylabel="rms relative error",
+        title="Accurate only where it was trained",
     )
-    ax.grid(True, which="both", alpha=0.3)
-    ax.legend(fontsize=9, loc="lower left")
+    left.legend(loc="lower left")
+    rom_times = [1e3 * sweep[r]["rom_time"] for r in SWEEP_RANKS]
+    right.plot(SWEEP_RANKS, rom_times, "o-", color=C.orange, label="reduced model")
+    right.axhline(
+        1e3 * study["fom_time"],
+        color=C.blue,
+        ls="--",
+        label=f"full model, {study['grid'].n} points",
+    )
+    right.set(
+        ylim=(0, 1.35e3 * study["fom_time"]),
+        xlabel="number of modes $r$",
+        ylabel="wall-clock time of the run  [ms]",
+        title="About ten times cheaper",
+    )
+    right.legend(loc="upper right")
+    return fig
 
-    ax = axes[1, 2]
-    rom_times = [sweep[r]["rom_time"] for r in SWEEP_RANKS]
-    ax.plot(sweep_r, rom_times, "o-", ms=4, color="tab:blue", label="ROM online run")
-    ax.axhline(study["fom_time"], color="k", ls="--", label=f"FOM run (N = {grid.n})")
-    ax.set(
-        ylim=(0, 1.15 * study["fom_time"]),
-        xlabel="r [-]",
-        ylabel="wall-clock time [s]",
-        title=f"(f) Cost of the run to t = {T_END} s",
+
+def plot_outside_training(study):
+    """The ROM and the best possible fit after the front has moved on."""
+    grid, times, fom = study["grid"], study["times"], study["fom"]
+    late = study["sweep"][LATE_RANK]
+    fig, (left, right) = plt.subplots(1, 2, figsize=(13, 5), layout="constrained")
+    left.plot(grid.x, fom[:, -1], color=C.blue, lw=4, label="full model")
+    left.plot(
+        grid.x, late["best_final"], color=C.gray, ls="--", label="best fit in the basis"
     )
-    ax.grid(True, which="both", alpha=0.3)
-    ax.legend(fontsize=9, loc="center right")
+    left.plot(grid.x, late["fields"][:, -1], color=C.red, lw=1.7, label="reduced model")
+    left.set(
+        ylim=(-0.5, 1.5),
+        xlabel="$x$  [m]",
+        ylabel="$u$  [m/s]",
+        title=f"At $t = {T_END:g}$ s, {LATE_RANK} modes have no front to offer",
+    )
+    left.legend(loc="upper left")
+    right.axvspan(0, T_TRAIN, color=C.light, alpha=0.5, lw=0)
+    right.text(T_TRAIN / 2, 1.5, "snapshots", ha="center", va="center")
+    for r in (*SHOWN_RANKS[1:], LATE_RANK):
+        color = C.violet if r == LATE_RANK else ROM_COLORS[r]
+        right.semilogy(
+            times, study["sweep"][r]["errors"], color=color, label=f"{r} modes"
+        )
+    right.set(
+        ylim=(1e-6, 4),
+        xlabel="$t$  [s]",
+        ylabel="relative error",
+        title="The error jumps when the training ends",
+    )
+    right.legend(loc="lower right")
     return fig
 
 
 def main(argv=None):
     parser = create_parser(__doc__)
     args = parser.parse_args(argv)
+    use_note_style()
     study = run_study()
     sweep = study["sweep"]
     print(
@@ -382,19 +385,24 @@ def main(argv=None):
         f"in {study['pod_time']:.3f} s"
     )
     print(
-        "   r   train err   new-nu err   later err   max norm ratio   ROM time [s]"
-        "   speed-up"
+        "   r   train err   new-nu err   later err   best later   max norm ratio"
+        "   ROM time [s]   speed-up"
     )
     for r in SWEEP_RANKS:
         s = sweep[r]
         print(
             f"{r:4d}   {s['train']:.3e}   {s['new_nu']:.3e}    {s['later']:.3e}"
-            f"   {s['energy'][: study['n_train']].max():.3f}"
+            f"   {s['projection_later']:.3e}    {s['energy'][: study['n_train']].max():.3f}"
             f"            {s['rom_time']:.4f}       {study['fom_time'] / s['rom_time']:.1f}"
         )
-    figure = plot_study(study)
     finish_figures(
-        {"pod_galerkin_burgers.png": figure}, output=args.output, show=not args.no_show
+        {
+            "pod_galerkin_burgers.png": plot_solution(study),
+            "burgers_rom_error.png": plot_error_and_cost(study),
+            "burgers_rom_outside_training.png": plot_outside_training(study),
+        },
+        output=args.output,
+        show=not args.no_show,
     )
 
 

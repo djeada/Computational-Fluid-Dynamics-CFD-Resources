@@ -9,6 +9,9 @@ potential flow with circulation (lift rho U Gamma, Kutta-Joukowski) and an
 illustrative separated-flow model in which the potential-flow pressure is
 cut off at a constant base pressure. It also integrates a hydrostatic field
 (buoyancy) and shows how the face-sum converges with the number of faces.
+Two further figures apply the same sum to surfaces that are not closed: the
+curved face of a radial gate, and a cylinder from which one face has been
+forgotten, which shows why gauge pressure should be integrated.
 """
 
 import sys
@@ -17,10 +20,12 @@ from pathlib import Path
 import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.collections import PolyCollection
+from matplotlib.patches import Polygon
 
 # Allow execution with `python main.py` from any working directory.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from _common import create_parser, finish_figures  # noqa: E402
+from _plotting import C, use_note_style  # noqa: E402
 
 RADIUS = 0.5  # cylinder radius a (m)
 U_INF = 2.0  # free-stream speed along +x (m/s)
@@ -30,6 +35,11 @@ CIRCULATION_FRACTION = 0.5  # Gamma = -fraction * 2 pi a U (clockwise, lift up)
 BASE_PRESSURE_COEFF = -1.2  # C_pb of the separated-flow model (-)
 N_FIGURE = 36  # faces drawn in the surface panel
 N_SEQUENCE = (8, 16, 32, 64, 128, 256, 512)  # faces in the convergence study
+
+ATMOSPHERE = 101325.0  # absolute pressure far from the cylinder (Pa)
+GATE_RADIUS = 6.0  # radius of the radial gate (m)
+GATE_HALF_ANGLE = 30.0  # the gate spans +- this angle about its trunnion (degrees)
+GATE_WIDTH = 8.0  # width of the gate across the channel (m)
 
 
 def cylinder_faces(n, radius=RADIUS):
@@ -77,8 +87,11 @@ def separated_cp(phi, base_cp=BASE_PRESSURE_COEFF):
     """Illustrative separated flow: potential C_p, but never below C_pb.
 
     Once the potential-flow pressure on the front falls to the base pressure
-    it stays there over the whole rear of the cylinder.
+    it stays there over the whole rear of the cylinder. The base pressure must
+    lie between the potential-flow minimum of -3 and the stagnation value 1.
     """
+    if not -3.0 <= base_cp <= 1.0:
+        raise ValueError("base_cp must lie between -3 and 1")
     theta = np.pi - np.mod(phi, 2.0 * np.pi)  # angle from the front stagnation point
     theta = np.abs(np.mod(theta + np.pi, 2.0 * np.pi) - np.pi)
     theta_sep = np.arcsin(np.sqrt((1.0 - base_cp) / 4.0))
@@ -115,108 +128,193 @@ def loads_for(n, case):
     return integrate_loads(c, nrm, area, p)
 
 
+def separated_drag(base_cp=BASE_PRESSURE_COEFF):
+    """Exact C_d of the separated model, s - 4 s^3 / 3 - C_pb s with s = sin(theta_s)."""
+    s = np.sqrt((1.0 - base_cp) / 4.0)
+    return s - 4.0 * s**3 / 3.0 - base_cp * s
+
+
+def drag_without_face(n, reference=0.0):
+    """C_d of the separated model on n faces when each face in turn is left out.
+
+    ``reference`` is the pressure far away: 0 integrates gauge pressure,
+    ATMOSPHERE absolute pressure. Returns (angle from the front, C_d), one
+    entry per missing face.
+    """
+    _, c, normals, lengths = cylinder_faces(n)
+    q = 0.5 * RHO * U_INF**2
+    pressure = reference + q * separated_cp(face_angles(c))
+    face_drag = -pressure * normals[:, 0] * lengths
+    theta = np.degrees(np.pi - np.mod(face_angles(c), 2.0 * np.pi))
+    return theta, (face_drag.sum() - face_drag) / (q * 2.0 * RADIUS)
+
+
+def gate_faces(n=400, radius=GATE_RADIUS, half_angle=GATE_HALF_ANGLE):
+    """Upstream face of a radial gate: centroids, normals into the water, lengths.
+
+    The trunnion (centre of the arc) is the origin and the water lies on the
+    side of negative x.
+    """
+    phi = np.radians(np.linspace(-half_angle, half_angle, n + 1))
+    points = radius * np.column_stack((-np.cos(phi), np.sin(phi)))
+    edge = np.diff(points, axis=0)
+    lengths = np.hypot(edge[:, 0], edge[:, 1])
+    normals = np.column_stack((-edge[:, 1], edge[:, 0])) / lengths[:, None]
+    return 0.5 * (points[:-1] + points[1:]), normals, lengths
+
+
+def gate_loads(n=400, width=GATE_WIDTH):
+    """Force (N) and moment about the trunnion (N m) of water up to the gate's top."""
+    centroids, normals, lengths = gate_faces(n)
+    surface = GATE_RADIUS * np.sin(np.radians(GATE_HALF_ANGLE))
+    pressure = RHO * G * (surface - centroids[:, 1])
+    return integrate_loads(centroids, normals, lengths * width, pressure)
+
+
+def gate_loads_exact(width=GATE_WIDTH):
+    """Hand calculation: projected area for F_H, displaced segment for F_V (N)."""
+    height = 2.0 * GATE_RADIUS * np.sin(np.radians(GATE_HALF_ANGLE))
+    angle = 2.0 * np.radians(GATE_HALF_ANGLE)
+    segment = 0.5 * GATE_RADIUS**2 * (angle - np.sin(angle))
+    return 0.5 * RHO * G * height**2 * width, RHO * G * segment * width
+
+
+def arrow(ax, start, end, color, lw=2.6):
+    """Arrow from start to end in data coordinates."""
+    props = {"arrowstyle": "-|>", "color": color, "lw": lw, "mutation_scale": 16}
+    ax.annotate("", end, start, arrowprops=props | {"shrinkA": 0, "shrinkB": 0})
+
+
 def make_figure(study):
-    fig, axes = plt.subplots(1, 3, figsize=(15.5, 5.2), width_ratios=(1.15, 1, 1.15))
+    """Pressure distributions, face tractions and convergence of the face sums."""
+    fig, axes = plt.subplots(1, 3, figsize=(15, 4.9), width_ratios=(1.1, 1, 1.1))
     gamma = -CIRCULATION_FRACTION * 2.0 * np.pi * RADIUS * U_INF
 
     ax = axes[0]
-    phi = np.linspace(-np.pi, np.pi, 721)
-    theta_deg = np.degrees(np.pi - np.mod(phi, 2 * np.pi))  # from front, -180..180
-    order = np.argsort(theta_deg)
-    for cp, label, color in (
-        (potential_cp(phi), "potential flow", "tab:blue"),
-        (
-            potential_cp(phi, gamma),
-            f"with circulation $\\Gamma$ = {gamma:.2f} m$^2$/s",
-            "tab:green",
-        ),
-        (
-            separated_cp(phi),
-            f"separated model, $C_{{pb}}$ = {BASE_PRESSURE_COEFF:g}",
-            "tab:orange",
-        ),
+    phi = np.linspace(0, 2 * np.pi, 720, endpoint=False)
+    theta_deg = np.degrees(np.pi - phi)
+    for cp, color, label in (
+        (potential_cp(phi), C.blue, "potential"),
+        (potential_cp(phi, gamma), C.aqua, "with circulation"),
+        (separated_cp(phi), C.orange, "separated"),
     ):
-        ax.plot(theta_deg[order], cp[order], color=color, lw=2, label=label)
-    ax.set_xlim(-180, 180)
-    ax.set_xticks(np.arange(-180, 181, 60))
-    ax.set_xlabel("Angle from front stagnation point $\\theta$ (degrees)", fontsize=11)
-    ax.set_ylabel("Pressure coefficient $C_p$", fontsize=11)
-    ax.set_title("(a) Surface pressure distributions", fontsize=12)
-    ax.legend(fontsize=9.5, loc="lower left")
-    ax.grid(True, ls="--", lw=0.5, alpha=0.6)
+        ax.plot(theta_deg, cp, color=color, label=label)
+    ax.legend(loc="lower left", fontsize=11)
+    ax.set(xlim=(-180, 180), ylim=(-6, 1.4), xticks=np.arange(-180, 181, 90))
+    ax.set(xlabel="angle from the front [degrees]", ylabel="$C_p$")
+    ax.set_title("Three pressure distributions")
 
     ax = axes[1]
-    verts, c, nrm, area = cylinder_faces(N_FIGURE)
+    verts, c, nrm, _ = cylinder_faces(N_FIGURE)
     cp = separated_cp(face_angles(c))
-    polys = [
-        [
-            verts[i],
-            verts[(i + 1) % N_FIGURE],
-            0.82 * verts[(i + 1) % N_FIGURE],
-            0.82 * verts[i],
-        ]
-        for i in range(N_FIGURE)
-    ]
-    coll = PolyCollection(
-        polys, array=cp, cmap="RdBu_r", edgecolors="k", linewidths=0.4
-    )
+    after = np.roll(verts, -1, axis=0)
+    polys = np.stack((verts, after, 0.8 * after, 0.8 * verts), axis=1)
+    coll = PolyCollection(polys, array=cp, cmap="RdBu_r", ec="white", lw=0.6)
     coll.set_clim(-1.5, 1.5)
     ax.add_collection(coll)
-    arrows = -cp[:, None] * nrm * 0.18
+    push = -cp[:, None] * nrm * 0.22
     # Pressure (C_p > 0) arrows end on the face; suction arrows start on it.
-    tails = np.where(cp[:, None] > 0, c - arrows, c)
+    tails = np.where(cp[:, None] > 0, c - push, c)
     ax.quiver(
-        tails[:, 0],
-        tails[:, 1],
-        arrows[:, 0],
-        arrows[:, 1],
+        *tails.T,
+        *push.T,
         angles="xy",
         scale_units="xy",
         scale=1,
-        width=0.004,
-        color="k",
+        width=5e-3,
+        color=C.ink,
     )
-    ax.annotate(
-        "", xy=(-0.95, 0), xytext=(-1.25, 0), arrowprops={"arrowstyle": "->", "lw": 2}
-    )
-    ax.text(-1.25, 0.06, "$U_\\infty$", fontsize=12)
-    fig.colorbar(coll, ax=ax, label="$C_p$ on each face", fraction=0.046)
-    ax.set_xlim(-1.3, 1.0)
-    ax.set_ylim(-0.9, 0.9)
-    ax.set_aspect("equal")
-    ax.set_xlabel("$x$ (m)", fontsize=11)
-    ax.set_ylabel("$y$ (m)", fontsize=11)
-    ax.set_title(
-        f"(b) Face tractions $-C_p\\,\\mathbf{{n}}$, {N_FIGURE} faces", fontsize=12
-    )
+    arrow(ax, (-1.35, 0), (-0.85, 0), C.gray)
+    ax.text(-1.1, 0.07, r"$U_\infty$", color=C.gray, ha="center")
+    bar = fig.colorbar(coll, ax=ax, orientation="horizontal", fraction=0.05, pad=0.04)
+    bar.set_label("$C_p$ on each face")
+    ax.set(xlim=(-1.4, 0.95), ylim=(-0.9, 0.9), aspect="equal")
+    ax.axis("off")
+    ax.set_title("The rear is pulled, not pushed")
 
     ax = axes[2]
     n = np.array(N_SEQUENCE, dtype=float)
-    ax.loglog(
-        n, study["buoyancy_err"], "o-", color="tab:blue", label="buoyancy, rel. error"
+    for key, marker, color, label in (
+        ("buoyancy_err", "o-", C.blue, "buoyancy"),
+        ("lift_err", "s-", C.aqua, "lift"),
+        ("cd_err", "^-", C.orange, "drag, separated"),
+    ):
+        ax.loglog(n, study[key], marker, color=color, label=label)
+    ax.loglog(n, 2.5 * n**-2.0, "--", color=C.gray, lw=1.3, label="slope $-2$")
+    ax.set(xlabel="number of faces", ylabel="relative error of the face sum")
+    ax.set_title("Twice the faces, a quarter of the error")
+    ax.legend(loc="lower left", fontsize=11)
+    fig.tight_layout()
+    return fig
+
+
+def make_gate_figure():
+    """Water pressure on a radial gate, and the hinge moment error of the centroid."""
+    fig, axes = plt.subplots(1, 2, figsize=(13, 5.2), width_ratios=(1.25, 1))
+    ax = axes[0]
+    half = np.radians(GATE_HALF_ANGLE)
+    top = GATE_RADIUS * np.sin(half)
+    arc = np.linspace(-half, half, 80)
+    x, y = -GATE_RADIUS * np.cos(arc), GATE_RADIUS * np.sin(arc)
+    bed = -top - 1.0  # the gate stands on a sill
+    sill = (-GATE_RADIUS * np.cos(half) - 0.4, -top)
+    water = np.column_stack(
+        (
+            np.append(x, (-11, -11, sill[0], sill[0])),
+            np.append(y, (top, bed, bed, sill[1])),
+        )
     )
-    ax.loglog(
-        n,
-        study["lift_err"],
-        "s-",
-        color="tab:green",
-        label="lift vs $\\rho U |\\Gamma|$, rel. error",
-    )
-    ax.loglog(
-        n,
-        study["cd_err"],
-        "^-",
-        color="tab:orange",
-        label="separated $C_d$, change from finest",
-    )
-    ax.loglog(
-        n, study["buoyancy_err"][0] * (n / n[0]) ** -2, "k--", lw=1, label="slope $-2$"
-    )
-    ax.set_xlabel("Number of surface faces $N$", fontsize=11)
-    ax.set_ylabel("Error of the face sum", fontsize=11)
-    ax.set_title("(c) Convergence with surface resolution", fontsize=12)
-    ax.legend(fontsize=9.5, loc="lower left")
-    ax.grid(True, which="both", ls="--", lw=0.5, alpha=0.6)
+    ax.add_patch(Polygon(water, fc="#e3f0fd", ec="none"))
+    ax.plot(x, y, color=C.ink, lw=5, solid_capstyle="butt")
+    ax.plot([-11, sill[0], sill[0], 1.6], [bed, bed, -top, -top], color=C.gray, lw=3)
+    for i in (0, -1):
+        ax.plot([x[i], 0], [y[i], 0], color=C.gray, lw=1.6)
+    ax.plot(0, 0, "o", color=C.ink, ms=9)
+    ax.text(0.25, 0.3, "trunnion")
+    centroids, normals, _ = gate_faces(12)
+    for centre, normal in zip(centroids, normals):
+        length = 1.9 * (top - centre[1]) / (2 * top)
+        arrow(ax, centre + normal * length, centre, C.blue, 1.5)
+    force, _ = gate_loads()
+    unit = force / np.hypot(*force)
+    arrow(ax, -unit * 10.6, -unit * 6.1, C.orange, 3.4)
+    ax.plot([-unit[0] * 6, 0], [-unit[1] * 6, 0], ":", color=C.orange)
+    ax.text(-10.9, -1.15, f"{np.hypot(*force) / 1e6:.2f} MN", color=C.orange)
+    ax.text(-10.8, top - 0.5, "water", color=C.blue)
+    ax.set(xlim=(-11, 2.4), ylim=(bed - 0.2, top + 0.6), aspect="equal")
+    ax.axis("off")
+    ax.set_title("The water force on a radial gate meets its hinge")
+
+    ax = axes[1]
+    depth = np.linspace(1.0, 10.0, 200)  # depth of the centre of a 2 m circular gate
+    error = 100 * (1 - 1.0 / (1.0 + 0.25 / depth))
+    ax.plot(depth, error, color=C.red)
+    for d in (1.0, 5.0):
+        e = 100 * (1 - 1.0 / (1.0 + 0.25 / d))
+        ax.plot(d, e, "o", color=C.ink)
+        ax.text(d + 0.2, e + 0.5, f"{e:.0f}% at {d:g} m")
+    ax.set(xlim=(0, 10), ylim=(0, 24), xlabel="depth of the gate's centre [m]")
+    ax.set(ylabel="hinge moment missed [%]")
+    ax.set_title("Cost of putting the force at the centroid")
+    fig.tight_layout()
+    return fig
+
+
+def make_missing_face_figure():
+    """Drag computed with one face forgotten, from gauge and absolute pressure."""
+    fig, ax = plt.subplots(figsize=(8, 4.6))
+    for reference, color, label in (
+        (ATMOSPHERE, C.red, "absolute pressure"),
+        (0.0, C.blue, "gauge pressure"),
+    ):
+        theta, cd = drag_without_face(N_FIGURE, reference)
+        order = np.argsort(theta)
+        ax.plot(theta[order], cd[order], "o-", ms=4, color=color, label=label)
+    ax.axhline(separated_drag(), color=C.gray, ls="--", lw=1.3, label="closed surface")
+    ax.set(xlim=(-180, 180), xticks=np.arange(-180, 181, 60), ylabel="computed $C_d$")
+    ax.set_xlabel("position of the forgotten face, angle from the front [degrees]")
+    ax.set_title(f"One face of {N_FIGURE} is missing")
+    ax.legend(loc="upper center")
     fig.tight_layout()
     return fig
 
@@ -252,9 +350,24 @@ def main(argv=None):
         f"separated-flow model: C_d = {cd_fine:.4f} with C_pb = {BASE_PRESSURE_COEFF}"
     )
 
-    fig = make_figure(study)
+    print(f"  exact integral: C_d = {separated_drag():.4f}")
+    force, moment = gate_loads()
+    print(
+        f"radial gate: F_H = {force[0] / 1e6:.3f} MN, F_V = {force[1] / 1e6:.3f} MN "
+        f"(by hand {gate_loads_exact()[0] / 1e6:.3f} and "
+        f"{gate_loads_exact()[1] / 1e6:.3f}), moment about the trunnion = {moment:.1e} N m"
+    )
+    for name, reference in (("gauge", 0.0), ("absolute", ATMOSPHERE)):
+        _, cd = drag_without_face(N_FIGURE, reference)
+        print(f"one face missing, {name}: C_d from {cd.min():.2f} to {cd.max():.2f}")
+
+    use_note_style()
     finish_figures(
-        {"fluid_loading_surface_force_integration.png": fig},
+        {
+            "fluid_loading_surface_force_integration.png": make_figure(study),
+            "radial_gate.png": make_gate_figure(),
+            "missing_face.png": make_missing_face_figure(),
+        },
         output=args.output,
         show=not args.no_show,
     )

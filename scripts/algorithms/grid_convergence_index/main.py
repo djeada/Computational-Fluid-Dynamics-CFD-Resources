@@ -3,10 +3,10 @@
 Implements the three-grid procedure of Celik et al. (2008): observed order p
 by fixed-point iteration (valid for unequal refinement ratios), the
 Richardson-extrapolated value and the fine-grid GCI with safety factor 1.25.
-It is demonstrated on a computable case, the wall
-gradient of a 1D advection-diffusion boundary-value problem solved with
-second-order central differences (exact answer known), and on an illustrative
-set of drag coefficients from three car meshes.
+Diverging triples are recognised and get no error band. The procedure is
+demonstrated on the wall gradient of a 1D advection-diffusion problem, whose exact
+answer is known, and on an illustrative set of drag coefficients from three car
+meshes. A last figure shows a wrong model that matches the reference on one grid.
 """
 
 import sys
@@ -14,17 +14,22 @@ from pathlib import Path
 
 import matplotlib.pyplot as plt
 import numpy as np
+from matplotlib.ticker import NullFormatter
 from scipy.linalg import solve_banded
 
 # Allow execution with `python main.py` from any working directory.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from _common import create_parser, finish_figures  # noqa: E402
+from _plotting import C, use_note_style  # noqa: E402
 
 # 1D model problem: a u' = eps u'' on (0, 1), u(0) = 0, u(1) = 1.
 ADVECTION_SPEED = 1.0  # a (m/s)
 DIFFUSIVITY = 0.1  # eps (m^2/s); Peclet number a L / eps = 10
 N_SEQUENCE = (4, 8, 16, 32, 64, 128, 256, 512, 1024)  # cells, refinement ratio 2
 N_GCI = (16, 32, 64)  # coarse, medium, fine cells for the GCI triple
+
+WRONG_DIFFUSIVITY = 0.0915  # a model input 8.5% too low, for the cancellation figure
+CANCELLATION_N = (8, 12, 16, 24, 32, 48, 64, 96, 128, 256)
 
 SAFETY_FACTOR = 1.25  # Fs for three-grid studies (Roache 1994)
 
@@ -81,7 +86,8 @@ def observed_order(phi1, phi2, phi3, r21, r32, tol=1e-12, max_iter=200):
         raise ValueError("two meshes give identical values; p is undefined")
     ratio = eps32 / eps21
     s = 1.0 if ratio > 0 else -1.0
-    p = abs(np.log(abs(ratio))) / np.log(r21)
+    # Equal changes on unequal ratios would start at p = 0, where q is 0 / 0.
+    p = abs(np.log(abs(ratio))) / np.log(r21) or 1.0
     for _ in range(max_iter):
         q = np.log((r21**p - s) / (r32**p - s))
         p_new = abs(np.log(abs(ratio)) + q) / np.log(r21)
@@ -89,6 +95,19 @@ def observed_order(phi1, phi2, phi3, r21, r32, tol=1e-12, max_iter=200):
             return p_new, s
         p = p_new
     return p, s
+
+
+def convergence_behaviour(phi1, phi2, phi3, r21, r32):
+    """Classify three solutions (1 = fine): monotone, oscillatory or diverging.
+
+    If phi = phi_ext + c h^p with p > 0, then eps32 / eps21 exceeds its limit for
+    p -> 0, which is ln r32 / ln r21. If the signs alternate, the limit is -1. A
+    ratio short of the limit means that the changes grow under refinement.
+    """
+    ratio = (phi3 - phi2) / (phi2 - phi1)
+    if ratio < 0:
+        return "oscillatory" if ratio < -1.0 else "diverging"
+    return "monotone" if ratio > np.log(r32) / np.log(r21) else "diverging"
 
 
 def richardson_extrapolate(phi1, phi2, r21, p):
@@ -106,12 +125,18 @@ def gci_study(phi, h, safety_factor=SAFETY_FACTOR):
     """Full three-grid study. ``phi`` and ``h`` are ordered fine, medium, coarse.
 
     Returns a dict with r21, r32, p, s, phi_ext, the approximate and
-    extrapolated relative errors e_a21 and e_ext21, and GCI_fine (GCI_21).
+    extrapolated relative errors e_a21 and e_ext21, GCI_fine (GCI_21) and the
+    convergence behaviour. For a diverging triple the order, the extrapolated
+    value and the GCI are NaN, because they would describe a limit that the data
+    move away from.
     """
     phi1, phi2, phi3 = phi
     h1, h2, h3 = h
     r21, r32 = h2 / h1, h3 / h2
+    behaviour = convergence_behaviour(phi1, phi2, phi3, r21, r32)
     p, s = observed_order(phi1, phi2, phi3, r21, r32)
+    if behaviour == "diverging":
+        p = np.nan
     phi_ext = richardson_extrapolate(phi1, phi2, r21, p)
     gci21 = gci(phi1, phi2, r21, p, safety_factor)
     return {
@@ -119,6 +144,7 @@ def gci_study(phi, h, safety_factor=SAFETY_FACTOR):
         "r32": r32,
         "p": p,
         "s": s,
+        "behaviour": behaviour,
         "phi_ext": phi_ext,
         "e_a21": abs((phi1 - phi2) / phi1),
         "e_ext21": abs((phi_ext - phi1) / phi_ext),
@@ -170,124 +196,94 @@ def cd_study():
 def _gci_panel(ax, h, phi, res, exact=None, ylabel=""):
     """Solution against h with the extrapolated value and the fine-grid GCI band."""
     h = np.asarray(h)
-    ax.plot(h / h[0], phi, "o-", color="tab:blue", markersize=8, label="three meshes")
-    band = res["gci_fine"] * abs(phi[0])
-    ax.errorbar(
-        [1.0],
-        [phi[0]],
-        yerr=[band],
-        color="tab:red",
-        capsize=6,
-        linewidth=2,
-        label=f"fine value $\\pm$ GCI ({100 * res['gci_fine']:.2f}%)",
-    )
-    ax.plot(
-        [0.0],
-        [res["phi_ext"]],
-        "*",
-        color="tab:orange",
-        markersize=16,
-        label="Richardson extrapolation",
-    )
     hh = np.linspace(0.0, h[-1] / h[0], 50)
-    phi_fit = res["phi_ext"] + (phi[0] - res["phi_ext"]) * hh ** res["p"]
-    ax.plot(
-        hh, phi_fit, ":", color="tab:orange", label=f"$h^p$ fit, p = {res['p']:.2f}"
-    )
+    fit = res["phi_ext"] + (phi[0] - res["phi_ext"]) * hh ** res["p"]
+    ax.plot(hh, fit, ":", color=C.orange, label=f"fitted power, p = {res['p']:.2f}")
     if exact is not None:
-        ax.axhline(exact, color="k", linestyle="--", linewidth=1, label="exact value")
-    ax.set_xlabel("Cell size relative to fine mesh $h / h_1$", fontsize=11)
-    ax.set_ylabel(ylabel, fontsize=11)
-    ax.grid(True, linestyle="--", linewidth=0.5, alpha=0.6)
-    ax.legend(fontsize=9, loc="upper left")
+        ax.axhline(exact, color=C.gray, lw=1.2, label="exact")
+    ax.plot(h / h[0], phi, "o", color=C.blue, label="three meshes")
+    band = res["gci_fine"] * abs(phi[0])
+    label = f"GCI, ±{100 * res['gci_fine']:.2f}%"
+    ax.errorbar([1.0], [phi[0]], yerr=[band], color=C.red, capsize=5, label=label)
+    ax.plot([0.0], [res["phi_ext"]], "*", color=C.orange, ms=14, label="extrapolated")
+    ax.set(xlabel=r"cell size $h/h_1$", ylabel=ylabel)
 
 
 def make_figure(bvp, cd):
     n_seq, g_seq, phi_b, h_b, res_b = bvp
     h_c, res_c = cd
     exact = exact_wall_gradient()
-    fig, axes = plt.subplots(2, 2, figsize=(13, 10.5))
+    fig, axes = plt.subplots(2, 2, figsize=(11.5, 9.2))
+    _gci_panel(axes[0, 0], h_b, phi_b, res_b, exact, "wall gradient du/dx at x = 1")
+    axes[0, 0].set_title("(a) Three grids point to the limit")
+    axes[0, 0].legend(fontsize=10, loc="lower left")
 
-    _gci_panel(
-        axes[0, 0],
-        h_b,
-        phi_b,
-        res_b,
-        exact=exact,
-        ylabel="Wall gradient $du/dx$ at $x = 1$",
-    )
-    axes[0, 0].set_title(
-        f"(a) Model problem, GCI on N = {N_GCI[0]}, {N_GCI[1]}, {N_GCI[2]} cells",
-        fontsize=12,
-    )
-    axes[0, 0].legend(fontsize=9, loc="lower left")
-
+    ax = axes[0, 1]
     h_seq = 1.0 / n_seq
     err = np.abs(g_seq - exact)
-    ax = axes[0, 1]
-    ax.loglog(h_seq, err, "o-", color="tab:blue", label="|computed - exact|")
-    ax.loglog(
-        h_seq, err[-1] * (h_seq / h_seq[-1]) ** 2, "k--", label="slope 2 (formal order)"
-    )
-    gci_idx = [list(n_seq).index(n) for n in N_GCI]
-    ax.loglog(
-        h_seq[gci_idx],
-        err[gci_idx],
-        "s",
-        color="tab:red",
-        markersize=11,
-        fillstyle="none",
-        markeredgewidth=2,
-        label="meshes used in (a)",
-    )
-    ax.set_xlabel("Cell size $h$ (domain length 1)", fontsize=11)
-    ax.set_ylabel("Error in wall gradient", fontsize=11)
-    ax.set_title("(b) Model problem, error against cell size", fontsize=12)
-    ax.grid(True, which="both", linestyle="--", linewidth=0.5, alpha=0.6)
-    ax.legend(fontsize=9, loc="lower right")
+    ax.loglog(h_seq, 2.2 * err[-1] * (h_seq / h_seq[-1]) ** 2, ":", color=C.gray)
+    ax.text(3e-3, 4e-1, "slope 2", color=C.gray)
+    ax.loglog(h_seq, err, "o-", color=C.blue, ms=5, label="error")
+    used = [list(n_seq).index(n) for n in N_GCI]
+    ring = {"mfc": "none", "mec": C.red, "mew": 2, "ms": 11, "ls": "none"}
+    ax.loglog(h_seq[used], err[used], "o", label="used in (a)", **ring)
+    ax.set(xlabel="cell size h [m]", ylabel="error of the wall gradient")
+    ax.set_title("(b) Coarse grids have not settled")
+    ax.legend(fontsize=10, loc="lower right")
 
     ax = axes[1, 0]
-    p_local = local_orders(g_seq, h_seq)
-    ax.semilogx(
-        h_seq[2:],
-        p_local,
-        "o-",
-        color="tab:blue",
-        label="observed p, consecutive triples",
-    )
-    ax.axhline(2.0, color="k", linestyle="--", linewidth=1, label="formal order 2")
-    ax.plot(
-        [h_b[0]],
-        [res_b["p"]],
-        "s",
-        color="tab:red",
-        markersize=11,
-        fillstyle="none",
-        markeredgewidth=2,
-        label=f"triple used in (a): p = {res_b['p']:.2f}",
-    )
+    ax.axhline(2.0, color=C.gray, lw=1.2)
+    ax.text(0.055, 2.04, "formal order", color=C.gray)
+    ax.semilogx(h_seq[2:], local_orders(g_seq, h_seq), "o-", color=C.blue, ms=5)
+    ax.plot([h_b[0]], [res_b["p"]], "o", label="triple of (a)", **ring)
     ax.invert_xaxis()
-    ax.set_xlabel(
-        "Finest cell size of the triple $h_1$ (refining to the right)", fontsize=11
-    )
-    ax.set_ylabel("Observed order $p$", fontsize=11)
-    ax.set_title("(c) Observed order approaches the formal order", fontsize=12)
-    ax.grid(True, which="both", linestyle="--", linewidth=0.5, alpha=0.6)
-    ax.legend(fontsize=9, loc="lower right")
+    ax.set(xlabel="finest cell size of the triple [m]", ylabel="observed order p")
+    ax.set(ylim=(0, 2.3))
+    ax.set_title("(c) The order arrives late")
+    ax.legend(fontsize=10, loc="lower right")
 
-    _gci_panel(axes[1, 1], h_c, CD_VALUES, res_c, ylabel="Drag coefficient $C_d$")
-    axes[1, 1].set_title(
-        "(d) Illustrative $C_d$ on 20M, 7.5M and 3.0M cells", fontsize=12
-    )
-    axes[1, 1].legend(fontsize=9, loc="upper left")
+    _gci_panel(axes[1, 1], h_c, CD_VALUES, res_c, ylabel="drag coefficient $C_d$")
+    axes[1, 1].set_title("(d) Illustrative drag values")
+    axes[1, 1].legend(fontsize=10, loc="upper left")
     fig.tight_layout()
+    return fig
+
+
+def cancellation_study(n_values=CANCELLATION_N, eps=WRONG_DIFFUSIVITY):
+    """Relative error, against the true answer, of a model with a wrong input."""
+    truth = exact_wall_gradient()
+    return np.array([wall_gradient(n, eps=eps) / truth - 1.0 for n in n_values])
+
+
+def plot_cancellation():
+    """Refinement makes the agreement worse, and that is the honest answer."""
+    fig, ax = plt.subplots(figsize=(8.5, 4.8))
+    truth = exact_wall_gradient()
+    wrong = 100 * cancellation_study()
+    right = [100 * (wall_gradient(n) / truth - 1) for n in CANCELLATION_N]
+    model = 100 * (exact_wall_gradient(eps=WRONG_DIFFUSIVITY) / truth - 1)
+    ax.axhline(0, color=C.gray, lw=1.2)
+    ax.semilogx(CANCELLATION_N, wrong, "o-", color=C.red, label="wrong diffusivity")
+    ax.semilogx(CANCELLATION_N, right, "s-", color=C.blue, label="right diffusivity")
+    ax.axhline(model, color=C.red, lw=1.2, ls=":")
+    ax.text(8, model + 0.8, f"model error, {model:.1f}%", color=C.red)
+    ticks = (8, 16, 32, 64, 128, 256)
+    ax.set_xticks(ticks, [str(n) for n in ticks])
+    ax.xaxis.set_minor_formatter(NullFormatter())
+    ax.set(
+        xlabel="number of cells",
+        ylabel="deviation from the true answer [%]",
+        title="The wrong model looks perfect on one grid",
+        ylim=(-22, 16),
+    )
+    ax.legend(loc="lower right", title="synthetic example")
     return fig
 
 
 def report(name, res):
     print(
         f"{name}: r21 = {res['r21']:.3f}, r32 = {res['r32']:.3f}, p = {res['p']:.3f}, "
-        f"{'monotone' if res['s'] > 0 else 'oscillatory'}, phi_ext = {res['phi_ext']:.6f}, "
+        f"{res['behaviour']}, phi_ext = {res['phi_ext']:.6f}, "
         f"e_a21 = {100 * res['e_a21']:.3f}%, e_ext21 = {100 * res['e_ext21']:.3f}%, "
         f"GCI_fine = {100 * res['gci_fine']:.3f}%"
     )
@@ -296,6 +292,7 @@ def report(name, res):
 def main(argv=None):
     parser = create_parser(__doc__)
     args = parser.parse_args(argv)
+    use_note_style()
 
     bvp = bvp_study()
     cd = cd_study()
@@ -314,12 +311,16 @@ def main(argv=None):
     )
     report("Illustrative C_d", cd[1])
 
-    fig = make_figure(bvp, cd)
-    finish_figures(
-        {"grid_convergence_index.png": fig},
-        output=args.output,
-        show=not args.no_show,
-    )
+    for n, deviation in zip(CANCELLATION_N, cancellation_study()):
+        print(
+            f"  wrong diffusivity, N = {n:3d}: {100 * deviation:+.2f}% from the truth"
+        )
+
+    figures = {
+        "grid_convergence_index.png": make_figure(bvp, cd),
+        "error_cancellation.png": plot_cancellation(),
+    }
+    finish_figures(figures, output=args.output, show=not args.no_show)
 
 
 if __name__ == "__main__":

@@ -17,6 +17,7 @@ import numpy as np
 # Allow execution with `python main.py` from any working directory.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from _common import create_parser, finish_figures  # noqa: E402
+from _plotting import C, use_note_style  # noqa: E402
 
 SEED = 0
 N_SAMPLES = 60
@@ -67,16 +68,17 @@ def make_figure(cd, pred_a, pred_b):
         line,
         line - band,
         line + band,
-        color="0.85",
+        color=C.light,
+        alpha=0.6,
         label=rf"$\pm${BAND_COUNTS:.0f} drag counts",
     )
-    parity.plot(line, line, color="0.3", linewidth=1, label="$y = x$")
-    residual.axhspan(-BAND_COUNTS, BAND_COUNTS, color="0.85")
-    residual.axhline(0.0, color="0.3", linewidth=1)
+    parity.plot(line, line, color=C.gray, linewidth=1, label="$y = x$")
+    residual.axhspan(-BAND_COUNTS, BAND_COUNTS, color=C.light, alpha=0.6)
+    residual.axhline(0.0, color=C.gray, linewidth=1)
 
     series = [
-        (pred_a, "tab:blue", "o", "A: unbiased"),
-        (pred_b, "tab:orange", "s", "B: biased, slope 0.96"),
+        (pred_a, C.blue, "o", "A: unbiased"),
+        (pred_b, C.orange, "s", "B: biased, slope 0.96"),
     ]
     for pred, color, marker, name in series:
         m = metrics(cd, pred)
@@ -98,7 +100,7 @@ def make_figure(cd, pred_a, pred_b):
         ylim=(lo, hi),
         xlabel="$C_d$ from CFD",
         ylabel="$C_d$ predicted by surrogate",
-        title="Parity plot on 60 held-out designs",
+        title="Synthetic data: both look excellent",
         aspect="equal",
     )
     parity.legend(loc="upper left", fontsize=9)
@@ -106,10 +108,8 @@ def make_figure(cd, pred_a, pred_b):
         xlim=(lo, hi),
         xlabel="$C_d$ from CFD",
         ylabel=r"error $\hat{C}_d - C_d$ (drag counts)",
-        title="Error against reference, with linear trend",
+        title="The error plot exposes the biased one",
     )
-    for ax in (parity, residual):
-        ax.grid(True, linewidth=0.5, alpha=0.5)
     fig.tight_layout()
     return fig
 
@@ -117,6 +117,7 @@ def make_figure(cd, pred_a, pred_b):
 def main(argv=None):
     parser = create_parser(__doc__)
     args = parser.parse_args(argv)
+    use_note_style()
 
     cd, pred_a, pred_b = generate_data()
     for name, pred in (("A", pred_a), ("B", pred_b)):

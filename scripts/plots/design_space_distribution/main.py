@@ -18,6 +18,7 @@ from scipy.stats import qmc
 # Allow execution with `python main.py` from any working directory.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from _common import create_parser, finish_figures  # noqa: E402
+from _plotting import C, use_note_style  # noqa: E402
 
 SEED = 0  # seed for the Sobol scrambling and the random comparison design
 LOG2_SAMPLES = 9  # 2**9 = 512 samples; Sobol balance needs a power of two
@@ -57,11 +58,12 @@ def make_figure(samples, reference, parameters=PARAMETERS):
     for i in range(d):
         for j in range(d):
             ax = axes[i, j]
+            ax.grid(False)
             if i == j:
                 ax.hist(
                     samples[:, j],
                     bins=bins,
-                    color="tab:blue",
+                    color=C.blue,
                     edgecolor="white",
                     label="Sobol",
                 )
@@ -69,17 +71,17 @@ def make_figure(samples, reference, parameters=PARAMETERS):
                     reference[:, j],
                     bins=bins,
                     histtype="step",
-                    color="tab:gray",
+                    color=C.orange,
                     linewidth=1.5,
                     label="random",
                 )
                 if i == 0:
                     ax.legend(fontsize=9, loc="upper right")
-                ax.axhline(expected, color="k", linestyle=":", linewidth=1)
+                ax.axhline(expected, color=C.ink, linestyle=":", linewidth=1)
                 ax.set_ylim(0, 2 * expected)
                 ax.set_yticks([0, expected])
             elif i > j:
-                ax.scatter(samples[:, j], samples[:, i], s=4, color="tab:blue")
+                ax.scatter(samples[:, j], samples[:, i], s=4, color=C.blue)
                 ax.set_ylim(0, 1)
             else:
                 pair = [j, i]
@@ -97,7 +99,7 @@ def make_figure(samples, reference, parameters=PARAMETERS):
                 ax.set_xticks([])
                 ax.set_yticks([])
                 for spine in ax.spines.values():
-                    spine.set_color("0.8")
+                    spine.set_color(C.light)
                 continue
             ax.set_xlim(0, 1)
             if i == d - 1:
@@ -123,6 +125,7 @@ def make_figure(samples, reference, parameters=PARAMETERS):
 def main(argv=None):
     parser = create_parser(__doc__)
     args = parser.parse_args(argv)
+    use_note_style()
 
     samples = generate_design()
     reference = random_design(len(samples))

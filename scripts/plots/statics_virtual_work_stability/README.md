@@ -1,13 +1,12 @@
 # Virtual Work and Stability
 
-This script plots the potential energy of a spring-loaded two-bar linkage for several loads with its stable and unstable equilibria, and its equilibrium path from the virtual-work equation with the snap-through limit point. Two rigid bars of length $L = 0.5$ m form an inverted V with a pin at one end and a roller at the other; a horizontal spring of stiffness $k = 4$ kN/m holds the roller and is unstretched at $\theta_0 = 30^\circ$, and a downward load $P$ acts at the apex.
+Uses virtual work and potential energy to find the force of a toggle clamp, the buckling of a rigid bar on a torsional spring, and the snap-through of a spring-loaded two-bar arch. Equilibria are classified as stable or unstable from the curvature of the energy.
 
 ## Overview
 
-- Evaluates the total potential energy $V(\theta)$ and its first two derivatives analytically.
-- Finds every equilibrium in $-55^\circ \leq \theta \leq 55^\circ$ for $P/(kL) = 0, 0.05, 0.09, 0.12$ by locating sign changes of $dV/d\theta$ on a grid and refining them by bisection, and classifies each by the sign of $d^2V/d\theta^2$.
-- Computes the load that holds any angle from the virtual-work equation, and the limit point in closed form.
-- Draws the linkage, the energy curves with stable (filled) and unstable (open) equilibria, and the equilibrium path with the snap-through jump.
+- Toggle clamp: squeeze over push against the angle of the links, without friction and with friction in the pins.
+- Bar with $k_t = 2$ kN·m/rad and $L = 1$ m: energy for three loads, the fork at the critical load, and the path of a bar that leans by $2^\circ$ from the start.
+- Arch with $L = 0.5$ m, $k = 4$ kN/m and a rest angle of $30^\circ$: energy for four loads, all equilibria with their stability, and the load at which it snaps through.
 
 ## Mathematical Background
 
@@ -32,27 +31,34 @@ Stability requires
 
 The path has a maximum where $dP/d\theta = 0$, which reduces to $\cos^3\theta^* = \cos\theta_0$, with $P^* = 4kL\sin^3\theta^*$; there $d^2V/d\theta^2 = 0$.
 
+The toggle gives $F/P = 1/(2\tan\theta)$. Friction in pins of radius $r$ moves the link force to the edge of a circle of radius $\mu r$ at each end, which adds $\sin^{-1}(2\mu r/L)$ to the angle. The bar has $`V = k_t\theta^2/2 - PL(1 - \cos\theta)`$, hence $P = k_t\theta/(L\sin\theta)$ on its tilted path and $P_{cr} = k_t/L$.
+
 ## Implementation
 
-- `potential_energy`, `dv_dtheta` and `d2v_dtheta2` take the angle (rad) and the load (N), with `k`, `length` and `theta0` as keyword arguments.
-- `equilibrium_load(theta)` evaluates the virtual-work load and `limit_point()` returns $`(\theta^*, P^*)`$.
-- `equilibria(load)` returns a sorted list of `(theta, stable)` pairs, including grid points where $dV/d\theta$ is exactly zero.
-- `zigzag` and `draw_linkage` draw the schematic; `make_figure()` draws all three panels.
-- Constants `BAR_LENGTH`, `SPRING_STIFFNESS`, `THETA0`, `LOAD_RATIOS` and `THETA_PLOT` set the case.
+- `toggle_advantage(theta, mu)` returns the force ratio of the clamp.
+- `bar_load(theta, imperfection)` returns the load that holds the bar at a tilt, `bar_tilt(load)` the tilt beyond the critical load.
+- `potential_energy`, `dv_dtheta` and `d2v_dtheta2` describe the arch; `equilibrium_load(theta)` and `limit_point()` give its path and its largest load.
+- `equilibria(load)` finds sign changes of $dV/d\theta$ on a grid, refines them and returns sorted `(theta, stable)` pairs.
 
 ## Usage
 
 ```bash
-python main.py                          # print the equilibria and show the figure
-python main.py --no-show --output .     # save statics_virtual_work_stability.png in the current directory
+python main.py                          # print the results and show the figures
+python main.py --no-show --output .     # save the figures in the current directory
 ```
 
 | Flag | Meaning |
 | --- | --- |
 | `--no-show` | Do not open a plot window |
-| `--output DIR` | Create `DIR` and save the figure as a PNG |
+| `--output DIR` | Create `DIR` and save the figures as PNGs |
 
 ## Output
+
+![A toggle clamp and its force ratio](toggle_clamp.png)
+
+![Energy and equilibria of a bar on a torsional spring](bar_bifurcation.png)
+
+![The two-bar arch, its energy curves and its equilibrium path](statics_virtual_work_stability.png)
 
 ```text
 limit point: theta* = 17.60 deg, P* = 221.2 N (P*/kL = 0.1106)
@@ -60,11 +66,10 @@ P/(kL) = 0: -30.00 deg (stable), +0.00 deg (unstable), +30.00 deg (stable)
 P/(kL) = 0.05: -32.20 deg (stable), +5.52 deg (unstable), +27.07 deg (stable)
 P/(kL) = 0.09: -33.67 deg (stable), +11.02 deg (unstable), +23.34 deg (stable)
 P/(kL) = 0.12: -34.65 deg (stable)
+toggle at 20 deg: squeeze/push 1.37, with pin friction 1.31
+toggle at 5 deg: squeeze/push 5.72, with pin friction 4.87
+bar at 1.25 times its critical load: 64.8 deg
 ```
-
-![Linkage schematic, potential energy curves and equilibrium path](statics_virtual_work_stability.png)
-
-Panel (b) shows the right-hand energy well becoming shallower as $P$ grows and vanishing above $P/(kL) = 0.1106$; at $P/(kL) = 0.12$ only the snapped-through equilibrium remains. Panel (c) shows the stable branch (solid) and the unstable branch (dashed) meeting at the limit point, and the jump at constant load to the inverted configuration.
 
 ## Related Notes
 

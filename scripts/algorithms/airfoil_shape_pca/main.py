@@ -19,6 +19,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from _common import create_parser, finish_figures  # noqa: E402
 from _numerics import compute_pod  # noqa: E402
+from _plotting import C, use_note_style  # noqa: E402
 
 SEED = 3
 N_STATIONS = 81  # chordwise stations per surface (cosine spacing)
@@ -106,7 +107,7 @@ def plot_shape(ax, x, vector, **kwargs):
 
 
 def make_figure(x, pod, counts, mean_err, max_err):
-    fig = plt.figure(figsize=(13, 7.5))
+    fig = plt.figure(figsize=(14, 8), layout="constrained")
     grid = fig.add_gridspec(2, 3, width_ratios=[1.0, 1.25, 1.25])
     ax_var = fig.add_subplot(grid[0, 0])
     ax_err = fig.add_subplot(grid[1, 0])
@@ -114,53 +115,51 @@ def make_figure(x, pod, counts, mean_err, max_err):
 
     n_bars = 8
     fractions = pod.energy_fractions[:n_bars]
-    ax_var.bar(np.arange(1, n_bars + 1), fractions, color="tab:blue", label="per mode")
+    ax_var.bar(np.arange(1, n_bars + 1), fractions, color=C.blue, label="per mode")
     ax_var.plot(
         np.arange(1, n_bars + 1),
         np.cumsum(fractions),
         "o-",
-        color="tab:orange",
+        color=C.orange,
         label="cumulative",
     )
     ax_var.set_yscale("log")
-    ax_var.set_ylim(1e-6, 3.0)
+    ax_var.set_ylim(1e-6, 1e3)
+    ax_var.set_xticks(np.arange(1, n_bars + 1))
     ax_var.set_xlabel("principal component $k$")
     ax_var.set_ylabel("explained variance fraction")
-    ax_var.set_title("Explained variance")
-    ax_var.legend(loc="center right")
+    ax_var.set_title("Three numbers describe the family")
+    ax_var.legend(loc="upper right")
 
-    ax_err.semilogy(counts, mean_err, "o-", color="tab:blue", label="mean (test set)")
-    ax_err.semilogy(counts, max_err, "s--", color="tab:red", label="worst test airfoil")
+    ax_err.semilogy(counts, mean_err, "o-", color=C.blue, label="mean (test set)")
+    ax_err.semilogy(counts, max_err, "s--", color=C.red, label="worst test airfoil")
     ax_err.set_xlabel("number of retained modes $K$")
     ax_err.set_ylabel("RMS ordinate error $/c$")
-    ax_err.set_title(f"Reconstruction of {N_TEST} unseen airfoils")
-    ax_err.grid(True, which="both", alpha=0.3)
+    ax_err.set_title(f"Error for {N_TEST} unseen airfoils")
     ax_err.legend(loc="upper right")
 
     mean = pod.mean[:, 0]
-    plot_shape(shape_axes[0], x, mean, color="k", lw=2)
+    plot_shape(shape_axes[0], x, mean, color=C.ink, lw=2)
     shape_axes[0].set_title(f"Mean of {pod.n_snapshots} training airfoils")
 
     sigmas = np.sqrt(pod.eigenvalues)
     for k, ax in enumerate(shape_axes[1 : 1 + N_SHOW_MODES]):
-        plot_shape(ax, x, mean, color="0.6", lw=1.5, label="mean")
-        for sign, color in ((-2, "tab:blue"), (2, "tab:red")):
+        plot_shape(ax, x, mean, color=C.light, lw=3, label="mean")
+        for sign, color in ((-2, C.blue), (2, C.orange)):
             shape = mean + sign * sigmas[k] * pod.modes[:, k]
             plot_shape(
                 ax, x, shape, color=color, lw=1.8, label=rf"${sign:+d}\sigma_{k + 1}$"
             )
         ax.set_title(f"PC{k + 1}: {100 * pod.energy_fractions[k]:.1f}% of variance")
-        ax.legend(loc="upper right", fontsize=9, ncol=3)
+        ax.legend(loc="upper right", fontsize=10, ncols=3)
 
     for ax in shape_axes:
         ax.set_aspect(2.0)
         ax.set_xlim(-0.03, 1.03)
         ax.set_ylim(-0.15, 0.22)
         ax.set_xlabel("$x/c$")
-        ax.set_ylabel("$y/c$ (vertical scale x2)")
-        ax.grid(True, alpha=0.3)
+        ax.set_ylabel("$y/c$ (stretched twice)")
 
-    fig.tight_layout()
     return fig
 
 
@@ -170,6 +169,7 @@ def parse_args(argv=None):
 
 def main(argv=None):
     args = parse_args(argv)
+    use_note_style()
     rng = np.random.default_rng(SEED)
     x = cosine_stations()
     train = build_shape_matrix(x, sample_parameters(N_TRAIN, rng))

@@ -1,203 +1,226 @@
 # Introduction to Applied Mechanics
 
-Applied mechanics uses Newton's laws, together with laws that describe how materials and fluids respond to load, to predict the forces in and the motion of engineering systems: the reactions that hold a bridge up, the stresses in a shaft, the vibration of a turbine blade, the trajectory of a vehicle, the load the wind puts on a building. This note sets out what the subject covers, the idealized models it works with, the units and dimensional checks every calculation needs, Newton's laws in the form used throughout the section, and a procedure for solving problems. The later notes in [Fundamentals](./README.md) develop the vector tools, force systems, moments and free-body diagrams on which statics, dynamics and strength of materials are built.
+A plank lies across a stream, 4 m from bank to bank, 30 cm wide and 5 cm thick. An 80 kg hiker looks at it and wonders three things. How hard will it press on the far bank, which looks soft? How far will it sag? And would it survive a jump?
 
-## Problem Statement
+These sound like three questions about one plank, but they need three different descriptions of it. For the first, the plank may as well be perfectly stiff. For the second, stiffness is the whole point. For the third, the speed of the hiker enters. Applied mechanics is largely the art of choosing the poorest description that still answers the question, and then applying Newton's laws to it with care. This note follows the hiker across, and then sets out the laws, units and habits that every later note relies on.
 
-A problem in applied mechanics gives a physical system and asks for its response. The data are:
+![A plank bending under a hiker, and the bending stress when the hiker lands on it from a small height](../../../scripts/plots/fundamentals_free_body_diagram/plank_models.png)
 
-- the geometry of the bodies and how they are connected (dimensions, joints, supports);
-- the loads: applied forces and couples, distributed loads such as weight, pressure and wind, and prescribed motions;
-- the material behaviour, when deformation matters (elastic modulus, yield strength, density);
-- for motion, the initial position and velocity.
+## One Plank, Three Models
 
-The unknowns are some of: support reactions, internal forces and moments, stresses and deformations, accelerations and trajectories, natural frequencies, or the control input that makes a system behave as required. The analyst chooses a model (particle, rigid body or deformable body; 2D or 3D; static or dynamic; linear or nonlinear) and writes the governing equations. For a body of mass $m$ with centre of mass $G$, these are the balance of linear and angular momentum,
+### The rigid plank
+
+The hiker weighs $W = mg = 80 \times 9.81 = 785$ N and stands in the middle. The plank does not move, so the banks must push up with 785 N in total. By symmetry each supplies half, 392 N.
+
+Notice what was not needed: the kind of wood, the thickness, the sag. The plank was treated as a **rigid body**, something with a shape but no give. That is a fair description here because the sag, as we are about to see, is 3 cm in 4 m. It hardly changes where the forces act.
+
+### The elastic plank
+
+A rigid plank does not sag, so the second question needs a richer model. The wood now deforms, in proportion to the load. For a beam on two supports with a force $W$ in the middle of the span $L$, the theory of [bending](../strength_materials/beam_bending.md) gives the sag and the largest stress
 
 $$
-\sum \mathbf{F} = m\mathbf{a}_G,
-\qquad \sum \mathbf{M}_G = \frac{d\mathbf{H}_G}{dt}
+\delta = \frac{WL^3}{48EI},
+\qquad \sigma = \frac{WL/4}{bt^2/6}
 $$
 
-where $\sum \mathbf{F}$ is the resultant external force (N), $\mathbf{a}_G$ the acceleration of $G$ (m/s²), $\sum \mathbf{M}_G$ the resultant external moment about $G$ (N·m) and $\mathbf{H}_G$ the angular momentum about $G$ (kg·m²/s). Statics is the special case $\mathbf{a}_G = \mathbf{0}$ and $d\mathbf{H}_G/dt = \mathbf{0}$. For a deformable body the momentum balance holds for every part of the body and must be supplemented by compatibility of deformation and a constitutive law such as Hooke's law $\sigma = E\epsilon$.
+where $b$ and $t$ are the width and thickness, $I = bt^3/12$ is the second moment of area of the cross-section, and $E$ is Young's modulus, the stiffness of the material. Common structural softwood (strength class C24) has a mean $E$ of about 11 GPa. The numbers are
 
-## Scope of the Subject
+$$
+I = \frac{0.30 \times 0.05^3}{12} = 3.125 \times 10^{-6}\ \text{m}^4,
+\qquad
+\delta = \frac{785 \times 4^3}{48 \times 11 \times 10^9 \times 3.125 \times 10^{-6}} = 0.030\ \text{m}
+$$
 
-| Branch | Question it answers | Main equations | Notes |
+and $\sigma = 785 / (1.25 \times 10^{-4}) = 6.3$ MPa. The same class has a characteristic bending strength of 24 MPa, the value that 95% of test pieces exceed. The plank sags 3 cm and is far from breaking.
+
+### The plank in motion
+
+Now the hiker hops. While the plank slows the fall it pushes up with more than the hiker's weight, and statics has nothing to say about how much more. Energy does. If the hiker drops from a height $h$ onto the middle and the plank deflects by $y$ before the motion stops, the lost height $h + y$ has paid for the energy stored in the plank, which behaves as a spring of stiffness $k = W/\delta$:
+
+$$
+W(h + y) = \frac{1}{2} \frac{W}{\delta} y^2 \quad \implies \quad \frac{y}{\delta} = 1 +
+\sqrt{1 + \frac{2h}{\delta}}
+$$
+
+Set $h = 0$ and look at the answer: it is 2, not 1. A load applied suddenly, even from no height at all, doubles the sag and the stress. A 10 cm hop multiplies them by 3.75, which takes the stress to 23.5 MPa, right at the strength of the wood. In the right panel of the figure the blue curve starts at twice the dashed one and crosses the red limit just past 10 cm.
+
+This is the figure's warning. Someone who checks the plank with the hiker standing still finds a margin of almost four and is wrong about the jump. The arithmetic was fine. The model was not. (The formula is itself on the cautious side: it ignores the mass of the plank, and knees that bend.)
+
+## Which Model for Which Question
+
+The three planks are instances of a small family. Each member leaves something out, and the choice is safe when what is left out does not matter to the question.
+
+| Model | Keeps | Leaves out | Reasonable when |
 | --- | --- | --- | --- |
-| Statics | What forces hold a body at rest? | $\sum \mathbf{F} = \mathbf{0}$, $\sum \mathbf{M} = \mathbf{0}$ | [Statics](../statics/README.md) |
-| Kinematics | How does a body move, regardless of cause? | $\mathbf{v} = d\mathbf{r}/dt$, $\mathbf{a} = d\mathbf{v}/dt$ | [Dynamics](../dynamics/README.md) |
-| Kinetics | What motion do given forces produce? | Newton–Euler equations, work–energy, impulse–momentum | [Dynamics](../dynamics/README.md) |
-| Strength of materials | What stresses and deformations do loads cause, and when does a member fail? | Equilibrium, compatibility, $\sigma = E\epsilon$ | [Strength of Materials](../strength_materials/README.md) |
-| Fluid loading | What forces does a flowing or still fluid put on a structure, and how does the structure respond? | Pressure and shear integrals, Morison and wind-load models, coupled fluid–structure equations | [Fluid Loading](../fluid_loading/README.md) |
-| Machines and control | How do mechanisms transmit motion and power, and how is a system made to follow a command? | Kinematic constraints, transfer functions, feedback laws | [Mechanical Systems](../mechanical_systems/README.md), [Control Systems](../control_systems/README.md) |
+| Particle | mass, position | size, rotation | the body is small compared with its path, or all forces meet at one point |
+| Rigid body | shape, mass, rotation | deformation | the shape changes too little to move the forces |
+| Deformable body | shape, stiffness, strength | the graininess of the material | sags, stresses or stability are wanted |
+| Continuum | density, velocity, stress at every point | molecules | the smallest length of interest is far larger than the spacing of the molecules |
 
-The fluid mechanics behind the loads is in [`notes/fluid_mechanics/`](../../fluid_mechanics/README.md); the numerical methods used when the geometry is too complex for hand analysis are in [`notes/numerical/`](../../numerical/README.md).
+For a gas the last condition is judged by the Knudsen number, the ratio of the mean free path of the molecules to the size of the object. In sea-level air the mean free path is about 0.07 µm, so for a 1 mm wire the ratio is $7 \times 10^{-5}$ and the continuum is an excellent description. For a satellite at 200 km, where the mean free path is hundreds of metres, it is useless.
 
-## Idealized Models
+There is one trap in the rigid row. A rigid body gives the forces on the supports only if there are just enough supports to hold it. Put a stone under the middle of the plank and there are three contact forces but only two useful equations: total force and total moment. How the load is shared then depends on how much the plank bends, and even a question about forces needs the elastic model. [Structural Analysis](../statics/structural_analysis.md) takes that up.
 
-Every analysis replaces the real object by a model that keeps only what affects the answer. The choice is a modelling decision and has to be justified.
+Loads are idealized too. The hiker's boots press on some 20 cm of its length, which on a 4 m plank may be called a **concentrated force** at a point. The plank's own weight is a **distributed load**, given per metre of length. Water pressure is given per square metre and gravity per cubic metre. [Force Systems and Resultants](./force_systems.md) shows when one may be replaced by another.
 
-| Model | What is kept | What is neglected | Justified when | Example |
-| --- | --- | --- | --- | --- |
-| Particle | Mass, position | Size, shape, rotation | The body's size is small compared with the distances it moves, or its rotation does not affect the question | A satellite in orbit; a car on a long route |
-| Rigid body | Mass, geometry, rotation | Deformation | Deformations are small and do not change the geometry over which forces act | Reactions of a steel beam; a linkage in a mechanism |
-| Deformable body | Geometry, deformation, material law | Molecular structure | Stresses, deflections, stability or statically indeterminate reactions are wanted | Deflection of the same beam; buckling of a column |
-| Continuum | Fields (density, velocity, stress) defined at every point | Discrete molecules | The smallest length of interest is much larger than the molecular spacing, or the mean free path for a gas (Knudsen number $\mathrm{Kn} \ll 1$) | Air flow over a wing; stress in a plate |
+## The Laws
 
-Loads are idealized in the same way. A **concentrated force** acts at a point; it stands for a load spread over an area small compared with the body, such as a wheel contact patch on a bridge deck. A **distributed load** has an intensity per unit length (N/m), area (Pa) or volume (N/m³). Supports are idealized as pins, rollers and fixed ends that prevent specific motions, as tabulated in [Free-Body Diagrams](./free_body_diagrams.md).
+All of this rests on three statements by Newton, valid for a particle seen from a frame that does not itself accelerate or rotate.
 
-A rigid-body model is enough to find the reactions of a statically determinate structure, but not those of an indeterminate one, which depend on stiffness; the same beam must then be treated as deformable. A more refined model is still only as good as its assumptions.
+1. With no resultant force on it, a particle stays at rest or keeps moving in a straight line at constant speed.
 
-## Units and Dimensional Consistency
-
-The notes use SI units. Mechanics needs three base units, the metre (m), kilogram (kg) and second (s); the others are derived:
-
-| Quantity | Unit | In base units |
-| --- | --- | --- |
-| Force | newton, N | kg·m/s² |
-| Moment, torque | newton metre, N·m | kg·m²/s² |
-| Pressure, stress | pascal, Pa = N/m² | kg/(m·s²) |
-| Work, energy | joule, J = N·m | kg·m²/s² |
-| Power | watt, W = J/s | kg·m²/s³ |
-| Angle | radian, rad | dimensionless |
-
-Prefixes in engineering use are k ($10^3$), M ($10^6$), G ($10^9$), m ($10^{-3}$) and µ ($10^{-6}$): stresses in MPa, elastic moduli in GPa, loads in kN, moments in kN·m. Mass and weight are different quantities: a 1000 kg mass weighs $W = mg = 9.81$ kN at the Earth's surface, with $g = 9.81$ m/s². Moment and energy share the unit N·m but are different quantities; energy is usually written in J.
-
-Every term of a physical equation must have the same dimensions, a property called dimensional homogeneity. Checking it catches most algebraic slips. The deflection of a simply supported beam under a uniform load,
-
-$$
-\delta_{\max} = \frac{5wL^4}{384EI}
-$$
-
-with $w$ in N/m, $L$ in m, $E$ in Pa and $I$ in m⁴, has units $`(\mathrm{N/m})\,\mathrm{m}^4/((\mathrm{N/m^2})\,\mathrm{m}^4) = \mathrm{m}`$, as a deflection must. Arguments of functions such as $\sin$, $\exp$ and $\ln$ must be dimensionless, and angles in formulas derived by calculus (arc length $s = r\theta$, $\omega = d\theta/dt$) must be in radians. Convert all data to base units, or to a consistent set such as N, mm and MPa (where 1 MPa = 1 N/mm²), before substituting.
-
-## Newton's Laws
-
-Newton's three laws, stated for a particle in an inertial (non-accelerating, non-rotating) reference frame, are the starting point of the whole subject.
-
-1. A particle on which the resultant force is zero remains at rest or moves in a straight line at constant speed.
-
-2. The resultant force on a particle equals its mass times its acceleration:
+2. Otherwise its acceleration $\mathbf{a}$ is in the direction of the resultant force $\mathbf{F}$, with
 
    ```math
    \mathbf{F} = m\mathbf{a}
    ```
 
-3. The forces of interaction between two bodies are equal in magnitude, opposite in direction and collinear:
+3. If body A pushes on body B, then B pushes on A equally hard, in the opposite direction and along the same line.
 
-   ```math
-   \mathbf{F}_{AB} = -\mathbf{F}_{BA}
-   ```
+The ground under our feet does rotate, but at one turn a day the error is a few tenths of a percent and is already hidden in the measured value of $g$.
 
-The law of gravitation gives the attraction between two masses $m_1$ and $m_2$ a distance $r$ apart as $F = Gm_1m_2/r^2$ with $G = 6.674 \times 10^{-11}$ m³/(kg·s²). At the Earth's surface ($M_E = 5.972 \times 10^{24}$ kg, $R_E = 6.371 \times 10^6$ m) this gives $W = mg$ with $g = GM_E/R_E^2 = 9.82$ m/s²; the measured value varies with latitude, from 9.78 m/s² at the equator to 9.83 m/s² at the poles, because of the Earth's rotation and flattening. Engineering calculations use the standard value $g = 9.81$ m/s².
+How do laws about particles say anything about a plank? Think of the plank as a crowd of particles and add up the second law over all of them. The forces the particles exert on each other come in opposite pairs by the third law, so they vanish from the sum. Only the forces from outside survive:
 
-Summing the second law over all particles of a body, the internal forces cancel in pairs by the third law, which leaves the two balance equations of the [Problem Statement](#problem-statement): the external forces determine the motion of the centre of mass, and the external moments the rate of change of angular momentum. Statics, rigid-body dynamics and, applied to every small element, the equations of deformable solids and of fluids (the Cauchy momentum equation and the [Navier–Stokes equations](../../fluid_mechanics/governing_equations/navier_stokes.md)) all follow from these.
+$$
+\sum \mathbf{F} = m \mathbf{a}_G
+$$
 
-## Problem-Solving Procedure
+Here $\mathbf{a}_G$ is the acceleration of the centre of mass $G$. Do the same with the moments about $G$, and because each pair of internal forces acts along one line, they cancel again:
 
-1. State what is given and what is to be found, with units, and sketch the system.
-2. Choose the model (particle, rigid or deformable body; 2D or 3D) and list the assumptions: neglected weights, frictionless pins, small deflections, linear elasticity.
-3. Isolate the body or bodies and draw [free-body diagrams](./free_body_diagrams.md) showing every external force and couple, with a coordinate system.
-4. Write the governing equations: equilibrium or equations of motion, plus compatibility and material laws if the body deforms. Count unknowns and independent equations before solving.
-5. Solve symbolically as far as practical, then substitute numbers in consistent units.
-6. Check the result: dimensions, signs and directions, limiting cases, an independent equation (for example moments about a second point), and orders of magnitude.
+$$
+\sum \mathbf{M}_G = \frac{d\mathbf{H}_G}{dt}
+$$
 
-### Worked Example
+where $\mathbf{H}_G$ is the angular momentum about $G$. These two balances are the backbone of the section. If nothing accelerates, both right-hand sides are zero, and we have statics. If they are not zero, we have [dynamics](../dynamics/README.md). Written for a small cube cut out of a body instead of for the whole of it, they become the equations of stress in solids and the [Navier–Stokes equations](../../fluid_mechanics/governing_equations/navier_stokes.md) of fluids.
 
-A simply supported beam of span $L = 6$ m carries a uniform load $w = 10$ kN/m. It is a solid steel section 100 mm × 100 mm, so $I = bh^3/12 = 8.33 \times 10^{-6}$ m⁴, and $E = 200$ GPa. Find the reactions, the maximum bending moment and the maximum deflection.
+The cancellation also explains why every solution begins with a sketch. Internal forces drop out and external ones stay, so we have to say exactly where the body ends. That sketch is the [free-body diagram](./free_body_diagrams.md).
 
-1. Model: rigid body for the reactions, elastic Euler–Bernoulli beam for the deflection; self-weight neglected.
+### Weight and mass
 
-2. The total load $wL = 60$ kN acts at midspan, so by symmetry the reactions are $R_A = R_B = wL/2 = 30$ kN.
+Newton's law of gravitation says that two masses a distance $r$ apart attract each other with a force $Gm_1m_2/r^2$, where $G = 6.674 \times 10^{-11}$ m³/(kg·s²). With the mass and mean radius of the Earth it gives
 
-3. The bending moment is greatest at midspan: $M_{\max} = wL^2/8 = 10 \times 6^2/8 = 45$ kN·m.
+$$
+g = \frac{GM_E}{R_E^2} = \frac{6.674 \times 10^{-11} \times 5.972 \times 10^{24}}{(6.371 \times 10^6)^2} = 9.82\ \text{m/s}^2
+$$
 
-4. The maximum deflection is
+Measured values run from 9.78 at the equator to 9.83 at the poles, because the Earth spins and is slightly flattened. The conventional "standard gravity" is 9.80665 m/s². These notes use 9.81.
 
-   ```math
-   \delta_{\max} = \frac{5wL^4}{384EI} = \frac{5 \times (10 \times 10^3) \times 6^4}{384 \times (200 \times 10^9) \times (8.33 \times 10^{-6})} = 0.101 \text{ m}
-   ```
+Mass is how much matter there is, in kilograms; weight is the force gravity exerts on it, in newtons. A mass of 1000 kg weighs 9.81 kN here and 1.6 kN on the Moon.
 
-5. Check: 101 mm is $L/59$, against a usual serviceability limit of $L/360 = 16.7$ mm, so the section is far too flexible for this span. The answer is plausible because a 100 mm square bar is a slender member for a 6 m span.
+## Units That Check Themselves
 
-The [free-body diagram figure](./free_body_diagrams.md#worked-example-a-pin-roller-beam) carries a similar beam through steps 3 and 4 with an inclined load.
+Mechanics needs three base units: the metre, the kilogram and the second. The others are built from them.
 
-## From Hand Analysis to Computation
+| Quantity | Unit | In base units |
+| --- | --- | --- |
+| Force | newton, N | kg·m/s² |
+| Moment | N·m | kg·m²/s² |
+| Pressure, stress | pascal, Pa = N/m² | kg/(m·s²) |
+| Energy, work | joule, J = N·m | kg·m²/s² |
+| Power | watt, W = J/s | kg·m²/s³ |
 
-Hand analysis covers simple geometries and is how results are checked. Complex structures are analysed with the finite element method, which discretizes a deformable body into elements and solves the resulting equilibrium equations ([Finite Element Method](../../numerical/fem/intro.md)). Fluid forces on complex shapes come from CFD, which solves the flow equations and returns pressure and shear stress on every wall face; integrating these gives the forces and moments that a structural model then carries, as described in [Pressure Forces on Structures](../fluid_loading/pressure_forces.md). When the structure moves enough to change the flow, the two solvers must be coupled ([Fluid–Structure Interaction: Coupling Methods](../fluid_loading/fluid_structure_interaction.md)). In every case the numerical result is only as good as the idealizations, units and free-body diagrams behind it.
+An equation that is true cannot depend on whether we measure in metres or feet, so all its terms must have the same units. This costs nothing to check and catches many slips. Take the sag formula of the plank:
 
-## Key Takeaways
+```math
+\frac{WL^3}{EI} \rightarrow \frac{\text{N} \cdot \text{m}^3}{(\text{N/m}^2) \cdot \text{m}^4} = \text{m}
+```
 
-- Every analysis starts with an idealized model; state its assumptions and check they hold.
-- The particle, rigid-body, deformable-body and continuum models differ in what they keep; reactions of determinate structures need only rigid bodies, stresses and deflections need deformable ones.
-- Work in consistent SI units and check dimensional homogeneity of every equation.
-- Newton's laws, summed over a body, give $\sum \mathbf{F} = m\mathbf{a}_G$ and $\sum \mathbf{M}_G = d\mathbf{H}_G/dt$; statics is the case where both right-hand sides vanish.
-- Solve problems in a fixed order: data, model, free-body diagram, equations, solution, checks.
+If someone had written $L^2$ by mistake, the "sag" would have come out without units. The check does not notice a wrong factor such as 48, and it does not tell a moment from an energy, which share the unit N·m.
+
+A second habit is to use one consistent set of units throughout. Newtons with metres and pascals form such a set. So do newtons with millimetres and megapascals, since 1 MPa = 1 N/mm². Mixing the two is the classic way to be wrong by a factor of a thousand. Angles belong in radians whenever a formula came out of calculus, such as the arc length $s = r\theta$.
+
+## A Working Order
+
+The plank was solved in an order that suits almost any problem in this section.
+
+1. Write down what is known and what is wanted, with units, and make a sketch.
+2. Choose the model, and say what has been neglected.
+3. Draw the body on its own with every external force on it.
+4. Write the balances, and count: as many independent equations as unknowns, or else bring in deformation.
+5. Solve with symbols as long as possible, then put in numbers.
+6. Doubt the result.
+
+The last step is the one that gets skipped. Check the units. Check a limit: the sag should vanish for a very stiff plank, and it does. Use an equation that has not been used yet, such as moments about another point. Compare with something you know: 6 MPa in a wooden plank is ordinary, 600 MPa would mean a mistake.
+
+The order carries over to the computer. A [finite element](../../numerical/fem/intro.md) program answers the elastic question for shapes no formula covers, and a CFD code finds the [pressure on a structure](../fluid_loading/pressure_forces.md) that no table lists. Both do step 5. Steps 1 to 4 and step 6 are still ours, and a wrong choice in step 2 comes back with many correct digits.
+
+## Where the Section Goes
+
+| Part | The question it answers |
+| --- | --- |
+| [Statics](../statics/README.md) | Which forces keep a body at rest? |
+| [Dynamics](../dynamics/README.md) | How do bodies move, and what motion do given forces cause? |
+| [Strength of Materials](../strength_materials/README.md) | How much does a loaded part deform, and when does it fail? |
+| [Fluid Loading](../fluid_loading/README.md) | What do wind and water do to a structure, and how does it answer? |
+| [Mechanical Systems](../mechanical_systems/README.md) | How do machines pass on motion and power? |
+| [Control Systems](../control_systems/README.md) | How is a machine made to follow a command? |
+
+The next step is [Vector Analysis in Mechanics](./vector_analysis.md), because forces have directions.
 
 ## Related Scripts
 
-- [Free-Body Diagram of a Beam](../../../scripts/plots/fundamentals_free_body_diagram/): turns a loaded, supported beam into its free-body diagram and solves the three planar equilibrium equations for the support reactions.
+- [Free-Body Diagram of a Beam](../../../scripts/plots/fundamentals_free_body_diagram/): turns loaded beams, a wall crane and a plank bridge into free-body diagrams, and computes the reactions, internal forces, sag and stress quoted here.
 
 ## Exercises
 
-**Exercise 1.** For each question, name the branch of applied mechanics and the simplest adequate model (particle, rigid body or deformable body): (a) the tensions in the two cables holding a stationary sign; (b) the stopping distance of a car with a known constant deceleration; (c) the braking force needed to stop a 1500 kg car from 25 m/s in 40 m; (d) the elongation of a steel cable under load; (e) the reactions of a beam fixed at both ends.
+**Exercise 1.** Name the simplest adequate model for each question: (a) the tensions in two cables that hold a sign; (b) the braking force that stops a 1500 kg car from 25 m/s in 40 m, and its value; (c) the lengthening of a steel cable under load; (d) the reactions of a beam that is built in at both ends.
 
 <details>
 <summary>Answer</summary>
 
-(a) Statics; a rigid body, or a particle at the point where the cables meet. (b) Kinematics of a particle. (c) Kinetics of a particle; from $v^2 = 2as$ the deceleration is $25^2/(2 \times 40) = 7.81$ m/s², so $F = ma = 11.7$ kN. (d) Strength of materials; a deformable body. (e) Statics alone gives three equations for six unknowns, so the beam is statically indeterminate and must be modelled as a deformable body.
+(a) A particle, at the point where the cables meet the sign's hook.
+
+(b) A particle. From $v^2 = 2as$ the deceleration is $25^2/80 = 7.81$ m/s², so $F = ma = 11.7$ kN.
+
+(c) A deformable body.
+
+(d) A deformable body. There are six unknown reactions and three equations, so rigid-body statics cannot separate them.
 
 </details>
 
-**Exercise 2.** A steel rod of diameter 20 mm and length 2 m carries an axial tensile load of 50 kN, with $E = 200$ GPa. Find the stress, strain and elongation.
+**Exercise 2.** The hiker walks on and stands 1 m from the far bank. Use the rigid model to find the force on each bank.
 
 <details>
 <summary>Answer</summary>
+
+Take moments about the near bank: $4R_{\mathrm{far}} = 785 \times 3$, so $`R_{\mathrm{far}} = 589`$ N and $`R_{\mathrm{near}} = 785 - 589 = 196`$ N. The nearer bank takes three times as much as the other, in the inverse ratio of the distances.
+
+</details>
+
+**Exercise 3.** A solid steel bar, 100 mm × 100 mm, spans 6 m and carries a uniform load of 10 kN/m. With $E = 200$ GPa, $`M_{\max} = wL^2/8`$ and $`\delta_{\max} = 5wL^4/(384EI)`$, find the sag and the largest stress $`M_{\max}/(h^3/6)`$. Is the elastic model adequate for ordinary structural steel, which yields at 235 MPa?
+
+<details>
+<summary>Answer</summary>
+
+$I = 0.1^4/12 = 8.33 \times 10^{-6}$ m⁴ and $`M_{\max} = 10 \times 36/8 = 45`$ kN·m.
 
 ```math
-A = \frac{\pi(0.020)^2}{4} = 3.14 \times 10^{-4} \text{ m}^2, \qquad \sigma = \frac{50 \times 10^3}{3.14 \times 10^{-4}} = 159 \text{ MPa}
+\delta_{\max} = \frac{5 \times 10^4 \times 6^4}{384 \times 200 \times 10^9 \times 8.33 \times 10^{-6}} = 0.101\ \text{m}, \qquad \sigma = \frac{45 \times 10^3}{0.1^3/6} = 270\ \text{MPa}
 ```
 
-```math
-\epsilon = \frac{\sigma}{E} = \frac{159 \times 10^6}{200 \times 10^9} = 7.96 \times 10^{-4}, \qquad \Delta L = \epsilon L = 1.59 \text{ mm}
-```
+The sag is $L/59$, some six times more than a common limit of $L/360$ allows. Worse, 270 MPa is above the yield stress: the bar would deform permanently, and the elastic formula that gave 101 mm no longer applies. The model contradicts itself, which only the check in step 6 reveals.
 
 </details>
 
-**Exercise 3.** Check that $\delta_{\max} = 5wL^4/(384EI)$ is dimensionally consistent, and use it to explain why doubling the span of a beam is far more damaging than doubling its load. Then show that the frequency $\omega = \sqrt{k/m}$ of a mass on a spring has units of 1/s.
+**Exercise 4.** Which second moment of area would keep the sag of Exercise 3 at $L/360$? And what does doubling the span do to the sag, compared with doubling the load?
 
 <details>
 <summary>Answer</summary>
 
-Units: $(\mathrm{N/m})(\mathrm{m^4})/((\mathrm{N/m^2})(\mathrm{m^4})) = \mathrm{m}$, a length. Deflection is linear in $w$ but proportional to $L^4$: doubling the load doubles the deflection, doubling the span multiplies it by 16.
+$L/360 = 16.7$ mm. The sag is proportional to $1/I$, so $I$ must grow by $101/16.7 = 6.1$, to $5.06 \times 10^{-5}$ m⁴.
 
-For the spring, $k$ is in N/m $= \mathrm{kg/s^2}$, so $k/m$ is in $1/\mathrm{s^2}$ and $\omega$ in 1/s (rad/s, since the radian is dimensionless).
+The sag is proportional to $w$ and to $L^4$. Twice the load doubles it; twice the span multiplies it by 16.
 
 </details>
 
-**Exercise 4.** For the beam of the worked example ($L = 6$ m, $w = 10$ kN/m, $E = 200$ GPa), find the second moment of area needed to limit the maximum deflection to $L/360$.
+**Exercise 5.** A 60 kg person steps off a 40 kg boat at rest with a horizontal speed of 2 m/s. Ignoring the resistance of the water, how fast does the boat move, and where does the kinetic energy come from?
 
 <details>
 <summary>Answer</summary>
 
-$\delta_{\mathrm{allow}} = 6000/360 = 16.7$ mm. Rearranging the deflection formula:
+No horizontal force acts on person and boat from outside, so their momentum stays zero: $60 \times 2 + 40v = 0$ gives $v = -3$ m/s.
 
-```math
-I_{\mathrm{req}} = \frac{5wL^4}{384E\delta_{\mathrm{allow}}} = \frac{5 \times 10^4 \times 6^4}{384 \times 200 \times 10^9 \times 0.01667} = 5.06 \times 10^{-5} \text{ m}^4
-```
-
-This is 6.1 times the $I$ of the 100 mm square bar, consistent with its deflection of $L/59$.
-
-</details>
-
-**Exercise 5.** A 60 kg person jumps horizontally off a 40 kg boat that is initially at rest, reaching 2 m/s relative to the ground. Neglecting water resistance, find the boat's recoil velocity and the kinetic energy produced. Which conservation law applies to each quantity?
-
-<details>
-<summary>Answer</summary>
-
-There is no external horizontal force on the person and boat together, so horizontal momentum is conserved: $0 = 60(2) + 40v_b$, giving $v_b = -3$ m/s, opposite to the person.
-
-Kinetic energy: $\tfrac{1}{2}(60)(2^2) + \tfrac{1}{2}(40)(3^2) = 120 + 180 = 300$ J. Mechanical energy is not conserved; the 300 J comes from chemical energy in the person's muscles, and total energy is conserved.
+The kinetic energy is $\tfrac{1}{2}(60)(2^2) + \tfrac{1}{2}(40)(3^2) = 300$ J. The forces between person and boat are internal and cancel in the momentum balance, but they do work, paid for by the person's muscles.
 
 </details>
 

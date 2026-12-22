@@ -1,235 +1,192 @@
 # Work and Energy Methods
 
-The principle of work and energy is Newton's second law integrated along the path. It relates the work done by the forces between two positions to the change in kinetic energy, so speeds at given positions follow without computing accelerations or times, and forces that do no work drop out. This note defines the work of forces and couples, the kinetic energy of particles and rigid bodies, potential energy and the conservation of mechanical energy, power and efficiency, and the energy balance as a check on numerical integration. Energy expressions are also the starting point of [Lagrangian Mechanics](lagrangian_mechanics.md) and of the energy method for natural frequencies in [Mechanical Vibrations](vibrations.md).
+A toy car rolls down a ramp and through a vertical loop. From what height must it be released so that it does not fall off at the top?
 
-## Problem Statement
+One could write $\mathbf{F} = m\mathbf{a}$ for every point of the ramp and the loop. The push of the track changes all the time, and so does the direction of motion, and the solution would be a lengthy integration. Yet the speed at the top can be found in one line. It depends only on how far the top lies below the starting point. This note explains why, how far the shortcut carries, and what it leaves out.
 
-A particle, a rigid body or a system of connected bodies moves between two configurations 1 and 2 under known forces: gravity, springs, friction, drag, applied forces and couples. Given the configuration and speed at position 1 and the forces as functions of position (or of velocity, for dissipative forces), find the speed or angular speed at position 2, the distance needed to reach a given speed, the force or couple needed to produce a motion, or the power required. Bodies are rigid, connections do not stretch unless they are modelled as springs, and rolling is without slipping unless stated. The governing equation is
+## From Force to Energy
 
-$$
-T_1 + \sum U_{1\to2} = T_2
-$$
-
-or, with the work of conservative forces written as a change of potential energy $V$,
-
-$$
-T_1 + V_1 + U_{1\to2}^{nc} = T_2 + V_2
-$$
-
-where $T$ is kinetic energy and $U^{nc}$ the work of the non-conservative forces. Energies and work are in J, power in W.
-
-## Work of a Force
-
-A force $\mathbf{F}$ whose point of application moves along a path from 1 to 2 does work
+Take Newton's law along the path, $F_t = m\dot{v}$, and use $`\dot{v} = v\,dv/ds`$ from [kinematics](kinematics_particles.md#along-a-line). Then
 
 ```math
-U_{1\to2} = \int_1^2\mathbf{F}\cdot d\mathbf{r} = \int_{s_1}^{s_2}F\cos\theta\, ds
+F_t\,ds = mv\,dv \quad \implies \quad \int_1^2F_t\,ds = \tfrac12mv_2^2 - \tfrac12mv_1^2
 ```
 
-where $\theta$ is the angle between the force and the displacement of its point of application. Only the component of the force along the motion does work.
-
-| Force | Work from 1 to 2 | Notes |
-| --- | --- | --- |
-| constant force, straight path | $`F\,d\cos\theta`$ | $d$ is the displacement |
-| weight | $-mg(y_2 - y_1)$ | $y$ upward; independent of the path |
-| linear spring | $-\tfrac{1}{2}k(\delta_2^2 - \delta_1^2)$ | $\delta$ is the extension from the free length |
-| kinetic friction on a fixed surface | $`-\mu_kN\,s`$ | $s$ is the distance slid, not the displacement |
-| normal force on a fixed surface, pin reaction at a fixed pin | 0 | no displacement along the force |
-| friction at a rolling contact without slip | 0 | the contact point is at rest |
-| couple $M$ on a rotating body | $`\int_{\theta_1}^{\theta_2}M\,d\theta`$ | $M(\theta_2 - \theta_1)$ for constant $M$ |
-
-## Kinetic Energy
-
-A particle has $T = \tfrac{1}{2}mv^2$. For a rigid body in plane motion, the velocity of an element is $\mathbf{v}_G + \boldsymbol{\omega} \times \boldsymbol{\rho}$ where $\boldsymbol{\rho}$ is measured from the mass centre. Squaring and integrating, the cross term vanishes because $`\int\boldsymbol{\rho}\,dm = \mathbf{0}`$, leaving
+The integral on the left is the **work** $`U_{1\to2} = \int\mathbf{F}\cdot d\mathbf{r}`$ of the forces, and $T = \tfrac12mv^2$ is the **kinetic energy**. In words: the work done on a body is the change of its kinetic energy,
 
 $$
-T = \tfrac{1}{2}mv_G^2 + \tfrac{1}{2}I_G\omega^2
+T_1 + U_{1\to2} = T_2
 $$
 
-the energy of the mass centre moving with the whole mass plus the energy of rotation about it. For rotation about a fixed axis through $O$ this equals $\tfrac{1}{2}I_O\omega^2$, and for pure translation $\tfrac{1}{2}mv_G^2$. In three dimensions the rotational part is $\tfrac{1}{2}\boldsymbol{\omega}\cdot\mathbf{I}_G\boldsymbol{\omega}$.
+Nothing new has been assumed. It is Newton's law, integrated once and for all. We gain two things. Time and acceleration have disappeared. And forces at right angles to the motion do no work, so they never enter. The push of the track, the most troublesome force in the loop, is one of them.
 
-## Principle of Work and Energy
+Some forces do work that can be written down once for every path:
 
-For a particle, the tangential component of the second law is $`F_t = mv\,dv/ds`$. Multiplying by $ds$ and integrating from 1 to 2,
-
-$$
-\int_1^2\mathbf{F}\cdot d\mathbf{r} = \tfrac{1}{2}mv_2^2 - \tfrac{1}{2}mv_1^2
-$$
-
-For a system of particles the same equation holds with the work of all forces, internal and external. Internal forces between particles of a rigid body do no net work, because the pair acts at points whose separation does not change; internal forces in springs, between bodies sliding on each other and in a deformable body do. For a system of connected rigid bodies with inextensible links and pins without friction, the work–energy equation is therefore written with the external forces, the springs and the friction alone, and the connection forces never appear.
-
-Work–energy is one scalar equation. It gives a speed at a position directly, but it cannot by itself find a quantity that does no work (a normal force, a pin reaction) or the time taken; for those, Newton's laws or impulse–momentum are needed.
-
-## Potential Energy and Conservation of Energy
-
-A force is conservative when its work depends only on the end points, which is equivalent to saying that the work around every closed path is zero and that the force derives from a potential, $\mathbf{F} = -\nabla V$. Then $U_{1\to2} = V_1 - V_2$.
-
-| Force | Potential energy |
+| Force | Work from 1 to 2 |
 | --- | --- |
-| weight near the surface | $V_g = mgy$, $y$ upward from any datum |
-| gravitation | $V_g = -GMm/r$ |
-| linear spring | $V_e = \tfrac{1}{2}k\delta^2$ |
+| weight | $-mg(y_2 - y_1)$, with $y$ upwards |
+| spring, stretched by $\delta$ | $-\tfrac12k(\delta_2^2 - \delta_1^2)$ |
+| kinetic friction | $-\mu_kN$ times the distance slid |
+| couple $M$ on a turning body | $`\int M\,d\theta`$ |
 
-With $U^{nc}$ the work of the remaining forces,
+**Example.** A block of 3 kg slides over the floor at 6 m/s with $\mu_k = 0.25$. It stops when friction has used up its energy, $\tfrac12mv^2 = \mu_kmgs$, after $s = 36/(2 \times 0.25 \times 9.81) = 7.34$ m. The mass drops out. Note also the square: at twice the speed it would slide four times as far.
+
+## Potential Energy
+
+The work of the weight depends only on the two heights and not on the path between them. The same is true of a spring and of gravity in space. Such forces are called **conservative**. Their work can be charged in advance, as the decrease of a **potential energy** $V$:
 
 $$
-T_1 + V_1 + U_{1\to2}^{nc} = T_2 + V_2
+V = mgy,
+\qquad V = \tfrac12k\delta^2,
+\qquad V = -\frac{GMm}{r}
 $$
 
-and when only conservative forces do work, $E = T + V$ is constant. Friction, drag, damping and engine forces are not conservative: friction and drag always make $U^{nc}$ negative, converting mechanical energy to heat.
+Friction is different. Push a box across the room and back, and you have done work both ways. If the work of all such other forces is $U^{nc}$,
 
-## Power and Efficiency
+$$
+T_1 + V_1 + U^{nc}_{1\to2} = T_2 + V_2
+$$
 
-Power is the rate of doing work,
+and if there are none, the sum $T + V$ keeps its value. A force must be counted either in $V$ or in $U$, never in both.
+
+## The Loop
+
+Now the toy car, small and with light wheels, so that it slides practically without friction. Release it at height $h$ above the bottom of a loop of radius $R$. At the angle $\varphi$ from the bottom it has risen by $R(1 - \cos\varphi)$, so
+
+$$
+\tfrac12mv^2 = mg\left[h - R(1 - \cos\varphi)\right]
+$$
+
+Energy cannot tell whether the car stays on the track, because the push $N$ of the track does no work. For $N$ we need Newton's law, once, in the direction of the centre: $N - mg\cos\varphi = mv^2/R$. With $v^2$ from above,
+
+$$
+\frac{N}{mg} = \frac{2h}{R} - 2 + 3\cos\varphi
+$$
+
+![Paths of a body released at different heights, and the push of the track around the loop](../../../scripts/plots/dynamics_rolling_and_falling/loop.png)
+
+At the top $\cos\varphi = -1$, and $N \ge 0$ requires
+
+$$
+h \ge \tfrac52R
+$$
+
+Releasing at the height of the top, $h = 2R$, is not enough. The body must still have speed when it gets there. The dashed paths in the left panel show what happens otherwise. From $2.2R$ the track lets go at $143^\circ$, before the top, and the body flies on along a parabola and hits the other side. The right panel shows the push falling to zero there. A formula that is allowed to run on would predict a negative push, but a track cannot pull. (Below $h = R$ nothing dramatic happens: the body swings back.)
+
+Look also at the left end of the curves. Released from the safe limit, the body presses on the track with six times its weight at the bottom. This is too much for people. Loops on roller coasters are therefore not circles. They are tight at the top and wide at the bottom, where the speed is high.
+
+## Bodies That Turn
+
+A real wheel has more energy than $\tfrac12mv^2$, since it also spins. Write the velocity of each piece of a rigid body as that of the centre of mass $G$ plus that of the rotation about $G$. On squaring and adding up, the mixed term vanishes, because $G$ is the average position of the mass. In a plane
+
+$$
+T = \tfrac12mv_G^2 + \tfrac12I_G\omega^2
+$$
+
+with the moment of inertia $I_G$ ([Rigid Body Kinetics](rigid_body_kinetics.md#resistance-to-turning)). For a body that turns about a fixed axis $O$ the two terms combine to $\tfrac12I_O\omega^2$.
+
+**Example.** A solid cylinder rolls 4 m down a slope of $30^\circ$, a drop of 2 m. As it rolls, $\omega = v/R$, and $I_G = \tfrac12mR^2$ makes the energy of rotation half of the other part:
+
+$$
+mgh = \tfrac12mv^2 + \tfrac14mv^2 = \tfrac34mv^2 \quad \implies \quad
+v = \sqrt{\tfrac43gh} = 5.11\ \text{m/s}
+$$
+
+A block without friction would reach $\sqrt{2gh} = 6.26$ m/s. There *is* friction under the cylinder, or it would not turn. But it does no work, since the point of contact is at rest at the moment when the force acts on it. It only shifts energy from one form to the other.
+
+The same argument disposes of most forces inside a machine. Pins without friction, rigid links and ropes that do not stretch take from one part what they give to the other. For a whole mechanism one adds up the kinetic energies, and only weights, springs, motors and rubbing surfaces do work.
+
+**Example.** A rod of 2 kg and 0.8 m hangs from a rusty pivot that resists with 0.5 N·m. It is released when horizontal. Down to the vertical, gravity does $2(9.81)(0.4) = 7.85$ J and the pivot takes $0.5 \times \pi/2 = 0.79$ J. With $I_O = \tfrac13mL^2 = 0.427$ kg·m² the rod arrives with $\omega = \sqrt{2(7.06)/0.427} = 5.75$ rad/s, instead of 6.07 rad/s without rust.
+
+## Power
+
+How fast work is done is the **power**
 
 $$
 P = \frac{dU}{dt} = \mathbf{F}\cdot\mathbf{v},
 \qquad P = M\omega \text{ for a couple}
 $$
 
-with $1\text{ W} = 1\text{ J/s}$ and 1 hp = 745.7 W. The mechanical efficiency of a machine is $\eta = P_{\mathrm{out}}/P_{\mathrm{in}} < 1$, and the efficiencies of components in series multiply.
+A car of 1500 kg climbs a 5% grade at 90 km/h, against 600 N of air and rolling resistance. The weight contributes $0.05mg = 736$ N along the road. The wheels must supply $1336 \times 25 = 33.4$ kW. On the level 15 kW would do.
 
-## Worked Examples
+At a given power, the force falls off as one over the speed. An engine of 33.4 kW can push with 1336 N at 90 km/h and with 2672 N at 45 km/h. This is why steep hills are climbed slowly. (In practice the tyres and the gears limit the force at low speed, or it would have to be infinite at the start.)
 
-### Block Released by a Spring
+A machine delivers less than it takes in. Its **efficiency** is $\eta = P_{\text{out}}/P_{\text{in}}$, and for machines in a row the efficiencies multiply: a motor of 90% on a gearbox of 95% on a pump of 75% leaves 64%.
 
-A 5 kg block on a frictionless surface is pushed against a spring ($k = 800$ N/m), compressing it 0.15 m, and released. When the spring reaches its free length,
+## Where Does It Go?
 
-$$
-\tfrac{1}{2}k\delta^2 = \tfrac{1}{2}mv^2 \quad\Rightarrow\quad v = \delta
-\sqrt{k/m} = 0.15 \sqrt{160} = 1.90 \text{ m/s}
-$$
+Friction and drag make mechanical energy disappear, and an account of it can still be kept. Below is the baseball of [Kinetics of Particles](kinetics_particles.md#a-ball-in-real-air), thrown at 40 m/s and $45^\circ$. The computation adds up the work done against the air step by step.
 
-### Cylinder Rolling Down a Ramp
+![Kinetic energy, potential energy and the work done against the air during the flight of a ball](../../../scripts/algorithms/dynamics_projectile_drag/energy_budget.png)
 
-A solid cylinder ($m = 10$ kg, $R = 0.3$ m) starts from rest and rolls without slipping 4 m down a $30^\circ$ incline, dropping $h = 2$ m. Friction at the contact does no work, and $\omega = v_G/R$, so
+The ball starts with 116 J. At the highest point it still moves, so the kinetic energy never reaches zero. When it lands, 68.4 J have gone into the air, first as eddies and finally as heat. The red line only ever rises, steeply at the start, where the ball is fast. The dashed sum stays level to within $2\times10^{-7}$ J.
 
-$$
-mgh = \tfrac{1}{2}mv_G^2 + \tfrac{1}{2}\left(\tfrac{1}{2}mR^2\right)
-\frac{v_G^2}{R^2} = \tfrac{3}{4}mv_G^2 \quad\Rightarrow\quad
-v_G = \sqrt{\tfrac{4}{3}gh} = 5.11 \text{ m/s}
-$$
+## Energy as a Watchdog
 
-The result is independent of mass and radius; a block sliding without friction would reach $\sqrt{2gh} = 6.26$ m/s.
+That last observation is useful beyond baseball. A computer that integrates equations of motion makes an error in every step, and the exact solution is usually unknown. But the energy balance *is* known, and it must close.
 
-### Power to Climb a Grade
+![Energy error of three integration schemes for a pendulum over 60 seconds](../../../scripts/algorithms/dynamics_double_pendulum_lagrange/integrator_energy.png)
 
-A 1500 kg car climbs a 5% grade ($\sin\theta \approx 0.05$) at a steady 90 km/h (25 m/s) against 600 N of aerodynamic and rolling resistance. The tractive force is $mg\sin\theta + 600 = 736 + 600 = 1336$ N, and the power at the wheels is
+The figure shows a frictionless pendulum of 1 m, released at $90^\circ$ and computed in three ways with the same step of 0.05 s. Euler's method, the most obvious one, produces energy out of nothing: after a minute the pendulum has 15 times what it started with and whirls round and round. The fourth-order Runge–Kutta method is accurate to $1.4\times10^{-4}$, but its error grows steadily, and in this case the energy falls. The leapfrog method has the larger error for now, 0.5%, but it comes back to zero in every swing and does not grow. Schemes of this kind are called **symplectic**, and they are the choice for planets and molecules, which have to be followed over millions of steps (Hairer, Lubich and Wanner, 2006).
 
-$$
-P = Fv = 1336 \times 25 = 33.4 \text{ kW} = 44.8 \text{ hp}
-$$
+Closing the balance is necessary and not sufficient. A calculation can keep its energy and still get the time wrong, as [Mechanical Vibrations](vibrations.md#a-word-about-time-steps) shows.
 
-### Pendulum with Pivot Friction
+## What Energy Cannot Tell
 
-A uniform rod ($m = 2$ kg, $L = 0.8$ m, $I_O = \tfrac{1}{3}mL^2 = 0.427$ kg·m²) swings from horizontal to vertical against a constant friction couple of 0.5 N·m at the pivot. The mass centre falls $L/2$, and the friction couple does $-0.5 \times \pi/2$ J:
-
-$$
-mg \frac{L}{2} - M_f \frac{\pi}{2} = \tfrac{1}{2}I_O\omega^2 \quad\Rightarrow\quad
-\omega = \sqrt{\frac{7.848 - 0.785}{0.2133}} = 5.75 \text{ rad/s}
-$$
-
-## Energy as a Check on Numerical Integration
-
-When the equations of motion are integrated numerically, the energy balance is an independent check. Integrating the dissipated work as an extra state and monitoring $T + V + W_{\mathrm{dissipated}}$ shows whether the time step and tolerances are adequate.
-
-![Projectile with quadratic drag: trajectories, range and the energy budget](../../../scripts/algorithms/dynamics_projectile_drag/dynamics_projectile_drag.png)
-
-Panel (c) shows the energy budget of a baseball launched at 40 m/s and $45^\circ$: kinetic energy turns into potential energy on the way up and back again on the way down, while drag removes 68.5 J of the 116 J launch energy by impact; the dashed sum $T + V + W_{\mathrm{drag}}$ stays constant to $2\times10^{-7}$ J. For a conservative system the same check is the drift of $T + V$; the [double pendulum script](../../../scripts/algorithms/dynamics_double_pendulum_lagrange/) shows that an adaptive Runge–Kutta method lets it drift slowly and steadily, whereas the energy error of a symplectic integrator stays bounded over long runs.
-
-## Common Mistakes
-
-1. Using displacement instead of distance slid in the work of friction.
-2. Counting the work of a force both as work and as a change of potential energy.
-3. Omitting the rotational kinetic energy of wheels, pulleys and rolling bodies.
-4. Assigning work to friction at a rolling contact without slip, or to the normal force of a fixed surface.
-5. Using work–energy to find forces that do no work, or the time of a motion.
-
-## Key Takeaways
-
-- $T_1 + \sum U_{1\to2} = T_2$ is the second law integrated along the path; it relates speeds at two positions.
-- A rigid body in plane motion has $T = \tfrac{1}{2}mv_G^2 + \tfrac{1}{2}I_G\omega^2$.
-- Forces that do no work, such as fixed-surface normal forces, pin reactions and rolling friction, drop out.
-- Conservative forces enter through $V$; friction, drag and damping always remove mechanical energy.
-- Power is $\mathbf{F}\cdot\mathbf{v}$ or $M\omega$, and the energy balance is a useful check on any numerical integration.
+The energy balance is one equation with one number in it. It gives a speed at a place. It does not give the time it takes, the direction of motion, or forces that do no work, such as the push of the track. For the time there is a sister method that integrates Newton's law over time instead of distance, [Impulse and Momentum](impulse_momentum.md). And in a collision, mechanical energy is lost to an extent that no formula of this note predicts.
 
 ## Related Scripts
 
+- [Rolling and Falling Bodies](../../../scripts/plots/dynamics_rolling_and_falling/): computes the loop of this note, rolling and slipping bodies, and a rod that swings down.
 - [Projectile with Quadratic Drag](../../../scripts/algorithms/dynamics_projectile_drag/): integrates Newton's second law for a projectile with quadratic air drag and compares it with the drag-free parabola.
-- [Double Pendulum from Lagrange's Equations](../../../scripts/algorithms/dynamics_double_pendulum_lagrange/): integrates the Lagrange equations of a planar double pendulum and compares its small-amplitude motion with the normal modes of the linearized equations.
+- [Double Pendulum from Lagrange's Equations](../../../scripts/algorithms/dynamics_double_pendulum_lagrange/): integrates the equations of a double pendulum with an energy check, and compares the energy errors of three schemes for a simple pendulum.
 
 ## Exercises
 
-**Exercise 1.** A 0.2 kg ball sits on a vertical spring ($k = 500$ N/m) compressed by 0.1 m. When released, how high does the ball rise above its release point? Neglect the spring mass and air resistance.
+**Exercise 1.** A ball of 0.2 kg lies on a vertical spring of 500 N/m, compressed by 0.1 m. How high does it rise above its release point?
 
 <details>
 <summary>Answer</summary>
 
-All of the spring energy becomes gravitational potential energy at the top:
-
-```math
-\tfrac{1}{2}k\delta^2 = mgh
-\quad\Rightarrow\quad
-h = \frac{0.5 \times 500 \times 0.01}{0.2 \times 9.81} = \frac{2.5}{1.962} = 1.27 \text{ m}
-```
+$\tfrac12k\delta^2 = 2.5$ J becomes $mgh$, so $h = 2.5/1.962 = 1.27$ m.
 
 </details>
 
-**Exercise 2.** A 3 kg block slides across a floor at 6 m/s. The kinetic friction coefficient is $\mu_k = 0.25$. How far does it slide before stopping?
+**Exercise 2.** The toy car is replaced by a small solid ball that rolls without slipping. From what height must it start to get round the loop?
 
 <details>
 <summary>Answer</summary>
 
-$`T_1 - \mu_kmg\,s = 0`$, and the mass cancels:
-
-```math
-s = \frac{v^2}{2\mu_kg} = \frac{36}{2 \times 0.25 \times 9.81} = 7.34 \text{ m}
-```
+The ball spins too: $T = \tfrac12mv^2(1 + \tfrac25) = 0.7mv^2$. At the top $v^2 = gR$ is needed, so $mgh = 2mgR + 0.7mgR$ and $h = 2.7R$. Some of the drop has gone into spin that is of no help at the top.
 
 </details>
 
-**Exercise 3.** A small object is released from rest at height $h$ on a track that leads into a vertical loop of radius $R = 0.5$ m. Find the minimum $h$, measured from the bottom of the loop, for the object to stay on the track at the top when it is (a) a block sliding without friction and (b) a small solid sphere rolling without slipping.
+**Exercise 3.** A pump lifts 50 litres of water per second by 30 m with an efficiency of 70%. What power does it take?
 
 <details>
 <summary>Answer</summary>
 
-At the top the normal force must be non-negative, so $mv^2/R \ge mg$, or $v^2 \ge gR$.
-
-(a) $mgh = mg(2R) + \tfrac{1}{2}mv^2$ gives $h = 2R + R/2 = 2.5R = 1.25$ m.
-
-(b) The sphere also carries rotational energy, $T = \tfrac{1}{2}mv^2(1 + \tfrac{2}{5}) = 0.7mv^2$. Then $mgh = 2mgR + 0.7mgR$, so $h = 2.7R = 1.35$ m.
+$P_{\text{out}} = 50(9.81)(30) = 14.7$ kW, so $P_{\text{in}} = 14.7/0.7 = 21.0$ kW.
 
 </details>
 
-**Exercise 4.** A pump lifts 50 L/s of water through a height of 30 m with an overall efficiency of 70%. Find the power delivered to the water and the input power in kW and hp.
+**Exercise 4.** A flywheel, a solid disk of 50 kg and 0.4 m radius, spins at 3000 revolutions per minute. A brake applies 20 N·m. How many turns does it make before it stops? How long does this take?
 
 <details>
 <summary>Answer</summary>
 
-```math
-P_{\mathrm{out}} = \rho gQh = 1000 \times 9.81 \times 0.05 \times 30 = 14.7 \text{ kW}
-```
+$I = \tfrac12(50)(0.16) = 4$ kg·m², $\omega = 314.2$ rad/s and $T = 197.4$ kJ. The angle is $`197\,400/20 = 9870`$ rad, or 1571 turns.
 
-```math
-P_{\mathrm{in}} = \frac{P_{\mathrm{out}}}{\eta} = \frac{14\,715}{0.7} = 21.0 \text{ kW} = 28.2 \text{ hp}
-```
+The energy does not give the time. The equation $I\dot\omega = -M$ does: $t = 4(314.2)/20 = 62.8$ s.
 
 </details>
 
-**Exercise 5.** A solid disk flywheel ($m = 50$ kg, $R = 0.4$ m) spins at 3000 rpm. A brake applies a constant friction couple of 20 N·m. Using the work of a couple, find the number of revolutions before it stops, and use angular impulse to find the stopping time.
+**Exercise 5.** With what speed must a body leave the surface of the Earth to get away for good, if there were no air? Use $GM = 3.986\times10^{14}$ m³/s² and $R = 6371$ km.
 
 <details>
 <summary>Answer</summary>
 
-$I = \tfrac{1}{2}mR^2 = 4$ kg·m², $\omega = 314.2$ rad/s and $T_1 = \tfrac{1}{2}I\omega^2 = 197.4$ kJ.
-
-```math
-M\,\Delta\theta = T_1
-\quad\Rightarrow\quad
-\Delta\theta = \frac{197\,392}{20} = 9870 \text{ rad} = 1571 \text{ rev}
-```
-
-The stopping time follows from angular impulse and momentum, $M t = I\omega$: $t = 4 \times 314.2/20 = 62.8$ s.
+It must arrive far away, where $V = 0$, with nothing to spare: $\tfrac12v^2 - GM/R = 0$. So $`v = \sqrt{2GM/R} = 11\,190`$ m/s, whatever the direction, as long as the path does not run through the Earth.
 
 </details>
 

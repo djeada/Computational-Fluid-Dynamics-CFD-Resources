@@ -15,6 +15,7 @@ import numpy as np
 # Allow execution with `python main.py` from any working directory.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from _common import create_parser, finish_figures  # noqa: E402
+from _plotting import C, use_note_style  # noqa: E402
 
 SEED = 0
 N_POINTS = 50
@@ -50,25 +51,18 @@ def make_figure(seed=SEED):
     exp = mock_cp(x, 1.0, 0.0, rng)
     cfd = mock_cp(x, CFD_PLATEAU_STRENGTH, CFD_NOISE, rng)
 
-    fig, ax = plt.subplots(figsize=(10, 6))
-    ax.plot(x, exp, "o-", label="Exp", color="black")
-    ax.plot(x, cfd, "o-", label="CFD SRS", color="cyan")
-    ax.axvspan(X_SEP, X_REAT, color="gray", alpha=0.1)
-
-    ax.set_xlabel("x [m]")
-    ax.set_ylabel("$C_P$ [-]")
-    ax.set_title("Mean pressure coefficient\nUpper-body centreline (y = 0 m)")
-    ax.legend()
-
-    x_note = 0.5 * (X_SEP + X_REAT)
-    ax.annotate(
-        "Separation plateau less\npronounced in simulation",
-        xy=(x_note, base_cp(X_SEP)),
-        xytext=(1.2, 0.15),
-        arrowprops=dict(facecolor="blue", shrink=0.05),
-        fontsize=10,
-        color="blue",
+    fig, ax = plt.subplots(figsize=(9, 4.8))
+    ax.axvspan(X_SEP, X_REAT, color=C.light, alpha=0.5, lw=0)
+    ax.plot(x, exp, "o-", ms=4, label="mock experiment", color=C.blue)
+    ax.plot(x, cfd, "s-", ms=4, label="mock simulation (SRS)", color=C.orange)
+    middle = 0.5 * (X_SEP + X_REAT)
+    ax.text(middle, 0.13, "separated\nregion", color=C.gray, ha="center")
+    ax.set(
+        xlabel="position along the vehicle x [m]",
+        ylabel="mean pressure coefficient $C_P$",
+        title="Synthetic data: the simulation recovers pressure too early",
     )
+    ax.legend(loc="upper center")
     fig.tight_layout()
     return fig
 
@@ -77,6 +71,7 @@ def main(argv=None):
     parser = create_parser(__doc__)
     args = parser.parse_args(argv)
 
+    use_note_style()
     fig = make_figure()
 
     finish_figures(

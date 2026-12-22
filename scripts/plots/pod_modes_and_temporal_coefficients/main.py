@@ -16,7 +16,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from _common import create_parser, finish_figures  # noqa: E402
 from _numerics import compute_pod, create_snapshot_matrix  # noqa: E402
-from _plotting import plot_pod_mode_pairs  # noqa: E402
+from _plotting import plot_pod_mode_pairs, use_note_style  # noqa: E402
 
 N_X, N_Y, N_T = 50, 30, 100  # grid points in x, y and number of snapshots
 X_RANGE = (1700.0, 2000.0)  # streamwise extent [mm]
@@ -73,6 +73,7 @@ def main(argv=None):
     parser = create_parser(__doc__)
     args = parser.parse_args(argv)
 
+    use_note_style()
     x, y, t, field = generate_field()
     modes, time_coeffs, energy_fraction = pod(field)
     for i in range(min(N_MODES + 1, len(energy_fraction))):

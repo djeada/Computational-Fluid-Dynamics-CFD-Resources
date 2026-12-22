@@ -1,14 +1,11 @@
-"""Column buckling: critical stress against slenderness, buckled modes and a Southwell plot.
+"""Column buckling: critical stress against slenderness, buckled modes, imperfections.
 
-Panel (a) draws the column curves for a structural steel: the Euler hyperbola,
-the Johnson parabola up to the transition slenderness where it touches the
-Euler curve, the yield cut-off, the AISC 360 nominal curve and the secant
-formula for two eccentricity ratios. The lower panels show the first buckled
-mode for the four classic end conditions, computed with a finite-element
-eigenvalue problem (Hermite beam elements with the consistent geometric
-stiffness matrix); the effective-length factor K is recovered from the
-computed critical load. Panel (b) is a Southwell plot of synthetic test
-readings on an imperfect pin-ended strut.
+The first figure draws the column curves of a structural steel: Euler, Johnson and
+AISC 360 for a centred load, and the secant formula for a load off centre. The
+second shows the first buckled mode for the four classic end conditions, from a
+finite-element eigenvalue problem (Hermite beam elements with the consistent
+geometric stiffness matrix). The third shows how an initial bow grows with the load
+and recovers the critical load from synthetic readings with a Southwell plot.
 """
 
 import sys
@@ -20,8 +17,9 @@ from scipy.linalg import eigh
 from scipy.optimize import brentq
 
 # Allow execution with `python main.py` from any working directory.
-sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from _common import create_parser, finish_figures  # noqa: E402
+sys.path.append(str(Path(__file__).resolve().parents[2]))
+from _common import create_parser, finish_figures
+from _plotting import C, use_note_style
 
 E_STEEL = 200.0e9  # Young's modulus (Pa)
 SIGMA_Y = 250.0e6  # yield strength (Pa)
@@ -75,6 +73,9 @@ def secant_stress(slenderness, ecc_ratio, e=E_STEEL, sy=SIGMA_Y):
 
     out = []
     for lam in np.atleast_1d(slenderness):
+        if ecc_ratio == 0:  # a centred load: yield or Euler, whichever is lower
+            out.append(min(sy, euler_stress(lam, e)))
+            continue
         upper = min(sy, euler_stress(lam, e)) * (1 - 1e-12)
         out.append(brentq(peak_minus_yield, 1e-6 * sy, upper, args=(lam,)))
     return np.array(out)
@@ -152,142 +153,129 @@ def southwell_fit(loads, delta):
     return 1 / slope, intercept / slope
 
 
-def plot_column_curves(ax):
-    """Panel (a): critical stress against slenderness."""
+def amplification(ratio):
+    """Factor 1/(1 - P/P_cr) by which an axial load magnifies an initial bow."""
+    return 1.0 / (1.0 - np.asarray(ratio, dtype=float))
+
+
+def first_yield_load(p_cr, area, modulus_section, bow, sy=SIGMA_Y):
+    """Load at which a bowed pin-ended column first reaches yield (Perry's equation).
+
+    P/A + P bow/(S (1 - P/P_cr)) = sy is a quadratic in P; the smaller root counts.
+    """
+    squash = sy * area
+    total = squash + p_cr * (1.0 + bow * area / modulus_section)
+    return 0.5 * (total - np.sqrt(total**2 - 4.0 * squash * p_cr))
+
+
+def plot_column_curves():
+    """Critical stress against slenderness: theory, design and yielding."""
     lam = np.linspace(1, 250, 600)
     lam_t = transition_slenderness()
     lam_y = np.sqrt(np.pi**2 * E_STEEL / SIGMA_Y)
     mpa = 1e-6
-    ax.plot(lam, euler_stress(lam) * mpa, ":", color="0.4", label="Euler hyperbola")
+    fig, (left, right) = plt.subplots(1, 2, figsize=(12.5, 4.8), sharey=True)
     above = lam >= lam_t
-    ax.plot(lam[above], euler_stress(lam[above]) * mpa, color="tab:blue", lw=2.5)
-    ax.plot(
-        lam[~above],
-        johnson_stress(lam[~above]) * mpa,
-        color="tab:blue",
-        lw=2.5,
-        label="Johnson + Euler (used in design)",
-    )
-    ax.plot(
-        lam,
-        aisc_stress(lam) * mpa,
-        "--",
-        color="tab:orange",
-        lw=2,
-        label="AISC 360 $F_{cr}$",
-    )
-    for ratio, style in zip(
-        ECCENTRICITY_RATIOS, ("-.", (0, (5, 1, 1, 1))), strict=True
-    ):
-        ax.plot(
-            lam,
-            secant_stress(lam, ratio) * mpa,
-            linestyle=style,
-            color="tab:green",
-            label=f"secant formula, $ec/r^2$ = {ratio}",
-        )
-    ax.axhline(SIGMA_Y * mpa, color="tab:red", lw=1.2, label=r"yield $\sigma_Y$")
-    ax.axvline(lam_t, color="0.5", lw=0.8)
-    ax.annotate(
-        rf"$\lambda_t = \sqrt{{2\pi^2E/\sigma_Y}}$ = {lam_t:.1f}",
-        (lam_t, SIGMA_Y / 2 * mpa),
-        xytext=(8, 40),
-        textcoords="offset points",
-        fontsize=10,
-        arrowprops={"arrowstyle": "->", "color": "0.3"},
-    )
-    ax.plot(lam_y, SIGMA_Y * mpa, "o", color="0.3")
-    ax.annotate(
-        f"Euler = yield at {lam_y:.1f}",
-        (lam_y, SIGMA_Y * mpa),
-        xytext=(10, 18),
-        textcoords="offset points",
-        fontsize=10,
-    )
-    ax.set(
-        xlim=(0, 250),
-        ylim=(0, 1.35 * SIGMA_Y * mpa),
-        xlabel="slenderness ratio $KL/r$",
-        ylabel=r"critical stress $\sigma_{cr} = P_{cr}/A$ (MPa)",
-        title=f"(a) Column curves, E = {E_STEEL / 1e9:.0f} GPa, "
-        rf"$\sigma_Y$ = {SIGMA_Y * mpa:.0f} MPa",
-    )
-    ax.legend(loc="upper right", fontsize=9)
-    ax.grid(True, lw=0.5, alpha=0.5)
-
-
-def plot_southwell(ax):
-    """Panel (b): Southwell plot of the synthetic test readings."""
-    p_true, loads, delta = southwell_readings()
-    p_fit, d0_fit = southwell_fit(loads, delta)
-    ax.plot(delta * 1e3, delta / loads * 1e6, "o", color="tab:blue", label="readings")
-    line = np.linspace(0, delta.max() * 1.1, 2)
-    ax.plot(
-        line * 1e3,
-        (line + d0_fit) / p_fit * 1e6,
-        color="tab:orange",
-        label=rf"fit: $P_{{cr}}$ = {p_fit / 1e3:.2f} kN, $\delta_0$ = {d0_fit * 1e3:.2f} mm",
-    )
-    ax.set(
-        xlabel=r"extra mid-height deflection $\delta$ (mm)",
-        ylabel=r"$\delta / P$ (mm/kN)",
-        title=f"(b) Southwell plot (exact $P_{{cr}}$ = {p_true / 1e3:.2f} kN)",
-    )
-    ax.set_xlim(left=0)
-    ax.set_ylim(0, 1.4 * (delta / loads).max() * 1e6)
-    ax.legend(loc="upper left", fontsize=9)
-    ax.grid(True, lw=0.5, alpha=0.5)
+    for ax in (left, right):
+        ax.plot(lam, euler_stress(lam) * mpa, ":", color=C.gray, label="Euler")
+        ax.axhline(SIGMA_Y * mpa, color=C.red, lw=1.2, ls="--")
+        ax.set(xlabel="slenderness $KL/r$", xlim=(0, 250), ylim=(0, 340))
+    curve = np.where(above, euler_stress(lam), johnson_stress(lam))
+    left.plot(lam, curve * mpa, color=C.blue, label="Johnson, then Euler")
+    left.plot(lam, aisc_stress(lam) * mpa, color=C.orange, label="AISC 360")
+    left.plot(lam_t, SIGMA_Y / 2 * mpa, "o", color=C.blue, ms=8)
+    left.text(lam_t + 5, SIGMA_Y / 2 * mpa + 4, f"{lam_t:.0f}", color=C.blue)
+    left.plot(lam_y, SIGMA_Y * mpa, "o", color=C.gray, ms=8)
+    left.text(lam_y + 5, SIGMA_Y * mpa + 5, f"{lam_y:.0f}", color=C.gray)
+    left.text(4, SIGMA_Y * mpa + 5, "yield", color=C.red)
+    left.set(ylabel="critical stress [MPa]", title="Centred load")
+    for ratio, color in zip(ECCENTRICITY_RATIOS, (C.aqua, C.violet), strict=True):
+        label = f"$ec/r^2$ = {ratio}"
+        right.plot(lam, secant_stress(lam, ratio) * mpa, color=color, label=label)
+    right.set_title("Load off centre: mean stress at first yield")
+    for ax in (left, right):
+        ax.legend(loc="upper right")
+    fig.tight_layout()
+    return fig
 
 
 def draw_end(ax, y, kinds, top):
     """Draw a pin (triangle) or a fixed end (hatched wall) at height y."""
     sign = 1 if top else -1
     if "theta" in kinds:
-        ax.plot([-0.35, 0.35], [y, y], color="k", lw=2.5)
-        for xs in np.linspace(-0.3, 0.3, 6):
-            ax.plot([xs, xs + 0.08], [y, y + sign * 0.05], color="k", lw=1)
+        low = y if top else y - 0.07
+        ax.add_patch(
+            plt.Rectangle((-0.3, low), 0.6, 0.07, fc="none", ec=C.gray, hatch="////")
+        )
     elif "v" in kinds:
-        ax.fill(
-            [0, -0.12, 0.12],
-            [y, y + sign * 0.09, y + sign * 0.09],
-            facecolor="0.8",
-            edgecolor="k",
-        )
-        ax.plot([-0.18, 0.18], [y + sign * 0.09] * 2, color="k")
+        corners = ([0, -0.09, 0.09], [y, y + sign * 0.08, y + sign * 0.08])
+        ax.fill(*corners, facecolor=C.light, edgecolor=C.ink)
 
 
-def plot_mode(ax, condition):
-    """One mode-shape panel: undeformed axis, buckled shape, supports, K."""
-    base, top, k_theory = END_CONDITIONS[condition]
-    _, x, v = buckling_mode(condition)
-    k_fe = effective_length_factor(condition)
-    ax.plot([0, 0], [0, 1], color="0.6", lw=1, ls="--")
-    ax.plot(0.3 * v, x, color="tab:blue", lw=2.5)
-    draw_end(ax, 0.0, base, top=False)
-    draw_end(ax, 1.0, top, top=True)
-    if not top:
-        ax.annotate(
-            "",
-            (0.3 * v[-1], 1.12),
-            (0.3 * v[-1], 1.0 + 0.25),
-            arrowprops={"arrowstyle": "-|>", "color": "tab:red", "lw": 2},
-        )
-    else:
-        ax.annotate(
-            "",
-            (0, 1.12),
-            (0, 1.25),
-            arrowprops={"arrowstyle": "-|>", "color": "tab:red", "lw": 2},
-        )
-    ax.set_title(f"{condition}\nK = {k_fe:.3f} (theory {k_theory})", fontsize=11)
-    ax.set(xlim=(-0.55, 0.55), ylim=(-0.15, 1.3), aspect="equal")
-    ax.axis("off")
+def plot_modes():
+    """First buckled shapes from the finite-element eigenproblem."""
+    fig, axes = plt.subplots(1, 4, figsize=(11, 4.8))
+    for ax, (condition, (base, top, _)) in zip(axes, END_CONDITIONS.items()):
+        p_cr, x, v = buckling_mode(condition)
+        sign = 1 if v[np.argmax(np.abs(v))] > 0 else -1
+        ax.plot([0, 0], [0, 1], color=C.gray, lw=1, ls="--")
+        ax.plot(0.25 * sign * v, x, color=C.blue, lw=3)
+        draw_end(ax, 0.0, base, top=False)
+        draw_end(ax, 1.0, top, top=True)
+        tip = 0.25 * sign * v[-1]
+        style = {"arrowstyle": "-|>", "color": C.red, "lw": 2.4, "mutation_scale": 16}
+        foot = 1.09 if top else 1.01
+        ax.annotate("", (tip, foot), (tip, foot + 0.17), arrowprops=style)
+        # Inflection points: sign changes of the curvature inside the column.
+        bend = np.diff(v, 2)
+        for i in np.nonzero(bend[1:] * bend[:-1] < 0)[0]:
+            if 2 < i < len(x) - 5:
+                ax.plot(0.25 * sign * v[i + 1], x[i + 1], "o", color=C.orange, ms=9)
+        ax.set_title(f"{condition}\n{p_cr / np.pi**2:.2f} × Euler", loc="center")
+        ax.set(xlim=(-0.42, 0.42), ylim=(-0.12, 1.3), aspect="equal")
+        ax.axis("off")
+    fig.tight_layout()
+    return fig
+
+
+def plot_imperfection():
+    """Load against deflection for bowed columns, and the Southwell plot."""
+    fig, (left, right) = plt.subplots(1, 2, figsize=(11.5, 4.6))
+    ratio = np.linspace(0, 0.99, 600)
+    for bow, color in ((0.5, C.aqua), (2.0, C.blue), (6.0, C.orange)):
+        left.plot(bow * amplification(ratio), ratio, color=color, label=f"{bow:g} mm")
+        left.plot(bow, 0, "o", color=color, clip_on=False)
+    left.plot([0, 0, 40], [0, 1, 1], color=C.red, lw=1.6, ls="--")
+    left.text(39, 1.02, "perfectly straight column", color=C.red, ha="right")
+    left.set(
+        xlabel="total bow at mid-height [mm]",
+        ylabel="load / critical load",
+        xlim=(-0.6, 40),
+        ylim=(0, 1.12),
+        title="A real column bends from the start",
+    )
+    left.legend(title="initial bow", loc="lower right")
+    p_true, loads, delta = southwell_readings()
+    p_fit, d0_fit = southwell_fit(loads, delta)
+    right.plot(1e3 * delta, 1e6 * delta / loads, "o", color=C.blue)
+    line = np.array([-d0_fit, delta.max() * 1.1])
+    right.plot(1e3 * line, 1e6 * (line + d0_fit) / p_fit, color=C.orange)
+    right.axvline(0, color=C.gray, lw=1)
+    right.text(4, 0.1, f"slope gives $P_{{cr}}$ = {p_fit / 1e3:.2f} kN", color=C.orange)
+    right.text(4, 0.03, f"(exact {p_true / 1e3:.2f} kN)", color=C.gray)
+    right.set(
+        xlabel=r"added deflection $\delta$ [mm]",
+        ylabel=r"$\delta/P$ [mm/kN]",
+        ylim=(0, None),
+        title="Southwell's line, synthetic readings",
+    )
+    fig.tight_layout()
+    return fig
 
 
 def main(argv=None):
-    parser = create_parser(__doc__)
-    args = parser.parse_args(argv)
-
+    args = create_parser(__doc__).parse_args(argv)
+    use_note_style()
     lam_t = transition_slenderness()
     print(f"transition slenderness sqrt(2 pi^2 E / sY) = {lam_t:.2f}")
     print(f"Euler = yield at KL/r = {np.sqrt(np.pi**2 * E_STEEL / SIGMA_Y):.2f}")
@@ -302,26 +290,12 @@ def main(argv=None):
         f"Southwell: P_cr = {p_fit / 1e3:.3f} kN (exact {p_true / 1e3:.3f} kN), "
         f"delta_0 = {d0_fit * 1e3:.3f} mm (true {STRUT_CROOKEDNESS * 1e3:.3f} mm)"
     )
-
-    fig = plt.figure(figsize=(13, 10.5))
-    grid = fig.add_gridspec(2, 4, height_ratios=[1.15, 1], hspace=0.3, wspace=0.45)
-    plot_column_curves(fig.add_subplot(grid[0, :3]))
-    plot_southwell(fig.add_subplot(grid[0, 3]))
-    for i, condition in enumerate(END_CONDITIONS):
-        plot_mode(fig.add_subplot(grid[1, i]), condition)
-    fig.text(
-        0.5,
-        0.455,
-        "(c) First buckled mode from the finite-element eigenproblem $K\\phi = P K_G \\phi$",
-        ha="center",
-        fontsize=12,
-    )
-
-    finish_figures(
-        {"beams_buckling_curves.png": fig},
-        output=args.output,
-        show=not args.no_show,
-    )
+    figures = {
+        "beams_buckling_curves.png": plot_column_curves(),
+        "beams_buckling_modes.png": plot_modes(),
+        "beams_buckling_imperfection.png": plot_imperfection(),
+    }
+    finish_figures(figures, output=args.output, show=not args.no_show)
 
 
 if __name__ == "__main__":

@@ -1,222 +1,203 @@
 # Impulse and Momentum
 
-The principle of impulse and momentum is Newton's second law integrated over time. It relates the impulse of the forces over an interval to the change in linear and angular momentum, which makes it the natural tool when forces act for a known time, when they are too large and brief to measure (impacts), or when mass enters or leaves the system (jets, rockets). This note covers linear and angular impulse–momentum for particles, systems and rigid bodies, conservation of momentum, central and oblique impact with the coefficient of restitution, steady mass flow through a control volume, and variable-mass systems with the rocket equation. The position-based counterpart is [Work and Energy Methods](work_energy.md).
+A car hits a wall at 50 km/h. The driver has to come to rest from 13.9 m/s, one way or another. Nothing can change that. The belt and the airbag cannot make the change of velocity smaller. What they can do is make it take longer.
 
-## Problem Statement
+This note follows that idea. It integrates Newton's law over time, applies the result to collisions, whose forces nobody can write down, and ends with a machine that moves forward by throwing itself away piece by piece: the rocket.
 
-A particle, a system of particles or a rigid body is acted on by forces whose time history is known, or by impulsive contact forces whose history is unknown but whose duration is short; or a stream of mass enters and leaves a body. Given the velocities and angular velocities before an interval and the impulses of the external forces, find the velocities after it; or, given the change of motion, find the impulse, the average force or the thrust. For impacts the bodies are rigid except at the contact, the contact is smooth unless stated, and non-impulsive forces such as gravity are neglected during the impact. The governing equations are
+## Force Times Time
 
-```math
-m\mathbf{v}_{G1} + \sum\int_{t_1}^{t_2}\mathbf{F}\, dt = m\mathbf{v}_{G2},
-\qquad \mathbf{H}_{O1} + \sum\int_{t_1}^{t_2}\mathbf{M}_O\, dt = \mathbf{H}_{O2}
-```
-
-with $O$ a fixed point or the mass centre, supplemented for impacts by the coefficient of restitution and for variable-mass systems by the momentum flux of the ejected mass. Impulse is in N·s, linear momentum in kg·m/s and angular momentum in kg·m²/s.
-
-## Linear Impulse and Momentum
-
-The linear momentum of a particle is $\mathbf{L} = m\mathbf{v}$, and the second law is $\sum\mathbf{F} = d\mathbf{L}/dt$. Integrating over $t_1 \le t \le t_2$,
+Newton's law for constant mass is $\mathbf{F} = d(m\mathbf{v})/dt$. Integrate from $t_1$ to $t_2$:
 
 ```math
-m\mathbf{v}_1 + \sum\int_{t_1}^{t_2}\mathbf{F}\, dt = m\mathbf{v}_2
+\int_{t_1}^{t_2}\mathbf{F}\,dt = m\mathbf{v}_2 - m\mathbf{v}_1
 ```
 
-The integral is the linear impulse of the force. For a constant force it is $\mathbf{F}\Delta t$, and for any force the average force over the interval is $\bar{\mathbf{F}} = m(\mathbf{v}_2 - \mathbf{v}_1)/\Delta t$. For a system of particles, internal forces cancel in pairs, and the total momentum is $m\mathbf{v}_G$, so the same equation holds with the external forces and the velocity of the mass centre.
+The product $m\mathbf{v}$ is the **momentum** and the integral is the **impulse**, the area below the curve of force against time. The driver of 75 kg must receive an impulse of $75 \times 13.89 = 1042$ N·s. If it is spread over a time $\Delta t$, the average force is $1042/\Delta t$.
 
-When the resultant external impulse in some direction is zero, the momentum of the system in that direction is conserved. This holds exactly for an isolated system, and very nearly during an impact or an explosion, where the internal forces are so much larger than gravity or friction that the external impulse over the short interval is negligible.
+![Two force pulses with the same area, one long and low, the other short and high](../../../scripts/plots/dynamics_impacts/force_pulses.png)
 
-## Angular Impulse and Momentum
+The two pulses have the same area. Held by the belt while the front of the car folds up, the driver stops in 100 ms or so. The average force is 10.4 kN and the peak of this half-sine pulse 16.4 kN, some 22 times the driver's weight. Without a belt the body flies on until the dashboard stops it in 30 ms, and the peak is 54.5 kN. (The shape and the durations are illustrative; real pulses are irregular.)
 
-The angular momentum of a particle about a fixed point $O$ is $\mathbf{H}_O = \mathbf{r} \times m\mathbf{v}$, which in the plane is $mvd$ with $d$ the perpendicular distance from $O$ to the line of $m\mathbf{v}$. Its rate of change is the moment of the forces, $\sum\mathbf{M}_O = \dot{\mathbf{H}}_O$. For a rigid body in plane motion,
+Time costs distance. For a pulse of this shape the driver travels $\tfrac12v\Delta t$ while stopping, 0.69 m in the first case and 0.21 m in the second. The crumple zone is there to provide this distance.
+
+## Momentum That Stays
+
+Take two bodies that push each other. The push on one is opposite to the push on the other, at every instant, so the two impulses cancel. If no force acts from outside, the total momentum
 
 $$
-H_G = I_G\omega,
-\qquad H_O = I_G\omega +
-\left(\mathbf{r}_{G/O} \times m\mathbf{v}_G\right)\cdot\mathbf{k}
+m_A\mathbf{v}_A + m_B\mathbf{v}_B
 $$
 
-which for rotation about a fixed axis through $O$ is $H_O = I_O\omega$. Integrating over time,
+keeps its value, however violent and complicated the push may be. That is the great use of momentum. During a collision the forces between the bodies are so large, and the time so short, that weight and friction contribute practically nothing. In our crash the weight supplies $736 \times 0.1 = 74$ N·s in the vertical direction, against 1042.
+
+Momentum is a vector and energy is not. In a direction with no external force, momentum is conserved even if in another it is not. And it is conserved even when mechanical energy is lost.
+
+## Collisions
+
+Two bodies $A$ and $B$ collide head-on. Conservation of momentum is one equation for two unknown velocities. The second must describe the material: do the bodies spring apart or stick together? Newton found from experiments with pendulums that the speed of separation is a fixed fraction of the speed of approach,
 
 ```math
-(H_O)_1 + \sum\int_{t_1}^{t_2}M_O\, dt = (H_O)_2
+v_{B2} - v_{A2} = e\,(v_{A1} - v_{B1})
 ```
 
-When the external forces have no moment about $O$, angular momentum about $O$ is conserved. A body that changes its own moment of inertia by internal forces, such as a skater pulling in her arms or a satellite deploying booms, changes its spin rate as $I_1\omega_1 = I_2\omega_2$, and its kinetic energy changes by the work of the internal forces (Exercise 4).
-
-## Impact
-
-An impact is a collision over a short time $\Delta t$ during which large contact forces act. The line of impact is the common normal to the surfaces at the contact. The impact is central when the mass centres lie on the line of impact, and oblique when the velocities have components across it.
-
-### Coefficient of Restitution
-
-The contact force has a deformation phase, until the bodies move at the same normal speed, and a restitution phase, during which they separate. The ratio of the restitution impulse to the deformation impulse is the coefficient of restitution, which for particles reduces to the ratio of the normal separation speed to the normal approach speed:
+where $e$ is the **coefficient of restitution**. For $e = 1$ the collision is elastic, for $e = 0$ the bodies stay together. To solve the two equations, look at the collision from the centre of mass, which moves on undisturbed with
 
 $$
-e = \frac{v_{B2} - v_{A2}}{v_{A1} - v_{B1}}
+v_G = \frac{m_Av_{A1} + m_Bv_{B1}}{m_A + m_B}
 $$
 
-$e = 1$ is a perfectly elastic impact with no loss of kinetic energy, $e = 0$ a perfectly plastic one in which the bodies move together afterwards. In practice $e$ depends on the materials, the shape and the impact speed, and decreases as the speed increases.
-
-### Central Impact
-
-Momentum conservation and the restitution equation give two equations for the two final velocities:
+Both bodies approach it and then recede from it, slower by the factor $e$. So
 
 ```math
-m_Av_{A1} + m_Bv_{B1} = m_Av_{A2} + m_Bv_{B2},
-\qquad v_{B2} - v_{A2} = e\,(v_{A1} - v_{B1})
+v_{A2} = v_G - \frac{m_B}{m_A + m_B}\, e\,(v_{A1} - v_{B1}),
+\qquad v_{B2} = v_G + \frac{m_A}{m_A + m_B}\, e\,(v_{A1} - v_{B1})
 ```
 
-Writing the kinetic energy as the energy of the mass centre plus the energy of relative motion shows that the loss is
+The motion of the centre of mass keeps its energy, and the relative motion keeps the fraction $e^2$. The loss is therefore
 
 ```math
-\Delta T = \frac{1}{2}\, \frac{m_Am_B}{m_A + m_B}\,(1 - e^2)\,(v_{A1} - v_{B1})^2
+\Delta T = \frac12\, \frac{m_Am_B}{m_A + m_B}\,(1 - e^2)\,(v_{A1} - v_{B1})^2
 ```
 
-A 2 kg ball moving at 6 m/s hits a stationary 3 kg ball with $e = 0.7$. The equations give $12 = 2v_{A2} + 3v_{B2}$ and $v_{B2} - v_{A2} = 4.2$, so $v_{A2} = -0.12$ m/s (a small rebound) and $v_{B2} = 4.08$ m/s. The loss is $\tfrac{1}{2}(1.2)(0.51)(36) = 11.0$ J of the initial 36 J.
+**Example.** A ball of 2 kg at 6 m/s hits one of 3 kg at rest, with $e = 0.7$. The centre of mass moves at $12/5 = 2.4$ m/s. Then $v_{A2} = 2.4 - 0.6(4.2) = -0.12$ m/s and $v_{B2} = 2.4 + 0.4(4.2) = 4.08$ m/s. The first ball just about rebounds. Check the momentum: $2(-0.12) + 3(4.08) = 12.0$ kg·m/s. The loss is $\tfrac12(1.2)(0.51)(36) = 11.0$ J out of 36 J.
 
-### Oblique Impact
+![Velocities after a collision with a body at rest, and the energy lost, against the mass ratio](../../../scripts/plots/dynamics_impacts/collision_outcomes.png)
 
-For smooth bodies the contact force acts only along the line of impact $n$. Along $n$, momentum conservation and restitution apply as for central impact; along the tangent $t$, the momentum of each body separately is unchanged. A ball hitting a fixed smooth wall at 10 m/s and $40^\circ$ to the wall with $e = 0.8$ keeps $v_t = 10\cos 40^\circ = 7.66$ m/s and leaves with $v_n = 0.8 \times 10\sin 40^\circ = 5.14$ m/s, so it rebounds at 9.23 m/s and $33.9^\circ$ to the wall.
+The figure shows the outcome for all mass ratios when $B$ is at rest. On the left side of each panel $A$ is much heavier. It ploughs on, and an elastic $B$ is flung away at twice the speed of $A$, like a golf ball from the club. With equal masses an elastic $A$ stops dead and $B$ takes over all its motion, the trick of Newton's cradle. On the right $B$ is a wall.
 
-### Impact Followed by Motion
+The right panel explains two tools. A hammer should be much heavier than the nail, so that little energy is lost and the nail is driven. An anvil should be much heavier than the hammer, so that nearly all of the energy goes into deforming the workpiece between them.
 
-Impact problems usually combine two principles: momentum across the impact, where energy is lost, and energy before or after it, where momentum is not conserved because gravity acts over a finite time. In the ballistic pendulum, a 10 g bullet embeds in a 2 kg block hung as a pendulum, which then swings up 0.15 m. After the impact, energy conservation gives the common speed $v' = \sqrt{2gh} = 1.716$ m/s; across the impact, momentum gives
+Treat $e$ with caution. It depends on both materials, on the shapes, and on the speed: it falls as the impact becomes faster and more of the material yields. Values from tables are good for estimates.
+
+### Impacts at an Angle
+
+If the surfaces are smooth, they can only push along their common normal. So the equations above apply to the normal components, and the tangential velocity of each body stays as it was.
+
+**Example.** A ball hits a smooth wall at 10 m/s, at $40^\circ$ to the surface, with $e = 0.8$. Along the wall it keeps $10\cos40^\circ = 7.66$ m/s. Away from it, it leaves with $0.8 \times 10\sin40^\circ = 5.14$ m/s. It rebounds at 9.23 m/s and at $33.9^\circ$, flatter than it came. Friction would change the tangential part and make the ball spin.
+
+### Two Laws, Each in Its Place
+
+The speed of a bullet was once measured with a **ballistic pendulum**. A bullet of 10 g is caught by a wooden block of 2 kg, which hangs on strings and swings up by 0.15 m. How fast was the bullet?
+
+It is tempting to equate the energy of the bullet to $mgh$ of the block. That gives 24 m/s, the speed of a decent throw. The mistake is that almost all of the energy is lost in the wood. The process has two stages, and each has its own law. While the bullet is caught, momentum is conserved and energy is not. While the block swings, energy is conserved and momentum is not. So work backwards:
 
 $$
-m_bv_0 = (m_b + m_B)v' \quad\Rightarrow\quad v_0 = \frac{2.01 \times 1.716}{0.01} = 345
-\text{ m/s}
+v' = \sqrt{2gh} = 1.716\ \text{m/s},
+\qquad v_0 = \frac{2.01 \times 1.716}{0.01} = 345\ \text{m/s}
 $$
 
-The bullet's 595 J of kinetic energy is reduced to 3.0 J by the impact; using energy conservation across it would be badly wrong.
+The bullet had 595 J, and 3.0 J are left after the impact.
 
-## Steady Mass Flow
+## Momentum of Turning
 
-For a control volume through which mass flows steadily, such as a pipe bend, a nozzle or a turbine blade passage, the impulse–momentum principle applied to the mass inside and the mass crossing the boundary in $dt$ gives
-
-```math
-\sum\mathbf{F} = \dot{m}\,(\mathbf{v}_{\mathrm{out}} - \mathbf{v}_{\mathrm{in}})
-```
-
-where $\sum\mathbf{F}$ includes pressure forces on the inlet and outlet. A water jet of area 0.002 m² at 20 m/s ($\dot{m} = 40$ kg/s) turned through $120^\circ$ by a fixed vane at atmospheric pressure needs a force on the water of $\dot{m}V(\cos 120^\circ - 1) = -1200$ N along the jet and $\dot{m}V\sin 120^\circ = 693$ N across it; the vane feels the opposite, 1386 N in total. This is the integral form of the momentum equation solved cell by cell in CFD (see [Navier-Stokes Equations](../../fluid_mechanics/governing_equations/navier_stokes.md)), and the same balance gives the reaction forces that fluid loads put on structures.
-
-## Variable-Mass Systems and the Rocket Equation
-
-A rocket of mass $m$ moving at $v$ ejects $`\dot{m}\,dt`$ of propellant in $dt$ at speed $v_e$ relative to itself. Applying impulse–momentum to the rocket and the ejected mass together over $dt$, with external force $\sum F$ (gravity, drag),
+For rotation the momentum acquires an arm. The **angular momentum** of a particle about a point $O$ is $\mathbf{H}_O = \mathbf{r} \times m\mathbf{v}$, and it changes only through moments:
 
 ```math
-\sum F\, dt = \left[(m - \dot{m}\, dt)(v + dv) + \dot{m}\, dt\,(v - v_e)\right] - mv
-\quad\Rightarrow\quad m \frac{dv}{dt} = \dot{m}\, v_e + \sum F
+\int_{t_1}^{t_2}\sum\mathbf{M}_O\,dt = \mathbf{H}_{O2} - \mathbf{H}_{O1}
 ```
 
-The term $\dot{m}v_e$ is the thrust (plus $(p_e - p_a)A_e$ if the nozzle exit pressure differs from ambient). With no external force, $`dv = -v_e\,dm/m`$ integrates to the Tsiolkovsky rocket equation
+Here $O$ is a fixed point or the centre of mass; about any other moving point extra terms appear. For a rigid body turning about a fixed axis $H_O = I_O\omega$. Without an external moment, $I\omega$ keeps its value. A skater who pulls in her arms and reduces $I$ from 3.5 to 1.2 kg·m² speeds up from 2 to $2(3.5/1.2) = 5.83$ turns per second. Her energy $\tfrac12I\omega^2$ rises from 276 to 806 J. Where does it come from? From her muscles, which have to pull the arms inwards while they strain outwards.
+
+## Streams
+
+A jet of water of cross-section 0.002 m² at 20 m/s hits a fixed curved vane, which turns it by $120^\circ$. Every second $\dot{m} = 1000 \times 0.002 \times 20 = 40$ kg arrive with one velocity and leave with another. The force on the water is the change of momentum per second:
+
+```math
+\sum\mathbf{F} = \dot{m}\,(\mathbf{v}_{\text{out}} - \mathbf{v}_{\text{in}})
+```
+
+Along the jet this is $40 \times 20(\cos120^\circ - 1) = -1200$ N, across it $40 \times 20\sin120^\circ = 693$ N, together 1386 N. The vane feels the opposite force. For a flow in a pipe the pressure at both ends belongs to $\sum\mathbf{F}$ as well. This balance, written for every cell of a grid, is what a CFD program solves for momentum ([Navier-Stokes Equations](../../fluid_mechanics/governing_equations/navier_stokes.md)).
+
+## The Rocket
+
+A rocket has nothing to push against except its own exhaust. In a short time $dt$ it throws out the mass $`\dot{m}\,dt`$ backwards, with the speed $v_e$ relative to itself. Before, the momentum was $mv$. Afterwards the rocket has $`(m - \dot{m}\,dt)(v + dv)`$ and the exhaust $`\dot{m}\,dt\,(v - v_e)`$. The change is due to outside forces $F$, gravity and drag. Leaving out products of two small quantities,
+
+```math
+m\,dv - \dot{m}v_e\,dt = F\,dt
+\quad \implies \quad
+m\,\frac{dv}{dt} = \dot{m}v_e + F
+```
+
+The term $\dot{m}v_e$ is the **thrust**. (If the pressure in the nozzle exit is not that of the surroundings, a pressure force is added.) Note that differentiating $mv$ and setting $d(mv)/dt = F$ would give a different and wrong equation. Newton's law speaks of a fixed set of particles, and the rocket alone is not one. That is why we kept account of the exhaust.
+
+In free space $F = 0$. With $`\dot{m}\,dt = -dm`$ we get $`dv = -v_e\,dm/m`$, and
 
 $$
 \Delta v = v_e\ln \frac{m_0}{m_f}
 $$
 
-which depends only on the exhaust speed and the mass ratio. A 1000 kg rocket in space exhausting 50 kg/s at 3000 m/s has a thrust of 150 kN, and after 10 s, at 500 kg, it has gained $3000\ln 2 = 2079$ m/s.
+This is the **rocket equation** of Tsiolkovsky. How quickly the propellant burns does not matter, only what fraction of the rocket it was. And the logarithm is merciless: to double $\Delta v$, the mass ratio has to be squared.
 
-With gravity and drag the speed at burnout is the ideal $\Delta v$ minus the gravity loss $`\int g\,dt`$ and the drag loss $`\int D/m\,dt`$.
+Take a rocket of 1000 kg, of which 700 kg are propellant, with $v_e = 2500$ m/s. Then $\Delta v = 2500\ln(1000/300) = 3010$ m/s. This would have to be 9000 m/s or more to reach an orbit, and the mass ratio $e^{3.6} = 37$. No structure can be built that light, which is why rockets have stages.
 
-![Speed and altitude of a vertically launched rocket and its burnout speed budget](../../../scripts/algorithms/dynamics_variable_mass_rocket/dynamics_variable_mass_rocket.png)
+![Speed of a vertically launched rocket and its losses to gravity and air](../../../scripts/algorithms/dynamics_variable_mass_rocket/dynamics_variable_mass_rocket.png)
 
-For a 1000 kg rocket burning 700 kg of propellant at 10 kg/s with $v_e = 2500$ m/s, panel (a) shows the ideal curve $v_e\ln(m_0/m)$, the closed-form solution with constant gravity (matched by the RK45 markers) and the solution with drag. Panel (c) shows the budget at burnout: 3010 m/s ideal, 687 m/s lost to gravity over the 70 s burn and 341 m/s to drag, leaving 1983 m/s at 50 km. A short burn reduces the gravity loss, which is why launchers need a lift-off thrust well above their weight.
+The figure follows this rocket straight up from the ground, burning 10 kg/s for 70 s. The thrust of 25 kN is 2.55 times its weight. All the curves become steeper with time, since the same thrust pushes less and less mass. While the engine burns, gravity takes $gt = 9.81 \times 70 = 687$ m/s. The air takes another 341 m/s, computed with a drag coefficient of 0.4 and a density that falls off with height. What is left is 1983 m/s at an altitude of 50 km.
 
-## Common Mistakes
+The rate of burning *does* matter near the ground.
 
-1. Applying conservation of energy across an impact or a plastic collision.
-2. Applying restitution to the tangential velocity components in an oblique impact.
-3. Forgetting the sign of velocities in the restitution equation; write all velocities positive in one direction along the line of impact.
-4. Taking angular momentum about a moving point other than the mass centre with the fixed-point formula.
-5. Writing $\mathbf{F} = d(m\mathbf{v})/dt$ for a rocket, which counts the ejected momentum wrongly; use $`m\,d\mathbf{v}/dt = \dot{m}\mathbf{v}_e + \sum\mathbf{F}`$.
+![Speed lost to gravity and to the air against the thrust-to-weight ratio at lift-off](../../../scripts/algorithms/dynamics_variable_mass_rocket/burn_rate.png)
 
-## Key Takeaways
+With a thrust of 1.2 times the weight the rocket hangs in the air for a long time, and gravity takes 1458 m/s. More thrust shortens the burn, but the rocket is then faster in the dense air below. For this rocket the sum hardly changes beyond a ratio of 4. The calculation leaves out that bigger engines weigh more, and it uses the same drag coefficient at all speeds, although it rises near the speed of sound. Large launchers begin with much less than 4, and they turn sideways early: gravity only takes its toll along the direction of flight.
 
-- Impulse equals the change in momentum, linear for the mass centre and angular about a fixed point or the mass centre.
-- Momentum is conserved in any direction with zero external impulse, which during an impact means almost every direction.
-- The coefficient of restitution closes the impact equations; the kinetic energy lost is $\tfrac{1}{2}\mu(1 - e^2)v_{\mathrm{rel}}^2$.
-- Steady flow through a control volume needs a force $`\dot{m}(\mathbf{v}_{\mathrm{out}} - \mathbf{v}_{\mathrm{in}})`$.
-- A rocket gains $v_e\ln(m_0/m_f)$ in free space; gravity and drag losses come off that.
+## Which Law When?
+
+Use energy when the question is about places and speeds, and momentum when it is about times or about collisions. When something breaks, sticks or crushes, never trust energy across it. Many problems need both, one after the other, like the bullet.
 
 ## Related Scripts
 
+- [Impulse and Impact](../../../scripts/plots/dynamics_impacts/): draws the force pulses and the outcome of collisions against the mass ratio.
 - [Variable-Mass Rocket](../../../scripts/algorithms/dynamics_variable_mass_rocket/): integrates the momentum balance of a vertically launched rocket and splits its burnout speed into the ideal rocket-equation increment, the gravity loss and the drag loss.
 - [Torque-Free Rigid Body Rotation](../../../scripts/algorithms/dynamics_torque_free_rigid_body/): integrates Euler's equations for a rigid box spinning with no applied moment and shows that rotation about the axis of intermediate moment of inertia is unstable.
 
 ## Exercises
 
-**Exercise 1.** A 0.15 kg ball arrives at a bat at 30 m/s and leaves at 40 m/s in the opposite direction. The contact lasts 0.01 s. Find the impulse on the ball and the average contact force.
+**Exercise 1.** A ball of 0.15 kg arrives at a bat at 30 m/s and leaves in the opposite direction at 40 m/s after 10 ms. What is the average force?
 
 <details>
 <summary>Answer</summary>
 
-Taking the outgoing direction as positive, the impulse is $m(v_2 - v_1) = 0.15(40 - (-30)) = 10.5$ N·s, and the average force is $10.5/0.01 = 1050$ N in the outgoing direction.
+The velocity changes by 70 m/s, not by 10. The impulse is $0.15(70) = 10.5$ N·s and the average force 1050 N.
 
 </details>
 
-**Exercise 2.** A 4 kg block at rest on a frictionless horizontal surface is pushed by a force $F(t) = 200t$ N for $0 \le t \le 0.5$ s. Find its speed at $t = 0.5$ s.
+**Exercise 2.** A ball dropped from 1.00 m bounces back to 0.64 m. Find $e$, and the height after the fifth bounce.
 
 <details>
 <summary>Answer</summary>
 
-```math
-\int_0^{0.5}200t\,dt = 100(0.5)^2 = 25 \text{ N·s},
-\qquad
-v_2 = \frac{25}{4} = 6.25 \text{ m/s}
-```
+The speeds go with the square root of the heights, so $e = \sqrt{0.64} = 0.8$. Each bounce multiplies the height by 0.64, and $0.64^5 = 0.107$ m.
 
 </details>
 
-**Exercise 3.** Derive the energy loss of a direct central impact, $\Delta T = \tfrac{1}{2}\mu(1 - e^2)(v_{A1} - v_{B1})^2$ with $\mu = m_Am_B/(m_A + m_B)$, and check it against the 2 kg and 3 kg example.
+**Exercise 3.** Two cars of 1200 kg and 1800 kg collide at a crossing at right angles and stay hooked together. The first came from the west at 15 m/s, the second from the south at 10 m/s. Find their common velocity and the energy lost.
 
 <details>
 <summary>Answer</summary>
 
-The kinetic energy of two particles is the energy of the mass centre plus that of the relative motion:
-
-```math
-T = \tfrac{1}{2}(m_A + m_B)v_G^2 + \tfrac{1}{2}\mu v_{\mathrm{rel}}^2,
-\qquad
-v_{\mathrm{rel}} = v_A - v_B
-```
-
-Momentum conservation keeps $v_G$ unchanged, and restitution gives $`v_{\mathrm{rel},2} = -e\,v_{\mathrm{rel},1}`$. Hence $\Delta T = T_1 - T_2 = \tfrac{1}{2}\mu(1 - e^2)v_{\mathrm{rel},1}^2$.
-
-For the example $\mu = 6/5 = 1.2$ kg, so $\Delta T = 0.5 \times 1.2 \times 0.51 \times 36 = 11.0$ J, which matches.
+Both components of momentum are 18 000 kg·m/s, so with 3000 kg the wreck moves at $6\sqrt2 = 8.49$ m/s towards the north-east. Before, the energy was $135 + 90 = 225$ kJ, afterwards $\tfrac12(3000)(72) = 108$ kJ. The bodywork took 117 kJ.
 
 </details>
 
-**Exercise 4.** A skater spins at 2 rev/s with a moment of inertia of 3.5 kg·m², then pulls in her arms to reduce it to 1.2 kg·m². Find the new spin rate and the kinetic energy before and after. Where does the extra energy come from?
+**Exercise 4.** A smooth billiard ball $A$ at 4 m/s hits an identical ball $B$ at rest. At the moment of contact the line of centres makes $30^\circ$ with the velocity of $A$; $e = 0.9$. Find both velocities.
 
 <details>
 <summary>Answer</summary>
 
-```math
-\omega_2 = \frac{I_1}{I_2}\omega_1 = \frac{3.5}{1.2} \times 2 = 5.83 \text{ rev/s}
-```
+Along the line of centres $A$ brings $4\cos30^\circ = 3.464$ m/s, across it 2.0 m/s, which it keeps. With equal masses $v_{An} = 3.464(1 - 0.9)/2 = 0.173$ m/s and $v_{Bn} = 3.464(1.9)/2 = 3.291$ m/s.
 
-$T_1 = \tfrac{1}{2}(3.5)(4\pi)^2 = 276$ J and $T_2 = \tfrac{1}{2}(1.2)(2\pi \times 5.83)^2 = 806$ J.
-
-The internal forces have no net moment about the spin axis, so angular momentum is conserved, but they do work: the extra 530 J is supplied by the skater's muscles pulling the arms inward against the centripetal requirement.
+$B$ leaves along the line of centres at 3.29 m/s. $A$ leaves at 2.01 m/s, almost at right angles to it ($85.1^\circ$).
 
 </details>
 
-**Exercise 5.** A smooth ball $A$ moving at 4 m/s strikes an identical stationary ball $B$. At impact the line of centres makes $30^\circ$ with the velocity of $A$, and $e = 0.9$. Find the velocities of both balls after impact.
+**Exercise 5.** The rocket of 1000 kg is replaced by two stages. The first has 550 kg of propellant and 90 kg of structure. The second, 360 kg in all, has 230 kg of propellant and a final mass of 130 kg. Both have $v_e = 2500$ m/s. Find the total $\Delta v$ in free space. What would a single stage with the same propellant and structure reach?
 
 <details>
 <summary>Answer</summary>
 
-Along the line of impact $n$: $v_{An} = 4\cos 30^\circ = 3.464$ m/s. Across it, $v_{At} = 4\sin 30^\circ = 2.0$ m/s, which is unchanged.
+First stage: $2500\ln(1000/450) = 1996$ m/s. After it is dropped, $2500\ln(360/130) = 2546$ m/s. Together 4543 m/s.
 
-For equal masses the momentum and restitution equations along $n$ give
-
-```math
-v'_{An} = \frac{1 - e}{2}v_{An} = 0.173 \text{ m/s},
-\qquad
-v'_{Bn} = \frac{1 + e}{2}v_{An} = 3.291 \text{ m/s}
-```
-
-Ball $A$ leaves at $\sqrt{2.0^2 + 0.173^2} = 2.01$ m/s, $4.9^\circ$ from the tangent direction; ball $B$ leaves at 3.29 m/s along the line of centres. Check: $0.173 + 3.291 = 3.464$ m/s, so momentum along $n$ is conserved.
+A single stage with 780 kg of propellant ends with 220 kg and reaches $2500\ln(1000/220) = 3785$ m/s. Dropping 90 kg of empty structure is worth 757 m/s.
 
 </details>
 
