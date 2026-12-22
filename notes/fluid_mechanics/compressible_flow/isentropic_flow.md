@@ -149,7 +149,7 @@ $$
 
 Cut off the diverging part and the same mass leaves at $409.2\ \text{m/s}$ and $528.3\ \text{kPa}$, with a thrust of $740 + 427 = 1167\ \text{N}$. The bell adds 7.6%. At this modest pressure ratio that is all it can do. In a vacuum with a large bell the gain is much greater.
 
-*With a back pressure of $`800\ \text{kPa}`$*, where does the shock stand? It lowers the total pressure from $p_{01}$ to an unknown $p_{02}$. Mass conservation helps. The flow is sonic in the throat, and behind the shock it could be made sonic again in some area $`A_2^*`$. Both would carry the same mass at the same $T_0$, so $`p_{01}A_t = p_{02}A_2^*`$. Therefore
+With a back pressure of 800 kPa, where does the shock stand? It lowers the total pressure from $p_{01}$ to an unknown $p_{02}$. Mass conservation helps. The flow is sonic in the throat, and behind the shock it could be made sonic again in some area $`A_2^*`$. Both would carry the same mass at the same $T_0$, so $`p_{01}A_t = p_{02}A_2^*`$. Therefore
 
 $$
 \frac{p_e}{p_{02}} \frac{A_e}{A_2^*} = \frac{p_b}{p_{01}} \frac{A_e}{A_t} = 0.8 \times

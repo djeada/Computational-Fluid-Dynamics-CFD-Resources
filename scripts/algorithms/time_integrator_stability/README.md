@@ -7,7 +7,7 @@ This script draws the absolute-stability regions of explicit Euler, RK2, RK3, RK
 - Plots the boundary $|R(z)| = 1$, $z = \lambda\Delta t$, of the four explicit Runge–Kutta methods (filled inside) and the boundary loci of AB2 and BDF2.
 - Overlays $\lambda\Delta t$ for the periodic semi-discrete operators on 64 Fourier modes: central advection at $C = 1$, first-order upwind advection at $C = 0.8$ and central diffusion at $r = 0.5$.
 - Integrates $y' = y\cos t$, $y(0) = 1$ (exact $e^{\sin t}$) to $t = 2$ s with 10 to 320 steps using explicit Euler, implicit Euler, RK2 (Heun), AB2, BDF2, Crank–Nicolson, SSP-RK3 and RK4, and reports the observed order from the two finest runs.
-- Integrates the Prothero–Robinson problem $y' = \lambda(y - \cos t) - \sin t$ with $\lambda = -1000$ s$`^{-1}`$ and $y(0) = 2$ with implicit Euler, BDF2 and Crank–Nicolson at $\Delta t = 0.05$ s ($\lambda\Delta t = -50$) and with RK4 at $\Delta t = 0.05$ s and $0.002$ s.
+- Integrates the Prothero–Robinson problem $y' = \lambda(y - \cos t) - \sin t$ with $\lambda = -1000$ $\mathrm{s^{-1}}$ and $y(0) = 2$ with implicit Euler, BDF2 and Crank–Nicolson at $\Delta t = 0.05$ s ($\lambda\Delta t = -50$) and with RK4 at $\Delta t = 0.05$ s and $0.002$ s.
 - Integrates the undamped rotation $y' = \mathrm{i}y$ with 12 steps of 0.5 s to show growth, decay and conservation of the amplitude.
 - Plots the growth factor per step on the negative real axis for implicit Euler, Crank–Nicolson, BDF2 and RK4.
 - Prints the real- and imaginary-axis stability limits of the RK methods, the observed orders, the errors on the stiff problem and $|R(-50)|$ for each method.

@@ -61,7 +61,7 @@ By the circle theorem, an image vortex $-\gamma_k$ at $R^2/\bar z_k$ plus a vort
 
 ### Stream Function
 
-In 2D incompressible flow the velocity follows from a stream function, $u = \partial\psi/\partial y$ and $v = -\partial\psi/\partial x$, and the streamlines at time $t$ are the contours $\psi(x, y, t) = \text{const}$. Here $\psi = \operatorname{Im} F$ with the complex potential $F = U(z + R^2/z) - i\Gamma \ln z / (2\pi)$ of the steady flow, and each shed or image vortex adds
+In 2D incompressible flow the velocity follows from a stream function, $u = \partial\psi/\partial y$ and $v = -\partial\psi/\partial x$, and the streamlines at time $t$ are the contours $\psi(x, y, t) = \text{const}$. Here $`\psi = \mathrm{Im}\, F`$ with the complex potential $F = U(z + R^2/z) - i\Gamma \ln z / (2\pi)$ of the steady flow, and each shed or image vortex adds
 
 $$
 \psi_k = -\frac{\gamma_k}{4\pi}\ln\left(|z - z_k|^2 + \delta^2\right)
