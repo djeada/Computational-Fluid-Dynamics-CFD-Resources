@@ -139,7 +139,7 @@ N = \frac{a_f^{\,1 - m/2} - a_i^{\,1 - m/2}}{C\,(Y\Delta\sigma\sqrt\pi)^m\,(1 - 
 
 ![Crack depth against cycles for three initial depths, and growth per cycle over the life](../../../scripts/plots/fatigue_sn_and_goodman/fatigue_crack_growth.png)
 
-The figure uses values for ferritic–pearlitic structural steel, $C = 6.9\times10^{-12}$ m per cycle with $\Delta K$ in MPa$`\sqrt{\text{m}}`$, and an illustrative $K_{Ic} = 60$ MPa$`\sqrt{\text{m}}`$. The stress varies between 0 and 200 MPa. A crack of 1 mm grows by 14 nanometres in its first cycle. After half of its life of 116000 cycles it is only 2.7 mm deep. Then it accelerates, and at 22.8 mm the plate breaks.
+The figure uses values for ferritic–pearlitic structural steel, $C = 6.9\times10^{-12}$ m per cycle with $\Delta K$ in MPa $\sqrt{\text{m}}$, and an illustrative $K_{Ic} = 60$ MPa $\sqrt{\text{m}}$. The stress varies between 0 and 200 MPa. A crack of 1 mm grows by 14 nanometres in its first cycle. After half of its life of 116000 cycles it is only 2.7 mm deep. Then it accelerates, and at 22.8 mm the plate breaks.
 
 The initial size matters far more than the final one. A crack of 2 mm at the start leaves 73000 cycles, one of 0.5 mm 176000. This is the basis of **damage tolerance** in aviation. One assumes that a crack is present, just too small to be found, calculates how long it needs to become critical, and inspects several times within that period.
 
@@ -230,7 +230,7 @@ On the Basquin line, $N \propto \sigma^{1/b}$, so scaling all amplitudes by $s$ 
 
 </details>
 
-**Exercise 5.** For the cracked plate of the fracture-mechanics section ($C = 6.9 \times 10^{-12}$, $m = 3$, $Y = 1.12$, $K_{Ic} = 60$ MPa$`\sqrt{\mathrm{m}}`$, $a_i = 1$ mm, $\Delta\sigma = 200$ MPa at $R = 0$), find the life if the stress range is halved. Why is the factor larger than $2^3 = 8$?
+**Exercise 5.** For the cracked plate of the fracture-mechanics section ($C = 6.9 \times 10^{-12}$, $m = 3$, $Y = 1.12$, $K_{Ic} = 60$ MPa $\sqrt{\mathrm{m}}$, $a_i = 1$ mm, $\Delta\sigma = 200$ MPa at $R = 0$), find the life if the stress range is halved. Why is the factor larger than $2^3 = 8$?
 
 <details>
 <summary>Answer</summary>

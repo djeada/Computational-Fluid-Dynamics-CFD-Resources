@@ -59,7 +59,7 @@ $$
 \mathbf{u}
 $$
 
-with the total energy $E = e + \frac12|\mathbf{u}|^2$. The pressure tensor $\mathbf{P}$ and the heat flux $\mathbf{q}$ are [moments of $`f`$](from_newton_to_nse.md#the-fields-as-moments). These are the conservation laws of continuum mechanics, and they are exact. What is missing is $`\mathbf{P}`$ and $`\mathbf{q}`$ in terms of $`\rho`$, $`\mathbf{u}`$ and $`T`$, and for that we need the shape of $`f`$.
+with the total energy $E = e + \frac12|\mathbf{u}|^2$. The pressure tensor $\mathbf{P}$ and the heat flux $\mathbf{q}$ are [moments](from_newton_to_nse.md#the-fields-as-moments) of $`f`$. These are the conservation laws of continuum mechanics, and they are exact. What is missing is $`\mathbf{P}`$ and $`\mathbf{q}`$ in terms of $`\rho`$, $`\mathbf{u}`$ and $`T`$, and for that we need the shape of $`f`$.
 
 ## Where Collisions Lead
 

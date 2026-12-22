@@ -1,6 +1,6 @@
 # Mean Velocity Magnitude: Experiment vs CFD Comparison
 
-This script plots a mock experimental profile and a mock CFD scale-resolving simulation (SRS) profile of the normalised mean velocity magnitude $|U|/U_0$ along an under-body centreline. It mimics the line plots used in industrial CFD validation, where simulation results are overlaid on wind-tunnel measurements. Both curves are synthetic, so the figure shows the layout of such a comparison, not real data.
+This script plots a mock experimental profile and a mock CFD scale-resolving simulation (SRS) profile of the normalised mean velocity magnitude $\lVert U\rVert/U_0$ along an under-body centreline. It mimics the line plots used in industrial CFD validation, where simulation results are overlaid on wind-tunnel measurements. Both curves are synthetic, so the figure shows the layout of such a comparison, not real data.
 
 ## Overview
 

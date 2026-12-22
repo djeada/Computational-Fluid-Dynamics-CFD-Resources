@@ -199,7 +199,7 @@ That heating lowers the total pressure even without friction is not obvious. It 
 ## Related Scripts
 
 - [Thermodynamics of a Flowing Gas](../../../scripts/plots/gas_thermodynamics/): computes the specific heats of air from vibrating molecules, the energy split of a fast stream and the compressor of this note.
-- [probability_distribution_function_of_nitrogen_molecules](../../../scripts/plots/probability_distribution_function_of_nitrogen_molecules/): plots the Maxwell–Boltzmann speed distribution of N$`_2`$ at several temperatures. It shows temperature as a measure of random molecular kinetic energy, which is the physical content of $e = c_v T$.
+- [probability_distribution_function_of_nitrogen_molecules](../../../scripts/plots/probability_distribution_function_of_nitrogen_molecules/): plots the Maxwell–Boltzmann speed distribution of $\mathrm{N_2}$ at several temperatures. It shows temperature as a measure of random molecular kinetic energy, which is the physical content of $e = c_v T$.
 - [Sound Waves and the Mach Number](../../../scripts/plots/sound_and_mach_number/): Draws the wavefronts of a source moving at different Mach numbers, the geometry of a sonic boom, and the errors made by treating air as incompressible.
 
 ## Exercises

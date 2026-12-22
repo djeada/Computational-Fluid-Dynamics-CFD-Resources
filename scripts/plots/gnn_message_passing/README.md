@@ -11,7 +11,7 @@ This script shows how far information travels through a graph neural network on 
 - Builds cotangent edge weights and lumped nodal areas, and advances $\partial h/\partial t = \kappa \nabla^2 h$ with an explicit message-passing update starting from a Gaussian of standard deviation 0.1 m centred at $(1.0, 0.45)$ m.
 - Plots the field at $t = 0$, 0.02 and 0.1 s and the measured spread $\sigma^2(t)$ against the free-space result $\sigma_0^2 + 2\kappa t$, and reports the drift of the integral of $h$.
 - Repeats the diffusion with fixed random errors of 5% on the messages, independent for both directions of an edge or shared by them.
-- Solves $-\\nabla^2p = $ point source with $p = 0$ on the box and compares the smallest error possible with $k$ layers with Jacobi and conjugate-gradient iteration.
+- Solves $-\nabla^2p = q$ for a point source $q$, with $p = 0$ on the box and compares the smallest error possible with $k$ layers with Jacobi and conjugate-gradient iteration.
 
 ## Mathematical Background
 

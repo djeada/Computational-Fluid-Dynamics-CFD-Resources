@@ -97,7 +97,7 @@ $$
 
 It decides how much energy a spring can store.
 
-Real parts contain cracks, and for them a different measure is needed. The **fracture toughness** $K_{Ic}$ gives the stress at which a crack of depth $a$ begins to run: $\sigma = K_{Ic}/(Y\sqrt{\pi a})$, where $Y \approx 1.1$ for a small crack at an edge. Typical values are 50 to 150 MPa$`\sqrt{\text{m}}`$ for structural steels and below 1 for window glass. With a scratch of 0.1 mm, glass of $`K_{Ic} = 0.75`$ MPa$`\sqrt{\text{m}}`$ breaks at $0.75/(1.12\sqrt{\pi\times10^{-4}}) = 38$ MPa. In the same steel plate a scratch of this size would not matter at all.
+Real parts contain cracks, and for them a different measure is needed. The **fracture toughness** $K_{Ic}$ gives the stress at which a crack of depth $a$ begins to run: $\sigma = K_{Ic}/(Y\sqrt{\pi a})$, where $Y \approx 1.1$ for a small crack at an edge. Typical values are 50 to 150 MPa $\sqrt{\text{m}}$ for structural steels and below 1 for window glass. With a scratch of 0.1 mm, glass of $`K_{Ic} = 0.75`$ MPa $\sqrt{\text{m}}$ breaks at $0.75/(1.12\sqrt{\pi\times10^{-4}}) = 38$ MPa. In the same steel plate a scratch of this size would not matter at all.
 
 **Hardness** is the resistance to a small ball or diamond pressed into the surface. It takes a minute, leaves only a small mark and correlates with strength, because the indentation is plastic flow. For steels the ultimate strength in MPa is about 3.45 times the Brinell hardness, so a reading of 200 suggests 690 MPa.
 
