@@ -8,7 +8,7 @@ This script plots synthetic two-point velocity fluctuations as time traces, as a
 - Stores the data as a $2 \times M$ matrix, points in rows and samples in columns, the convention of [the shared POD code](../../_numerics.py).
 - Figure 1: the first 0.25 s of $u'_a(t)$ and $u'_b(t)$.
 - Figure 2: scatter plot of the $(u'_a, u'_b)$ pairs, whose tilted elliptical shape shows the correlation.
-- Figure 3: the cloud, the line along $\boldsymbol{\phi}$, and each sample's projection $a_j\boldsymbol{\phi}$ drawn as a red point on that line.
+- Figure 3: the cloud, the line along $\boldsymbol{\phi}$, and each sample's projection $a_j\boldsymbol{\phi}$ drawn as an orange point on that line.
 - Prints the covariance matrix, the correlation coefficient, the fluctuation energy $`\frac{1}{2}\mathrm{tr}\,\mathbf{C}`$ and the variance along $\boldsymbol{\phi}$.
 
 ## Mathematical Background
@@ -78,7 +78,7 @@ Figure 2 shows the tilted elliptical cloud of $(u'_a, u'_b)$ pairs.
 
 ![Scatter of velocity fluctuations](velocity_fluctuations_scatter.png)
 
-Figure 3 shows the red projected points lying on the black line through the origin along $\boldsymbol{\phi}$.
+Figure 3 shows the orange projected points lying on the black line through the origin along $\boldsymbol{\phi}$.
 
 ![Projection onto a unit vector](velocity_fluctuations_projection.png)
 

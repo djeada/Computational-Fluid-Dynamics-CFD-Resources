@@ -1,180 +1,155 @@
 # Torsion
 
-A member twisted by moments about its own axis is in torsion. Drive shafts, axles, turbine and pump shafts, torsion bars, drill strings, screw threads and closed box sections such as aircraft wings and car bodies are all designed against torsional shear stress and twist. This note derives the shear stress and angle of twist of solid and hollow circular shafts, applies them to power transmission and to statically indeterminate shafts, and then treats non-circular sections, where cross-sections warp: solid rectangles with tabulated coefficients, thin-walled closed sections by the Bredt–Batho formula, and thin open sections. Torsion combined with bending and axial load is in [Combined Loading](combined_loading.md).
+Take the cardboard tube from a roll of kitchen paper and try to twist it. It hardly gives. Now cut it open along its length with scissors, from end to end, and twist again. It offers no resistance at all.
 
-## Problem Statement
+Nothing was removed. The length, the thickness and the amount of cardboard are the same as before. What did the cut change? The answer lies in how the shear stresses run through a cross-section, and it is the reason why drive shafts, aircraft wings and car bodies are closed tubes. We start with the round shaft, where the stresses can be found with elementary geometry, and come back to the slit tube at the end.
 
-A straight shaft lies along $x$, $0 \le x \le L$. Its cross-section is given (solid or hollow circle, rectangle, thin-walled closed or open profile) and may change between segments; its material is linear elastic with shear modulus $G$. It carries concentrated torques $T_i$ at points $x_i$ and possibly a distributed torque $t(x)$ (N m/m), and it is supported by bearings that allow rotation, or fixed against rotation at one or both ends. Find the internal torque $T(x)$, the distribution and maximum of the shear stress over each section, the angle of twist $\phi(x)$, the reactions at fixed ends, and, for design, the section size that keeps the stress and twist below allowable values for a given power and speed.
+## The Round Shaft
 
-The assumptions are small twist angles, linear elasticity, no axial force or bending, and torque applied so that end effects are local (Saint-Venant's principle). The governing equations are equilibrium of a slice and the torque–twist relation,
+Hold one end of a round bar and turn the other by an angle $\phi$. Draw a straight line along the surface beforehand and it becomes a helix. What happens inside?
 
-$$
-\frac{dT}{dx} + t = 0,
-\qquad T = G J_t \frac{d\phi}{dx}
-$$
-
-where $J_t$ is the torsion constant of the section. For a circular section $J_t$ is the polar second moment of area $J$; for every other section $J_t < J$.
-
-## Circular Shafts
-
-### Kinematics and Shear Stress
-
-By symmetry, a cross-section of a circular shaft rotates as a rigid disc and stays plane, and radial lines stay straight. Consider a slice of length $dx$ whose faces rotate by $\phi$ and $\phi + d\phi$. A longitudinal fibre at radius $\rho$ is tilted by the angle
+Symmetry helps. Every direction from the axis is like every other, so a cross-section can only turn as a whole, like a coin in a stack, and radii stay straight. Look at a slice of length $dx$ whose far face has turned by $d\phi$ more than its near face. A fibre at the distance $\rho$ from the axis is displaced sideways by $`\rho\,d\phi`$ over the length $dx$, so it is tilted by the angle
 
 ```math
 \gamma = \rho\, \frac{d\phi}{dx}
 ```
 
-which is the shear strain in the $x$–tangential plane. Hooke's law gives $`\tau = G\gamma = G\rho\,\phi'`$, linear in $\rho$. The resultant moment of these stresses about the axis must equal the internal torque:
+This is the shear strain. It is zero on the axis and grows in proportion to the radius. With the shear modulus $G$, the shear stress is $`\tau = G\gamma = G\rho\,\phi'`$.
+
+The stresses on the cross-section must add up to the internal torque $T$. A small area $dA$ contributes the force $`\tau\,dA`$ with the lever arm $\rho$:
 
 ```math
-T = \int_A \rho\,\tau\, dA = G\phi'\int_A \rho^2\, dA = G J\phi'
+T = \int_A \rho\,\tau\,dA = G\phi'\int_A \rho^2\,dA = GJ\phi',
+\qquad J = \frac{\pi}{32}\left(d_o^4 - d_i^4\right)
 ```
 
-Eliminating $G\phi'$ gives the torsion formula and the twist rate:
+$J$ is the **polar second moment of area**, here for a tube with outer and inner diameters $d_o$ and $d_i$. For a solid bar $d_i = 0$. Eliminating $G\phi'$ leaves the torsion formula, and integrating the twist rate gives the angle:
 
-$$
+```math
 \tau = \frac{T\rho}{J},
-\qquad \tau_{\max} = \frac{Tc}{J},
-\qquad \frac{d\phi}{dx} = \frac{T}{GJ}
-$$
-
-where $c$ is the outer radius. The polar second moments of area are
-
-$$
-J = \frac{\pi d^4}{32} \ \ \text{(solid)},
-\qquad J = \frac{\pi}{32}\left(d_o^4 - d_i^4\right) \ \ \text{(hollow)}
-$$
-
-and for a solid shaft $\tau_{\max} = 16T/(\pi d^3)$.
-
-By the symmetry of the stress tensor, the same shear stress acts on longitudinal planes. The principal stresses at the surface are $\pm\tau_{\max}$ on planes at $45^\circ$ to the axis. A ductile shaft therefore fails by shear on a transverse plane, giving a flat fracture, while a brittle shaft (cast iron, chalk) fails in tension along a $45^\circ$ helix. Wood and fibre composites, weak in longitudinal shear, split along the grain.
-
-### Angle of Twist
-
-Integrating the twist rate gives
-
-```math
-\phi = \int_0^L \frac{T(x)}{G J(x)}\, dx = \sum_i \frac{T_i L_i}{G_i J_i}
+\qquad \phi = \int_0^L \frac{T}{GJ}\, dx
 ```
 
-the sum applying to prismatic segments with constant torque. A steel shaft ($G = 80$ GPa) consists of segment AB, 600 mm long and 40 mm in diameter, carrying 500 N m, and segment BC, 400 mm long and 30 mm in diameter, carrying 200 N m. In N and mm, $J_1 = \pi(40)^4/32 = 2.513 \times 10^5$ mm⁴ and $J_2 = 7.952 \times 10^4$ mm⁴, so
+For a solid shaft the largest stress is $\tau_{\max} = 16T/(\pi d^3)$. The diameter enters with the third power in the strength and the fourth in the stiffness. A shaft that is 10% thicker is a third stronger and almost half as stiff again.
+
+**By hand.** A steel shaft with $G = 80$ GPa has two parts. AB is 600 mm long and 40 mm thick and transmits 500 N m; BC is 400 mm long and 30 mm thick and transmits 200 N m. In newtons and millimetres,
 
 ```math
-\phi_{C/A} = \frac{500 \times 10^3 \times 600}{80\,000 \times 2.513 \times 10^5} + \frac{200 \times 10^3 \times 400}{80\,000 \times 7.952 \times 10^4} = 0.01492 + 0.01258 = 0.0275 \text{ rad} = 1.58^\circ
+\phi = \frac{500\times10^3\times600}{80000\times2.513\times10^5} + \frac{200\times10^3\times400}{80000\times7.952\times10^4} = 0.0149 + 0.0126 = 0.0275\ \text{rad} = 1.58^\circ
 ```
 
-Torques must be in N mm when lengths are in mm and $G$ in N/mm²; mixing N m with mm is the usual source of errors of $10^3$.
+The torques had to be converted to N mm. Mixing N m with millimetres is the usual way to be wrong by a factor of a thousand.
 
-### Solid and Hollow Shafts
+### Where the Material Works
 
-Material near the axis carries little stress and contributes little to $J$, because $J$ weights area by $\rho^2$. For a hollow shaft with $d_i/d_o = k$ and the same outer diameter as a solid one, $J_h/J_s = 1 - k^4$ and $A_h/A_s = 1 - k^2$.
+![Shear stress in a solid shaft and a tube under the same torque, over the section and against the radius](../../../scripts/plots/materials_torsion_shear_distribution/materials_torsion_shear_distribution.png)
 
-![Shear stress in solid and hollow circular shafts, rectangle torsion coefficients, and shear stress in a thin-walled tube with walls of different thickness](../../../scripts/plots/materials_torsion_shear_distribution/materials_torsion_shear_distribution.png)
+Both shafts in the figure carry 3 kN m. The solid one has a diameter of 60 mm, the tube 70 mm outside and 50 mm inside. In the right panel, compare the end points: the tube is less stressed, 60 against 71 MPa, although it has a third less material, 1885 against 2827 mm². The core of the solid shaft is nearly idle. It has little stress and a short lever arm, so its contribution shrinks with the square of the radius. A tube puts the same metal where it works.
 
-The figure, from the [torsion script](../../../scripts/plots/materials_torsion_shear_distribution/), compares a solid shaft of 60 mm diameter with a hollow shaft of 70 mm outer and 50 mm inner diameter under the same torque of 3 kN m (top row). $J = 1.272 \times 10^6$ mm⁴ for the solid shaft and $1.744 \times 10^6$ mm⁴ for the hollow one, so the peak stresses are 70.7 MPa and 60.2 MPa. The hollow shaft is 15% less stressed and uses 1885 mm² of material instead of 2827 mm², 33% less. The stress grows linearly with radius in both, and the dotted extension shows that the material removed from the hollow shaft would have been stressed below 43 MPa.
+This cannot be carried on forever. If the wall becomes very thin it wrinkles before it yields, as an empty drink can shows when twisted. That is a form of [buckling](./buckling.md).
 
-## Power Transmission
+### How Shafts Break
 
-A shaft turning at angular speed $\omega$ (rad/s) and transmitting torque $T$ transmits power
+Shear stresses come in pairs: the stress that acts on the cross-section also acts on planes along the axis. Turned by $45^\circ$, this pure shear is a tension $\tau$ in one direction and a compression $\tau$ in the other ([Stress and Strain](./stress_strain.md#any-state-of-stress)).
+
+Each material breaks where it is weakest. Mild steel is weak in shear and breaks straight across, leaving a flat face. Chalk is weak in tension and breaks along a $45^\circ$ helix. Try it with a piece of chalk. Wood is weak in shear along the grain and splits lengthwise. The three broken pieces show the state of stress without any calculation.
+
+## Power
+
+A shaft that turns with the angular velocity $\omega$ and transmits the torque $T$ transmits the power
 
 $$
-P = T\omega = \frac{2\pi n T}{60}
+P = T\omega = \frac{2\pi nT}{60}
 $$
 
-with $n$ in revolutions per minute. A solid shaft must then satisfy both a strength and a stiffness criterion:
+with $n$ in revolutions per minute. A motor of 50 kW at 1500 rpm therefore delivers $T = 50000/157.1 = 318$ N m. With an allowable stress of 80 MPa (an assumed value; keyways and fatigue are to be covered by it) the diameter must be at least
+
+$$
+d = \left(\frac{16T}{\pi\tau_{allow}}\right)^{1/3} = \left(\frac{16\times318300}{\pi\times80}\right)^{1/3} = 27.3\ \text{mm}
+$$
+
+so 30 mm is chosen. The same power at a tenth of the speed needs ten times the torque and a shaft more than twice as thick. This is why speed is reduced as close to the driven machine as possible, and why the wheel axle of a truck is thicker than its drive shaft.
+
+The strength is only one half of the check. Long shafts are often limited by their twist, as Exercise 2 shows. And a real shaft has keyways and shoulders with [stress concentrations](./stress_strain.md#stress-concentration) of about 1.5 to 3, and is bent by the forces on its gears. Bending and torsion together are treated in [Combined Loading](./combined_loading.md).
+
+## Shafts Held at Both Ends
+
+If both ends are fixed, two unknown reactions stand against one equation of equilibrium. As with [axial bars](./axial_loading.md#statically-indeterminate-bars), the geometry supplies the other: the total twist is zero.
+
+Let a torque $T_0$ act at the distance $L_1$ from end A and $L_2$ from end B. The loaded section turns by the same angle seen from either side, $T_AL_1/(GJ) = T_BL_2/(GJ)$, and the reactions add up to $T_0$:
 
 ```math
-d \ge \left(\frac{16T}{\pi\tau_{\mathrm{allow}}}\right)^{1/3},
-\qquad
-\frac{T}{GJ} \le \left(\frac{d\phi}{dx}\right)_{\mathrm{allow}}
+T_A = T_0\, \frac{L_2}{L_1 + L_2},
+\qquad T_B = T_0\, \frac{L_1}{L_1 + L_2}
 ```
 
-A motor delivers 50 kW at 1500 rpm. The torque is $`T = 60 \times 50\,000/(2\pi \times 1500) = 318.3`$ N m, and with $\tau_{\mathrm{allow}} = 80$ MPa
+The shorter part is stiffer and takes more. The same reasoning applies to a tube shrunk on a core. Both turn together, so they share the torque in proportion to $GJ$.
 
-```math
-d \ge \left(\frac{16 \times 318.3}{\pi \times 80 \times 10^6}\right)^{1/3} = 0.0273 \text{ m}
-```
+## Sections That Are Not Round
 
-so a 30 mm shaft. For the same power the torque scales as $1/n$, so high-speed shafts are slender and speed reducers are placed as close to the driven machine as possible. Keyways, splines and shoulders raise the local stress (stress concentration factors of 1.5–3 in torsion), and real shafts also carry bending from gear and belt forces, so shaft design codes combine the two through a yield criterion and a fatigue check (see [Combined Loading](combined_loading.md) and [Fatigue](fatigue.md)).
+Twist a square eraser on which you have drawn a grid. The lines on its sides bend, and the ends bulge: some corners come forward, others go back. The cross-section does not stay plane, it **warps**. The argument of symmetry is gone, and with it the formula $\tau = T\rho/J$.
 
-## Statically Indeterminate Shafts
+That formula would predict the largest stress at the corners, farthest from the axis. In truth the corner stress is zero. The reason is simple. A stress at the corner would have a component perpendicular to one of the free sides, and its partner would have to act on that side, where nothing touches the bar.
 
-A shaft fixed against rotation at both ends, or two shafts coupled side by side, has more unknown torques than equilibrium equations. The procedure is the same as for axial bars (see [Axial Loading](axial_loading.md#statically-indeterminate-bars)):
+![Shear stress in a 50 by 25 mm bar with the lines along which it runs, and its growth from the centre toward both sides](../../../scripts/plots/materials_torsion_shear_distribution/materials_torsion_rectangle.png)
 
-1. Equilibrium: the reactions balance the applied torques.
-2. Compatibility: the total twist between the fixed ends is zero, or coupled members share the same twist.
-3. Torque–twist relation: $\phi_i = T_iL_i/(G_iJ_i)$ for each segment.
-4. Solve for the torques, then compute stresses and rotations.
+The figure shows the exact solution, due to Saint-Venant, for a bar of 50 by 25 mm under 500 N m. The stress runs round the section parallel to the edges and dies out at the corners. Its peak, 65 MPa, sits at the middle of the *long* sides, the points of the boundary nearest to the axis. At the middle of the short sides it is 52 MPa. The round formula would have given 43 MPa, in the wrong place.
 
-For a uniform shaft fixed at A and B with a torque $T_0$ applied at C, a distance $L_1$ from A and $L_2$ from B, equilibrium gives $T_A + T_B = T_0$ and compatibility $T_AL_1/(GJ) - T_BL_2/(GJ) = 0$, so
+For a rectangle with long side $a$ and short side $b$ the results are collected in two coefficients:
 
 $$
-T_A = T_0 \frac{L_2}{L_1 + L_2},
-\qquad T_B = T_0 \frac{L_1}{L_1 + L_2}
+\tau_{\max} = \frac{T}{\alpha ab^2},
+\qquad \frac{d\phi}{dx} = \frac{T}{\beta Gab^3}
 $$
 
-The shorter segment is stiffer and takes the larger share. For a composite shaft made of a tube shrunk onto a core, both twist by the same angle, so each part carries torque in proportion to its torsional stiffness $G_iJ_i$.
-
-## Non-Circular Sections
-
-When the section is not circular, the plane-section assumption fails: the cross-sections **warp** out of their plane, and the circular-shaft formulas no longer apply. Saint-Venant's theory of torsion, which allows free warping, gives the exact solution through a stress function that satisfies a Poisson equation over the section; the results for common shapes are summarized here. The shear stress is always tangent to the boundary, it is zero at outside corners, and its maximum occurs at the point of the boundary closest to the centroid.
-
-### Solid Rectangle
-
-For a rectangle with long side $a$ and short side $b$,
-
-$$
-\tau_{\max} = \frac{T}{\alpha a b^2},
-\qquad \frac{d\phi}{dx} = \frac{T}{G\beta a b^3}
-$$
-
-so $J_t = \beta a b^3$. The maximum stress acts at the middle of the long sides. The coefficients follow from Saint-Venant's series solution (Timoshenko and Goodier); the torsion script evaluates the series and gives:
-
-| $a/b$ | 1.0 | 1.5 | 2.0 | 3.0 | 4.0 | 6.0 | 10.0 | $\infty$ |
+| $a/b$ | 1 | 1.5 | 2 | 3 | 4 | 6 | 10 | $\infty$ |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| $\alpha$ | 0.208 | 0.231 | 0.246 | 0.267 | 0.282 | 0.298 | 0.312 | 0.333 |
-| $\beta$ | 0.141 | 0.196 | 0.229 | 0.263 | 0.281 | 0.298 | 0.312 | 0.333 |
+| $\alpha$ | 0.208 | 0.231 | 0.246 | 0.267 | 0.282 | 0.298 | 0.312 | 1/3 |
+| $\beta$ | 0.141 | 0.196 | 0.229 | 0.263 | 0.281 | 0.298 | 0.312 | 1/3 |
 
-Both tend to $1/3$ for a thin strip, which gives the thin open section formulas below. A steel bar of 50 mm by 25 mm ($a/b = 2$) under 500 N m has $\tau_{\max} = 500/(0.246 \times 0.05 \times 0.025^2) = 65.1$ MPa and twists $2.0^\circ$ per metre. A circular bar of the same area (39.9 mm diameter) would be stressed to 40.1 MPa: the circle is the most efficient solid section in torsion.
+The bar in the figure has $a/b = 2$, so $\tau_{\max} = 500000/(0.246\times50\times25^2) = 65$ MPa, and with $G = 80$ GPa it twists by $2.0^\circ$ per metre. A round bar with the same area would be stressed to only 40 MPa. For torsion the circle is the best solid section.
 
-### Thin-Walled Closed Sections
+Prandtl found a picture that lets one guess the stresses without solving anything. Stretch a soap film over a hole of the shape of the section and blow gently. The slope of the film at each point is proportional to the shear stress, and the volume under it to the torque. Over a rectangle the film is steepest at the middle of the long sides and flat in the corners. (Mathematically both obey Poisson's equation with zero on the boundary.)
 
-A closed tube of arbitrary shape with wall thickness $t(s)$, where $s$ runs round the median line of the wall, is analysed through the **shear flow** $q = \tau t$ (N/m). Equilibrium of a small piece of wall cut by two longitudinal planes shows that $q$ is the same everywhere round the section. The torque of the shear flow about any point is $`T = \oint q\,r\,ds`$, where $r$ is the perpendicular distance from the point to the tangent of the median line, and $`\oint r\,ds = 2A_m`$ with $A_m$ the area enclosed by the median line. Therefore
+## Thin Tubes of Any Shape
+
+Now to the kitchen roll. In a thin closed wall the shear stress runs along the wall and is almost constant through its thickness $t$. The product $q = \tau t$ is called **shear flow**.
+
+Why flow? Cut a small piece out of the wall by two planes along the axis, one where the wall is thin and one where it is thick. On these planes act longitudinal forces $`q_1\,dx`$ and $`q_2\,dx`$, and nothing else acts in that direction. So $q_1 = q_2$: the shear flow is the same all round the tube, like water in a closed channel that runs faster where the channel is narrow.
+
+Take moments about any point inside. A wall element $ds$ with lever arm $r$ contributes $`q\,r\,ds`$, and $`r\,ds`$ is twice the area of the triangle between the element and the point. Summed around the tube this gives twice the area $A_m$ enclosed by the middle line of the wall. Hence the formula of Bredt:
 
 $$
-q = \frac{T}{2A_m},
-\qquad \tau = \frac{T}{2A_m t}
+\tau = \frac{q}{t} = \frac{T}{2A_mt},
+\qquad \frac{d\phi}{dx} = \frac{T}{4A_m^2G}\oint \frac{ds}{t}
 $$
 
-the **Bredt–Batho** formula. The stress is largest where the wall is thinnest. Equating the strain energy per unit length to the work of the torque gives the twist rate and the torsion constant
+The twist rate follows from equating the work of the torque to the strain energy in the wall.
 
-$$
-\frac{d\phi}{dx} = \frac{T}{4A_m^2 G}\oint \frac{ds}{t},
-\qquad J_t = \frac{4A_m^2}{\oint ds/t}
-$$
+As an example, a rectangular tube has a middle line of 100 by 50 mm. Its long walls are 3 mm thick, the short ones 5 and 2 mm. Under 1 kN m the shear flow is $10^6/(2\times5000) = 100$ N/mm. The stresses are 33.3, 20 and 50 MPa: the thinnest wall is stressed most. With $\oint ds/t = 100/3 + 100/3 + 50/5 + 50/2 = 101.7$ the tube twists by $0.73^\circ$ per metre.
 
-The lower-right panel of the figure shows a rectangular tube with a median line of 100 mm by 50 mm ($A_m = 5000$ mm²) under 1 kN m. The shear flow is $q = 100$ N/mm, so the stress is 33.3 MPa in the 3 mm flanges, 20.0 MPa in the 5 mm web and 50.0 MPa in the 2 mm web. With $\oint ds/t = 2(100/3) + 50/5 + 50/2 = 101.7$ the twist rate is $0.728^\circ$ per metre for steel. Real tubes have stress concentrations at sharp inside corners, which generous corner radii reduce.
+What counts is the enclosed area. A flat tube with the same amount of metal is worse than a round one.
 
-### Thin-Walled Open Sections
+### The Slit
 
-An open section (an angle, channel, I-beam or slit tube) made of thin walls of length $b_i$ and thickness $t_i$ behaves like a set of thin rectangles:
+Cut the tube open. The shear flow would have to pass the slit, and there it cannot. The flow must turn back inside the wall, one way along the outer face and the other way along the inner face. The lever arm is no longer the diameter of the tube but the thickness of the wall.
+
+![Shear stress across the wall of a closed ring and a slit ring under the same torque](../../../scripts/plots/materials_torsion_shear_distribution/materials_torsion_open_closed.png)
+
+An open thin-walled section behaves like a narrow rectangle that has been bent into shape, with $\alpha = \beta = \frac13$. Sections made of several strips, such as an I-beam or a channel, add their parts:
 
 ```math
-J_t = \frac{1}{3}\sum_i b_i t_i^3,
+J_t = \frac13\sum_i b_it_i^3,
 \qquad \tau_{\max} = \frac{T\,t_{\max}}{J_t}
 ```
 
-The shear stress now varies linearly across the wall thickness and changes sign at its middle, so the lever arm of the internal stresses is of the order of $t$ instead of the section size. Compare a circular tube of median radius 50 mm and wall 2 mm, closed and with a longitudinal slit, under 1 kN m. Closed: $\tau = T/(2\pi r^2 t) = 31.8$ MPa and $J_t = 2\pi r^3 t = 1.571 \times 10^{-6}$ m⁴. Slit: $J_t = \frac{1}{3}(2\pi r)t^3 = 8.38 \times 10^{-10}$ m⁴ and $\tau = 2387$ MPa. The slit makes the tube $3(r/t)^2 = 1875$ times more flexible and $3r/t = 75$ times more highly stressed. This is why torsion members are closed sections, and why open sections such as I-beams under torsion are designed with warping restraint (non-uniform torsion), which is beyond this note.
+For a ring with middle radius $r = 50$ mm and $t = 2$ mm under 1 kN m, the closed tube has $\tau = T/(2\pi r^2t) = 32$ MPa. The slit one would have 2390 MPa, which no steel survives. The ratio is $3r/t = 75$ for the stress and $3(r/t)^2 = 1875$ for the twist. Kitchen rolls have an even larger $r/t$.
 
-## Key Takeaways
+The practical rule is short. Members that are twisted should be closed. If a wing needs an opening for the undercarriage, or a ship deck a hatch, the edges have to be reinforced with great care. Open beams should be loaded so that they are not twisted at all.
 
-- In a circular shaft $\tau = T\rho/J$ grows linearly from the axis; $`\phi = \int T/(GJ)\,dx`$.
-- Hollow shafts carry more torque per unit mass; the inner material of a solid shaft is lightly stressed.
-- Power, torque and speed are related by $P = T\omega$; check both stress and twist, as stiffness often governs.
-- Indeterminate shafts share torque in proportion to $GJ/L$ of each path.
-- Non-circular sections warp. Use $\alpha$ and $\beta$ for rectangles, $\tau = T/(2A_mt)$ for thin closed sections and $J_t = \frac{1}{3}\sum bt^3$ for thin open ones.
-- Closing a thin section increases its torsional stiffness by orders of magnitude.
+## Where the Formulas Stop
+
+The derivations assume elastic material, small shear strains and sections that are free to warp. Where warping is prevented, as at the welded end of an I-beam, additional stresses along the axis appear and make it stiffer near that end. For open sections this matters over a considerable length, and the simple $J_t$ then overestimates the twist. For closed tubes and solid bars the effect is mostly confined to about one diameter. The thin-wall formulas become inaccurate when $t$ exceeds about a tenth of the radius: at $t/r = 0.1$, Bredt's stress is 5% below the exact peak in a round tube.
 
 ## Related Scripts
 

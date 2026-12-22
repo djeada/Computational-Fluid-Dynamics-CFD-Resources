@@ -8,6 +8,7 @@ This script integrates the momentum balance of a vertically launched rocket and 
 - Models drag as $D = \tfrac{1}{2}\rho C_dAv|v|$ with $C_d = 0.4$, a 0.5 m diameter and an exponential atmosphere of scale height 8.5 km.
 - Compares the numerical solution without drag with the closed-form speed and altitude for constant gravity, and with $g = 0$ against the Tsiolkovsky equation.
 - Integrates the gravity loss $`\int g\,dt`$ and the drag loss $`\int D/m\,dt`$ as extra states.
+- Varies the burn rate and compares the two losses.
 
 ## Mathematical Background
 
@@ -33,31 +34,36 @@ v_b = v_e\ln\frac{m_0}{m_b} - \int_0^{t_b}g\,dt - \int_0^{t_b}\frac{D}{m}\,dt
 
 ## Implementation
 
-- `mass(t)`, `ideal_speed(t)` and `gravity_only(t)` give the closed-form mass, rocket-equation speed and constant-gravity solution.
-- `rhs(t, state, g, drag)` returns the derivatives of altitude, speed, gravity loss and drag loss.
-- `burn(g, drag, n)` integrates from lift-off to burnout and returns `n` samples.
-- `make_figure()` draws the speed and altitude histories and the speed budget.
+- `mass(t, flow)`, `ideal_speed(t)` and `gravity_only(t)` give the closed-form mass, rocket-equation speed and constant-gravity solution.
+- `rhs(t, state, g, drag, flow)` returns the derivatives of altitude, speed, gravity loss and drag loss.
+- `burn(g, drag, n, flow)` integrates from lift-off to burnout and returns `n` samples; it raises `ValueError` if the thrust is below the weight.
+- `loss_study(ratios)` repeats the burn for a range of lift-off thrust-to-weight ratios.
+- `make_figure()` draws the speed history and the speed budget, `plot_burn_rate()` the losses.
 - Constants `INITIAL_MASS`, `PROPELLANT_MASS`, `MASS_FLOW`, `EXHAUST_SPEED`, `DRAG_COEFFICIENT`, `DIAMETER` and `SCALE_HEIGHT` set the case.
 
 ## Usage
 
 ```bash
-python main.py                          # print the burnout values and show the figure
-python main.py --no-show --output .     # save dynamics_variable_mass_rocket.png
+python main.py                          # print the results and show the figures
+python main.py --no-show --output .     # save the figures in the current directory
 ```
 
 | Flag | Meaning |
 | --- | --- |
 | `--no-show` | Do not open a plot window |
-| `--output DIR` | Create `DIR` and save the figure as a PNG |
+| `--output DIR` | Create `DIR` and save the figures as PNGs |
 
 ## Output
 
 The thrust is 25 kN and the lift-off thrust-to-weight ratio 2.55. The ideal burnout speed is $2500\ln(1000/300) = 3010$ m/s. With gravity only, the closed form and RK45 agree to the printed digits: 2323.23 m/s and 60.67 km at burnout. With drag the rocket reaches 1983 m/s at 50.3 km, after a gravity loss of 687 m/s ($gt_b$) and a drag loss of 341 m/s.
 
-![Rocket speed, altitude and burnout speed budget](dynamics_variable_mass_rocket.png)
+![Rocket speed and burnout speed budget](dynamics_variable_mass_rocket.png)
 
-Panel (a) shows the speed rising faster as the mass falls, and panel (b) the corresponding altitude. Panel (c) shows that a third of the ideal speed is lost, mostly to gravity, which is why launchers aim for high thrust-to-weight ratios early and pitch over once they are clear of the dense atmosphere.
+The speed rises faster as the mass falls (dots: RK45 without drag). A third of the ideal speed is lost, mostly to gravity.
+
+![Losses against the thrust-to-weight ratio at lift-off](burn_rate.png)
+
+A slow burn loses more to gravity and a fast one more to the air. The sum changes little beyond a ratio of about 4. Engine mass and the rise of $C_d$ near the speed of sound are not modelled.
 
 ## Related Notes
 

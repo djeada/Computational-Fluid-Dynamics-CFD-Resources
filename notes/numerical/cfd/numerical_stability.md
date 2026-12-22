@@ -1,258 +1,155 @@
 # Numerical Stability
 
-A discretization can be consistent with the governing equations and still produce numbers that grow without bound. Stability analysis predicts, before a run, which combinations of scheme, time step and grid spacing keep errors bounded. This note covers the theory that links consistency, stability and convergence, von Neumann analysis of the classic advection and diffusion schemes, the CFL condition, implicit schemes, the modified equation that explains numerical diffusion, and the practical time-step limits of Euler and Navier–Stokes solvers, including local time stepping for steady problems.
+A computer stores the number 0.1 with an error of about $10^{-17}$. It seems absurd to worry about that. But suppose a program multiplies the error by 1.2 in every time step. After 200 steps it has grown by a factor of nearly $10^{16}$ and rivals the solution itself.
 
-The choice of time integrator for the semi-discrete equations, with stability regions in the complex plane, is treated in [Time Integration](time_integration.md). Convergence of the iterations inside a time step or a steady solve is a different question, covered in [Iterative Convergence](iterative_convergence.md).
+![A sine wave after 205 steps of explicit diffusion for two time steps, and the growth of the round-off error](../../../scripts/algorithms/von_neumann_amplification/von_neumann_round_off.png)
 
-## Problem Statement
+This is not a thought experiment. Both runs in the figure start from the same smooth sine wave and solve the same diffusion equation with the same formula. The time steps differ by about 20%. In one run the wave fades gently. In the other, a sawtooth rises out of nothing and destroys it. The right panel shows that it did not come from nowhere: it grew at a constant rate from the first step on, and for 150 steps nobody could have seen it.
 
-Consider a linear partial differential equation with an initial condition, for example linear advection or diffusion of a scalar $\phi(x, t)$,
+A scheme that amplifies errors is **unstable**. This note shows how to find out beforehand, with a line or two of algebra, whether a scheme is stable and for which time steps.
 
-$$
-\frac{\partial \phi}{\partial t} + u \frac{\partial \phi}{\partial x} = 0
-\qquad \text{or}
-\qquad \frac{\partial \phi}{\partial t} = \nu \frac{\partial^2 \phi}{\partial x^2}
-$$
+## A Spike on Five Points
 
-with constant velocity $u$ or diffusivity $\nu$, discretized on a grid $x_i = i\Delta x$, $t^n = n\Delta t$. A two-level scheme advances the grid values $\boldsymbol{\phi}^n = (\phi_i^n)$ by a linear operator, $\boldsymbol{\phi}^{n+1} = L_h\boldsymbol{\phi}^n$. The questions are:
-
-1. Does the numerical solution stay bounded as $n \to \infty$ at fixed $\Delta t$ and $\Delta x$, and as the grid is refined at a fixed ratio such as the Courant number $C = u\Delta t/\Delta x$ or the diffusion number $r = \nu\Delta t/\Delta x^2$?
-2. What is the largest stable time step $\Delta t_{\max}$?
-3. How are the amplitude and the phase of each Fourier component of the solution changed by the scheme?
-
-A scheme is acceptable when it is stable for the time step used and its damping and phase errors are small for the wavelengths that matter. The difficulty is that the Euler and Navier–Stokes equations are nonlinear, have variable coefficients and boundaries, so exact stability analysis is not possible. Analysis of linear model equations with frozen coefficients gives conditions that are necessary and, in practice, close to the real limits.
-
-## Consistency, Stability and Convergence
-
-Let $\phi(x_i, t^n)$ be the exact solution sampled on the grid. The local truncation error $\tau_i^n$ is the residual left when the exact solution is substituted into the scheme, divided by $\Delta t$:
-
-$$
-\tau_i^n = \frac{\phi(x_i, t^{n+1}) - \left(L_h \boldsymbol{\phi}(t^n)\right)_i}{\Delta t}
-$$
-
-| Property | Definition |
-| --- | --- |
-| Consistency | $\tau \to 0$ as $\Delta t, \Delta x \to 0$; the scheme has order $(p, q)$ if $\tau = O(\Delta t^p + \Delta x^q)$ |
-| Stability | $`\lVert L_h^n\rVert \le K`$ for all $n\Delta t \le T$, with $K$ independent of $\Delta t$ and $\Delta x$ |
-| Convergence | $`\max_i \lvert\phi_i^n - \phi(x_i, t^n)\rvert \to 0`$ as the grid is refined, for $n\Delta t \le T$ |
-
-The **Lax equivalence theorem** (Lax and Richtmyer, 1956) states that for a consistent finite-difference approximation of a well-posed linear initial-value problem, stability is necessary and sufficient for convergence. The proof also gives the error bound
+Diffusion obeys $`\partial\varphi/\partial t = \nu\,\partial^2\varphi/\partial x^2`$. The simplest scheme for it takes a forward difference in time and a central one in space, and is known by the initials FTCS:
 
 ```math
-\|\mathbf{e}^n\| \le K\, T\,\max_{m < n}\|\boldsymbol{\tau}^m\|
+\varphi_j^{new} = \varphi_j + r\,(\varphi_{j+1} - 2\varphi_j + \varphi_{j-1}),
+\qquad r = \frac{\nu\,\Delta t}{\Delta x^2}
 ```
 
-so a stable scheme converges with the order of its truncation error. Consistency is usually checked by Taylor expansion; stability is the property that needs analysis.
+Put a spike of height 1 on five points arranged in a ring, and take two steps.
 
-## Von Neumann Analysis
+|  | $r = 0.25$ | $r = 0.6$ |
+| --- | --- | --- |
+| Start | 0, 0, 1, 0, 0 | 0, 0, 1, 0, 0 |
+| Step 1 | 0, 0.25, 0.5, 0.25, 0 | 0, 0.6, −0.2, 0.6, 0 |
+| Step 2 | 0.0625, 0.25, 0.375, 0.25, 0.0625 | 0.36, −0.24, 0.76, −0.24, 0.36 |
 
-On a periodic grid any error can be written as a sum of Fourier modes. A linear scheme with constant coefficients maps each mode onto itself, multiplied by an **amplification factor** $G(\theta)$:
+Both columns keep the sum at 1, as they should. The left one looks like heat spreading. On the right the hottest point has become the coldest in one step, and in the next step the pattern flips again. Values that alternate from point to point are the signature of trouble.
 
-```math
-\phi_i^n = G^n e^{\mathrm{i}\,i\theta},
-\qquad \theta = k\Delta x \in [0, \pi]
-```
+A pure sawtooth, $\varphi_j = (-1)^j$, shows the reason. Both neighbours have the opposite sign, so $\varphi_j^{new} = \varphi_j + r(-1 - 2 - 1)\varphi_j = (1 - 4r)\varphi_j$. For $r = 0.6$ the factor is $-1.4$. The sawtooth changes sign and grows by 40% in every step.
 
-where $\mathrm{i}$ is the imaginary unit and $\theta$ the phase angle per cell ($\theta = \pi$ is the shortest wave the grid can carry, two cells long). The procedure is:
+## Every Wavelength at Once
 
-1. Substitute $`\phi_i^n = G^n e^{\mathrm{i}\,i\theta}`$ into the scheme and divide by $`G^n e^{\mathrm{i}\,i\theta}`$; neighbours become $e^{\pm\mathrm{i}\theta}$.
-2. Solve for $G(\theta)$, which depends on $C$ or $r$.
-3. Require $|G(\theta)| \le 1$ for all $\theta$ (for problems whose exact solution grows, $|G| \le 1 + O(\Delta t)$ suffices).
+The sawtooth is only one possible error. But on a periodic grid any error is a sum of waves, and a linear scheme with constant coefficients treats each wave separately. That is the idea of **von Neumann analysis**. Insert one wave and see by what factor it changes.
 
-### FTCS for Diffusion
-
-Forward in time and central in space,
+Write the wave as $\varphi_j = e^{\mathrm{i}j\theta}$, where $\mathrm{i}$ is the imaginary unit and $\theta$ the phase angle from one grid point to the next. A wave with $n$ points per wavelength has $\theta = 2\pi/n$; the sawtooth, with two points, has $\theta = \pi$ and is the shortest the grid can carry. Moving one point to the right multiplies the wave by $e^{\mathrm{i}\theta}$, so for FTCS diffusion one step multiplies it by
 
 $$
-\phi_i^{n+1} = \phi_i^n + r\left(\phi_{i+1}^n - 2\phi_i^n + \phi_{i-1}^n\right)
+G(\theta) = 1 + r\left(e^{\mathrm{i}\theta} - 2 + e^{-\mathrm{i}\theta}\right) = 1 -
+4r\sin^2 \frac{\theta}{2}
 $$
 
-gives $G = 1 + r(e^{\mathrm{i}\theta} - 2 + e^{-\mathrm{i}\theta}) = 1 - 2r(1 - \cos\theta)$, that is
+This is the **amplification factor**. The scheme is stable if $\lvert G\rvert \le 1$ for every $\theta$. Here $G$ never exceeds 1, and it is most negative for the sawtooth, where $G = 1 - 4r$. So the condition is
 
 $$
-G(\theta) = 1 - 4r\sin^2 \frac{\theta}{2}
+r = \frac{\nu\Delta t}{\Delta x^2} \le \frac12
 $$
 
-$G$ is real and at most 1. The condition $G \ge -1$ is most restrictive at $\theta = \pi$, where $G = 1 - 4r$, so the scheme is stable if and only if
+In the opening figure $r = 0.55$ gives $1 - 2.2 = -1.2$, which is the growth rate drawn as a dotted line. The other run had $r = 0.45$ and a factor of $-0.8$ for the sawtooth.
 
-```math
-r = \frac{\nu\,\Delta t}{\Delta x^2} \le \frac{1}{2}
-```
+Notice what the limit says about cost. Halve the grid spacing and the time step must be divided by four.
 
-At $r = 1/2$ the two-cell wave flips sign every step without decaying; above it, that wave grows. The time step must shrink with the square of the grid spacing, which makes explicit diffusion expensive on fine grids.
+## Moving Things Along
 
-### FTCS for Advection
+For transport at a speed $u$, $`\partial\varphi/\partial t + u\,\partial\varphi/\partial x = 0`$, the exact solution moves without changing shape. The important number is the **Courant number** $C = u\Delta t/\Delta x$, the distance travelled per step in units of the cell size.
 
-The same idea for advection, $\phi_i^{n+1} = \phi_i^n - \frac{C}{2}(\phi_{i+1}^n - \phi_{i-1}^n)$, gives
-
-```math
-G = 1 - \mathrm{i}\, C\sin\theta,
-\qquad |G|^2 = 1 + C^2\sin^2\theta
-```
-
-which exceeds 1 for every $C > 0$ and every $\theta$ except $0$ and $\pi$. Forward Euler with central differencing of a first derivative is unconditionally unstable, however small the time step.
-
-### First-Order Upwind
-
-For $u > 0$ the upwind scheme takes the spatial difference from the side the information comes from:
+**The obvious scheme fails.** Take forward differences in time and central ones in space:
 
 $$
-\phi_i^{n+1} = \phi_i^n - C\left(\phi_i^n - \phi_{i-1}^n\right)
+\varphi_j^{new} = \varphi_j - \frac C2(\varphi_{j+1} - \varphi_{j-1}),
+\qquad G = 1 - \mathrm{i}C\sin\theta,
+\qquad \lvert G\rvert^2 = 1 + C^2\sin^2\theta
 $$
 
-so $G = 1 - C + Ce^{-\mathrm{i}\theta}$ and
+This is larger than 1 for almost every wave and every time step. The scheme is accurate in the sense of Taylor series, and useless.
+
+**Upwind.** The flow comes from the left, so take the difference to the left:
 
 $$
-|G|^2 = (1 - C + C\cos\theta)^2 + C^2\sin^2\theta = 1 - 2C(1 - C)(1 - \cos\theta)
+\varphi_j^{new} = (1 - C)\varphi_j + C\varphi_{j-1},
+\qquad \lvert G\rvert^2 = 1 - 2C(1 - C)(1 - \cos\theta)
 $$
 
-$|G| \le 1$ for all $\theta$ if and only if $C(1 - C) \ge 0$, that is $0 \le C \le 1$. At $C = 1$ the update is $\phi_i^{n+1} = \phi_{i-1}^n$, an exact shift by one cell.
+For $0 \le C \le 1$ the new value is a weighted average of two old ones. An average cannot exceed the larger of the two, and so nothing can grow. At $C = 1$ it is an exact shift by one cell. Beyond that one weight becomes negative, and the scheme is unstable.
 
-### Lax–Friedrichs and Lax–Wendroff
+**Lax–Friedrichs** makes FTCS stable by replacing $\varphi_j$ with the mean of its neighbours. **Lax–Wendroff** adds the next term of the Taylor series in time and is second-order accurate. All of these are summed up here:
 
-Lax–Friedrichs replaces $\phi_i^n$ in FTCS by the average of its neighbours, and Lax–Wendroff adds the second-order term that a Taylor expansion in time requires ($\phi_{tt} = u^2\phi_{xx}$):
+| Scheme | For | $G(\theta)$ | Stable for |
+| --- | --- | --- | --- |
+| FTCS | Advection | $1 - \mathrm{i}C\sin\theta$ | Never |
+| Upwind | Advection | $1 - C(1 - e^{-\mathrm{i}\theta})$ | $0 \le C \le 1$ |
+| Lax–Friedrichs | Advection | $\cos\theta - \mathrm{i}C\sin\theta$ | $\lvert C\rvert \le 1$ |
+| Lax–Wendroff | Advection | $1 - \mathrm{i}C\sin\theta - C^2(1 - \cos\theta)$ | $\lvert C\rvert \le 1$ |
+| FTCS | Diffusion | $1 - 4r\sin^2(\theta/2)$ | $r \le 1/2$ |
+| Implicit Euler (BTCS) | Diffusion | $1/(1 + 4r\sin^2(\theta/2))$ | Always |
+| Crank–Nicolson | Diffusion | $(1 - 2r\sin^2(\theta/2))/(1 + 2r\sin^2(\theta/2))$ | Always |
 
-```math
-\text{LF:}\ \ \phi_i^{n+1} = \tfrac{1}{2}\left(\phi_{i+1}^n + \phi_{i-1}^n\right) - \tfrac{C}{2}\left(\phi_{i+1}^n - \phi_{i-1}^n\right),
-\qquad
-\text{LW:}\ \ \phi_i^{n+1} = \phi_i^n - \tfrac{C}{2}\left(\phi_{i+1}^n - \phi_{i-1}^n\right) + \tfrac{C^2}{2}\left(\phi_{i+1}^n - 2\phi_i^n + \phi_{i-1}^n\right)
-```
+![Amplitude factor and relative wave speed of four advection schemes at C = 0.8](../../../scripts/algorithms/von_neumann_amplification/von_neumann_amplification.png)
 
-Their amplification factors are
+The factor $G$ says more than stable or unstable. Its size tells how much a wave is damped in each step, and its angle how far the wave moves. The exact solution has size 1 and angle $-C\theta$. In the figure, all curves are right at the left edge, for long waves, and all are wrong at the right edge. How many cells a wavelength needs depends on where on this axis one is willing to live.
 
-```math
-|G_{\mathrm{LF}}|^2 = 1 - (1 - C^2)\sin^2\theta,
-\qquad
-|G_{\mathrm{LW}}|^2 = 1 - 4C^2(1 - C^2)\sin^4\frac{\theta}{2}
-```
+Some numbers for upwind at $C = 0.8$. A wave of 10 cells is multiplied by 0.969 in each step. That sounds harmless, but one trip across 100 cells takes 125 steps, and $0.969^{125} = 0.019$. The wave is gone. A wave of 50 cells keeps 85% of its height.
 
-and both are stable for $|C| \le 1$. Lax–Wendroff is second-order accurate; its damping starts at $\sin^4(\theta/2)$, so long waves are hardly damped at all.
+![A square wave after one period, and the growth of the largest value for stable and unstable runs](../../../scripts/algorithms/von_neumann_amplification/von_neumann_square_wave.png)
 
-### Summary and Figure
+A square wave contains all wavelengths, so it shows all defects together. After one trip upwind (orange) has rounded it off. Lax–Friedrichs (aqua) is worse and leaves stairs, because at $\theta = \pi$ its $\lvert G\rvert$ is 1 and the sawtooth survives. Lax–Wendroff (blue) keeps the edges but rings behind them, since its short waves travel too slowly and fall back. On the right, FTCS grows by up to 28% per step. Upwind at $C = 1.1$ explodes too. Its factor for the sawtooth is $1 - 2.2 = -1.2$, so before long it grows by almost 20% per step.
 
-| Scheme | Equation | $G(\theta)$ | Stable for | Order |
-| --- | --- | --- | --- | --- |
-| FTCS | advection | $1 - \mathrm{i}C\sin\theta$ | never | 1 in time, 2 in space |
-| Upwind | advection | $1 - C(1 - e^{-\mathrm{i}\theta})$ | $0 \le C \le 1$ | 1 |
-| Lax–Friedrichs | advection | $\cos\theta - \mathrm{i}C\sin\theta$ | $\lvert C\rvert \le 1$ | 1 |
-| Lax–Wendroff | advection | $1 - \mathrm{i}C\sin\theta - C^2(1 - \cos\theta)$ | $\lvert C\rvert \le 1$ | 2 |
-| FTCS | diffusion | $1 - 4r\sin^2(\theta/2)$ | $r \le 1/2$ | 1 in time, 2 in space |
-| BTCS | diffusion | $1/(1 + 4r\sin^2(\theta/2))$ | all $r$ | 1 in time, 2 in space |
-| Crank–Nicolson | diffusion | $`\dfrac{1 - 2r\sin^2(\theta/2)}{1 + 2r\sin^2(\theta/2)}`$ | all $r$ | 2 |
+## Why Speed Limits Exist
 
-![Amplification factors, phase errors and square-wave tests of the classic schemes](../../../scripts/algorithms/von_neumann_amplification/von_neumann_amplification.png)
+There is a deeper reason for $C \le 1$, found by Courant, Friedrichs and Lewy in 1928, before computers existed. The exact solution at a point is the old value at a distance $u\Delta t$ upstream. If that place lies outside the points the scheme looks at, the scheme does not have the information it needs, and no choice of coefficients can make up for it. This is the **CFL condition**: the data the scheme uses must include the data the physics uses.
 
-The exact solution of the advection equation multiplies each mode by $e^{-\mathrm{i}C\theta}$ per step, so $|G| < 1$ is numerical damping and a ratio $-\arg G/(C\theta) \ne 1$ is a wrong wave speed. In panel (d), after one period on 100 cells at $C = 0.8$, upwind has smeared the square wave, Lax–Friedrichs has smeared it more and left a staircase ($|G(\pi)| = 1$, so odd and even cells decouple), and Lax–Wendroff keeps the edges sharper but leaves oscillations behind them, because its short waves travel too slowly (phase-speed ratio 0.97 at $\theta = \pi/4$). Panels (e) and (f) show the predicted blow-ups: FTCS advection grows by a factor $|G(\pi/2)| = 1.28$ per step and FTCS diffusion at $r = 0.55$ explodes through the $\theta = \pi$ mode.
+It is necessary but not sufficient. FTCS advection looks at the right points and is unstable all the same.
 
-### Limits of the Analysis
+In several dimensions the contributions add up. First-order upwind needs $C_x + C_y + C_z \le 1$, and FTCS diffusion needs $r_x + r_y + r_z \le 1/2$.
 
-Von Neumann analysis assumes a periodic domain and constant coefficients. Boundary conditions can destabilize a scheme that passes the test; the normal-mode theory of Gustafsson, Kreiss and Sundström handles that case. For nonlinear equations the coefficients are frozen at local values ($u$ becomes the local velocity, or $|u| + c$ for the Euler equations), which gives a local condition that must hold everywhere. For systems of equations, $G$ becomes an amplification matrix and its eigenvalues must satisfy the condition.
+What has stability to do with being right? A scheme is **consistent** if its equations turn into the differential equation when $\Delta x$ and $\Delta t$ go to zero. For a well-posed linear initial-value problem, a consistent scheme converges to the exact solution if and only if it is stable (Lax and Richtmyer, 1956). Consistency is checked with a Taylor series. Stability is the part that surprises people.
 
-## The CFL Condition
+## Implicit Schemes Have No Limit, at a Price
 
-The exact solution of the advection equation at $(x_i, t^{n+1})$ depends only on the initial value at the foot of the characteristic, $x_i - u\Delta t$. An explicit three-point scheme can only use $x_{i-1}$, $x_i$ and $x_{i+1}$ at time $t^n$, so its numerical domain of dependence is $[x_{i-1}, x_{i+1}]$. If the characteristic leaves that interval the scheme cannot converge, whatever the coefficients, because the data that determine the exact solution never enter the computation. This argument of Courant, Friedrichs and Lewy (1928) gives the necessary condition
+If the space differences are taken at the new time, every new value depends on its new neighbours. A linear system has to be solved in each step, and in exchange the limit disappears. For diffusion, $G = 1/(1 + 4r\sin^2(\theta/2))$ lies between 0 and 1 for any $r$.
 
-```math
-C = \frac{|u|\,\Delta t}{\Delta x} \le 1
-```
+![Amplification factors at r = 5, and a square pulse after two large steps](../../../scripts/algorithms/von_neumann_amplification/von_neumann_implicit.png)
 
-for three-point explicit schemes, and in general that the numerical domain of dependence must contain the physical one. It is necessary but not sufficient: FTCS satisfies it for $C \le 1$ and is still unstable. On multidimensional grids the unsplit first-order upwind scheme needs $C_x + C_y + C_z \le 1$ with $C_x = |u|\Delta t/\Delta x$ and so on, and FTCS diffusion needs $r_x + r_y + r_z \le 1/2$.
+At $r = 5$, ten times the explicit limit, the FTCS curve (red) leaves the shaded band almost at once. The implicit curves stay inside. But compare them with the exact factor (dotted). For short waves the exact value is practically zero, implicit Euler (BTCS) gives 0.048, and Crank–Nicolson gives $-0.82$. The sawtooth survives there, with its sign flipping in each step. In the right panel this appears as spikes at the edges of the pulse. The scheme is stable and second-order accurate, and the picture is still wrong. [Time Integration](./time_integration.md) explains which methods avoid this.
 
-## Implicit Schemes
+For advection the price is damping. Implicit upwind has $\lvert G\rvert^2 = 1/(1 + 2C(1 + C)(1 - \cos\theta))$, always below 1. At $C = 5$ a wave of four cells keeps 13% of its height per step. On the way to a steady state that is welcome. For a vortex street it is a disaster. A stable time step is one at which the program survives, not one at which it is accurate.
 
-Evaluating the spatial terms at the new time level gives schemes that need a linear system to be solved every step but are stable for much larger time steps. Backward Euler with upwind differencing (BTCS upwind),
+## The Equation the Computer Really Solves
+
+The behaviour of a scheme can also be read from a differential equation. Expand the upwind formula in Taylor series and keep one more term than usual. The result is the **modified equation** (Warming and Hyett, 1974):
 
 ```math
-\frac{\phi_i^{n+1} - \phi_i^n}{\Delta t} + u\,
-\frac{\phi_i^{n+1} - \phi_{i-1}^{n+1}}{\Delta x} = 0
+\frac{\partial\varphi}{\partial t} + u \frac{\partial\varphi}{\partial x} = \nu_{num}
+\frac{\partial^2\varphi}{\partial x^2} + \dots,
+\qquad \nu_{num} = \frac{u\,\Delta x}{2}(1 - C)
 ```
 
-gives $G\left(1 + C - Ce^{-\mathrm{i}\theta}\right) = 1$, so
+First-order upwind solves an equation with extra viscosity. For $C > 1$ this viscosity is negative, and a negative viscosity sharpens every bump without end. That is the instability again, seen from another side.
 
-$$
-|G|^2 = \frac{1}{1 + 2C(1 + C)(1 - \cos\theta)} \le 1 \quad \text{for all } C \ge 0
-$$
+How large is it? Air at $30\ \text{m/s}$ on cells of $1\ \text{cm}$ with $C = 0.5$ gives $\nu_{num} = 0.075\ \text{m}^2/\text{s}$, five thousand times the viscosity of air. A car 4 m long has a Reynolds number of 8 million. Where the grid is that coarse and oblique to the flow, a first-order scheme computes something like $30\times4/0.075 = 1600$. The result may look smooth and convincing.
 
-and the scheme is unconditionally stable. BTCS and Crank–Nicolson are unconditionally stable for diffusion (table above).
+For Lax–Wendroff the leading term is a third derivative, $`-\tfrac16u\,\Delta x^2(1 - C^2)\,\partial^3\varphi/\partial x^3`$. Even derivatives damp; odd ones give each wavelength its own speed. That is the ringing. Godunov proved that a linear scheme cannot be better than first order and free of wiggles at the same time. The nonlinear limiters in [Convection Schemes](../fvm/convection_schemes.md) are the way around this theorem.
 
-Unconditional stability does not mean accuracy. At $C = 5$ the implicit upwind scheme multiplies the $\theta = \pi/2$ mode by 0.128 per step, so a wave that should travel unchanged disappears in a few steps. For marching to a steady state that damping is harmless, and even useful; for unsteady flows the time step must still be chosen for accuracy. Crank–Nicolson has $G(\pi) \to -1$ as $r \to \infty$: short waves are not damped but flip sign every step, which produces oscillations near steep gradients (panel (f) of the figure, and the discussion of L-stability in [Time Integration](time_integration.md)).
+## Time Steps for Real Solvers
 
-## Modified Equation and Numerical Diffusion
+Real flow equations are nonlinear and have boundaries, so the analysis is applied with coefficients frozen at their local values. The result is a good guide and not a guarantee.
 
-Expanding every term of a scheme in Taylor series about $(x_i, t^n)$ and using the scheme itself to replace time derivatives by space derivatives gives the **modified equation**, the PDE that the scheme actually solves to higher order (Warming and Hyett, 1974). For first-order upwind,
+In a compressible flow the fastest signal is a sound wave travelling with the stream. In three dimensions a common estimate for a cell is
 
 ```math
-\frac{\partial \phi}{\partial t} + u
-\frac{\partial \phi}{\partial x} = \nu_{\mathrm{num}}
-\frac{\partial^2 \phi}{\partial x^2} + O(\Delta x^2),
-\qquad \nu_{\mathrm{num}} = \frac{u\,\Delta x}{2}(1 - C)
+\Delta t \le \frac{C_{max}}{\dfrac{\lvert u\rvert + c}{\Delta x} + \dfrac{\lvert v\rvert + c}{\Delta y} + \dfrac{\lvert w\rvert + c}{\Delta z}}
 ```
 
-The scheme behaves like the advection–diffusion equation with an artificial viscosity proportional to $\Delta x$. This is why it smears fronts, why its stability requires $\nu_{\mathrm{num}} \ge 0$ (that is $C \le 1$), and why a first-order upwind solution of a convection-dominated flow can look plausible but correspond to a much lower Reynolds number. For $u = 1$ m/s, $\Delta x = 0.01$ m and $C = 0.8$, $\nu_{\mathrm{num}} = 10^{-3}$ m²/s, which is 67 times the kinematic viscosity of air.
+with $c$ the speed of sound and $C_{max}$ about 1 for the simplest explicit scheme. Viscosity adds the limit $\Delta t \le \tfrac12\Delta y^2/\nu$. For thin cells at a wall it is by far the stricter one, and codes treat viscous terms across the layer implicitly.
 
-For Lax–Wendroff the leading error is dispersive:
+**An example.** Air flows at $30\ \text{m/s}$ along a wall. The cells are 1 mm long and 0.02 mm high. Sound along the wall gives $10^{-3}/(30 + 340) = 2.7\ \mu\text{s}$. Sound across the cell gives $2\times10^{-5}/340 = 0.06\ \mu\text{s}$. Viscosity across the cell gives $\tfrac12\times(2\times10^{-5})^2/(1.5\times10^{-5}) = 13\ \mu\text{s}$. To simulate one second an explicit code needs about 17 million steps, and the culprit is sound bouncing between the faces of thin cells. An incompressible solver has no sound. It needs $10^{-3}/30 = 33\ \mu\text{s}$ along the wall and can treat the rest implicitly.
 
-```math
-\frac{\partial \phi}{\partial t} + u
-\frac{\partial \phi}{\partial x} = -\frac{u\,\Delta x^2}{6}\left(1 - C^2\right)
-\frac{\partial^3 \phi}{\partial x^3} + \dots
-```
+Implicit solvers for the nonlinear equations are not unlimited in practice either. The linearization is only good for small changes, and a strong transient at the start can wreck a large step. Codes begin with a small Courant number and raise it as the solution settles.
 
-A third-derivative term changes the speed of each wave by an amount that depends on its wavelength, which is where the oscillations behind the square wave come from. Even-derivative error terms damp, odd-derivative terms disperse. Godunov's theorem states that no linear scheme of second order or higher can avoid such oscillations; the nonlinear limited schemes that get around it are the subject of [Convection Schemes](../fvm/convection_schemes.md).
+**Steady flows.** If only the end state matters, the path to it may be nonsense. Then each cell can advance with its own largest stable step. This is called **local time stepping**. On a mesh with cells from 1 mm to 1 m the step varies by a factor of 1000, and the large cells no longer wait for the small ones. The converged solution makes all fluxes balance, and the time step has dropped out of it. The intermediate states mean nothing, so the trick must not be used for unsteady flow. A version whose steps grow as the residual falls appears again in [Dealing with Nonlinearity](./dealing_with_nonlinearity.md).
 
-## Stability of Euler and Navier–Stokes Solvers
-
-### Convective and Acoustic Limit
-
-The 1D Euler equations have the characteristic speeds $u - c$, $u$ and $u + c$, with $c$ the speed of sound. Freezing the coefficients and applying the CFL argument to the fastest wave gives, for an explicit scheme,
-
-```math
-\Delta t \le C_{\max}\, \frac{\Delta x}{|u| + c}
-```
-
-and in several dimensions a common estimate for cell $i$ is
-
-$$
-\Delta
-t_i = \frac{C_{\max}}{\dfrac{|u| + c}{\Delta x} + \dfrac{|v| + c}{\Delta y} + \dfrac{|w| + c}{\Delta z}}
-$$
-
-$C_{\max}$ depends on the spatial scheme and the time integrator: about 1 for first-order upwind with forward Euler, and other values for Runge–Kutta methods, which follow from their stability regions ([Time Integration](time_integration.md)). In incompressible solvers the acoustic speed is absent and the convective limit uses $|u|$ alone. At low Mach number, $c \gg |u|$ makes a compressible explicit solver take time steps set by sound waves that carry no interest, which is the reason for low-Mach preconditioning or for pressure-based solvers.
-
-### Viscous Limit
-
-Explicit treatment of the viscous terms adds the diffusion limit
-
-```math
-\Delta t \le r_{\max}\, \frac{\Delta x^2}{\nu}
-```
-
-with $r_{\max} = 1/2$ in 1D for forward Euler, $1/4$ on a uniform 2D grid. Near walls, where the cells are thin in the wall-normal direction, this limit is usually far stricter than the convective one, and the viscous terms are treated implicitly. The two limits are combined in practice, for example as $`1/\Delta t = 1/\Delta t_{\mathrm{conv}} + 1/\Delta t_{\mathrm{visc}}`$.
-
-### Implicit Solvers
-
-For the nonlinear Euler and Navier–Stokes equations implicit schemes are not unconditionally stable in practice: the linearization is approximate, the Jacobian may be a lower-order approximation of the true one, and nonlinear effects such as moving shocks or separation can destabilize large steps. They do allow Courant numbers of tens to thousands, problem-dependent. CFD codes therefore let the user set the CFL number and often ramp it: a low value while strong transients and nonlinearity dominate the start-up, increased as the residuals fall.
-
-## Local Time Stepping for Steady Problems
-
-When only the steady state is wanted, the time derivative is a device for driving the residual to zero, and time accuracy is irrelevant. The semi-discrete system $d\boldsymbol{\phi}/dt = -\mathbf{R}(\boldsymbol{\phi})$ can then be marched with a different time step in every cell, each at the local stability limit:
-
-```math
-\frac{\Delta \boldsymbol{\phi}_i}{\Delta t_i} = -\mathbf{R}_i(\boldsymbol{\phi}),
-\qquad \Delta t_i = C_{\max}\, \frac{\Delta x_i}{|u_i| + c_i}
-```
-
-Small cells near walls no longer limit the progress of large cells in the far field, which can save orders of magnitude in iterations on stretched grids. The converged solution satisfies $\mathbf{R}(\boldsymbol{\phi}) = \mathbf{0}$ and does not depend on the time steps, because they multiply the residual only. The intermediate states have no physical meaning, and the method must not be used for unsteady flows (dual time stepping in [Time Integration](time_integration.md) combines it with a time-accurate outer scheme). Implicit local time stepping with a CFL number that grows as the residual falls is the pseudo-transient continuation of [Dealing with Nonlinearity](dealing_with_nonlinearity.md).
-
-## Key Takeaways
-
-- For a consistent linear scheme, stability is equivalent to convergence (Lax equivalence theorem), so stability analysis is the main check on a new scheme.
-- Von Neumann analysis gives $G(\theta)$ for each Fourier mode: $|G|$ measures damping, $\arg G$ measures phase error, and $|G| \le 1$ for all $\theta$ is the stability condition.
-- Explicit diffusion needs $r = \nu\Delta t/\Delta x^2 \le 1/2$; explicit upwind advection needs $C \le 1$; FTCS advection is never stable.
-- The CFL condition is necessary for every explicit scheme but not sufficient.
-- First-order upwind adds the numerical viscosity $u\Delta x(1 - C)/2$; second-order linear schemes such as Lax–Wendroff produce dispersive oscillations instead.
-- For the Euler equations the limit uses $|u| + c$, and viscous terms add a limit proportional to $\Delta x^2/\nu$.
-- For steady problems, local time stepping at the largest stable CFL number, ramped up during the run, reaches the steady state fastest.
+**What the analysis misses.** Boundaries can destabilize a scheme that passes the test, and there is a separate theory for them (Strikwerda, 2004). Nonlinear equations can feed short waves by themselves and blow up at time steps that the linear theory allows. If a run diverges, look where it starts: at a boundary, at a bad cell or everywhere at once. Only the last points to the time step alone.
 
 ## Related Scripts
 
@@ -276,73 +173,66 @@ Small cells near walls no longer limit the progress of large cells in the far fi
 
 ## Exercises
 
-**Exercise 1.** An acoustic pulse travels at $c = 340$ m/s through still air on a grid with $\Delta x = 1$ mm. What is $\Delta t_{\max}$ for the explicit upwind scheme, and how many time steps does it take to simulate 0.01 s? If the viscous terms ($\nu = 1.5 \times 10^{-5}$ m²/s) are also treated explicitly with forward Euler in 1D, which limit is binding?
+**Exercise 1.** A sound pulse in still air ($c = 340\ \text{m/s}$, $\nu = 1.5\times10^{-5}\ \text{m}^2/\text{s}$) is computed explicitly on a one-dimensional grid of 1 mm. How many steps does it take to simulate 10 ms? Does viscosity limit the step? At which grid spacing would the two limits be equal?
 
 <details>
 <summary>Answer</summary>
 
-$\Delta t_{\max} = \Delta x/c = 10^{-3}/340 \approx 2.94 \times 10^{-6}$ s, so $0.01/2.94 \times 10^{-6} = 3400$ steps.
+$\Delta t = 10^{-3}/340 = 2.94\ \mu\text{s}$, so 3400 steps.
 
-The viscous limit is $\Delta t \le \Delta x^2/(2\nu) = 10^{-6}/(3 \times 10^{-5}) \approx 0.033$ s, more than $10^4$ times larger. The acoustic limit is binding. On a wall-normal spacing of 1 µm the viscous limit would drop to $3.3 \times 10^{-8}$ s and dominate.
+The viscous limit is $\tfrac12\times10^{-6}/(1.5\times10^{-5}) = 33\ \text{ms}$, which is irrelevant here.
+
+They are equal when $\Delta x/c = \Delta x^2/2\nu$, so $\Delta x = 2\nu/c = 0.088\ \mu\text{m}$. This is about the mean free path of air molecules. In a compressible explicit code with equal cells in all directions, sound always sets the step.
 
 </details>
 
-**Exercise 2.** Show that FTCS for diffusion is stable if and only if $r \le 1/2$, then evaluate $G(\pi)$ for $r = 0.25$, $0.5$ and $0.6$. How many steps does it take for an error of $10^{-12}$ in the $\theta = \pi$ mode to reach order one at $r = 0.6$?
+**Exercise 2.** At $r = 0.6$ a round-off error of $10^{-16}$ sits in the sawtooth mode. After how many steps does it reach 1? And at $r = 0.51$?
 
 <details>
 <summary>Answer</summary>
 
-From the derivation in the note, $G = 1 - 4r\sin^2(\theta/2) \in [1 - 4r, 1]$, and $G \ge -1$ for all $\theta$ requires $1 - 4r \ge -1$, that is $r \le 1/2$.
+At $r = 0.6$ the factor is $1.4$: $16\ln10/\ln1.4 = 109.5$, so 110 steps.
 
-$G(\pi) = 1 - 4r$: $0$ for $r = 0.25$ (the shortest wave is removed in one step), $-1$ for $r = 0.5$ (it flips sign without decaying), $-1.4$ for $r = 0.6$.
-
-At $r = 0.6$ the mode grows by 1.4 per step, so $n = \ln(10^{12})/\ln 1.4 \approx 82$ steps. Round-off error is enough to trigger the instability.
+At $r = 0.51$ it is $1.04$: $36.84/\ln1.04 = 939.3$, so 940 steps. A test run of 500 steps would look perfect.
 
 </details>
 
-**Exercise 3.** Use von Neumann analysis on the explicit upwind scheme $\phi_i^{n+1} = (1 - C)\phi_i^n + C\phi_{i-1}^n$ to find $|G|^2$. Evaluate $|G|$ at $\theta = \pi$ for $C = 0.5$ and $C = 1.2$. Then do the same for the implicit upwind scheme at $C = 5$, for $\theta = \pi$ and $\theta = \pi/2$. What do the implicit numbers mean for accuracy?
+**Exercise 3.** Apply two upwind steps with $C = 0.5$ to the spike $0, 0, 1, 0, 0$ with the flow to the right. Compute the variance of the result and compare it with $2\nu_{num}t$.
 
 <details>
 <summary>Answer</summary>
 
-Explicit: $G = 1 - C + Ce^{-\mathrm{i}\theta}$ and
+Each step gives half of a value to the next point: $0, 0, 0.5, 0.5, 0$, then $0, 0, 0.25, 0.5, 0.25$.
+
+The centre has moved one cell, as it should. The variance is $0.25\times1 + 0.25\times1 = 0.5$ cells squared.
+
+In units of cells and steps, $\nu_{num} = \tfrac12C(1 - C) = 0.125$, and $2\nu_{num}t = 2\times0.125\times2 = 0.5$. The spreading is exactly the numerical viscosity.
+
+</details>
+
+**Exercise 4.** A wave of 20 cells is transported over 200 cells with upwind at $C = 0.5$. How much of its height is left?
+
+<details>
+<summary>Answer</summary>
+
+$\theta = 2\pi/20$ and $\cos\theta = 0.9511$. Then $\lvert G\rvert^2 = 1 - 2\times0.5\times0.5\times0.0489 = 0.97553$.
+
+The trip takes $200/0.5 = 400$ steps. The height left is $0.97553^{200} = 0.007$. Less than 1% survives, with 20 cells per wavelength.
+
+</details>
+
+**Exercise 5.** Someone replaces the forward time step in FTCS advection by the midpoint of the two neighbouring time levels: $\varphi_j^{n+1} = \varphi_j^{n-1} - C(\varphi_{j+1}^n - \varphi_{j-1}^n)$ (leapfrog). Show that $\lvert G\rvert = 1$ for $C \le 1$.
+
+<details>
+<summary>Answer</summary>
+
+Insert $\varphi_j^n = G^ne^{\mathrm{i}j\theta}$: $G^2 = 1 - 2\mathrm{i}CG\sin\theta$. With $s = C\sin\theta$ the solutions are
 
 ```math
-|G|^2 = 1 - 2C(1 - C)(1 - \cos\theta)
+G = -\mathrm{i}s \pm \sqrt{1 - s^2}
 ```
 
-At $\theta = \pi$, $G = 1 - 2C$: $|G| = 0$ for $C = 0.5$ and $|G| = 1.4$ for $C = 1.2$, where errors grow by 40% per step. Stability for all $\theta$ requires $0 \le C \le 1$.
-
-Implicit: $|G|^2 = 1/\left(1 + 2C(1 + C)(1 - \cos\theta)\right)$. At $C = 5$: $|G| = 1/\sqrt{121} = 1/11 \approx 0.091$ for $\theta = \pi$, and $|G| = 1/\sqrt{61} \approx 0.128$ for $\theta = \pi/2$.
-
-Large time steps are stable but damp everything except long waves within a few steps. That is fine for marching to a steady state but destroys time accuracy in unsteady problems.
-
-</details>
-
-**Exercise 4.** On a periodic grid, apply two steps of the explicit upwind scheme with $C = 0.5$ to $\boldsymbol{\phi}^0 = (0, 0, 1, 0, 0)$, with the flow moving towards larger $i$. Relate the spreading to the modified equation, and describe what happens with $C = 1$.
-
-<details>
-<summary>Answer</summary>
-
-$\phi_i^{n+1} = 0.5\phi_i^n + 0.5\phi_{i-1}^n$:
-
-- Step 1: $(0, 0, 0.5, 0.5, 0)$
-- Step 2: $(0, 0, 0.25, 0.5, 0.25)$
-
-The pulse moves right while spreading, and the sum stays 1. The modified equation predicts diffusion with $\nu_{\mathrm{num}} = u\Delta x(1 - C)/2$, which in grid units is $\nu_{\mathrm{num}}\Delta t/\Delta x^2 = C(1 - C)/2 = 0.125$ per step. The variance of the pulse after two steps is $0.5$ cells², and $2\nu_{\mathrm{num}}t$ gives $2 \times 0.125 \times 2 = 0.5$ cells², as predicted.
-
-With $C = 1$ the update is $\phi_i^{n+1} = \phi_{i-1}^n$, an exact shift with $\nu_{\mathrm{num}} = 0$.
-
-</details>
-
-**Exercise 5.** A steady solution is reached by marching the model advection equation until $t = 5L/u$, with $L = 1$ m, $u = 1$ m/s and $\Delta x = 0.01$ m. Compare the number of steps for the explicit scheme at $C = 0.9$ and the implicit scheme at $C = 20$. What is the trade-off, and how does local time stepping change the picture on a stretched grid?
-
-<details>
-<summary>Answer</summary>
-
-Explicit: $\Delta t = 0.009$ s, so $5/0.009 \approx 556$ steps. Implicit: $\Delta t = 0.2$ s, so 25 steps.
-
-Each implicit step needs a linear system to be solved, so it costs more than an explicit update, but for steady problems, and especially for the nonlinear Euler and Navier–Stokes equations, the implicit approach usually wins. On a stretched grid a global time step is set by the smallest cell; local time stepping lets each cell use its own $\Delta t_i = C\Delta x_i/|u|$, so the number of steps is governed by the typical cell size rather than the smallest one.
+For $\lvert s\rvert \le 1$ the root is real and $\lvert G\rvert^2 = s^2 + 1 - s^2 = 1$. No wave is damped and none grows. The [2D wave simulation](../../../scripts/simulations/2d_wave_simulation/) uses the same idea. The lack of damping also means that errors, once made, stay forever.
 
 </details>
 

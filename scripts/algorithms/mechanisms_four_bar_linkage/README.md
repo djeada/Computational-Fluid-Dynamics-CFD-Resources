@@ -1,6 +1,6 @@
 # Four-Bar Linkage Kinematics
 
-This script solves the position, velocity and acceleration of a four-bar linkage over a full crank revolution by vector loop closure, using the Freudenstein equation for position and two linear 2 × 2 systems for the velocities and accelerations. The example is a Grashof crank-rocker. The figure draws the linkage at four crank angles with its coupler curve and plots the link angles, angular velocities, angular accelerations and the transmission angle against crank angle. A second figure compares the exact piston velocity and acceleration of an in-line slider-crank with the two-term approximation used for engine balancing.
+This script solves the position, velocity and acceleration of a four-bar linkage over a full crank revolution by vector loop closure, using the Freudenstein equation for position and two linear 2 × 2 systems for the velocities and accelerations. It also shows what happens when the crank is too long, computes the piston acceleration and shaking force of a crank mechanism, and compares three motion laws for a cam.
 
 ## Overview
 
@@ -10,6 +10,8 @@ This script solves the position, velocity and acceleration of a four-bar linkage
 - Computes the transmission angle, the two toggle positions and the quick-return time ratio.
 - Traces a coupler point 70 mm from joint A at 40° to the coupler line.
 - Evaluates the exact slider-crank kinematics for $r = 50$ mm, $l = 200$ mm at 3000 rpm and compares them with the first- plus second-harmonic approximation.
+- Computes the transmission angle for longer cranks, up to one that cannot turn.
+- Computes the inertia force of one cylinder and of an in-line four, and the lift, acceleration and pressure angle of harmonic, cycloidal and 3-4-5 cams.
 
 ## Mathematical Background
 
@@ -80,12 +82,14 @@ Expanding the square root in $\lambda = r/l$ and keeping the first term gives $a
 - `limit_positions()` returns the toggle crank angles and the time ratio.
 - `slider_crank(theta, omega)` and `slider_crank_approx(theta, omega)` give the exact and approximate piston kinematics.
 - Constants `GROUND`, `CRANK`, `COUPLER`, `ROCKER`, `COUPLER_POINT`, `CRANK_SPEED`, `SC_CRANK`, `SC_ROD` and `SC_RPM` set the example.
+- `solve_position` uses the form of the quadratic formula without cancellation, so it also holds where the leading coefficient vanishes.
+- `stuck_angle(crank)` returns the crank angle at which coupler and rocker are in line; `engine_shaking_force(theta, omega)` the forces on the engine; `cam_motion(theta, law)` and `cam_pressure_angle(theta, law, prime_radius)` the cam.
 
 ## Usage
 
 ```bash
 python main.py                          # print the results and show both figures
-python main.py --no-show --output .     # save the two PNGs in the current directory
+python main.py --no-show --output .     # save the figures in the current directory
 ```
 
 | Flag | Meaning |
@@ -97,15 +101,27 @@ python main.py --no-show --output .     # save the two PNGs in the current direc
 
 For $d = 120$, $a = 40$, $b = 110$, $c = 90$ mm the script prints that the linkage is a crank-rocker ($s + l = 160 < p + q = 200$, shortest link adjacent to ground). The rocker swings 54.57° between 90.00° and 144.57°; the toggle positions are at crank angles 36.87° and 228.19°, giving a time ratio of 1.134. The transmission angle stays between 45.82° and 105.83°, inside the 40° to 140° guideline. At $\omega_2 = 10$ rad/s the rocker reaches 5.92 rad/s and 85.0 rad/s².
 
-![Four-bar linkage kinematics](mechanisms_four_bar_linkage.png)
+![Extreme positions of the linkage with a coupler curve, and the rocker and transmission angles](mechanisms_four_bar_linkage.png)
 
-Panel (a) shows the linkage at four crank angles with the coupler point (squares) and its closed coupler curve. Panels (b) to (d) show that the output motion is far from a scaled copy of the input: the rocker angular velocity passes through zero at the two toggle positions, and its angular acceleration peaks at about $\theta_2 = 22^\circ$, shortly before the extended toggle. Panel (e) shows the transmission angle, smallest when the crank points at the rocker pivot ($\theta_2 = 0$) and largest when it points away from it ($\theta_2 = 180^\circ$).
+At both ends of the swing the crank and the coupler lie in one line.
 
-For the slider-crank at 3000 rpm the piston moves at $-15.35$ m/s and accelerates at $-1851$ m/s² at $\theta = 60^\circ$, and accelerates at $-6169$ m/s² (about 630 g) at top dead centre.
+![Angular velocity and acceleration of the rocker](four_bar_motion.png)
 
-![Slider-crank piston kinematics](mechanisms_slider_crank.png)
+The velocity passes through zero at the two ends (dotted), and the acceleration peaks at a crank angle of about 22°.
 
-The two-term approximation is within 41 m/s² of the exact acceleration, under 0.7% of its peak, for $r/l = 0.25$. The primary term alone misses the flat region around bottom dead centre and underestimates the top-dead-centre value by the factor $1 + r/l$.
+![Transmission angle for three cranks, and the linkage stuck](four_bar_long_crank.png)
+
+A crank of 85 mm breaks the Grashof condition and stops at 154°.
+
+For the crank mechanism at 3000 rpm the piston moves at $-15.35$ m/s and accelerates at $-1851$ m/s² at 60°, and at $-6169$ m/s² at top dead centre. The two-term approximation is within 41 m/s² everywhere. With 0.5 kg per cylinder the shaking force reaches 3084 N for one cylinder and 2548 N for an in-line four.
+
+![Piston acceleration and shaking force](mechanisms_slider_crank.png)
+
+In the in-line four the first-order forces cancel and the second-order forces add up.
+
+![Lift and acceleration for three cam laws](cam_motion_laws.png)
+
+The harmonic law has the smallest peak (494 m/s², against 628 and 577), but it starts with a jump.
 
 ## Related Notes
 

@@ -8,7 +8,9 @@ high-fidelity samples, scaled by a factor beta_0 (Han and Goertz, 2012). The
 figure compares this hierarchical kriging (HK) model with ordinary kriging of the
 high-fidelity samples alone: predictions with +/- 2 sigma bands for the classic
 four-sample case, and the test RMSE against the number of high-fidelity samples
-averaged over random Latin hypercube designs.
+averaged over random Latin hypercube designs. A second figure repeats the study
+with a low-fidelity model whose valley sits in the wrong place, as when a coarse
+solver predicts stall at the wrong angle.
 """
 
 import sys
@@ -21,8 +23,9 @@ from scipy.optimize import minimize_scalar
 # Allow execution with `python main.py` from any working directory.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from _common import create_parser, finish_figures  # noqa: E402
+from _plotting import C, use_note_style  # noqa: E402
 
-A, B, C = 0.5, 10.0, -5.0  # low-fidelity constants of Forrester et al. (2007)
+A, B, C_LOW = 0.5, 10.0, -5.0  # low-fidelity constants of Forrester et al. (2007)
 N_LF = 11  # low-fidelity samples, equally spaced on [0, 1]
 X_HF_CLASSIC = np.array([0.0, 0.4, 0.6, 1.0])  # high-fidelity design of the paper
 N_HF_RANGE = range(3, 13)  # high-fidelity sample counts in the RMSE study
@@ -30,6 +33,8 @@ N_SEEDS = 20  # random high-fidelity designs per sample count
 N_TEST = 501  # test points for the RMSE
 LOG10_THETA_BOUNDS = (-2.0, 3.0)  # search range of log10(theta)
 NUGGET = 1e-10  # added to the diagonal of R for round-off only
+SHIFT = 0.1  # displacement of the misleading low-fidelity model
+FIXED_THETA = 1e-2  # smoothest correlation in the search range
 SEED = 0
 
 
@@ -40,7 +45,12 @@ def f_high(x):
 
 def f_low(x):
     """Low-fidelity function A f_h(x) + B (x - 0.5) - C."""
-    return A * f_high(x) + B * (x - 0.5) - C
+    return A * f_high(x) + B * (x - 0.5) - C_LOW
+
+
+def f_shifted(x):
+    """A misleading low-fidelity model: the right shape in the wrong place."""
+    return f_high(x - SHIFT)
 
 
 def gaussian_correlation(xa, xb, theta):
@@ -136,91 +146,92 @@ def latin_hypercube_1d(n, rng):
     return np.sort((rng.permutation(n) + rng.uniform(size=n)) / n)
 
 
-def rmse_study(x_lf, x_test, seed=SEED):
-    """Mean and quartiles of the test RMSE of both models over random designs."""
+def rmse_study(x_lf, x_test, seed=SEED, low=f_low, theta=None):
+    """Quartiles of the test RMSE of both models over random designs.
+
+    A given theta is used for the hierarchical model instead of the fitted one.
+    """
     rng = np.random.default_rng(seed)
-    lf_model = Kriging(x_lf, f_low(x_lf))
+    lf_model = Kriging(x_lf, low(x_lf))
     results = {"kriging": [], "hk": []}
     for n_hf in N_HF_RANGE:
         errs = {"kriging": [], "hk": []}
         for _ in range(N_SEEDS):
             x_hf = latin_hypercube_1d(n_hf, rng)
             errs["kriging"].append(rmse(Kriging(x_hf, f_high(x_hf)), x_test))
-            hk = Kriging(x_hf, f_high(x_hf), trend=lf_model.predict)
+            hk = Kriging(x_hf, f_high(x_hf), trend=lf_model.predict, theta=theta)
             errs["hk"].append(rmse(hk, x_test))
         for key, values in errs.items():
             results[key].append(np.percentile(values, [25, 50, 75]))
     return {key: np.array(value) for key, value in results.items()}
 
 
-def plot_prediction(ax, model, x_plot, x_hf, title, x_lf=None):
+def plot_prediction(ax, model, x_plot, x_hf, title, low=f_low, x_lf=None):
+    """Truth, cheap model, prediction with band and samples in one panel."""
     y_hat, mse = model.predict(x_plot, return_mse=True)
     band = 2.0 * np.sqrt(mse)
-    ax.fill_between(
-        x_plot,
-        y_hat - band,
-        y_hat + band,
-        color="tab:blue",
-        alpha=0.2,
-        label=r"$\pm 2\hat{s}$",
-    )
-    ax.plot(x_plot, f_high(x_plot), "k-", lw=1.5, label=r"$f_h$ (truth)")
-    ax.plot(x_plot, f_low(x_plot), color="tab:orange", ls=":", lw=1.5, label=r"$f_l$")
-    ax.plot(x_plot, y_hat, color="tab:blue", ls="--", lw=2, label="prediction")
+    color = C.orange if x_lf is None else C.blue
+    ax.fill_between(x_plot, y_hat - band, y_hat + band, color=color, alpha=0.18, lw=0)
+    ax.plot(x_plot, f_high(x_plot), color=C.ink, lw=2, label="expensive model")
+    ax.plot(x_plot, y_hat, color=color, ls="--", label=r"prediction $\pm 2\hat{s}$")
     if x_lf is not None:
-        ax.plot(
-            x_lf,
-            f_low(x_lf),
-            "o",
-            color="tab:orange",
-            mfc="white",
-            ms=7,
-            label="LF samples",
-        )
-    ax.plot(x_hf, f_high(x_hf), "s", color="k", ms=8, label="HF samples")
-    ax.set_ylim(-12, 22)
-    ax.set_xlabel("$x$ [-]")
-    ax.set_ylabel("$y$ [-]")
-    ax.set_title(title)
+        ax.plot(x_plot, low(x_plot), color=C.aqua, lw=1.5, label="cheap model")
+        ax.plot(x_lf, low(x_lf), "o", color=C.aqua, mfc="white", ms=6)
+    ax.plot(x_hf, f_high(x_hf), "o", color=C.ink, ms=8, zorder=5)
+    ax.set(ylim=(-12, 25), xlabel="$x$", ylabel="$y$", title=title)
     ax.legend(loc="upper left", fontsize=10)
 
 
-def make_figure(x_lf, x_hf, x_test, study):
-    hf_only, _, hk = fit_models(x_lf, x_hf)
-    fig, axs = plt.subplots(1, 3, figsize=(13.5, 4.8))
-    plot_prediction(
-        axs[0],
-        hf_only,
-        x_test,
-        x_hf,
-        f"Kriging, 4 HF samples: RMSE {rmse(hf_only, x_test):.2f}",
-    )
-    plot_prediction(
-        axs[1],
-        hk,
-        x_test,
-        x_hf,
-        f"HK, 11 LF + 4 HF samples: RMSE {rmse(hk, x_test):.2f}",
-        x_lf=x_lf,
-    )
+def plot_medians(ax, curves):
+    """Median error with quartile band for each (study rows, colour, label)."""
     n_hf = np.array(list(N_HF_RANGE))
-    for key, colour, label in (
-        ("kriging", "tab:red", "kriging, HF only"),
-        ("hk", "tab:blue", "hierarchical kriging"),
-    ):
-        q = study[key]
-        axs[2].fill_between(n_hf, q[:, 0], q[:, 2], color=colour, alpha=0.2)
-        axs[2].semilogy(
-            n_hf, q[:, 1], "o-", color=colour, label=f"{label}: median, quartiles"
-        )
-    axs[2].set_xlabel("number of HF samples [-]")
-    axs[2].set_ylabel("test RMSE [-]")
-    axs[2].set_title(f"Test RMSE, {N_SEEDS} random HF designs")
-    axs[2].grid(True, which="both", alpha=0.3)
-    axs[2].set_ylim(0.02, 60.0)
-    axs[2].legend(loc="upper right", fontsize=10)
+    for q, color, label in curves:
+        ax.fill_between(n_hf, q[:, 0], q[:, 2], color=color, alpha=0.15, lw=0)
+        ax.semilogy(n_hf, q[:, 1], "o-", color=color, ms=5, label=label)
+    ax.set(xlabel="number of expensive samples", ylabel="RMS error", ylim=(0.02, 100))
+    ax.legend(loc="upper right", fontsize=10)
+
+
+def make_figure(x_lf, x_hf, x_test, study):
+    """Expensive samples alone, both fidelities, and the error against samples."""
+    hf_only, _, hk = fit_models(x_lf, x_hf)
+    fig, axs = plt.subplots(1, 3, figsize=(14, 4.8))
+    plot_prediction(axs[0], hf_only, x_test, x_hf,
+                    f"4 expensive samples: error {rmse(hf_only, x_test):.2f}")  # fmt: skip
+    plot_prediction(axs[1], hk, x_test, x_hf,
+                    f"With 11 cheap ones: error {rmse(hk, x_test):.2f}", x_lf=x_lf)  # fmt: skip
+    plot_medians(
+        axs[2],
+        (
+            (study["kriging"], C.orange, "expensive samples only"),
+            (study["hk"], C.blue, "hierarchical kriging"),
+        ),
+    )
+    axs[2].set_title(f"Median of {N_SEEDS} random designs")
     fig.tight_layout()
     return fig
+
+
+def plot_misleading(x_lf, x_test, study, misled):
+    """The same method with a cheap model whose valley is in the wrong place."""
+    x_hf = X_HF_CLASSIC
+    lf_model = Kriging(x_lf, f_shifted(x_lf))
+    hk = Kriging(x_hf, f_high(x_hf), trend=lf_model.predict)
+    fig, axs = plt.subplots(1, 2, figsize=(12, 4.8))
+    plot_prediction(axs[0], hk, x_test, x_hf,
+                    f"Valley in the wrong place: error {rmse(hk, x_test):.2f}",
+                    low=f_shifted, x_lf=x_lf)  # fmt: skip
+    plot_medians(
+        axs[1],
+        (
+            (misled["hk"], C.red, "misleading cheap model"),
+            (study["kriging"], C.orange, "no cheap model"),
+            (study["hk"], C.blue, "good cheap model"),
+        ),
+    )
+    axs[1].set_title("A misleading model gains nothing")
+    fig.tight_layout()
+    return fig, hk
 
 
 def parse_args(argv=None):
@@ -230,6 +241,7 @@ def parse_args(argv=None):
 
 def main(argv=None):
     args = parse_args(argv)
+    use_note_style()
     x_lf = np.linspace(0.0, 1.0, N_LF)
     x_test = np.linspace(0.0, 1.0, N_TEST)
 
@@ -250,9 +262,23 @@ def main(argv=None):
     for n, q_k, q_h in zip(N_HF_RANGE, study["kriging"], study["hk"]):
         print(f"{n:4d}  {q_k[1]:19.3f}  {q_h[1]:14.4f}")
 
-    fig = make_figure(x_lf, X_HF_CLASSIC, x_test, study)
+    fixed = rmse_study(x_lf, x_test, theta=FIXED_THETA)
+    print(f"3 HF samples, theta fixed at {FIXED_THETA}: HK {fixed['hk'][0][1]:.3f}")
+    misled = rmse_study(x_lf, x_test, low=f_shifted)
+    correlation = np.corrcoef(f_shifted(x_test), f_high(x_test))[0, 1]
+    print(f"misleading LF model, r^2 = {correlation**2:.2f}:")
+    for n, q_h in zip(N_HF_RANGE, misled["hk"]):
+        print(f"{n:4d}  {q_h[1]:14.3f}")
+
+    misleading, hk = plot_misleading(x_lf, x_test, study, misled)
+    print(f"classic design: beta_0 = {hk.beta:.3f}, RMSE = {rmse(hk, x_test):.3f}")
     finish_figures(
-        {"hierarchical_kriging_multifidelity.png": fig},
+        {
+            "hierarchical_kriging_multifidelity.png": make_figure(
+                x_lf, X_HF_CLASSIC, x_test, study
+            ),
+            "misleading_low_fidelity.png": misleading,
+        },
         output=args.output,
         show=not args.no_show,
     )

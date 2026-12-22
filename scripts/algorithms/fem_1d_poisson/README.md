@@ -6,9 +6,9 @@ This script solves the 1D Poisson equation $-u'' = f$ on $(0, 1)$ with homogeneo
 
 - Builds element stiffness matrices and load vectors on the reference element $[0, 1]$ with six-point Gauss quadrature.
 - Assembles them into a sparse global matrix through the element connectivity, eliminates the two Dirichlet nodes and solves with `scipy.sparse.linalg.spsolve`.
-- Plots the P1 hat functions on four elements and the P2 vertex and midpoint functions on two elements.
 - Compares the P1 and P2 solutions on four elements with the exact solution.
 - Refines from 2 to 128 elements and plots the $L^2$ norm and $H^1$ seminorm of the error with their observed orders.
+- Runs four short experiments with linear elements: a solution with an infinite slope on equal and graded meshes, a wall of two materials, convection–diffusion with and without streamline upwinding (SUPG), and heat conduction with the θ-scheme and a consistent or lumped mass matrix.
 
 ## Mathematical Background
 
@@ -35,6 +35,13 @@ K^e_{P2} = \frac{1}{3h}\begin{pmatrix} 7 & -8 & 1 \\ -8 & 16 & -8 \\ 1 & -8 & 7 
 
 For smooth $u$ the errors satisfy $`\|u - u_h\|_{L^2} \le C h^{p+1}|u|_{H^{p+1}}`$ and $`|u - u_h|_{H^1} \le C h^p |u|_{H^{p+1}}`$. In 1D the P1 nodal values are exact when the load integrals are exact, because the Green's function of $-d^2/dx^2$ with a source at a node is itself piecewise linear.
 
+### Experiments
+
+- For $u = x^{3/4} - x$ the finite element solution is the chain of chords, so its error in the $H^1$ seminorm is $`\sum_e\left[\int_e u'^2\,dx - (\Delta u)^2/h_e\right]`$ under a root, evaluated exactly.
+- In the wall, $`(\kappa u')' = 0`$ with $\kappa = 1$ and $5$. An element that contains the joint uses the mean of $\kappa$, which is the exact integral.
+- Convection–diffusion solves $`Pe\,u' = u''`$. SUPG adds the diffusion $`q\coth q - 1`$ with $`q = Pe\,h/2`$, for which the nodal values are exact.
+- The θ-scheme solves $`(M + \theta\Delta t K)U^{n+1} = (M - (1 - \theta)\Delta t K)U^n`$.
+
 ## Implementation
 
 - `shape_functions(xi, degree)` returns the Lagrange shape functions and their derivatives on the reference element.
@@ -43,26 +50,43 @@ For smooth $u$ the errors satisfy $`\|u - u_h\|_{L^2} \le C h^{p+1}|u|_{H^{p+1}}
 - `assemble` adds the element contributions into a `lil_matrix`; `solve(n_elements, degree, f, left, right)` eliminates the Dirichlet nodes and solves.
 - `evaluate` samples $u_h$ inside each element for plotting, and `errors` integrates the $L^2$ and $H^1$ errors element by element.
 - `convergence(degree, n_values)` runs the refinement study over `N_REFINE`.
+- `p1_matrices(x, kappa)` returns stiffness and mass matrices in band storage; `singular_h1_error`, `composite_wall`, `convection` and `heat_steps` run the experiments.
 
 ## Usage
 
 ```bash
-python main.py                          # print the error tables and show the figure
-python main.py --no-show --output .     # save fem_1d_poisson.png in the current directory
+python main.py                          # print the error tables and show the figures
+python main.py --no-show --output .     # save the five figures in the current directory
 ```
 
 | Flag | Meaning |
 | --- | --- |
-| `--no-show` | Do not open a plot window |
-| `--output DIR` | Create `DIR` and save the figure as a PNG |
+| `--no-show` | Do not open plot windows |
+| `--output DIR` | Create `DIR` and save the figures as PNGs |
 
 ## Output
 
 The script prints the reference stiffness matrices (for $h = 1$ the P2 entries are $7/3$, $-8/3$, $1/3$ and $16/3$) and a maximum P1 nodal error of $8.9 \times 10^{-16}$ on four elements. On 128 elements the P1 errors are $8.53 \times 10^{-5}$ in $L^2$ and $3.45 \times 10^{-2}$ in $H^1$, the P2 errors $1.04 \times 10^{-7}$ and $8.60 \times 10^{-5}$. The observed orders are 2.00 and 1.00 for P1 and 3.00 and 2.00 for P2.
 
-![Finite element basis functions, solution and convergence](fem_1d_poisson.png)
+![Hat functions that add up to the solution, and the error](fem_1d_poisson.png)
 
-Panels (a) and (b) show the basis: each P1 hat function is 1 at its node and 0 at all others, and the P2 midpoint functions (dashed) live on a single element. Panel (c) shows that the P1 solution on four elements interpolates the exact solution at the nodes while P2 is hard to distinguish from it. Panel (d) shows the four error curves with slopes $p + 1$ and $p$.
+On the left, three scaled hats add up to the linear finite element solution on four elements. On the right, its error vanishes at the nodes, and the error of quadratic elements is far smaller.
+
+![Convergence for a smooth and a singular solution](fem_convergence.png)
+
+On the left, the slopes are $p + 1$ for $u$ and $p$ for its derivative. On the right, an infinite slope at $x = 0$ reduces the rate to $h^{1/4}$ on equal elements (error 0.089 on 256 elements), and the mesh $x_i = (i/n)^5$ restores first order (0.0032).
+
+![A wall of two materials](fem_composite_wall.png)
+
+With a node at the joint the temperature is exact. With the joint inside an element the error is 0.065 on 5 elements and falls with first order.
+
+![Convection-diffusion with and without upwinding](fem_convection.png)
+
+At $Pe = 50$ on 10 elements the plain method overshoots to 1.43. With SUPG the nodal values are exact.
+
+![Ringing and undershoot in time](fem_heat_steps.png)
+
+Crank–Nicolson leaves a zigzag for $\Delta t = 10h^2/D$. After one backward Euler step of $0.01h^2/D$ the consistent mass matrix gives $-0.24$ next to a wall raised to 1, and the lumped one does not go below zero.
 
 ## Related Notes
 

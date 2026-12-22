@@ -5,7 +5,10 @@ angular frequencies and growth rates, and Gaussian noise is added. Exact DMD
 (Tu et al. 2014) is fitted to the first half of the record, and the figure
 shows the singular value spectrum, the DMD eigenvalues against the unit circle
 and the true ones, the recovered spatial modes, and the error of the DMD
-reconstruction and forecast beyond the training window.
+reconstruction and forecast beyond the training window. A second figure shows
+two ways to be misled: noise, which makes exact DMD report too much damping
+(forward-backward and total-least-squares DMD correct this), and snapshots
+taken too far apart, which fold a frequency onto a wrong one.
 """
 
 import sys
@@ -17,6 +20,7 @@ import numpy as np
 # Allow execution with `python main.py` from any working directory.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from _common import create_parser, finish_figures  # noqa: E402
+from _plotting import C, use_note_style  # noqa: E402
 
 SEED = 0
 N_X = 200  # grid points on x in [-10, 10]
@@ -26,6 +30,10 @@ N_TRAIN = 200  # snapshots used to fit DMD (t = 0 ... 9.95 s)
 N_TOTAL = 400  # snapshots generated (forecast to t = 19.95 s)
 NOISE_STD = 0.02  # standard deviation of additive noise (field units)
 RANK = 6  # DMD truncation rank: three conjugate pairs
+
+NOISE_LEVELS = (0.0, 0.05, 0.1, 0.15, 0.2, 0.25, 0.3)  # noise of the bias study
+N_NOISE_DRAWS = 20  # noise realizations per level
+SPACINGS = np.linspace(0.05, 1.5, 59)  # snapshot spacings of the aliasing study (s)
 
 # Each packet: (amplitude, growth rate (1/s), angular frequency (rad/s),
 # envelope centre (m), envelope width (m), carrier wavenumber (rad/m)).
@@ -80,6 +88,101 @@ def dmd(X, r):
     return eigenvalues, modes, amplitudes
 
 
+def dmd_forward_backward(X, r):
+    """Eigenvalues of forward-backward DMD (Dawson et al. 2016).
+
+    Noise shrinks the eigenvalues of both the forward operator F and the operator
+    B that steps backward, so (F B^-1)^(1/2) cancels the bias. A square root has
+    two signs; the one closer to the forward eigenvalue is taken.
+    """
+    U = np.linalg.svd(X[:, :-1], full_matrices=False)[0][:, :r]
+    P1, P2 = U.T @ X[:, :-1], U.T @ X[:, 1:]
+    forward = P2 @ np.linalg.pinv(P1)
+    backward = P1 @ np.linalg.pinv(P2)
+    values = np.linalg.eigvals(forward)
+    roots = np.sqrt(np.linalg.eigvals(forward @ np.linalg.inv(backward)) + 0j)
+    candidates = np.concatenate([roots, -roots])
+    return candidates[match_eigenvalues(candidates, values)]
+
+
+def dmd_total_least_squares(X, r):
+    """Eigenvalues of total-least-squares DMD (Hemati et al. 2017).
+
+    Both snapshot matrices are projected on the r leading right singular vectors
+    of the stacked data [X1; X2] before the exact DMD, which treats the noise in
+    X1 and X2 alike.
+    """
+    X1, X2 = X[:, :-1], X[:, 1:]
+    V = np.linalg.svd(np.vstack([X1, X2]), full_matrices=False)[2][:r].T
+    Y1, Y2 = X1 @ V, X2 @ V
+    U, s, Wh = np.linalg.svd(Y1, full_matrices=False)
+    return np.linalg.eigvals(U[:, :r].T @ Y2 @ Wh[:r].T / s[:r])
+
+
+def growth_rate_bias(levels=NOISE_LEVELS, draws=N_NOISE_DRAWS, target=2):
+    """Mean estimated growth rate of packet ``target`` for three DMD variants."""
+    x = np.linspace(X_MIN, X_MAX, N_X)
+    t = DT * np.arange(N_TRAIN)
+    lam = np.exp(true_continuous_eigenvalues()[target] * DT)
+    methods = (lambda X, r: dmd(X, r)[0], dmd_forward_backward, dmd_total_least_squares)
+    rates = np.zeros((len(methods), len(levels), draws))
+    for i, level in enumerate(levels):
+        for k in range(draws):
+            data = make_field(x, t, level, seed=100 + k)[1]
+            for m, method in enumerate(methods):
+                values = method(data, RANK)
+                best = values[match_eigenvalues(values, [lam])[0]]
+                rates[m, i, k] = np.log(best).real / DT
+    return rates.mean(axis=2)
+
+
+def apparent_frequencies(spacings=SPACINGS):
+    """Largest and other |frequencies| found from clean data at each spacing."""
+    x = np.linspace(X_MIN, X_MAX, N_X)
+    out = []
+    for dt in spacings:
+        clean, _ = make_field(x, dt * np.arange(40), noise_std=0.0)
+        values, modes, _ = dmd(clean, RANK)
+        # The packet at x = 4 m, frequency 8 rad/s, is recognised by its place.
+        at = np.argmin(np.abs(x - MODES[2][3]))
+        share = np.abs(modes[at]) / np.linalg.norm(modes, axis=0)
+        out.append(np.abs(np.angle(values[np.argmax(share)])) / dt)
+    return np.array(out)
+
+
+def plot_pitfalls():
+    """Noise bias of the growth rate, and aliasing of the frequency."""
+    fig, (left, right) = plt.subplots(1, 2, figsize=(13, 5), layout="constrained")
+    names = ("exact DMD", "forward-backward", "total least squares")
+    styles = ((C.red, "o-"), (C.orange, "s-"), (C.aqua, "^--"))
+    for rates, name, (color, style) in zip(
+        growth_rate_bias(), names, styles, strict=True
+    ):
+        left.plot(NOISE_LEVELS, rates, style, color=color, label=name)
+    truth = MODES[2][1]
+    left.axhline(truth, color=C.blue, lw=1.5, label=f"true: {truth:+g} (growing)")
+    left.set(
+        xlabel="noise level (largest packet amplitude is 1)",
+        ylabel="growth rate of the 8 rad/s packet  [1/s]",
+        title="Noise turns growth into decay",
+    )
+    left.legend(loc="lower left")
+
+    fine = np.linspace(SPACINGS[0], SPACINGS[-1], 2000)
+    right.plot(fine, np.minimum(np.pi / fine, 14), color=C.gray, ls="--")
+    right.text(0.33, 11.0, r"highest visible: $\pi/\Delta t$", color=C.gray)
+    right.axhline(MODES[2][2], color=C.blue, lw=1.5)
+    right.text(1.5, 8.2, "true: 8 rad/s", color=C.blue, ha="right", va="bottom")
+    right.plot(SPACINGS, apparent_frequencies(), "o", color=C.red, ms=5)
+    right.set(
+        ylim=(0, 14),
+        xlabel=r"time between snapshots $\Delta t$  [s]",
+        ylabel="frequency DMD reports  [rad/s]",
+        title=r"Beyond $\Delta t = \pi/8 = 0.39$ s it is wrong",
+    )
+    return fig
+
+
 def dmd_predict(eigenvalues, modes, amplitudes, n_steps):
     """Evaluate x_k = Phi diag(lambda)^k b for k = 0 ... n_steps - 1."""
     powers = eigenvalues[:, None] ** np.arange(n_steps)[None, :]
@@ -100,119 +203,106 @@ def relative_error(prediction, reference):
 
 def make_figure(x, t, clean, noisy, singular_values, eigs, modes, amps):
     lam_true = np.exp(true_continuous_eigenvalues() * DT)
+    omega_true = true_continuous_eigenvalues()
     t_train_end = t[N_TRAIN - 1]
     prediction = np.real(dmd_predict(eigs, modes, amps, t.size))
     error = relative_error(prediction, clean)
+    packet_colors = (C.blue, C.orange, C.aqua)
+    matched = match_eigenvalues(eigs, lam_true)
 
-    fig = plt.figure(figsize=(13, 9))
-    grid = fig.add_gridspec(2, 3)
-    colours = plt.get_cmap("tab10").colors
-
-    ax = fig.add_subplot(grid[0, 0])
+    fig, axes = plt.subplots(2, 3, figsize=(15, 9), layout="constrained")
+    ax = axes[0, 0]
     limit = np.abs(noisy).max()
     shown = np.hstack([noisy[:, :N_TRAIN], prediction[:, N_TRAIN:]])
     mesh = ax.pcolormesh(
-        t, x, shown, cmap="RdBu_r", vmin=-limit, vmax=limit, shading="auto"
+        t, x, shown, cmap="RdBu_r", vmin=-limit, vmax=limit, rasterized=True
     )
-    ax.axvline(t_train_end, color="k", linewidth=1.5)
-    ax.text(t_train_end * 0.5, X_MAX * 0.9, "noisy data", ha="center", fontsize=10)
-    ax.text(t_train_end * 1.5, X_MAX * 0.9, "DMD forecast", ha="center", fontsize=10)
-    ax.set_xlabel("$t$ (s)")
-    ax.set_ylabel("$x$ (m)")
-    ax.set_title("(a) Field $u(x,t)$: data, then forecast")
+    ax.axvline(t_train_end, color=C.ink, lw=1.5)
+    ax.text(t_train_end * 0.5, 8.7, "noisy data", ha="center")
+    ax.text(t_train_end * 1.5, 8.7, "DMD forecast", ha="center")
+    ax.set(xlabel="$t$  [s]", ylabel="$x$  [m]", title="Three packets (synthetic)")
+    ax.grid(False)
     fig.colorbar(mesh, ax=ax, label="$u$")
 
-    ax = fig.add_subplot(grid[0, 1])
+    ax = axes[0, 1]
     index = np.arange(1, singular_values.size + 1)
-    ax.semilogy(index, singular_values / singular_values[0], "o", color=colours[0])
-    ax.axvline(RANK + 0.5, color="k", linestyle="--", linewidth=1)
-    ax.text(RANK + 1, 0.5, f"$r = {RANK}$", fontsize=11)
-    ax.set_xlim(0, 30)
-    ax.set_xlabel("index $j$")
-    ax.set_ylabel(r"$\sigma_j / \sigma_1$")
-    ax.set_ylim(5e-3, 2)
-    ax.set_title("(b) Singular values of $X = [x_0 \\dots x_{m-2}]$")
-    ax.grid(True, which="both", alpha=0.3)
-
-    ax = fig.add_subplot(grid[0, 2])
-    theta = np.linspace(0, 2 * np.pi, 400)
-    ax.plot(np.cos(theta), np.sin(theta), color="0.6", linewidth=1, label="unit circle")
-    lam_all = np.concatenate([lam_true, lam_true.conj()])
-    ax.plot(lam_all.real, lam_all.imag, "x", color="k", ms=10, mew=2, label="true")
-    ax.plot(
-        eigs.real,
-        eigs.imag,
-        "o",
-        mfc="none",
-        color=colours[1],
-        ms=12,
-        mew=2,
-        label="DMD",
+    ax.semilogy(index, singular_values / singular_values[0], "o", color=C.blue)
+    ax.axvline(RANK + 0.5, color=C.gray, ls="--", lw=1.5)
+    ax.text(RANK + 1.2, 0.6, f"keep {RANK}")
+    ax.set(
+        xlim=(0, 30),
+        ylim=(5e-3, 2),
+        xlabel="index $j$",
+        ylabel=r"$\sigma_j / \sigma_1$",
+        title="Six singular values stand above the noise",
     )
-    ax.set_xlim(-1.15, 1.15)
-    ax.set_ylim(-1.15, 1.15)
-    ax.set_aspect("equal")
-    ax.set_xlabel(r"$\mathrm{Re}\,\lambda$")
-    ax.set_ylabel(r"$\mathrm{Im}\,\lambda$")
-    ax.set_title("(c) DMD eigenvalues $\\lambda_j$")
-    ax.legend(loc="center", fontsize=10)
-    ax.grid(True, alpha=0.3)
 
-    ax = fig.add_subplot(grid[1, 0])
-    matched = match_eigenvalues(eigs, lam_true)
-    omega_true = true_continuous_eigenvalues()
+    ax = axes[0, 2]
+    angle = np.linspace(0, 2 * np.pi, 400)
+    ax.plot(np.cos(angle), np.sin(angle), color=C.light, zorder=1)
+    lam_all = np.concatenate([lam_true, lam_true.conj()])
+    ax.plot(eigs.real, eigs.imag, "o", mfc="none", color=C.orange, ms=13, label="DMD")
+    ax.plot(lam_all.real, lam_all.imag, "x", color=C.blue, ms=9, mew=2, label="true")
+    ax.set(
+        xlim=(-1.15, 1.15),
+        ylim=(-1.15, 1.15),
+        aspect="equal",
+        xlabel=r"$\mathrm{Re}\,\lambda$",
+        ylabel=r"$\mathrm{Im}\,\lambda$",
+        title="Eigenvalues near the unit circle",
+    )
+    ax.legend(loc="center left")
+
+    ax = axes[1, 0]
     for k, j in enumerate(matched):
         omega = np.log(eigs[j]) / DT
-        ax.plot(omega_true[k].imag, omega_true[k].real, "x", color="k", ms=10, mew=2)
-        ax.plot(omega.imag, omega.real, "o", mfc="none", color=colours[k], ms=12, mew=2)
+        ax.plot(omega.imag, omega.real, "o", mfc="none", color=C.orange, ms=13)
+        ax.plot(omega_true[k].imag, omega_true[k].real, "x", color=C.blue, ms=9, mew=2)
         ax.annotate(
             f"DMD {omega.real:+.3f}\ntrue {omega_true[k].real:+.3f}",
             (omega.imag, omega.real),
+            (0, -44 if omega.real < -0.1 else 14),
             textcoords="offset points",
-            xytext=(0, -38 if omega.real < omega_true[k].real else 12),
             ha="center",
-            fontsize=10,
         )
-    ax.axhline(0, color="0.6", linewidth=1)
-    ax.set_xlim(0, 10)
-    ax.set_ylim(-0.35, 0.15)
-    ax.set_xlabel(r"angular frequency $\mathrm{Im}\,\omega$ (rad/s)")
-    ax.set_ylabel(r"growth rate $\mathrm{Re}\,\omega$ (1/s)")
-    ax.set_title(r"(d) $\omega = \ln(\lambda)/\Delta t$")
-    ax.grid(True, alpha=0.3)
+    ax.axhline(0, color=C.gray, lw=1)
+    ax.set(
+        xlim=(0, 10),
+        ylim=(-0.35, 0.15),
+        xlabel=r"frequency $\mathrm{Im}\,\omega$  [rad/s]",
+        ylabel=r"growth rate $\mathrm{Re}\,\omega$  [1/s]",
+        title="Frequencies are easier than growth rates",
+    )
 
-    ax = fig.add_subplot(grid[1, 1])
+    ax = axes[1, 1]
     phi_true = true_spatial_modes(x)
     for k, j in enumerate(matched):
-        shape_true = np.abs(phi_true[:, k]) / np.abs(phi_true[:, k]).max()
-        shape_dmd = np.abs(modes[:, j]) / np.abs(modes[:, j]).max()
-        ax.plot(
-            x, shape_dmd, "-", color=colours[k], linewidth=2.5, label=f"mode {k + 1}"
-        )
-        ax.plot(x, shape_true, "--", color="k", linewidth=1.2)
-    ax.plot([], [], "k--", linewidth=1.2, label="true")
-    ax.set_xlabel("$x$ (m)")
-    ax.set_ylabel(r"$|\phi_k(x)|$ / max")
-    ax.set_title("(e) DMD mode magnitudes")
-    ax.set_ylim(0, 1.35)
-    ax.legend(fontsize=10, loc="upper center", ncol=4, columnspacing=0.8)
-    ax.grid(True, alpha=0.3)
+        exact_shape = np.abs(phi_true[:, k]) / np.abs(phi_true[:, k]).max()
+        shape = np.abs(modes[:, j]) / np.abs(modes[:, j]).max()
+        name = f"{omega_true[k].imag:g} rad/s"
+        ax.plot(x, shape, color=packet_colors[k], lw=3, label=name)
+        ax.plot(x, exact_shape, "--", color=C.ink, lw=1.2)
+    ax.set(
+        ylim=(0, 1.3),
+        xlabel="$x$  [m]",
+        ylabel=r"$|\phi_k(x)|$ / maximum",
+        title="Mode shapes (dashed: true)",
+    )
+    ax.legend(loc="upper center", ncols=3, columnspacing=1.0)
 
-    ax = fig.add_subplot(grid[1, 2])
-    noise_level = relative_error(noisy, clean)
-    ax.semilogy(t, error, color=colours[0], label="DMD vs clean field")
-    ax.semilogy(t, noise_level, color="0.5", linewidth=0.8, label="noise in data")
-    ax.axvspan(0, t_train_end, color="0.9", zorder=0)
-    ax.text(t_train_end * 0.5, 1.2, "training", ha="center", fontsize=10)
-    ax.text(t_train_end * 1.5, 1.2, "forecast", ha="center", fontsize=10)
-    ax.set_xlabel("$t$ (s)")
-    ax.set_ylabel("relative $L_2$ error")
-    ax.set_title("(f) Reconstruction and forecast error")
-    ax.set_ylim(1e-3, 3)
-    ax.legend(fontsize=10, loc="lower right")
-    ax.grid(True, which="both", alpha=0.3)
-
-    fig.tight_layout()
+    ax = axes[1, 2]
+    ax.axvspan(0, t_train_end, color=C.light, alpha=0.5, lw=0)
+    ax.semilogy(t, relative_error(noisy, clean), color=C.gray, lw=1, label="noisy data")
+    ax.semilogy(t, error, color=C.orange, label="DMD")
+    ax.text(t_train_end * 0.5, 1.4, "training", ha="center")
+    ax.text(t_train_end * 1.5, 1.4, "forecast", ha="center")
+    ax.set(
+        ylim=(1e-3, 3),
+        xlabel="$t$  [s]",
+        ylabel="relative error",
+        title="The error grows after the training",
+    )
+    ax.legend(loc="lower right")
     return fig, error
 
 
@@ -224,6 +314,7 @@ def parse_args(argv=None):
 def main(argv=None):
     args = parse_args(argv)
 
+    use_note_style()
     x = np.linspace(X_MIN, X_MAX, N_X)
     t = DT * np.arange(N_TOTAL)
     clean, noisy = make_field(x, t)
@@ -240,8 +331,15 @@ def main(argv=None):
     print(f"mean relative error, training window: {error[:N_TRAIN].mean():.4f}")
     print(f"relative error at t = {DT * (N_TOTAL - 1):.2f} s: {error[-1]:.4f}")
 
+    print("mean growth rate of the 8 rad/s packet (true +0.05) against noise level:")
+    for level, *rates in zip(NOISE_LEVELS, *growth_rate_bias()):
+        print(
+            f"  noise {level:.2f}: exact {rates[0]:+.3f},"
+            f" forward-backward {rates[1]:+.3f}, total least squares {rates[2]:+.3f}"
+        )
+
     finish_figures(
-        {"dynamic_mode_decomposition.png": fig},
+        {"dynamic_mode_decomposition.png": fig, "dmd_pitfalls.png": plot_pitfalls()},
         output=args.output,
         show=not args.no_show,
     )

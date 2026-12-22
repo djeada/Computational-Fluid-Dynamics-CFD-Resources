@@ -1,13 +1,15 @@
 # SDOF Vibration Response
 
-This script computes the free and forced response of a single-degree-of-freedom mass–spring–damper and checks the Newmark-β integrator against the closed-form free response. A 1 kg mass on a 1 Hz spring is released from 10 mm for damping ratios 0, 0.1, 1 and 2, and the magnification factor, phase lag and transmissibility of harmonic excitation are drawn for six damping ratios.
+This script computes the free and forced response of a single-degree-of-freedom mass–spring–damper and checks the Newmark-β integrator against the closed-form free response. A 1 kg mass on a 1 Hz spring is released from 10 mm for damping ratios 0, 0.1, 1 and 2, and the magnification factor, phase lag and transmissibility of harmonic excitation are drawn for four damping ratios.
 
 ## Overview
 
 - Evaluates the exact free response of $m\ddot{x} + c\dot{x} + kx = 0$ in the underdamped, critically damped and overdamped regimes from $x_0 = 10$ mm, $\dot{x}_0 = 0$.
 - Integrates the same equation with the Newmark-β average-acceleration method ($\beta = 1/4$, $\gamma = 1/2$) at $\Delta t = T_n/50$ and reports the largest error relative to $x_0$.
-- Plots the magnification factor $Xk/F_0$ and the phase lag of harmonic forcing for $\zeta = 0.05, 0.1, 0.2, 0.5, 0.707, 1$ and marks each resonance peak at $r = \sqrt{1 - 2\zeta^2}$.
+- Plots the magnification factor $Xk/F_0$ and the phase lag of harmonic forcing for $\zeta = 0.05, 0.1, 0.25, 0.707$ and marks each resonance peak at $r = \sqrt{1 - 2\zeta^2}$.
 - Plots the transmissibility of base excitation, which equals the force transmissibility of a machine on a mount, for the same damping ratios.
+- Marks the successive peaks of a free decay with $\zeta = 0.05$, from which the logarithmic decrement can be read.
+- Repeats the undamped Newmark run with only 10 and 20 steps per period to show the period error.
 
 ## Mathematical Background
 
@@ -45,28 +47,37 @@ and enforces the equation of motion at $t_{n+1}$. With $\beta = 1/4$, $\gamma = 
 - `free_response(t, zeta, omega_n, x0, v0)` returns the closed-form free response for any $\zeta \ge 0$.
 - `newmark(m, c, k, force, dt, x0, v0, beta, gamma)` implements the incremental form of the Newmark method with the effective stiffness $\hat{k} = k + \gamma c/(\beta\Delta t) + m/(\beta\Delta t^2)$; `force` holds $f$ at every time level.
 - `magnification(r, zeta)`, `phase_lag(r, zeta)`, `transmissibility(r, zeta)` and `peak_frequency_ratio(zeta)` evaluate the frequency-response formulas.
-- `free_decay_study()` runs both solutions for `FREE_ZETAS`; `make_figure` draws the four panels.
+- `free_decay_study()` runs both solutions for `FREE_ZETAS`; `coarse_step_study(steps)` runs the undamped oscillator with few steps per period, and `newmark_period_ratio(steps)` gives the computed period over the exact one, $h/(2\arctan(h/2))$ with $h = \omega_n\Delta t$.
+- `make_figure`, `plot_free_decay` and `plot_time_step` draw the three figures.
 - Constants `MASS`, `NATURAL_FREQUENCY_HZ`, `X0`, `STEPS_PER_PERIOD`, `FREE_ZETAS` and `FRF_ZETAS` set the case.
 
 ## Usage
 
 ```bash
-python main.py                          # print the comparison and show the figure
-python main.py --no-show --output .     # save dynamics_sdof_response.png
+python main.py                          # print the results and show the figures
+python main.py --no-show --output .     # save the figures in the current directory
 ```
 
 | Flag | Meaning |
 | --- | --- |
 | `--no-show` | Do not open a plot window |
-| `--output DIR` | Create `DIR` and save the figure as a PNG |
+| `--output DIR` | Create `DIR` and save the figures as PNGs |
 
 ## Output
 
-The largest Newmark error relative to $x_0$ over 3 s is $2.3\times10^{-2}$ for $\zeta = 0$, $4.8\times10^{-3}$ for $\zeta = 0.1$ and below $10^{-3}$ for $\zeta = 1$ and 2; in the undamped case the error is the accumulated phase lag of the period elongation, 0.13% per cycle at 50 steps per period. The magnification peaks are at $r = 0.9975, 0.9899, 0.9592, 0.7071$ with heights 10.01, 5.03, 2.55 and 1.155 for $\zeta = 0.05, 0.1, 0.2, 0.5$; $1/(2\zeta)$ is the value at $r = 1$, slightly below the peak.
+The largest Newmark error relative to $x_0$ over 3 s is $2.3\times10^{-2}$ for $\zeta = 0$, $4.8\times10^{-3}$ for $\zeta = 0.1$ and below $10^{-3}$ for $\zeta = 1$ and 2. In the undamped case the error is the accumulated phase lag of the period elongation, 0.13% per cycle at 50 steps per period. The magnification peaks are at $r = 0.9975, 0.9899, 0.9354$ with heights 10.01, 5.03 and 2.07 for $\zeta = 0.05, 0.1, 0.25$; $1/(2\zeta)$ is the value at $r = 1$, slightly below the peak.
 
-![SDOF free response, magnification, phase and transmissibility](dynamics_sdof_response.png)
+![Magnification, phase and transmissibility](dynamics_sdof_response.png)
 
-Panel (a) shows the four damping regimes, with the critically damped curve returning to zero fastest without overshoot. Panel (b) shows the resonance peak shrinking and moving to lower $r$ as damping rises, and disappearing for $\zeta \ge 1/\sqrt{2}$. Panel (c) shows that every curve passes through $90^\circ$ at $r = 1$. Panel (d) shows that all transmissibility curves cross 1 at $r = \sqrt{2}$, and that above it more damping means less isolation.
+The resonance peak shrinks and moves to lower $r$ as damping rises, and disappears for $\zeta \ge 1/\sqrt{2}$. Every phase curve passes through $90^\circ$ at $r = 1$. All transmissibility curves cross 1 at $r = \sqrt{2}$, and above it more damping means less isolation.
+
+![Damping regimes and the decay of successive peaks](free_decay.png)
+
+The critically damped curve returns to zero fastest without overshoot; dots are the Newmark solution. On the right, each peak is 73% of the one before.
+
+![Newmark's method with 10 and 20 steps per period](time_step.png)
+
+The amplitude stays exact, but the period is 3.2% too long with 10 steps and 0.8% with 20.
 
 ## Related Notes
 

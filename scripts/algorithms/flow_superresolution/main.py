@@ -4,7 +4,9 @@ Super-resolution: random divergence-free velocity fields with a k^-3 energy
 spectrum are block-averaged 4x to mimic PIV or coarse-grid data. A cubic-spline
 (bicubic) interpolant and a ridge-regression patch model trained on separate
 fields both reconstruct a held-out field, compared by relative L2 error and
-energy spectrum. Cleansing: noisy snapshots of a convected vortex street are
+energy spectrum. The same model is then given fields with another spectrum, and
+a random sample with realistic small scales is compared with the smooth best
+estimate. Cleansing: noisy snapshots of a convected vortex street are
 denoised by truncating their POD, with the error plotted against the rank.
 """
 
@@ -19,6 +21,7 @@ from scipy.ndimage import zoom
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from _common import create_parser, finish_figures  # noqa: E402
 from _numerics import compute_pod  # noqa: E402
+from _plotting import C, use_note_style  # noqa: E402
 
 SEED = 0
 N_HIGH = 128  # high-resolution grid points per direction on [0, 2 pi)
@@ -28,6 +31,9 @@ SPECTRUM_SLOPE = 3.0  # E(k) ~ k^-SLOPE above the peak
 N_TRAIN = 40  # training fields for the patch model
 PATCH = 5  # low-resolution patch width used as input (odd)
 RIDGE = 1e-3  # ridge penalty, relative to the mean diagonal of X^T X
+
+TEST_SLOPES = (5.0 / 3.0, 3.0, 5.0)  # spectra on which the patch model is tested
+N_TEST = 10  # held-out fields per slope
 
 STREET_NX, STREET_NY = 128, 64  # vortex-street grid [points]
 STREET_SNAPSHOTS = 80  # snapshots over one period
@@ -102,11 +108,11 @@ def assemble_blocks(rows, shape, factor=FACTOR):
     return blocks.transpose(0, 2, 1, 3).reshape(shape)
 
 
-def fit_patch_model(fine_fields, factor=FACTOR, patch=PATCH, ridge=RIDGE):
+def fit_patch_model(
+    fine_fields, factor=FACTOR, patch=PATCH, ridge=RIDGE, measure=block_average
+):
     """Ridge regression W = (X^T X + lambda I)^-1 X^T Y from patches to blocks."""
-    x = np.vstack(
-        [patch_features(block_average(f, factor), patch) for f in fine_fields]
-    )
+    x = np.vstack([patch_features(measure(f, factor), patch) for f in fine_fields])
     y = np.vstack([block_targets(f, factor) for f in fine_fields])
     gram = x.T @ x
     lam = ridge * np.trace(gram) / gram.shape[0]
@@ -150,13 +156,53 @@ def super_resolution_case(seed=SEED):
     truth = random_velocity_field(rng)[0]
     weights = fit_patch_model(train)
     coarse = block_average(truth)
+    ridge = patch_upsample(coarse, weights)
+    # Matheron's rule: best estimate plus the reconstruction error of an unrelated
+    # field gives a random field that agrees with the data and has full spectrum.
+    other = random_velocity_field(rng)[0]
+    sample = ridge + other - patch_upsample(block_average(other), weights)
     return {
+        "sample": sample,
+        "weights": weights,
         "truth": truth,
         "coarse": coarse,
         "bicubic": bicubic_upsample(coarse),
-        "ridge": patch_upsample(coarse, weights),
+        "ridge": ridge,
         "lowpass": lowpass(truth, N_HIGH // FACTOR // 2),
     }
+
+
+def point_samples(field, factor=FACTOR):
+    """One fine value per coarse cell (row and column 1 of 0..3), not an average."""
+    return field[factor // 2 - 1 :: factor, factor // 2 - 1 :: factor]
+
+
+def generalization_study(weights, slopes=TEST_SLOPES, n_test=N_TEST, seed=SEED + 10):
+    """Mean errors on inputs that differ from the training data of ``weights``.
+
+    The rows are fields with a spectrum k^-slope, block averaged, and last the
+    training spectrum again with point samples in place of averages. Columns:
+    cubic spline, the given model, a model trained on data of the tested kind.
+    """
+    table = []
+    cases = [(slope, block_average) for slope in slopes]
+    cases.append((SPECTRUM_SLOPE, point_samples))
+    for slope, measure in cases:
+        rng = np.random.default_rng(seed)
+        train = [random_velocity_field(rng, slope=slope)[0] for _ in range(N_TRAIN)]
+        matched = fit_patch_model(train, measure=measure)
+        errors = []
+        for _ in range(n_test):
+            truth = random_velocity_field(rng, slope=slope)[0]
+            coarse = measure(truth)
+            estimates = (
+                bicubic_upsample(coarse),
+                patch_upsample(coarse, weights),
+                patch_upsample(coarse, matched),
+            )
+            errors.append([relative_l2(e, truth) for e in estimates])
+        table.append(np.mean(errors, axis=0))
+    return np.array(table)
 
 
 def vortex_street(nx=STREET_NX, ny=STREET_NY, n_snap=STREET_SNAPSHOTS):
@@ -225,150 +271,175 @@ def cleansing_case(seed=SEED, noise_level=NOISE_LEVEL):
     }
 
 
-def plot_super_resolution(sr):
-    fig = plt.figure(figsize=(13, 8.5), layout="constrained")
-    top, bottom = fig.subfigures(2, 1, height_ratios=[1, 1.1])
-    truth = sr["truth"]
-    lim = np.abs(truth).max()
-    extent = (0, 2 * np.pi, 0, 2 * np.pi)
-    panels = [
-        ("Truth, 128 x 128", truth),
-        ("Input: 4x block average, 32 x 32", sr["coarse"]),
-        (f"Bicubic, error {relative_l2(sr['bicubic'], truth):.3f}", sr["bicubic"]),
-        (
-            f"Ridge patch model, error {relative_l2(sr['ridge'], truth):.3f}",
-            sr["ridge"],
-        ),
-    ]
-    axs = top.subplots(1, 4, sharey=True)
+EXTENT = (0, 2 * np.pi, 0, 2 * np.pi)
+NYQUIST = N_HIGH // FACTOR // 2  # highest wavenumber on the coarse grid
+
+
+def show_fields(fig, axs, panels, limit, extent, label):
+    """Signed fields side by side with one symmetric colour bar."""
     for ax, (title, field) in zip(axs, panels):
         im = ax.imshow(
-            field, origin="lower", cmap="RdBu_r", vmin=-lim, vmax=lim, extent=extent
+            field, origin="lower", cmap="RdBu_r", vmin=-limit, vmax=limit, extent=extent
         )
-        ax.set_title(title, fontsize=11)
-        ax.set_xlabel("x")
-    axs[0].set_ylabel("y")
-    top.colorbar(im, ax=axs, shrink=0.8, label=r"$u / u_{rms}$")
+        ax.set(title=title, xlabel="$x$")
+        ax.grid(False)
+    axs[0].set_ylabel("$y$")
+    fig.colorbar(im, ax=list(axs), shrink=0.8, label=label)
 
-    axs = bottom.subplots(1, 3, width_ratios=[1, 1, 1.6])
-    elim = np.abs(sr["bicubic"] - truth).max()
-    for ax, key in zip(axs[:2], ("bicubic", "ridge")):
-        im = ax.imshow(
-            sr[key] - truth,
-            origin="lower",
-            cmap="RdBu_r",
-            vmin=-elim,
-            vmax=elim,
-            extent=extent,
-        )
-        ax.set_title(f"Error, {key}", fontsize=11)
-        ax.set_xlabel("x")
-    axs[0].set_ylabel("y")
-    axs[1].set_yticklabels([])
-    bottom.colorbar(
-        im, ax=axs[:2], shrink=0.8, label=r"error $/ u_{rms}$", location="left"
-    )
 
-    ax = axs[2]
-    styles = [
-        ("truth", "k", "-", 2.5),
-        ("lowpass", "tab:gray", ":", 2.0),
-        ("bicubic", "tab:orange", "--", 2.0),
-        ("ridge", "tab:blue", "-", 2.0),
-    ]
-    labels = {"lowpass": "truth with $|k_x|, |k_y| < 16$"}
-    for key, color, ls, lw in styles:
+def plot_spectra(ax, sr, styles):
+    for key, label, colour, ls in styles:
         k, e = energy_spectrum(sr[key])
-        ax.loglog(k, e, color=color, ls=ls, lw=lw, label=labels.get(key, key))
-    kc = N_HIGH // FACTOR // 2
-    ax.axvline(kc, color="0.5", lw=1)
-    ax.text(kc * 1.05, 1e-9, "input Nyquist\n$k = 16$", fontsize=10, color="0.3")
-    ax.set_ylim(1e-11, 1)
-    ax.set_xlabel("wavenumber k")
-    ax.set_ylabel("E(k) of u")
-    ax.set_title("Energy spectra of the held-out field", fontsize=11)
-    ax.legend(loc="lower left", fontsize=10)
-    ax.grid(True, which="both", alpha=0.3)
+        ax.loglog(k, e, color=colour, ls=ls, label=label)
+    ax.axvline(NYQUIST, color=C.gray, lw=1, ls=":")
+    ax.text(NYQUIST * 1.06, 0.2, "coarse-grid limit", color=C.gray, va="center")
+    ax.set(ylim=(1e-9, 1), xlabel="wavenumber $k$", ylabel="energy spectrum $E(k)$")
+    ax.legend(loc="lower left")
+
+
+def plot_super_resolution(sr):
+    fig = plt.figure(figsize=(13.5, 9), layout="constrained")
+    top, bottom = fig.subfigures(2, 1, height_ratios=[1, 1.25])
+    truth = sr["truth"]
+    errors = {key: relative_l2(sr[key], truth) for key in ("bicubic", "ridge")}
+    panels = [
+        ("Truth, 128 x 128", truth),
+        ("Input, 32 x 32", sr["coarse"]),
+        (f"Spline, error {errors['bicubic']:.3f}", sr["bicubic"]),
+        (f"Learned, error {errors['ridge']:.3f}", sr["ridge"]),
+    ]
+    axs = top.subplots(1, 4, sharey=True)
+    show_fields(top, axs, panels, np.abs(truth).max(), EXTENT, "$u/u_{rms}$")
+
+    axs = bottom.subplots(1, 2, width_ratios=[1, 1.5])
+    error = sr["ridge"] - truth
+    show_fields(
+        bottom,
+        axs[:1],
+        [("Error of the learned map", error)],
+        np.abs(error).max(),
+        EXTENT,
+        "error$/u_{rms}$",
+    )
+    styles = [
+        ("truth", "truth", C.ink, "-"),
+        ("bicubic", "cubic spline", C.orange, "-"),
+        ("ridge", "learned map", C.blue, "-"),
+    ]
+    plot_spectra(axs[1], sr, styles)
+    axs[1].set_title("Neither one recovers the scales that were averaged out")
+    return fig
+
+
+def plot_limits(sr, table):
+    fig = plt.figure(figsize=(13.5, 9), layout="constrained")
+    top, bottom = fig.subfigures(2, 1, height_ratios=[1, 1.1])
+    truth = sr["truth"]
+    part = slice(0, N_HIGH // 2)
+    panels = [
+        ("Truth (one quarter)", truth[part, part]),
+        (
+            f"Best estimate, error {relative_l2(sr['ridge'], truth):.2f}",
+            sr["ridge"][part, part],
+        ),
+        (
+            f"Invented detail, error {relative_l2(sr['sample'], truth):.2f}",
+            sr["sample"][part, part],
+        ),
+    ]
+    axs = top.subplots(1, 3, sharey=True)
+    extent = (0, np.pi, 0, np.pi)
+    show_fields(top, axs, panels, np.abs(truth).max(), extent, "$u/u_{rms}$")
+
+    axs = bottom.subplots(1, 2)
+    styles = [
+        ("truth", "truth", C.ink, "-"),
+        ("ridge", "best estimate", C.blue, "-"),
+        ("sample", "invented detail", C.red, "--"),
+    ]
+    plot_spectra(axs[0], sr, styles)
+    axs[0].set_title("The invented detail has the right spectrum")
+
+    x = np.arange(len(table))
+    names = (
+        "cubic spline",
+        r"trained on $k^{-3}$ averages",
+        "trained on matching data",
+    )
+    for j, (name, colour) in enumerate(zip(names, (C.orange, C.blue, C.aqua))):
+        bars = axs[1].bar(
+            x + 0.27 * (j - 1), table[:, j], 0.25, color=colour, label=name
+        )
+        axs[1].bar_label(bars, fmt="%.2f", fontsize=10, padding=2)
+    axs[1].set_xticks(
+        x, ["$k^{-5/3}$", "$k^{-3}$", "$k^{-5}$", "$k^{-3}$, point\nsamples"]
+    )
+    axs[1].set(
+        xlabel="test data",
+        ylabel="relative error",
+        title="What the test data do to the error",
+        ylim=(0, 1.12 * table.max()),
+    )
+    axs[1].grid(axis="x", visible=False)
+    axs[1].legend(loc="upper right")
     return fig
 
 
 def plot_cleansing(cl):
-    fig = plt.figure(figsize=(13, 8), layout="constrained")
-    grid = fig.add_gridspec(2, 3)
+    fig = plt.figure(figsize=(13.5, 8), layout="constrained")
+    top, bottom = fig.subfigures(2, 1, height_ratios=[1, 1.35])
     ny, nx, _ = cl["shape"]
     snap = 10
     r_best = int(cl["ranks"][np.argmin(cl["errors"])])
     clean = cl["clean"][:, snap].reshape(ny, nx)
-    lim = np.abs(clean).max()
-    fields = [
-        ("Clean vorticity snapshot", clean),
-        (f"Noisy, error {cl['noisy_error']:.2f}", cl["noisy"][:, snap].reshape(ny, nx)),
+    rebuilt = cl["pod"].reconstruct(r_best)[:, snap].reshape(ny, nx)
+    panels = [
+        ("Clean snapshot", clean),
         (
-            f"POD, r = {r_best}, error {cl['errors'][r_best]:.3f}",
-            cl["pod"].reconstruct(r_best)[:, snap].reshape(ny, nx),
+            f"With noise, error {cl['noisy_error']:.2f}",
+            cl["noisy"][:, snap].reshape(ny, nx),
         ),
+        (f"{r_best} POD modes, error {cl['errors'][r_best]:.3f}", rebuilt),
     ]
-    for col, (title, field) in enumerate(fields):
-        ax = fig.add_subplot(grid[0, col])
-        im = ax.imshow(
-            field,
-            origin="lower",
-            cmap="RdBu_r",
-            vmin=-lim,
-            vmax=lim,
-            extent=(0, 4, 0, 2),
-        )
-        ax.set_title(title, fontsize=11)
-        ax.set_xlabel("x")
-        ax.set_ylabel("y")
-    fig.colorbar(im, ax=fig.axes[:3], shrink=0.7, label="vorticity")
+    axs = top.subplots(1, 3, sharey=True)
+    show_fields(top, axs, panels, np.abs(clean).max(), (0, 4, 0, 2), "vorticity")
 
-    ax = fig.add_subplot(grid[1, :2])
-    ax.semilogy(
-        cl["ranks"], cl["errors"], "o-", ms=4, color="tab:blue", label="POD truncation"
+    axs = bottom.subplots(1, 2)
+    axs[0].semilogy(cl["ranks"], cl["errors"], "o-", ms=5, color=C.blue)
+    axs[0].axhline(cl["noisy_error"], color=C.red, ls="--")
+    axs[0].text(40, cl["noisy_error"] * 1.06, "noisy data", color=C.red, ha="right")
+    axs[0].plot(r_best, cl["errors"][r_best], "o", ms=11, mfc="none", mec=C.ink, mew=2)
+    axs[0].set(
+        xlabel="number of POD modes kept",
+        ylabel="relative error against clean data",
+        title="Every mode beyond the fourth adds noise",
     )
-    ax.axhline(
-        cl["noisy_error"], color="tab:red", ls="--", label="noisy data, no filtering"
-    )
-    ax.axvline(r_best, color="0.4", ls=":", label=f"best rank r = {r_best}")
-    ax.axvline(
-        cl["rank_gd"],
-        color="tab:green",
-        ls="-.",
-        label=f"Gavish-Donoho rank r = {cl['rank_gd']}",
-    )
-    ax.set_xlabel("number of POD modes r")
-    ax.set_ylabel("relative L2 error vs clean data")
-    ax.set_title("Denoising error against truncation rank", fontsize=11)
-    ax.legend(fontsize=10)
-    ax.grid(True, which="both", alpha=0.3)
+    axs[0].set_yticks([0.1, 0.2, 0.5, 1.0], ["0.1", "0.2", "0.5", "1"])
+    axs[0].set_ylim(0.1, 1.3)
+    axs[0].minorticks_off()
 
-    ax = fig.add_subplot(grid[1, 2])
     n_show = 40
-    sv_noisy = cl["pod"].singular_values[:n_show]
-    sv_clean = cl["clean_singular_values"][:n_show]
-    ax.semilogy(
-        np.arange(1, sv_noisy.size + 1),
-        sv_noisy,
-        "o",
-        ms=4,
-        color="tab:red",
-        label="noisy",
-    )
-    ax.semilogy(
-        np.arange(1, sv_clean.size + 1),
-        sv_clean,
+    index = np.arange(1, n_show + 1)
+    noisy = cl["pod"].singular_values[:n_show]
+    axs[1].semilogy(index, noisy, "o", ms=5, color=C.orange, label="noisy data")
+    clean_values = cl["clean_singular_values"][:n_show]
+    axs[1].semilogy(
+        index[: clean_values.size],
+        clean_values,
         "s",
-        ms=4,
-        color="k",
-        mfc="none",
-        label="clean",
+        ms=5,
+        color=C.blue,
+        label="clean data",
     )
-    ax.axhline(cl["tau"], color="tab:green", ls="-.", label="threshold")
-    ax.set_xlabel("mode index")
-    ax.set_ylabel("singular value")
-    ax.set_title("Singular values", fontsize=11)
-    ax.legend(fontsize=10)
+    axs[1].axhline(cl["tau"], color=C.gray, ls=":")
+    axs[1].text(40, cl["tau"] * 1.2, "threshold", color=C.gray, ha="right")
+    axs[1].set(
+        xlabel="mode number",
+        ylabel="singular value",
+        title="The noise hides everything after mode 4",
+        ylim=(1e-2, 400),
+    )
+    axs[1].legend(loc="lower left")
     return fig
 
 
@@ -382,6 +453,14 @@ def main(argv=None):
     sr = super_resolution_case()
     for key in ("bicubic", "ridge", "lowpass"):
         print(f"{key:8s} relative L2 error: {relative_l2(sr[key], sr['truth']):.4f}")
+    print(
+        f"{'sample':8s} relative L2 error: {relative_l2(sr['sample'], sr['truth']):.4f}"
+    )
+    table = generalization_study(sr["weights"])
+    print("mean errors: spline, trained at slope 3, trained at the test slope")
+    names = [f"slope {slope:.2f}" for slope in TEST_SLOPES] + ["point samples"]
+    for name, row in zip(names, table):
+        print(f"  {name:13s}: " + "  ".join(f"{v:.3f}" for v in row))
     cl = cleansing_case()
     r_best = int(cl["ranks"][np.argmin(cl["errors"])])
     print(f"noisy snapshots relative L2 error: {cl['noisy_error']:.3f}")
@@ -389,8 +468,10 @@ def main(argv=None):
     print(
         f"Gavish-Donoho rank {cl['rank_gd']}: error {cl['errors'][cl['rank_gd']]:.4f}"
     )
+    use_note_style()
     figures = {
         "flow_superresolution.png": plot_super_resolution(sr),
+        "superresolution_limits.png": plot_limits(sr, table),
         "flow_cleansing.png": plot_cleansing(cl),
     }
     finish_figures(figures, output=args.output, show=not args.no_show)

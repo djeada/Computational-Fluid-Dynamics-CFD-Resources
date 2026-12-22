@@ -33,27 +33,31 @@ with truncation error $-\tfrac{h^2}{12}(\partial_x^4\phi + \partial_y^4\phi)$. O
 - `manufactured(x, y)`, `manufactured_dx(x, y)` and `manufactured_source(x, y)` return $\phi_m$, $g$ and $f$; the parameters are the constants `A`, `B`, `C` and `K`.
 - `solve_poisson(n, neumann_order)` assembles the sparse system for the unknowns at $i = 1, \dots, N$, $j = 1, \dots, N-1$, moves known Dirichlet values to the right-hand side and solves with `scipy.sparse.linalg.spsolve`. `neumann_order=2` uses the ghost node, `neumann_order=1` the one-sided difference.
 - `error_norms(n, neumann_order)` returns the $L_2$ and $L_\infty$ errors, `observed_orders(errors)` the order between consecutive grids, and `convergence_study()` both for both solvers on `N_SEQUENCE`.
-- `make_figure()` draws the four panels; `N_FIELD` sets the grid of the error-field panels.
+- `plot_orders` and `plot_error_maps` draw the figures; `N_FIELD` sets the grid of the error maps.
 
 ## Usage
 
 ```bash
-python main.py                          # print the convergence tables and show the figure
-python main.py --no-show --output .     # save method_of_manufactured_solutions.png
+python main.py                          # print the convergence tables and show the figures
+python main.py --no-show --output .     # save both figures
 ```
 
 | Flag | Meaning |
 | --- | --- |
 | `--no-show` | Do not open a plot window |
-| `--output DIR` | Create `DIR` and save the figure as a PNG |
+| `--output DIR` | Create `DIR` and save the figures as PNGs |
 
 ## Output
 
 The ghost-node solver gives $L_2$ errors from $8.35 \times 10^{-3}$ at $N = 8$ to $8.42 \times 10^{-6}$ at $N = 256$, with observed orders 1.98, 1.99, 1.99, 2.00, 2.00 in $L_2$ and 1.99 to 2.00 in $L_\infty$. The one-sided variant gives $L_2$ errors from $3.57 \times 10^{-2}$ to $6.81 \times 10^{-4}$ with observed orders 1.33, 1.19, 1.11, 1.06, 1.03: on the two coarsest pairs it looks better than first order, and the drop to 1 is unambiguous only after four refinements.
 
-![Manufactured solution, error fields and convergence](method_of_manufactured_solutions.png)
+![Errors against grid spacing and observed orders](method_of_manufactured_solutions.png)
 
-Panel (a) is the manufactured solution with its boundary types. Panels (b) and (c) are the error fields on the $32 \times 32$ grid: both peak at the Neumann boundary, but the bugged solver's error is 16 times larger there and spreads into the whole domain. Panel (d) shows the four error curves against $h$ with the slope-1 and slope-2 reference lines.
+Both versions converge. Only the observed order tells them apart.
+
+![The manufactured solution and the two error fields](mms_error_maps.png)
+
+On the $32 \times 32$ grid both errors peak at the Neumann boundary $x = 1$. The one-sided difference gives a maximum error of $1.96\times10^{-2}$ against $1.24\times10^{-3}$, 16 times larger, and it spreads into most of the domain.
 
 ## Related Notes
 

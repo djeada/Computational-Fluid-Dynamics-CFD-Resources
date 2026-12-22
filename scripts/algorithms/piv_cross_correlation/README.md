@@ -1,6 +1,6 @@
 # PIV Cross-Correlation
 
-This script measures a known vortex displacement field from a synthetic pair of particle images with the standard particle image velocimetry (PIV) pipeline: FFT cross-correlation in interrogation windows, a three-point Gaussian sub-pixel peak fit, iterative window deformation, and the normalized median test for spurious vectors. Because the true displacement is known at every window, the figure can show how much each stage of the pipeline reduces the error, and which vectors the outlier test catches.
+This script measures a known vortex displacement field from a synthetic pair of particle images with the standard particle image velocimetry (PIV) pipeline: FFT cross-correlation in interrogation windows, a three-point Gaussian sub-pixel peak fit, iterative window deformation, and the normalized median test for spurious vectors. Because the true displacement is known, the figures can show how much each stage reduces the error, which vectors the outlier test catches, and two errors that stay hidden: peak locking and averaging over the window.
 
 ## Overview
 
@@ -9,7 +9,8 @@ This script measures a known vortex displacement field from a synthetic pair of 
 - Replaces the second-frame content of five interrogation windows with unrelated particles, so that these windows produce spurious vectors.
 - Correlates $32 \times 32$ px windows on a 16 px grid (50 % overlap, $19 \times 19$ vectors), first without any offset and then in three window-deformation passes.
 - After every pass, flags outliers with the normalized median test (threshold 2, $\varepsilon_0 = 0.1$ px) and replaces them by the median of their valid neighbours.
-- Prints the median and RMS error of every pass and saves a six-panel figure.
+- Measures uniform shifts from 0 to 1 px with particle images of 1.0, 1.8 and 2.8 px, and displacement waves of 20 to 320 px with windows of 16 and 32 px.
+- Prints the errors of every pass and of both studies.
 
 ## Mathematical Background
 
@@ -76,6 +77,10 @@ $$
 
 A vector is flagged when $r_0 > 2$ for either component. The term $\varepsilon_0 = 0.1$ px represents the random correlation error and prevents division by zero in uniform regions. Edge and corner nodes have only five or three neighbours, all on one side, so the test is less reliable there.
 
+### Loss of Overlap and Window Average
+
+After a shift $s$, two windows of width $W$ share only the fraction $1 - |s|/W$ per direction. This tilts the correlation peak towards zero. Dividing $R$ by the shared fraction removes the bias (`correct_overlap=True`, used in the two studies; window deformation makes it unnecessary in the main case). A window that returns the mean displacement reduces a wave of wavelength $\Lambda$ by the factor $\sin(\pi W/\Lambda)/(\pi W/\Lambda)$.
+
 ## Implementation
 
 - `render_particles(x, y, intensity, size, diameter)` builds the matrices $G_x$ and $G_y$ and returns $`G_y^T \mathrm{diag}(I_p)\, G_x`$.
@@ -84,20 +89,25 @@ A vector is flagged when $r_0 > 2$ for either component. The term $\varepsilon_0
 - `correlate_grid(frame1, frame2)` runs every window. `warp_pair` and `deformation_pass` implement one deformation pass, using `dense_predictor` to interpolate the predictor with `scipy.ndimage.map_coordinates`.
 - `normalized_median_test(dx, dy)` and `replace_outliers(dx, dy, flagged)` validate the field.
 - `run_piv(frame1, frame2)` chains one plain pass and `N_DEFORMATION_PASSES = 3` deformation passes.
-- `make_figure(...)` draws the panels. `IMAGE_SIZE`, `PARTICLE_DENSITY`, `WINDOW`, `STEP`, `CORE_RADIUS`, `MAX_DISPLACEMENT`, `MEDIAN_EPS` and `MEDIAN_THRESHOLD` are module constants.
+- `peak_locking_study` and `resolution_study` make the two further tests.
+- `make_figure(...)` and `plot_bias_and_resolution(...)` draw the figures. `IMAGE_SIZE`, `PARTICLE_DENSITY`, `WINDOW`, `STEP`, `CORE_RADIUS`, `MAX_DISPLACEMENT`, `MEDIAN_EPS` and `MEDIAN_THRESHOLD` are module constants.
 
 ## Usage
 
 ```bash
-python main.py                          # show the figure
-python main.py --no-show --output .     # save the figure as a PNG in the current directory
+python main.py                          # show the figures
+python main.py --no-show --output .     # save the figures as PNGs in the current directory
 ```
 
 ## Output
 
-![FFT cross-correlation PIV of a synthetic vortex: image pair, correlation maps, vectors, pass convergence and error histogram](piv_cross_correlation.png)
+![Image pair, correlation maps of the first and last pass, vectors, and error of each pass](piv_cross_correlation.png)
 
-Panel (a) overlays a crop of frame 1 (magenta) and frame 2 (green) around the window used in (b) and (c), which lies just right of the vortex centre. In the plain first pass (b) the particle pattern inside the window rotates and shears between frames, so the peak is broad and low ($R = 0.46$). After deformation (c) the warped windows match ($R = 0.94$) and the residual peak sits at the origin. Panel (d) shows the last-pass vectors over the true field. The median test flags all five decorrelated windows (orange squares) and three edge vectors that are in fact accurate (errors below 0.15 px): false positives of the one-sided neighbourhood. Panel (e) shows that the median error falls from 0.108 px after the plain pass to 0.026 px after the third deformation pass, and the RMS error of the unflagged vectors from 0.21 px to 0.061 px. Panel (f) shows the five spurious vectors, with errors of 10–18 px, which disappear after replacement. The RMS error over all 361 vectors then drops from 1.60 px to 0.071 px.
+The window of the top row lies just right of the vortex centre. In the first pass the pattern inside it rotates between the frames, and the peak is broad and low ($R = 0.46$). After deformation the windows match ($R = 0.94$). The median test flags all five decorrelated windows (yellow squares) and three accurate edge vectors, whose neighbourhood is one-sided. The median error falls from 0.108 px to 0.026 px after the third deformation, and the RMS error of the unflagged vectors from 0.21 px to 0.061 px. The five spurious vectors, with errors of 10–18 px, keep the RMS error of all vectors at 1.60 px. After replacement it is 0.071 px.
+
+![Bias against shift for three particle sizes, and measured amplitude against wavelength for two windows](piv_bias_and_resolution.png)
+
+The largest bias is 0.024 px for particle images of 1.0 px, drawn towards whole pixels, and below 0.01 px for 1.8 and 2.8 px. If the loss of overlap is ignored, the 2.8 px images give a bias of up to 0.037 px towards zero. The measured amplitudes follow the sinc function; 32 px windows return a wave of 24 px with 28% of its amplitude and the wrong sign.
 
 ## Related Notes
 

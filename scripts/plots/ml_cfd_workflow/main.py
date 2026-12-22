@@ -1,9 +1,9 @@
 """Schematic of the CFD surrogate-modelling workflow used in the automotive notes.
 
 Draws eight boxes (design space and design of experiments, geometry morphing,
-meshing, CFD, post-processing, training, validation, deployment) coloured by
-stage (data generation, learning, deployment), connects them with arrows and
-adds the active-learning feedback arrow from deployment back to the design of
+meshing, CFD, outputs and dataset, training, testing, use) coloured by
+stage (data generation, learning, use), connects them with arrows and
+adds the active-learning feedback arrow from use back to the design of
 experiments. Each box is labelled with the note that covers that step.
 """
 
@@ -16,12 +16,13 @@ from matplotlib.patches import FancyArrowPatch, FancyBboxPatch, Patch
 # Allow execution with `python main.py` from any working directory.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from _common import create_parser, finish_figures  # noqa: E402
+from _plotting import C, use_note_style  # noqa: E402
 
-# Stage name -> (fill colour, edge colour); edges are tab10 blue/orange/green.
+# Stage name -> (fill colour, edge colour).
 STAGES = {
-    "data generation": ("#d6e6f4", "#1f77b4"),
-    "learning": ("#fde3c8", "#ff7f0e"),
-    "deployment": ("#d5ecd4", "#2ca02c"),
+    "data generation": ("#e3eefb", C.blue),
+    "learning": ("#fde8dd", C.orange),
+    "use": ("#dbf5ef", C.aqua),
 }
 
 BOX_W, BOX_H = 3.6, 1.6  # box size in axes units
@@ -30,14 +31,14 @@ COL_X = (2.0, 6.2, 10.4, 14.6)  # centre positions of the four columns
 
 # (title, detail line, note file, stage, column, row); the order is the flow.
 STEPS = [
-    ("1. Design space & DoE", "parameter ranges, LHS / Sobol", "deformation_parameters.md", "data generation", 0, 0),
-    ("2. Geometry morphing", "FFD / RBF on baseline CAD", "deformation_parameters.md", "data generation", 1, 0),
+    ("1. Design space", "ranges, sampling plan", "deformation_parameters.md", "data generation", 0, 0),
+    ("2. Morphing", "one surface per design", "deformation_parameters.md", "data generation", 1, 0),
     ("3. Meshing", "surface and volume mesh", "dataset_of_meshes.md", "data generation", 2, 0),
-    ("4. CFD", "RANS or hybrid RANS-LES", "generating_cfd_datasets.md", "data generation", 3, 0),
-    ("5. Post-processing", r"$C_d$, $C_p$, fields $\to$ dataset", "output_data.md, datasets.md", "data generation", 3, 1),
-    ("6. Training", r"fit $f_{\theta}$ on training designs", "model_training.md", "learning", 2, 1),
-    ("7. Validation", r"held-out designs, MAE, $R^2$", "training_and_validation.md", "learning", 1, 1),
-    ("8. Deployment", "optimisation, screening", "ml_process.md", "deployment", 0, 1),
+    ("4. Simulation", "RANS or scale resolving", "generating_cfd_datasets.md", "data generation", 3, 0),
+    ("5. Outputs, dataset", r"$C_d$, $C_p$, checks, split", "output_data.md, datasets.md", "data generation", 3, 1),
+    ("6. Training", "fit on training designs", "model_training.md", "learning", 2, 1),
+    ("7. Testing", "designs never seen before", "model_training.md", "learning", 1, 1),
+    ("8. Use", "screening, optimization", "ml_process.md", "use", 0, 1),
 ]  # fmt: skip
 
 
@@ -70,13 +71,13 @@ def draw_box(ax, step):
         ha="center",
         va="center",
         fontsize=10,
-        family="monospace",
-        color=edge,
+        color=C.gray,
+        style="italic",
     )
 
 
 def arrow(ax, start, end, **kwargs):
-    style = {"arrowstyle": "-|>", "mutation_scale": 18, "lw": 2, "color": "0.25"}
+    style = {"arrowstyle": "-|>", "mutation_scale": 18, "lw": 2, "color": C.gray}
     style.update(kwargs)
     ax.add_patch(FancyArrowPatch(start, end, **style))
 
@@ -99,24 +100,24 @@ def make_figure():
     for a, b in zip(STEPS[:-1], STEPS[1:]):
         connect(ax, a, b)
 
-    # Active learning: deployment/validation feed new samples back to the DoE.
+    # Active learning: new samples go back to the sampling plan.
     (x8, y8), (x1, y1) = box_centre(STEPS[7]), box_centre(STEPS[0])
     arrow(
         ax,
         (x8 - BOX_W / 2, y8),
         (x1 - BOX_W / 2, y1),
         connectionstyle="arc3,rad=-0.5",
-        color="#d62728",
+        color=C.red,
         linestyle="--",
     )
     ax.text(
         x1 - BOX_W / 2 + 0.2,
         (y1 + y8) / 2,
-        "active learning: add CFD samples where the\nmodel is uncertain or near the optimum",
+        "new simulations where the model\nis uncertain or near the optimum",
         ha="left",
         va="center",
         fontsize=11,
-        color="#d62728",
+        color=C.red,
     )
 
     handles = [
@@ -145,6 +146,7 @@ def parse_args(argv=None):
 
 def main(argv=None):
     args = parse_args(argv)
+    use_note_style()
     fig = make_figure()
     finish_figures(
         {"ml_cfd_workflow.png": fig}, output=args.output, show=not args.no_show

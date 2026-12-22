@@ -75,7 +75,7 @@ surrogate A: MAE 2.55, RMSE 3.04, bias +0.26 counts, R^2 0.9998
 surrogate B: MAE 8.68, RMSE 10.77, bias +3.79 counts, R^2 0.9979
 ```
 
-In the parity plot (left) both point clouds sit on the identity line and the two $R^2$ values differ only in the third decimal. In the error plot (right) surrogate A stays inside the $\pm 5$ count band with a flat trend. Surrogate B over-predicts low-drag designs by up to about 20 counts and under-predicts high-drag designs, so it would compress the differences between designs and could reverse the ranking of two that differ by a few counts.
+In the parity plot (left) both point clouds sit on the identity line and the two $R^2$ values differ only in the third decimal. In the error plot (right) surrogate A stays mostly inside the $\pm 5$ count band (54 of 60 points) with a flat trend. Surrogate B over-predicts low-drag designs by up to 23 counts and under-predicts high-drag designs by up to 17, so it would compress the differences between designs and could reverse the ranking of two that differ by a few counts.
 
 ![Drag coefficient prediction](drag_coefficient_prediction.png)
 

@@ -1,14 +1,14 @@
 # Mean Pressure Coefficient Along Vehicle Centreline
 
-This script plots a mock validation figure of mean pressure coefficient $C_P$ against streamwise position, comparing "experimental" data with a "CFD SRS" (scale-resolving simulation) curve that under-predicts a separation plateau. Both curves are synthetic. The experimental curve contains a flat separation plateau, and the CFD curve has a weaker plateau plus a little seeded noise. An arrow annotation points out the difference.
+This script plots a mock validation figure of mean pressure coefficient $C_P$ against streamwise position, comparing "experimental" data with a "CFD SRS" (scale-resolving simulation) curve that under-predicts a separation plateau. Both curves are synthetic. The experimental curve contains a flat separation plateau, and the CFD curve has a weaker plateau plus a little seeded noise.
 
 ## Overview
 
 - Evaluates 50 points over $-1 \le x \le 4$ m
 - Builds the "Exp" curve from a smooth base distribution with a separation plateau between $x_{\text{sep}} = 2.7$ m and $x_{\text{reat}} = 3.5$ m
 - Builds the "CFD SRS" curve with only 40% of the plateau and Gaussian noise with standard deviation 0.01 (seeded)
-- Plots experiment in black and CFD in cyan, both with `"o-"` markers, and shades the plateau interval in grey
-- Annotates the plateau with a blue arrow and the text "Separation plateau less pronounced in simulation"
+- Plots the mock experiment in blue and the mock simulation in orange, and shades the plateau interval in grey
+- Says in the title that the data are synthetic
 
 ## Mathematical Background
 
@@ -55,7 +55,7 @@ The experiment uses $k = 1$ and $\epsilon = 0$. The CFD curve uses $k = 0.4$ and
 - `base_cp(x)` gives the smooth base distribution.
 - `plateau_weight(x)` gives the smooth indicator $w(x)$, built from `X_SEP`, `X_REAT`, and `BLEND_WIDTH`.
 - `mock_cp(x, plateau_strength, noise, rng)` builds one curve.
-- `make_figure(seed)` creates both curves with `np.random.default_rng(SEED)` and draws the plot, shaded interval, and annotation (`CFD_PLATEAU_STRENGTH = 0.4`, `CFD_NOISE = 0.01`).
+- `make_figure(seed)` creates both curves with `np.random.default_rng(SEED)` and draws the plot and the shaded interval (`CFD_PLATEAU_STRENGTH = 0.4`, `CFD_NOISE = 0.01`).
 - `main(argv=None)` handles the flags.
 
 ## Usage
@@ -72,7 +72,7 @@ python main.py --no-show --output out   # save mean_pressure_coefficient.png int
 
 ## Output
 
-Both curves fall from $C_P \approx 0.2$ at $x = -1$ m to a suction region near $C_P \approx -0.15$ and recover to about 0.16 at $x = 4$ m. Inside the grey band the black experimental curve stays flat and then rises sharply. The cyan CFD curve starts to recover earlier and more gradually, which is the discrepancy the blue arrow points to.
+Both curves fall from $C_P \approx 0.2$ at $x = -1$ m to a suction region near $C_P \approx -0.15$ and recover to about 0.16 at $x = 4$ m. Inside the grey band the blue experimental curve stays flat and then rises sharply. The orange CFD curve starts to recover earlier and more gradually.
 
 ![Mean pressure coefficient](mean_pressure_coefficient.png)
 

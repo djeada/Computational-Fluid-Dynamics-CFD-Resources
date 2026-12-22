@@ -1,243 +1,162 @@
 # Deformation Parameters and Shape Morphing
 
-A surrogate model of vehicle aerodynamics learns a map from a small set of numbers to the flow, so those numbers have to describe the geometry changes of interest completely, smoothly and without producing invalid shapes. In industrial studies they are usually morphing parameters applied to a baseline CAD surface and mesh: a bonnet edge moved up, a rear window tilted, the whole body lowered. This note describes the morphing methods that turn parameters into shapes, lists the 13 parameters used in this case study with their expected aerodynamic effects, and shows how sensitivity analysis, parameter correlations and constraints determine which parameters are worth keeping and how the design space should be sampled.
+Take a rubber model of a car and press on the roof above the rear window. The roof sinks there, the window becomes flatter, and the boot follows a little. One push, described by one number, has made a new car that is still smooth and closed.
 
-## Problem Statement
+Datasets of car shapes are made this way. A single baseline is meshed or scanned with care, and then a few numbers push it around. This note shows two ways of pushing, how to choose the numbers, and how to notice that two of them do the same thing. Then it asks which of them matter for the drag. Other descriptions of shapes, from splines to learned ones, are compared in [Machine Learning on CAD Geometry](../geometry/ml_on_cad.md).
 
-Let $\mathbf{X}_0 \in \mathbb{R}^{n \times 3}$ be the vertex coordinates of the baseline surface mesh. A parameterisation is a map from the design space $`\mathcal{P} = \prod_{k=1}^{d}[a_k, b_k] \subset \mathbb{R}^{d}`$ to deformed surfaces,
+## Pushing on a Lattice
+
+Embed the car in a transparent box and mark a lattice of control points in it. When control points move, the material follows. This is *free-form deformation* (Sederberg and Parry, 1986).
+
+In one dimension, let $s$ run from 0 to 1 along the box. With $l + 1$ control points, equally spaced, the point $s$ takes part in the motion of control point $i$ with the weight
 
 $$
-\mathbf{X}(\mathbf{p}) = \mathbf{X}_0 + \mathbf{D}(\mathbf{p}),
-\qquad \mathbf{D}(\mathbf{0}) = \mathbf{0}
+B_i(s) = \binom{l}{i}s^i(1 - s)^{l - i}
 $$
 
-which must be smooth in $\mathbf{p}$ and in space, produce valid surfaces (no self-intersections, consistent with packaging constraints $g_j(\mathbf{p}) \le 0$) and, ideally, carry over to the volume mesh so that every variant is meshed consistently. The parameters must also be expressive: the shape changes that move the outputs should be reachable with small $d$.
-
-Given such a parameterisation and an output $Y = C_d(\mathbf{p})$, the second task is to quantify how much each parameter and each group of parameters contributes to the variation of $Y$ over $\mathcal{P}$, so that unimportant parameters can be fixed and the sampling budget spent on the rest.
-
-The difficulties are practical. Parameters that move the same surface region interact and may be nearly redundant. Valid ranges depend on each other (a longer trunk leaves less room for a longer rear window). And each evaluation of $C_d$ is a full CFD run, so sensitivity analysis on the CFD itself is limited to a few hundred evaluations and is usually done on a surrogate.
-
-## Morphing Parameterisations
-
-### Free-Form Deformation
-
-Free-form deformation (Sederberg and Parry, 1986) embeds the region to be changed in a lattice of control points $\mathbf{P}_{ijk}$ and maps a point with lattice coordinates $(s, t, u)$ to
+These weights add up to one, by the binomial theorem. So if all control points move by the same amount, so does everything else. In two or three dimensions the weights of the directions are multiplied:
 
 ```math
-\mathbf{X}(s, t, u) = \sum_{i=0}^{l}\sum_{j=0}^{m}\sum_{k=0}^{n} B_i^{l}(s)\,
-B_j^{m}(t)\, B_k^{n}(u)\, \mathbf{P}_{ijk}
+\Delta\mathbf{x} = \sum_{i,j}B_i(s)\,B_j(t)\,\Delta\mathbf{P}_{ij}
 ```
 
-with Bernstein polynomials $B_i^{l}(s) = \binom{l}{i}s^i(1-s)^{l-i}$. A deformation parameter is a prescribed motion of a group of control points, for instance all points along the bonnet leading edge moved in $z$ by $p_1$. The surface displacement is linear in the control-point motions, and it is smooth and zero on the lattice boundary when the outer layers of control points are kept fixed, which blends the change into the unchanged body. The map remains locally invertible as long as the Jacobian determinant of $\mathbf{X}(s, t, u)$ stays positive.
+**Example.** A roof lies at three quarters of the box height, $t = 0.75$. The lattice has three points along the length and three over the height. The upper middle one is lowered by $0.10$ m. A roof point in the middle, $s = 0.5$, follows with the weight $`B_1(0.5)\,B_2(0.75) = 2 \cdot 0.5 \cdot 0.5 \times 0.75^2 = 0.281`$, and sinks by 28 mm. At a quarter of the length the first factor is $2 \cdot 0.25 \cdot 0.75 = 0.375$, and the roof sinks by 21 mm.
 
-### Radial-Basis-Function Morphing
+![Side profile before and after lowering two control points, cosines between six parameters, and singular values](../../../scripts/algorithms/vehicle_profile_morphing/profile_parameters.png)
 
-RBF morphing prescribes displacements $\mathbf{d}_j$ at a set of control points $\mathbf{c}_j$ (some moved by the parameters, others held fixed) and interpolates them to every surface or volume node,
+The upper figure does the same with an invented profile and two control points. They were lowered by $0.25$ m, and the roof by at most $0.12$ m. Control points are not on the surface, and the number on the slider is not the change of the car. So report parameters in terms of something measurable: the height of the roof at a marked point, the angle of the rear window.
+
+The result depends linearly on the slider. Twice the push gives twice the displacement, and pushes add. It is smooth, cheap, and works for any mesh. But it is also blind. The wheels in the box are deformed with the rest, and a circle becomes an ellipse. Parts that must keep their shape have to be excluded, or moved as rigid bodies.
+
+## Pushing on the Surface
+
+Often one wants to prescribe the surface itself: this edge moves by 10 mm, that one stays. *Radial basis functions* do this. Choose control points $\mathbf{x}_j$ on the surface, with their displacements given, and interpolate:
 
 ```math
-\mathbf{d}(\mathbf{x}) = \sum_{j=1}^{M} \mathbf{w}_j\,
-\varphi\!\left(\frac{\|\mathbf{x} - \mathbf{c}_j\|}{r}\right) + \mathbf{q}(\mathbf{x})
+\Delta\mathbf{x}(\mathbf{x}) = \sum_jw_j\,\phi\left(|\mathbf{x} - \mathbf{x}_j|\right)
 ```
 
-where $\mathbf{q}$ is a linear polynomial and the weights follow from the interpolation conditions $\mathbf{d}(\mathbf{c}_j) = \mathbf{d}_j$ together with the orthogonality conditions $\sum_j \mathbf{w}_j = \mathbf{0}$ and $\sum_j \mathbf{w}_j \mathbf{c}_j^T = 0$. A compactly supported basis such as the Wendland function $\varphi(\xi) = (1 - \xi)^4(4\xi + 1)$ for $\xi < 1$ and zero otherwise limits the influence to radius $r$ and makes the system sparse. Because the same interpolant can be evaluated at the nodes of the volume mesh, RBF morphing is also the standard way to deform a CFD mesh without remeshing (de Boer et al., 2007), which keeps the mesh topology identical across variants and gives node-to-node correspondence of the outputs. The interpolation itself is the same as in [Radial Basis Functions](../../numerical/surrogates/radial_basis_functions.md).
+The weights follow from a linear system that says that every control point goes where it should. [Radial Basis Functions](../../numerical/surrogates/radial_basis_functions.md) treats the method and the choice of $\phi$.
 
-### Cage-Based Deformation
+**Example.** On a line, point 1 at $x = 0$ moves by 10 mm and point 2 at $x = 1$ stays. With $\phi(r) = e^{-r^2}$ and $\phi(1) = 0.368$ the system is $w_1 + 0.368w_2 = 10$, $0.368w_1 + w_2 = 0$. So $w_1 = 11.57$ and $w_2 = -4.25$. Halfway between them, $\phi = 0.779$ and the displacement is $0.779 \times 7.31 = 5.7$ mm. The fixed point needs a weight of its own to cancel the pull of the other one. Leave the fixed points out, and they move by $3.7$ mm.
 
-Cage-based methods enclose the part in a coarse closed polyhedron, the cage, and express every point as a weighted combination of the cage vertices $\mathbf{v}_k$ with generalised barycentric coordinates $\lambda_k(\mathbf{x})$, such as mean value coordinates (Ju et al., 2005):
+The second use of the same formula is to carry the volume mesh along with the surface, so that it need not be made anew (de Boer, van der Schoot and Bijl, 2007). [The note on meshes](dataset_of_meshes.md#moving-a-mesh) shows it.
 
-```math
-\mathbf{x} = \sum_{k} \lambda_k(\mathbf{x})\,\mathbf{v}_k \quad \Longrightarrow \quad
-\mathbf{x}' = \sum_{k} \lambda_k(\mathbf{x})\,\mathbf{v}'_k
-```
+## Choosing the Parameters
 
-The coordinates are computed once for the undeformed shape, and moving the cage vertices deforms everything inside. Cages follow the shape more closely than a box lattice and are convenient when the deformation handles should follow the body contours.
+A parameter should be something a designer can change, that can be measured on the real car, and that affects the flow. A plausible set for a sedan:
 
-### Comparison
+| Region | Parameters | What they act on |
+| --- | --- | --- |
+| Front | height of the bonnet edge, inlet openings, angle of the windscreen | stagnation, cooling flow, vortices at the A-pillars |
+| Attitude | ground clearance, pitch | flow under the car, lift |
+| Rear | angle and length of the rear window, height and length of the boot | separation, size of the wake |
+| Underbody | angle of the diffuser, height of the battery | pressure recovery under the rear |
 
-| Method | Design variables | Smoothness | Volume mesh | Typical use |
-| --- | --- | --- | --- | --- |
-| CAD feature parameters | Dimensions and angles in the CAD model | Exact CAD | Remesh every variant | Few, well-defined changes; manufacturable output |
-| FFD | Control-point motions in a lattice | Smooth polynomial | Remesh or morph | Local smooth changes, optimisation |
-| RBF morphing | Displacements of control points | Smooth, local with compact support | Morph the existing mesh | Industrial design studies, mesh-consistent datasets |
-| Cage-based | Motions of cage vertices | Smooth inside the cage | Remesh or morph | Shape-following handles |
+DrivAerML varies 16 such parameters, the first DrivAerNet 50, DrivAerNet++ 26 (see the [overview](ml_process.md#public-datasets)). The effort does not lie in having many. The volume to be explored grows with every one, and a parameter without effect costs as much as one that matters.
 
-Morphing the volume mesh avoids remeshing noise, the small variations in output caused only by a different mesh, which can be comparable to the effect of small parameter changes. Its limit is mesh quality: large deformations shear the prism layers, so the minimum cell quality must be checked for every variant and the parameter ranges chosen so that it stays acceptable.
+The *range* deserves as much thought as the choice. If it is too narrow, the changes in drag vanish in the noise of the simulations. Too wide, and it contains cars that nobody would build, and different flows. On the Ahmed body the flow changes its character at a slant angle of about 30°. If the range contains such a jump, either restrict it or prepare for it: with a separate model on each side, and a second output that says which side it is.
 
-## The 13 Parameters of the Case Study
+Combinations matter too. A long boot and a steep window may each be fine and intersect together. Collect such conditions as inequalities, for example a minimum headroom, and reject samples that break them *before* they are meshed. Note how many were rejected. The accepted designs no longer fill a box, and a sampling plan that was balanced is not any more.
 
-The parameters below cover the front end, the cabin, the ride height and underbody, and the rear end. The ranges are illustrative of morphing studies about a baseline and must in practice be set by packaging, styling and regulations. The expected sensitivity is a prior judgement based on where drag is generated on a passenger car; it is what the sensitivity analysis below has to confirm or correct.
+### Two Sliders, One Effect
 
-| No. | Parameter | Physical effect | Illustrative range | Expected sensitivity of $C_d$ |
-| --- | --- | --- | --- | --- |
-| 1 | Bonnet leading-edge $z$-position | Moves the stagnation region and changes the acceleration of the flow over the bonnet | $\pm 30$ mm | Medium |
-| 2 | Upper intake $z$-extension | Changes the cooling-air inlet area and the internal flow through the radiator | $\pm 20$ mm | Low to medium (higher with cooling flow modelled) |
-| 3 | Lower intake $z$-extension | Changes the split between cooling flow and underbody flow at the front bumper | $\pm 20$ mm | Medium |
-| 4 | Ramp angle | Inclination of the bonnet-windscreen transition; affects flow attachment over the bonnet and the A-pillar region | $\pm 3^\circ$ | Low to medium |
-| 5 | Windscreen angle | Changes the pressure on the windscreen and roof and the strength of the A-pillar vortices | $\pm 3^\circ$ | Medium |
-| 6 | Pitch angle (rotation about $y$) | Changes the underbody flow and the balance between front and rear lift | $\pm 1^\circ$ | Medium for lift, low to medium for drag |
-| 7 | Ground clearance ($z$-translation) | Changes the underbody flow rate and the flow around the wheels | $\pm 30$ mm | Medium to high |
-| 8 | Battery pack $z$-position | Changes the local underfloor clearance | $\pm 20$ mm | Low to medium |
-| 9 | Rear window angle | Controls separation on the rear slope and the strength of the C-pillar vortices | $\pm 5^\circ$ | High |
-| 10 | Rear window length | Moves the position of the separation line at the rear | $\pm 50$ mm | Medium to high |
-| 11 | Trunk lid angle | Changes the base pressure and the rear lift, acting like an integrated spoiler | $\pm 5^\circ$ | High |
-| 12 | Trunk length | Changes the size of the wake and the pressure recovery at the rear | $\pm 50$ mm | Medium to high |
-| 13 | Diffuser angle | Controls pressure recovery under the rear of the car; separates if too steep | $\pm 4^\circ$ | Medium to high |
+Some parameters are nearly the same thing under different names. To find out, compare what they do to the surface. For each parameter $j$ compute the displacement of the surface points per unit of the parameter, and take only the component normal to the surface, because sliding along the surface changes nothing. Scale each to length one. These are the columns of a matrix $\mathbf{D}$. The cosine between two columns is $\pm1$ for parameters that do the same and $0$ for independent ones.
 
-The rear-end parameters are expected to dominate because most of the drag of a passenger car is pressure drag from the separated wake. Their effect can be strongly nonlinear. On the Ahmed body, the generic bluff body used to study rear-end flows, drag rises with the rear slant angle up to a critical angle of about $30^\circ$ and then drops abruptly when the flow over the slant separates completely and the C-pillar vortices weaken (Ahmed et al., 1984). A parameter range that crosses such a regime change makes the output discontinuous, which no smooth surrogate can fit; either the range is restricted to one regime or the regime is treated as a separate output.
+In the figure above, on the lower left, the roof height and the drop of the rear roof have the cosine $-0.87$. One undoes most of the other. The singular values of $\mathbf{D}$ on the right sum it up. Six independent parameters would give six times 1. The largest here is $1.54$, the smallest $0.26$. So there is a combination of slider positions that changes the car six times less than another one of the same size. It is mainly "roof up and rear roof down again".
 
-## Sensitivity Analysis
+This has consequences. A model can hardly tell apart which of the two sliders caused a change in drag, so their individual effects are unreliable, though the prediction may be fine. The cure is to redefine: replace the pair by the roof height, and the drop *relative to* the roof. This check needs no simulation at all. Do it first.
 
-### One-at-a-Time and Elementary Effects
+## Which Parameters Matter?
 
-The simplest local measure is a finite difference about the baseline,
-
-```math
-\frac{\partial Y}{\partial p_k} \approx
-\frac{Y(\mathbf{p} + \delta\,\mathbf{e}_k) - Y(\mathbf{p})}{\delta}
-```
-
-with $\mathbf{e}_k$ the unit vector of parameter $k$ and a step $\delta$ large enough to rise above the iterative noise of the CFD. It costs $d + 1$ runs, or a single adjoint solve for all $d$ derivatives (Jameson, 1988). Being local, it says nothing about the behaviour elsewhere in $\mathcal{P}$ or about interactions. The Morris method (Morris, 1991) repeats such one-at-a-time steps from $r$ random base points and summarises the elementary effects $`\mathrm{EE}_k = [Y(\mathbf{p} + \Delta\mathbf{e}_k) - Y(\mathbf{p})]/\Delta`$ by the mean of their absolute values $\mu_k^*$ (overall importance) and their standard deviation $\sigma_k$ (nonlinearity or interaction). With $r(d+1)$ runs, about 140 for $r = 10$ and $d = 13$, it is a practical screening method directly on CFD.
-
-### Sobol Indices
-
-Variance-based sensitivity analysis treats the parameters as independent random variables, usually uniform on their ranges, and decomposes the variance of $Y$ into contributions of single parameters and groups (Sobol', 2001). The first-order and total indices of parameter $k$ are
+Some parameters could be dropped if we knew that they do nothing. The simplest test changes one at a time. For a drag model
 
 $$
-S_k = \frac{\mathrm{Var}_{p_k}\big(\mathbb{E}[Y \mid p_k]\big)}{\mathrm{Var}(Y)},
-\qquad
-S_{Tk} = \frac{\mathbb{E}_{\mathbf{p}_{\sim k}}\big[\mathrm{Var}_{p_k}(Y \mid \mathbf{p}_{\sim k})\big]}{\mathrm{Var}(Y)} = 1 - \frac{\mathrm{Var}_{\mathbf{p}_{\sim k}}\big(\mathbb{E}[Y \mid \mathbf{p}_{\sim k}]\big)}{\mathrm{Var}(Y)}
+C_d = 0.30 + 0.02x_1 + 0.01x_1x_2,
+\qquad 0 \le x_1, x_2 \le 1
 $$
 
-where $`\mathbf{p}_{\sim k}`$ denotes all parameters except $`p_k`$. $`S_k`$ is the fraction of the variance that $`p_k`$ explains on its own, $`S_{Tk}`$ the fraction it is involved in including all interactions, and $S_{Tk} - S_k$ measures its interactions. The first-order indices satisfy $\sum_k S_k \le 1$, with equality for an additive model. A parameter with $S_{Tk} \approx 0$ can be fixed at any value in its range without changing the output distribution.
+start at $(0, 0)$ and change $x_2$. Nothing happens. One would drop $x_2$, and be wrong: at $x_1 = 1$ it changes the drag by 10 counts. Tests at a single starting point do not see such *interactions*.
 
-The indices are estimated with the Saltelli scheme. Two independent $N \times d$ sample matrices $A$ and $B$ are drawn, and $A_B^{(k)}$ denotes $A$ with its $k$-th column replaced by that of $B$. Then
+*Sobol indices* look at the whole box. Let the parameters vary at random and split the variance of the output into parts. The first-order index $S_i$ is the share that disappears on average if $x_i$ becomes known. The total index $S_{Ti}$ is the share that would remain if all *others* became known. The first counts $x_i$ alone, the second includes everything in which it takes part.
+
+**Example.** For the function above with uniform $x_1$, $x_2$, the average over $x_2$ is $0.30 + 0.025x_1$, with the variance $0.025^2/12 = 5.21 \times 10^{-5}$. The average over $x_1$ is $0.31 + 0.005x_2$, with $0.21 \times 10^{-5}$. The interaction $0.01(x_1 - \tfrac12)(x_2 - \tfrac12)$ has the variance $10^{-4}/144 = 0.07 \times 10^{-5}$. The sum is $5.49 \times 10^{-5}$, and
 
 $$
-S_k \approx \frac{1}{\mathrm{Var}(Y)} \frac{1}{N}\sum_{j=1}^{N}
-f(B)_j\left[f(A_B^{(k)})_j - f(A)_j\right],
-\qquad S_{Tk} \approx \frac{1}{\mathrm{Var}(Y)}
-\frac{1}{2N}\sum_{j=1}^{N}\left[f(A)_j - f(A_B^{(k)})_j\right]^2
+S_1 = 0.949, \quad S_2 = 0.038, \quad S_{T1} = 0.962, \quad S_{T2} = 0.051
 $$
 
-the first-order estimator of Saltelli et al. (2010) and the total-effect estimator of Jansen (1999). All indices together cost $N(d + 2)$ evaluations, so with $N$ in the thousands they are computed on a surrogate, not on CFD. The outputs should be centred by their sample mean before applying the formula for $S_k$; otherwise a large mean value (such as $C_d \approx 0.3$ against a spread of 0.01) adds a large noise term.
+The second parameter contributes 5% of the variance. That is little but not nothing.
 
-![Estimated and exact Sobol indices of a synthetic drag model and convergence with sample size](../../../scripts/algorithms/sobol_sensitivity_analysis/sobol_sensitivity_analysis.png)
+For real models the averages are computed by sampling. The scheme needs $N(d + 2)$ evaluations, for 13 parameters and $N = 1000$ already 15,000. This is done with the surrogate and not with the solver.
 
-The figure applies the estimators to a synthetic five-parameter drag model with exactly known indices. With 57,344 evaluations every estimate is within 0.001 of the exact value. The total index of $p_1$ (0.585) exceeds its first-order index (0.475) because of the $p_1 p_3$ interaction, and the inert parameter $p_5$ gets exactly zero. The right panel shows why quasi-random samples are preferred: the Monte Carlo error decreases as $N^{-1/2}$, while scrambled Sobol points reach the same accuracy with more than ten times fewer evaluations.
+![Estimated and exact Sobol indices of a synthetic drag model, and their error against the number of evaluations](../../../scripts/algorithms/sobol_sensitivity_analysis/sobol_sensitivity_analysis.png)
 
-## Parameter Correlation and Constraints
+In this synthetic model with five parameters the first, called rear window angle, has $S_1 = 0.475$ but $S_{T1} = 0.585$. The difference is an interaction with the third. The fifth has a total index of zero, and only a total index of zero permits dropping a parameter. Well-spread samples reach an error of $0.003$ with 7168 evaluations, where random ones need far more than $10^5$.
 
-Two kinds of correlation matter. The first is geometric redundancy. If two parameters move the same surface region in similar ways, their displacement fields $\mathbf{d}_k = \partial\mathbf{X}/\partial p_k$ are nearly parallel, which can be measured by
+Two cautions. The indices depend on the ranges: halve the range of a parameter with a linear effect, and its variance falls to a quarter. "The window angle is the most important parameter" is a statement about the box as much as about the car. And they assume independent parameters. If constraints have cut corners off the box, the split is no longer unique.
 
-```math
-\cos\theta_{kl} = \frac{\langle \mathbf{d}_k, \mathbf{d}_l \rangle}{\sqrt{\langle \mathbf{d}_k, \mathbf{d}_k \rangle\langle \mathbf{d}_l, \mathbf{d}_l \rangle}},
-\qquad \langle \mathbf{d}_k, \mathbf{d}_l \rangle = \int_{\Gamma} \mathbf{d}_k \cdot
-\mathbf{d}_l \, dS
-```
+## From Slider to Surface: Checks
 
-Values close to $\pm 1$ mean the two parameters produce almost the same shape change. The CFD cannot distinguish them, the surrogate sees nearly collinear inputs, and the sensitivity of each is ill-defined; one of them should be removed or the pair replaced by their sum and difference. More generally, a singular value decomposition of the matrix of displacement fields shows how many independent shape changes the parameters span, the same idea as PCA of shapes in [Machine Learning on CAD Geometry](../geometry/ml_on_cad.md).
+Before a morphed surface goes to the mesher, test automatically that
 
-The second is statistical correlation in the sample. Space-filling designs such as Latin hypercube or Sobol sequences ([One-Stage Sampling](../../numerical/surrogates/one_stage_sampling.md)) give nearly uncorrelated parameters, which is what the Sobol decomposition assumes. Constraints break this. A packaging limit such as a fixed total rear overhang, $p_{10} + p_{12} \le L_{\max}$, or a minimum ground clearance after pitch, couples the parameters. Simple constraints can be handled by sampling the box and rejecting infeasible points (the acceptance rate tells how much of the box is lost), or by reparameterising, for example sampling the overhang share instead of the two lengths. With dependent inputs the classical Sobol indices no longer partition the variance uniquely, so sensitivity results obtained on the feasible set must be interpreted with care. Validity constraints come on top: no self-intersections, positive Jacobian of the FFD map or minimum mesh quality after morphing, checked for every sample before it is sent to the solver.
+- it is closed and does not intersect itself,
+- wheels, wheel arches and the road have their minimum distances,
+- frontal area, wheelbase and volume lie in the expected range,
+- the largest curvature has not grown much, which would point to a fold.
 
-## Key Takeaways
+The frontal area needs a decision. If it varies, $C_d$ and the force $C_dA$ rank the cars differently. Store both, and always use the area of the morphed car, or always that of the baseline, but write down which.
 
-- Morphing a baseline with FFD, RBF or cage-based methods gives smooth, low-dimensional parameterisations; RBF morphing of the volume mesh keeps the mesh topology and output correspondence identical across variants.
-- The 13 parameters span front end, cabin, ride height and rear end; rear-end parameters are expected to dominate drag because the wake dominates pressure drag.
-- One-at-a-time derivatives and Morris screening are affordable on CFD; Sobol indices need thousands of evaluations and are computed on a surrogate with quasi-random samples.
-- $S_{Tk} - S_k$ measures interactions, and $S_{Tk} \approx 0$ identifies parameters that can be frozen.
-- Check geometric redundancy between parameters with the correlation of their displacement fields, and handle packaging constraints explicitly in the sampling.
-- Ranges that cross a flow-regime change make the output discontinuous and should be avoided or split.
+Look at the extreme corners of the design space yourself. Ten pictures find more mistakes than a hundred lines of tests.
 
 ## Related Scripts
 
-- [Sobol Sensitivity Analysis](../../../scripts/algorithms/sobol_sensitivity_analysis/): estimates first-order and total Sobol sensitivity indices of a synthetic five-parameter drag model with the Saltelli sampling scheme and checks them against the exact values.
-- [Design Space Distribution via Sobol Sequences](../../../scripts/plots/design_space_distribution/): draws a four-dimensional scrambled Sobol design of 512 geometry variants and shows all of its 2D projections and 1D marginals in a scatter matrix, with the discrepancy of each projection compared against a random design of the same size.
-- [Airfoil Shape PCA](../../../scripts/algorithms/airfoil_shape_pca/): builds a linear shape space for NACA 4-digit airfoils by principal component analysis (PCA) of their surface coordinates and shows how few modes are needed to describe the family.
-- [ML-CFD Surrogate Workflow](../../../scripts/plots/ml_cfd_workflow/): draws a schematic of the workflow for building a machine-learning surrogate of CFD results, from the design of experiments to deployment in an optimisation loop.
+- [Vehicle Profile Morphing](../../../scripts/algorithms/vehicle_profile_morphing/): morphs the profile, compares the six parameters and moves the mesh.
+- [Sobol Sensitivity Analysis](../../../scripts/algorithms/sobol_sensitivity_analysis/): estimates the indices of the five-parameter model.
+- [Design Space Distribution via Sobol Sequences](../../../scripts/plots/design_space_distribution/): draws 512 designs with four parameters.
+- [Airfoil Shape PCA](../../../scripts/algorithms/airfoil_shape_pca/): finds a small set of shape parameters from existing shapes.
+- [ML-CFD Surrogate Workflow](../../../scripts/plots/ml_cfd_workflow/): draws a schematic of the workflow for building a machine-learning surrogate of CFD results, from the design of experiments to its use in an optimisation loop.
 
 ## Exercises
 
-**Exercise 1.** At the baseline windscreen angle a CFD run gives $C_d = 0.310$. Increasing the windscreen angle by $\delta = 1^\circ$ gives $C_d = 0.3065$. Estimate $\partial C_d/\partial p_5$ with a forward difference and predict $C_d$ for a $3^\circ$ increase. Why should the prediction be checked with CFD?
+1. In the first example, by how much must the control point be lowered so that the middle of the roof sinks by 40 mm? How far does the roof then sink at $s = 0.9$?
 
-<details>
-<summary>Answer</summary>
+   <details><summary>Answer</summary>
 
-```math
-\frac{\partial C_d}{\partial p_5} \approx \frac{0.3065 - 0.310}{1} = -0.0035 \text{ per degree}
-```
+   $40/0.281 = 142$ mm. At $s = 0.9$ the factor is $2 \cdot 0.9 \cdot 0.1 = 0.18$, with the height factor $0.5625$ the weight is $0.101$, and the roof sinks by $14.4$ mm.
 
-The linear prediction for $+3^\circ$ is $0.310 + 3 \times (-0.0035) = 0.2995$.
+   </details>
 
-The forward difference is first-order accurate and the extrapolation assumes a linear response over three degrees. Changes of the A-pillar vortices or of the separation on the rear can bend or even reverse the trend, so the result indicates a direction, not a value.
+2. Two parameters have unit displacement fields with the cosine $c$. Show that the singular values of $\mathbf{D}$ are $\sqrt{1 \pm c}$. For which $c$ is their ratio 10?
 
-</details>
+   <details><summary>Answer</summary>
 
-**Exercise 2.** A gradient-based optimisation over the 13 parameters needs 20 design iterations, and each CFD run takes 6 hours. Compare the cost of the gradients with forward differences, central differences and an adjoint method (one adjoint solve costs about one primal solve).
+   $\mathbf{D}^T\mathbf{D}$ has ones on the diagonal and $c$ beside them, with the eigenvalues $1 \pm c$. The singular values are the roots. $(1 + c)/(1 - c) = 100$ gives $c = 99/101 = 0.980$.
 
-<details>
-<summary>Answer</summary>
+   </details>
 
-- Forward differences: 1 baseline and 13 perturbed runs, 14 runs per iteration, $14 \times 20 \times 6 = 1680$ h.
-- Central differences: 2 runs per parameter plus the baseline for the objective, 27 runs per iteration, $27 \times 20 \times 6 = 3240$ h.
-- Adjoint: 1 primal and 1 adjoint solve per iteration, $2 \times 20 \times 6 = 240$ h.
+3. For $f = 3x_1 + 2x_2$ with $x_1, x_2$ uniform on $[0, 1]$, compute $S_1$. What happens if the range of $x_1$ is reduced to $[0, 0.5]$?
 
-The adjoint cost does not depend on the number of parameters, which is why it wins when there are many parameters and few objectives.
+   <details><summary>Answer</summary>
 
-</details>
+   The variances are $9/12$ and $4/12$, so $S_1 = 9/13 = 0.69$. With half the range the first becomes $9/48$, and $S_1 = 0.1875/(0.1875 + 0.3333) = 0.36$. The other parameter is now the more important one.
 
-**Exercise 3.** An engineer proposes a full-factorial design with 3 levels for each of the 13 parameters. How many CFD runs is that, and how long would it take in serial at 1 hour per run? What is a practical alternative?
+   </details>
 
-<details>
-<summary>Answer</summary>
+4. An RBF moves three points on a line: $x = 0$ by 5 mm, $x = 1$ by 5 mm, and $x = 2$ by 0. With $\phi = e^{-r^2}$, what does the surface do at $x = 5$, and is this what one wants?
 
-$3^{13} = 1{,}594{,}323$ runs, about 1.59 million hours or 182 years in serial.
+   <details><summary>Answer</summary>
 
-A space-filling design (Latin hypercube or Sobol) with about 10 samples per parameter, around 130 runs, is a common starting point, optionally preceded by Morris screening to remove unimportant parameters, and followed by adaptive infill runs where the surrogate is uncertain or near the optimum.
+   There $\phi$ is at most $e^{-9} = 0.00012$, so nothing moves. For a local change that is right. If the whole car was to be shifted by 5 mm, it is wrong. The usual remedy is to add a linear polynomial to the sum, which reproduces shifts and rotations of small angle exactly.
 
-</details>
-
-**Exercise 4.** A surrogate gives $`C_d = 0.30 + 0.010\,x_1 + 0.005\,x_2 + 0.008\,x_1 x_2`$ with independent $x_1, x_2 \sim U(-1, 1)$. Compute $\mathrm{Var}(C_d)$, the first-order indices $S_1$, $S_2$ and the total indices $S_{T1}$, $S_{T2}$. What would one-at-a-time derivatives at $x_1 = x_2 = 0$ miss?
-
-<details>
-<summary>Answer</summary>
-
-With $\mathrm{Var}(x) = 1/3$ and $\mathrm{Var}(x_1 x_2) = 1/9$, and all three terms uncorrelated:
-
-- $V_1 = 0.010^2/3 = 3.33 \times 10^{-5}$, $V_2 = 0.005^2/3 = 8.33 \times 10^{-6}$, $V_{12} = 0.008^2/9 = 7.11 \times 10^{-6}$.
-- $\mathrm{Var}(C_d) = 4.88 \times 10^{-5}$.
-- $S_1 = 0.683$, $S_2 = 0.171$, interaction share $S_{12} = 0.146$.
-- $S_{T1} = 0.683 + 0.146 = 0.829$ and $S_{T2} = 0.171 + 0.146 = 0.317$.
-
-At the origin the derivatives are 0.010 and 0.005 and the interaction term has zero slope, so a local analysis misses the 15% of the variance due to the interaction. Weighting the squared derivatives by $\mathrm{Var}(x) = 1/3$ attributes $`0.005^2/(0.010^2 + 0.005^2) = 20\%`$ of the variance to $x_2$, whereas its total index is 0.317.
-
-</details>
-
-**Exercise 5.** The CFD drag has iterative-convergence noise of amplitude $\eta = 10^{-4}$, and $|C_d''| \approx 2 \times 10^{-4}$ per degree squared. The forward-difference error is roughly $`E(\delta) = |C_d''|\,\delta/2 + 2\eta/\delta`$. Find the step that minimises it and the minimum error, and compare with $\delta = 0.1^\circ$ and $\delta = 5^\circ$.
-
-<details>
-<summary>Answer</summary>
-
-Setting $dE/d\delta = |C_d''|/2 - 2\eta/\delta^2 = 0$ gives
-
-```math
-\delta^* = 2\sqrt{\frac{\eta}{|C_d''|}} = 2\sqrt{\frac{10^{-4}}{2 \times 10^{-4}}} \approx 1.41^\circ
-```
-
-with minimum error $`E^* = 2\sqrt{\eta\,|C_d''|} \approx 2.83 \times 10^{-4}`$ per degree.
-
-For comparison, $E(0.1^\circ) = 2.01 \times 10^{-3}$, dominated by noise, and $E(5^\circ) = 5.4 \times 10^{-4}$, dominated by truncation. Even the best step leaves an error of about 8% of the sensitivity in Exercise 1; only tighter solver convergence (smaller $\eta$) improves on that.
-
-</details>
+   </details>
 
 ## References
 
-- Sederberg, T. W., & Parry, S. R., "Free-Form Deformation of Solid Geometric Models", *Computer Graphics (Proceedings of SIGGRAPH '86)* 20(4), 151–160, 1986.
-- de Boer, A., van der Schoot, M. S., & Bijl, H., "Mesh deformation based on radial basis function interpolation", *Computers & Structures* 85(11–14), 784–795, 2007.
-- Ju, T., Schaefer, S., & Warren, J., "Mean value coordinates for closed triangular meshes", *ACM Transactions on Graphics* 24(3), 561–566, 2005.
-- Ahmed, S. R., Ramm, G., & Faltin, G., "Some Salient Features of the Time-Averaged Ground Vehicle Wake", SAE Technical Paper 840300, 1984.
-- Jameson, A., "Aerodynamic design via control theory", *Journal of Scientific Computing* 3(3), 233–260, 1988.
-- Morris, M. D., "Factorial Sampling Plans for Preliminary Computational Experiments", *Technometrics* 33(2), 161–174, 1991.
-- Sobol', I. M., "Global sensitivity indices for nonlinear mathematical models and their Monte Carlo estimates", *Mathematics and Computers in Simulation* 55(1–3), 271–280, 2001.
-- Jansen, M. J. W., "Analysis of variance designs for model output", *Computer Physics Communications* 117(1–2), 35–43, 1999.
-- Saltelli, A., Annoni, P., Azzini, I., Campolongo, F., Ratto, M., & Tarantola, S., "Variance based sensitivity analysis of model output. Design and estimator for the total sensitivity index", *Computer Physics Communications* 181(2), 259–270, 2010.
-- Hucho, W.-H. (Ed.), *Aerodynamics of Road Vehicles*, 4th ed., SAE International, 1998.
+- S. R. Ahmed, G. Ramm and G. Faltin, "Some salient features of the time-averaged ground vehicle wake", SAE Technical Paper 840300, 1984.
+- A. de Boer, M. S. van der Schoot and H. Bijl, "Mesh deformation based on radial basis function interpolation", *Computers & Structures* 85(11–14), 784–795, 2007.
+- W.-H. Hucho (ed.), *Aerodynamics of Road Vehicles*, 4th ed., SAE International, 1998.
+- M. D. Morris, "Factorial sampling plans for preliminary computational experiments", *Technometrics* 33(2), 161–174, 1991.
+- A. Saltelli, P. Annoni, I. Azzini, F. Campolongo, M. Ratto and S. Tarantola, "Variance based sensitivity analysis of model output. Design and estimator for the total sensitivity index", *Computer Physics Communications* 181(2), 259–270, 2010.
+- T. W. Sederberg and S. R. Parry, "Free-form deformation of solid geometric models", *Computer Graphics (SIGGRAPH '86)* 20(4), 151–160, 1986.
+- I. M. Sobol', "Global sensitivity indices for nonlinear mathematical models and their Monte Carlo estimates", *Mathematics and Computers in Simulation* 55(1–3), 271–280, 2001.

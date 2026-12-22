@@ -1,13 +1,13 @@
 # Coordinate Rotation of a Force Vector
 
-This script transforms the components of a force from one Cartesian frame to a rotated one with a rotation matrix and shows that the components depend on the frame while the vector does not. A 500 N force with components $(300, 400)$ N is expressed in a frame rotated counterclockwise by $30^\circ$, and the rotation angle is then swept through a full turn.
+Splits a towing force into components, builds a cable force from two points, and transforms the components of a force between rotated frames. The examples show that the components depend on the frame while the force does not, and that the order of two rotations in space matters.
 
 ## Overview
 
-- Builds the 2D transformation matrix $Q(\theta)$ whose rows are the new unit vectors written in the old frame, and its 3D counterpart for a rotation about $z$.
-- Computes the components $\mathbf{F}' = Q\mathbf{F}$ in the rotated frame and recovers $\mathbf{F} = Q^{\mathsf{T}}\mathbf{F}'$.
-- Draws the vector with both frames and its perpendicular projections onto each set of axes.
-- Plots $F_{x'}$, $F_{y'}$ and $|\mathbf{F}|$ against the rotation angle from $0$ to $360^\circ$.
+- Resolves a 500 N pull at $20^\circ$ to a canal into 469.8 N forward and 171.0 N sideways.
+- Turns two points and a tension into a force vector, with its direction angles.
+- Expresses $(300, 400)$ N in a frame rotated by $30^\circ$, and in all frames through a full turn.
+- Turns a book by $90^\circ$ about two fixed axes, in both orders.
 
 ## Mathematical Background
 
@@ -21,32 +21,38 @@ If the axes $x'y'$ are the axes $xy$ rotated counterclockwise by $\theta$, the n
 
 The matrix is orthogonal ($QQ^{\mathsf{T}} = I$, $\det Q = 1$), so lengths and dot products are the same in both frames, the inverse transformation is $Q^{\mathsf{T}}$, and two successive rotations by $\alpha$ and $\beta$ equal one rotation by $\alpha + \beta$. In 3D the entries of $Q$ are the direction cosines of the new axes in the old frame.
 
+A force of magnitude $T$ from $A$ towards $B$ is $`T\,\mathbf{r}_{AB}/|\mathbf{r}_{AB}|`$, and the cosines of its angles with the axes are the components of the unit vector.
+
 ## Implementation
 
-- `rotation_matrix(theta_deg)` returns the 2 × 2 matrix $Q$; `rotation_matrix_z(theta_deg)` embeds it in a 3 × 3 matrix for a rotation about $z$.
-- `transform(vector, theta_deg)` returns $Q\mathbf{F}$.
-- `make_figure` draws the frames and projections with `draw_arrow`, and the sweep over `SWEEP` (0 to 360 degrees in 1 degree steps).
-- Constants `FORCE` and `ANGLE` set the vector and the rotation of the frame in panel (a).
+- `rotation_matrix`, `rotation_matrix_x` and `rotation_matrix_z` return $Q$ for a frame turned by an angle in degrees; `transform(vector, theta_deg)` applies the plane one.
+- `force_along(start, end, magnitude)` returns the force along a line through two points and rejects coincident points.
+- `direction_angles(vector)` returns the angles with the three axes in degrees.
+- `book_corners` and the transposed matrices (which turn the body instead of the frame) draw the rotation order.
 
 ## Usage
 
 ```bash
-python main.py                          # print the transformation and show the figure
-python main.py --no-show --output .     # save fundamentals_coordinate_rotation.png
+python main.py                          # print the results and show the figures
+python main.py --no-show --output .     # save the figures in the current directory
 ```
 
 | Flag | Meaning |
 | --- | --- |
 | `--no-show` | Do not open a plot window |
-| `--output DIR` | Create `DIR` and save the figure as a PNG |
+| `--output DIR` | Create `DIR` and save the figures as PNGs |
 
 ## Output
 
-The script prints $Q(30^\circ) = [[0.8660, 0.5000], [-0.5000, 0.8660]]$, the rotated components $\mathbf{F}' = (459.81, 196.41)$ N with $|\mathbf{F}'| = 500.00$ N, and $Q^{\mathsf{T}}\mathbf{F}' = (300, 400)$ N.
+![A barge on a tow rope and the two components of the pull](barge_tow.png)
+
+![A cable from a mast to the ground with its components](cable_vector.png)
 
 ![Force components in two rotated frames](fundamentals_coordinate_rotation.png)
 
-In panel (a) the dotted lines are the projections onto $x$ and $y$ and the dashed orange lines the projections onto $x'$ and $y'$. In panel (b) $F_{x'}$ reaches the full 500 N at $\theta = 53.1^\circ$, where $x'$ is aligned with the force, and $F_{y'}$ is zero there; the dashed magnitude line stays flat.
+![A book turned about two axes in both orders](rotation_order.png)
+
+The cable force is $(256.1, 384.1, -192.1)$ N at $59.2^\circ$, $39.8^\circ$ and $112.6^\circ$ to the axes. In the frame turned by $30^\circ$ the plane force becomes $(459.81, 196.41)$ N, still 500 N long.
 
 ## Related Notes
 

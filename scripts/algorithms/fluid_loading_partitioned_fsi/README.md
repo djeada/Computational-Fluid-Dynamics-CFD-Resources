@@ -1,6 +1,6 @@
 # Partitioned Fluid–Structure Coupling and the Added-Mass Instability
 
-This script couples a structure solver and a fluid solver through their interface in the Dirichlet–Neumann way used by partitioned FSI codes, and shows that explicit coupling becomes unstable once the added mass of the fluid exceeds the structural mass, whatever the time step, while implicit coupling with Aitken relaxation converges to the monolithic solution. The model is a tensioned membrane resting on a layer of incompressible fluid, small enough that every result can be checked against an exact modal analysis.
+This script couples a structure solver and a fluid solver through their interface in the Dirichlet–Neumann way used by partitioned FSI codes, and shows that explicit coupling becomes unstable once the added mass of the fluid exceeds the structural mass, whatever the time step, while implicit coupling with Aitken relaxation converges to the monolithic solution. The model is a tensioned membrane resting on a layer of incompressible fluid, small enough that every result can be checked against an exact modal analysis. Two further tests pass a load between meshes that do not match and carry a uniform flow through a moving mesh.
 
 ## Overview
 
@@ -10,6 +10,8 @@ This script couples a structure solver and a fluid solver through their interfac
 - Implicit (strongly coupled) scheme: sub-iterations within each step on the interface pressure, either unrelaxed, with a constant relaxation factor $\omega = 0.2$, or with Aitken's dynamic relaxation, to a residual of $10^{-8}$ relative to the first fluid response of the step.
 - A monolithic reference solves the same discrete equations with the fluid added mass moved to the left-hand side.
 - The membrane starts undeflected with a triangular velocity field peaking at 0.1 m/s at $x = 0.3L$, a crude slam.
+- Load transfer: a pressure with a narrow peak is passed between meshes of 41 and 8 nodes, conservatively with $\mathbf{H}^T$ and by interpolation.
+- Moving mesh: a constant field is advected through 40 cells whose nodes oscillate, with the face velocity taken at the start of the step or from the distance swept.
 - Default case: a 10 mm steel plate ($m_s = 78.5$ kg/m²) with a dry first frequency of 20 Hz over 0.2 m of water, time step 1 ms.
 
 ## Mathematical Background
@@ -42,6 +44,10 @@ Within a step, the unrelaxed iteration on the interface pressure has the iterati
 \omega_i = -\omega_{i-1}\,\frac{\mathbf{r}^{(i-1)}\cdot\left(\mathbf{r}^{(i)} - \mathbf{r}^{(i-1)}\right)}{\left|\mathbf{r}^{(i)} - \mathbf{r}^{(i-1)}\right|^2}
 ```
 
+### Load Transfer and Moving Mesh
+
+If the fluid nodes follow the structure by $\mathbf{d}_f = \mathbf{H}\mathbf{d}_s$, equal work on both sides requires $\mathbf{f}_s = \mathbf{H}^T\mathbf{f}_f$. In a moving cell, a constant stays constant only if the change of volume in a step equals $\Delta t$ times the difference of the face velocities (geometric conservation law).
+
 ## Implementation
 
 - `Membrane` builds the stiffness matrix and its eigenvalues; the tension is set from `DRY_FREQUENCY`.
@@ -51,26 +57,35 @@ Within a step, the unrelaxed iteration on the interface pressure has the iterati
 - `run(method, rho_f, ...)` advances `N_STEPS` steps; `monolithic(...)` is the reference.
 - `explicit_amplification(mass_ratio, omega_dt)` is the spectral radius of the single-mode explicit scheme, used for the stability map.
 - `iteration_factor(membrane, fluid)` is the spectral radius of the unrelaxed sub-iteration, and `wet_dry_ratio(rho_f)` solves the coupled eigenproblem.
+- `interpolation_matrix(source, target)`, `node_spacing(x)` and `transfer_loads(x_fluid, x_struct)` pass the load across; `uniform_flow_on_moving_mesh(swept, ...)` is the moving-mesh test.
 
 ## Usage
 
 ```bash
-python main.py                         # print the results and show the figure
-python main.py --no-show --output .    # save fluid_loading_partitioned_fsi.png
+python main.py                         # print the results and show the figures
+python main.py --no-show --output .    # save the three figures
 ```
 
 | Flag | Meaning |
 | --- | --- |
 | `--no-show` | Do not open a plot window |
-| `--output DIR` | Create `DIR` and save the figure as a PNG |
+| `--output DIR` | Create `DIR` and save the figures as PNGs |
 
 ## Output
 
-The tension is 125.6 kN/m. The first-mode added mass is 571.6 kg/m² in water, 7.28 times the plate mass, and 0.69 kg/m² in air (ratio 0.0087). In water the unrelaxed sub-iteration factor is 7.25, so plain fixed-point iteration diverges (residual $5 \times 10^{50}$ after 60 iterations). Constant relaxation with $\omega = 0.2$ needs 60 iterations in the first step, Aitken 29. Over 400 steps Aitken needs 25 sub-iterations per step on average and reproduces the monolithic solution to $4 \times 10^{-9}$. Explicit coupling with $m_{a,1}/m_s = 0.5$ and 0.95 stays bounded for 400 steps; at 1.05 it grows slowly to 13.5 mm, at 1.5 it passes 10 m after 55 steps, and in water after 11 steps. In air explicit coupling is stable and differs from the monolithic solution by 2.6% of the peak deflection. In water the wet/dry frequency ratios of modes 1 to 4 are 0.347, 0.544, 0.643 and 0.702.
+The tension is 125.6 kN/m. The first-mode added mass is 571.6 kg/m² in water, 7.28 times the plate mass, and 0.69 kg/m² in air (ratio 0.0087). In water the unrelaxed sub-iteration factor is 7.25, so plain fixed-point iteration diverges (residual $10^{85}$ after the limit of 100 iterations). Constant relaxation with $\omega = 0.2$ needs 60 iterations in the first step, Aitken 29. Over 400 steps Aitken needs 25 sub-iterations per step on average and reproduces the monolithic solution to $4 \times 10^{-9}$. Explicit coupling with $m_{a,1}/m_s = 0.95$ stays bounded for 400 steps; at 1.05 it grows slowly to 13.5 mm, at 1.5 it passes 10 m after 55 steps, and in water after 11 steps. In air explicit coupling is stable and differs from the monolithic solution by 2.6% of the peak deflection. In water the wet/dry frequency ratios of modes 1 to 4 are 0.347, 0.544, 0.643 and 0.702.
 
 ![Sub-iteration residuals, growth of explicit coupling, stability map and wet-to-dry frequency ratios for a membrane on a fluid layer](fluid_loading_partitioned_fsi.png)
 
-Panel (a) compares the sub-iteration residuals within the first step in water. Panel (b) shows the running maximum deflection of explicit coupling for five added-mass ratios. Panel (c) is the spectral radius of the explicit scheme for one mode: the boundary at $m_a/m_s = 1$ is a horizontal line, so refining the time step never restores stability. Panel (d) compares the wet-to-dry frequency ratios of the coupled eigenproblem with $\sqrt{m_s/(m_s + m_{a,j})}$.
+Panel (a) compares the sub-iteration residuals within the first step in water. Panel (b) shows the running maximum deflection of explicit coupling for four added-mass ratios. Panel (c) is the spectral radius of the explicit scheme for one mode: the boundary at $m_a/m_s = 1$ is a horizontal line, so refining the time step never restores stability. Panel (d) compares the wet-to-dry frequency ratios of the coupled eigenproblem with $\sqrt{m_s/(m_s + m_{a,j})}$.
+
+![Load passed to a coarser and a finer structural mesh](interface_transfer.png)
+
+From fine to coarse, interpolation loses 9% of the force (1.488 instead of 1.638 kN/m) and the conservative mapping none. From coarse to fine, the conservative mapping keeps the total but leaves spikes.
+
+![A constant field on a moving mesh](moving_mesh.png)
+
+With the face velocity at the start of the step the constant is off by up to 5.9% (3.0% with half the step). With the swept distance the error is round-off, $4 \times 10^{-16}$.
 
 ## Related Notes
 

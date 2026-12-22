@@ -1,6 +1,6 @@
 # Column Buckling Curves
 
-This script plots the Euler, Johnson, AISC and secant-formula column curves for a structural steel, computes the buckled modes and effective-length factors of four end conditions with a finite-element eigenvalue analysis, and fits a Southwell plot to synthetic test readings. The column curves show where elastic buckling, inelastic buckling and yielding govern, and how much an eccentric load lowers the capacity. The finite-element analysis uses Hermite beam elements with the consistent geometric stiffness matrix and recovers the theoretical factors $K = 1, 2, 0.699$ and $0.5$. The Southwell plot shows how the critical load of an imperfect column is estimated from deflections measured well below it.
+This script plots the Euler, Johnson, AISC and secant-formula column curves for a structural steel, computes the buckled modes and effective-length factors of four end conditions with a finite-element eigenvalue analysis, and fits a Southwell plot to synthetic test readings. The column curves show where elastic buckling, inelastic buckling and yielding govern. The eigenvalue analysis recovers the theoretical factors $K = 1, 2, 0.699$ and $0.5$. The third figure shows how an initial bow grows with the load and how the critical load can be found from readings well below it.
 
 ## Overview
 
@@ -26,7 +26,7 @@ and they touch, with equal slope, at $\lambda_t = \sqrt{2\pi^2E/\sigma_Y}$, wher
 \sigma_{\max} = \frac{P}{A}\left[1 + \frac{ec}{r^2}\sec\left(\frac{\lambda}{2}\sqrt{\frac{P}{AE}}\right)\right] = \sigma_Y
 ```
 
-is solved for $P/A$ at each slenderness with `scipy.optimize.brentq`.
+is solved for $P/A$ at each slenderness with `scipy.optimize.brentq`. For a centred load, $e = 0$, the result is the smaller of $\sigma_Y$ and $\sigma_E$.
 
 ### Buckling Eigenproblem
 
@@ -59,28 +59,37 @@ a straight line in $(\delta, \delta/P)$ with slope $1/P_{cr}$ and intercept $\de
 - `euler_stress`, `transition_slenderness`, `johnson_stress`, `aisc_stress` and `secant_stress(slenderness, ecc_ratio)` evaluate the column curves.
 - `beam_matrices(length, n_elements, ei)` assembles $\mathbf{K}$ and $`\mathbf{K}_G`$; `buckling_mode(condition, length, ei, n_elements)` applies the end conditions of `END_CONDITIONS` and solves the eigenproblem with `scipy.linalg.eigh`, returning $P_{cr}$ and the normalized mode; `effective_length_factor(condition)` converts $`P_{cr}`$ to $K$.
 - `southwell_readings(seed)` generates the synthetic test data and `southwell_fit(loads, delta)` fits the line with `numpy.polyfit`.
-- `plot_column_curves`, `plot_southwell`, `draw_end` and `plot_mode` draw the panels.
+- `amplification(ratio)` returns $1/(1 - P/P_{cr})$, and `first_yield_load(p_cr, area, modulus_section, bow, sy)` the load at which a bowed column begins to yield, the smaller root of a quadratic equation.
+- `plot_column_curves`, `plot_modes` and `plot_imperfection` draw the figures.
 - Constants: `E_STEEL`, `SIGMA_Y`, `ECCENTRICITY_RATIOS`, `N_ELEMENTS` = 40, and `STRUT_LENGTH`, `STRUT_DIAMETER`, `STRUT_CROOKEDNESS`, `READING_NOISE`, `SEED` for the Southwell test.
 
 ## Usage
 
 ```bash
-python main.py                          # print the results and show the figure
-python main.py --no-show --output .     # save beams_buckling_curves.png in the current directory
+python main.py                          # print the results and show the figures
+python main.py --no-show --output .     # save the figures as PNG files
 ```
 
 | Flag | Meaning |
 | --- | --- |
 | `--no-show` | Do not open a plot window |
-| `--output DIR` | Create `DIR` and save the figure as a PNG |
+| `--output DIR` | Create `DIR` and save the figures as PNG files |
 
 ## Output
 
 The script prints the transition slenderness 125.66, the slenderness 88.86 at which the Euler stress reaches yield, effective-length factors from the finite-element analysis of 1.0000, 2.0000, 0.6992 and 0.5000, and a Southwell estimate of $P_{cr} = 19.627$ kN against the exact 19.621 kN, with $\delta_0 = 2.002$ mm against the true 2.000 mm.
 
-![Column curves for a structural steel, a Southwell plot, and the first buckled modes for four end conditions](beams_buckling_curves.png)
+![Column curves for centred and eccentric loads](beams_buckling_curves.png)
 
-In panel (a), the Johnson parabola meets the Euler hyperbola tangentially at half the yield stress; the AISC curve lies below it everywhere, and the secant curves start below yield at zero slenderness, at $\sigma_Y/(1 + ec/r^2)$, and approach the Euler curve for slender columns. Panel (b) shows the readings on a straight line, as the Southwell relation predicts. Panel (c) shows that each mode is a piece of a sine wave whose half-wavelength between inflection points is the effective length $KL$.
+The Johnson parabola meets the Euler curve with the same slope at half the yield strength. The AISC curve lies below it everywhere. The secant curves start at $\sigma_Y/(1 + ec/r^2)$ and approach Euler's curve for slender columns.
+
+![First buckled shapes for four end conditions](beams_buckling_modes.png)
+
+Each shape is part of a sine wave. The distance between its inflection points (orange) is the effective length.
+
+![Growth of an initial bow and Southwell plot](beams_buckling_imperfection.png)
+
+Crooked columns bend from the start and approach the critical load without reaching it. The synthetic readings, taken between 15% and 85% of the critical load, lie on a straight line whose slope gives $P_{cr}$.
 
 ## Related Notes
 

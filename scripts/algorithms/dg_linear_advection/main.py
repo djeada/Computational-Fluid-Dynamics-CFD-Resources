@@ -3,12 +3,14 @@
 Solves u_t + a u_x = 0 on the periodic unit interval with a modal Legendre
 basis of degree p = 0..3 in every element, an upwind numerical flux at the
 element faces and the three-stage strong-stability-preserving Runge-Kutta
-method in time. The figure shows a Gaussian pulse and a square pulse after
-one period for p = 1 and p = 3 on 20 elements, and the L2 error for a smooth
-wave against the number of elements, which falls as h^(p+1).
+method in time. The first figure shows a Gaussian pulse and a square pulse
+after one period, with the same number of unknowns for p = 1 and p = 3. The
+second shows the L2 error for a smooth wave, which falls as h^(p+1), and the
+energy of the pulses with an upwind and with a central flux.
 """
 
 import sys
+from functools import lru_cache
 from pathlib import Path
 
 import matplotlib.pyplot as plt
@@ -18,6 +20,7 @@ from numpy.polynomial import legendre
 # Allow execution with `python main.py` from any working directory.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from _common import create_parser, finish_figures  # noqa: E402
+from _plotting import C, use_note_style  # noqa: E402
 
 ADVECTION_SPEED = 1.0  # a [m/s]
 DOMAIN_LENGTH = 1.0  # L [m], periodic
@@ -25,7 +28,7 @@ PERIOD = DOMAIN_LENGTH / ADVECTION_SPEED  # time for one transit [s]
 CFL_BASE = 0.5  # dt = CFL_BASE / (2p + 1) * h / |a|
 DEGREES = (0, 1, 2, 3)
 N_ELEMENTS_STUDY = (4, 8, 16, 32, 64, 128, 256)
-N_ELEMENTS_PLOT = 20
+UNKNOWNS_PLOT = 80  # K (p + 1) of the pulse runs
 N_QUAD = 12  # Gauss points for projection and error integrals
 
 
@@ -173,63 +176,69 @@ def observed_orders(n_values, err):
     return np.log(err[:-1] / err[1:]) / np.log(n_values[1:] / n_values[:-1])
 
 
-def make_figure(pulse_solutions, n_values, study):
-    colors = plt.cm.tab10.colors
-    fig = plt.figure(figsize=(13, 9.5))
-    grid_spec = fig.add_gridspec(2, 2)
-    x_fine = np.linspace(0.0, DOMAIN_LENGTH, 1000)
+@lru_cache
+def energy_history(flux, degree=3, n_elements=20, n_periods=5):
+    """Energy of the pulses relative to the start after each tenth of a period.
 
-    for col, (p, (solver, c)) in enumerate(pulse_solutions.items()):
-        ax = fig.add_subplot(grid_spec[0, col])
-        ax.plot(x_fine, pulses(x_fine), "k-", linewidth=2, label="exact")
+    The time step is a tenth of the usual one, so that the losses of the
+    Runge-Kutta method are negligible and only those at the faces remain.
+    """
+    solver = DGAdvection(n_elements, degree, flux=flux)
+    c = solver.project(pulses)
+    values = [solver.energy(c)]
+    for _ in range(10 * n_periods):
+        c = solver.advance(c, 0.1 * PERIOD, 0.1 * solver.stable_dt())
+        values.append(solver.energy(c))
+    return 0.1 * np.arange(len(values)), np.array(values) / values[0]
+
+
+def plot_pulses(pulse_solutions):
+    fig, axes = plt.subplots(
+        1, 2, figsize=(13, 5), sharey=True, constrained_layout=True
+    )
+    x_fine = np.linspace(0.0, DOMAIN_LENGTH, 1001)
+    names = {1: "straight lines", 3: "cubics"}
+    for ax, (p, (solver, c)) in zip(axes, pulse_solutions.items(), strict=True):
+        ax.plot(x_fine, pulses(x_fine), color=C.blue, lw=3, label="exact")
         x, u = solver.evaluate(c)
         for k in range(solver.k):
-            ax.plot(
-                x[k],
-                u[k],
-                "-",
-                color=colors[col],
-                linewidth=1.8,
-                label=f"DG, p = {p}" if k == 0 else None,
-            )
+            ax.plot(x[k], u[k], color=C.orange, label="DG" if k == 0 else None)
         faces = np.arange(solver.k + 1) * solver.h
-        ax.plot(
-            faces,
-            np.full(faces.size, -0.25),
-            "|",
-            color="0.4",
-            markersize=10,
-            label="element faces",
-        )
-        ax.set_ylim(-0.35, 1.35)
-        ax.set_xlim(0.0, DOMAIN_LENGTH)
-        ax.set_xlabel("$x$ [m]", fontsize=11)
-        ax.set_ylabel("$u$ [-]", fontsize=11)
-        ax.set_title(
-            f"({'ab'[col]}) p = {p}, {solver.k} elements, after one period", fontsize=12
-        )
-        ax.grid(True, linestyle="--", linewidth=0.5, alpha=0.6)
-        ax.legend(fontsize=9.5, loc="upper left")
+        ax.plot(faces, np.full(faces.size, -0.25), "|", color=C.gray, ms=9,
+                label="element faces")  # fmt: skip
+        ax.set(
+            title=f"{solver.k} elements with {names[p]}, {solver.k * (p + 1)} unknowns",
+            xlabel="$x$ [m]", ylim=(-0.35, 1.4),
+        )  # fmt: skip
+    axes[0].set_ylabel("$u$ after one period")
+    axes[0].legend(loc="upper left")
+    return fig
 
-    ax = fig.add_subplot(grid_spec[1, :])
-    h = DOMAIN_LENGTH / n_values
-    for p, err in study.items():
+
+def plot_convergence(n_values, study):
+    fig, axes = plt.subplots(1, 2, figsize=(13, 5), constrained_layout=True)
+    ax = axes[0]
+    for color, (p, err) in zip(
+        (C.red, C.orange, C.aqua, C.blue), study.items(), strict=True
+    ):
         rate = observed_orders(n_values, err)[-1]
-        ax.loglog(
-            h, err, "o-", color=colors[p], label=f"p = {p} (observed order {rate:.2f})"
-        )
-        ax.loglog(
-            h, err[-1] * (h / h[-1]) ** (p + 1), ":", color=colors[p], linewidth=1
-        )
-    ax.set_xlabel("Element size $h$ [m]", fontsize=11)
-    ax.set_ylabel(r"$L^2$ error after one period [-]", fontsize=11)
-    ax.set_title(
-        r"(c) Smooth wave $\sin 2\pi x$: error $\propto h^{p+1}$ (dotted: reference slopes)",
-        fontsize=12,
-    )
-    ax.grid(True, which="both", linestyle="--", linewidth=0.5, alpha=0.6)
-    ax.legend(fontsize=10, loc="lower right")
-    fig.tight_layout()
+        ax.loglog(n_values * (p + 1), err, "o-", color=color,
+                  label=f"$p = {p}$, slope {rate:.2f}")  # fmt: skip
+    ax.set(
+        title="Smooth wave: the unknowns are better spent on degree",
+        xlabel="number of unknowns $K(p + 1)$", ylabel="RMS error after one period",
+    )  # fmt: skip
+    ax.legend(loc="lower left")
+
+    ax = axes[1]
+    for flux, color in (("central", C.orange), ("upwind", C.blue)):
+        t, energy = energy_history(flux)
+        ax.plot(t, energy, color=color, label=f"{flux} flux")
+    ax.set(
+        title="Pulses, $p = 3$: the jumps at the faces dissipate",
+        xlabel="periods", ylabel="energy relative to the start", ylim=(0.88, 1.01),
+    )  # fmt: skip
+    ax.legend(loc="lower left")
     return fig
 
 
@@ -239,13 +248,13 @@ def main(argv=None):
 
     pulse_solutions = {}
     for p in (1, 3):
-        solver = DGAdvection(N_ELEMENTS_PLOT, p)
+        solver = DGAdvection(UNKNOWNS_PLOT // (p + 1), p)
         c0 = solver.project(pulses)
         c = solver.advance(c0, PERIOD)
         pulse_solutions[p] = (solver, c)
         x, u = solver.evaluate(c)
         print(
-            f"Pulses, p = {p}, K = {N_ELEMENTS_PLOT}: L2 error {solver.l2_error(c, pulses):.3e}, "
+            f"Pulses, p = {p}, K = {solver.k}: L2 error {solver.l2_error(c, pulses):.3e}, "
             f"max u {u.max():.3f}, min u {u.min():.3f}, "
             f"mass change {solver.mass(c) - solver.mass(c0):.1e}, "
             f"energy ratio {solver.energy(c) / solver.energy(c0):.4f}"
@@ -258,10 +267,16 @@ def main(argv=None):
         orders = " ".join(f"{q:.2f}" for q in observed_orders(n_values, err))
         print(f"  p = {p}: {text}\n         orders {orders}")
 
-    fig = make_figure(pulse_solutions, n_values, study)
-    finish_figures(
-        {"dg_linear_advection.png": fig}, output=args.output, show=not args.no_show
-    )
+    for flux in ("central", "upwind"):
+        _, energy = energy_history(flux)
+        print(f"Pulses, p = 3, {flux} flux: energy after 5 periods {energy[-1]:.4f}")
+
+    use_note_style()
+    figures = {
+        "dg_linear_advection.png": plot_pulses(pulse_solutions),
+        "dg_convergence.png": plot_convergence(n_values, study),
+    }
+    finish_figures(figures, output=args.output, show=not args.no_show)
 
 
 if __name__ == "__main__":

@@ -1,6 +1,6 @@
 # MLP Regression
 
-A two-hidden-layer tanh network written in numpy, with hand-coded backpropagation and Adam, learns a lift curve with stall from 60 noisy samples. The figure shows the prediction at several epochs and the training and validation loss, which makes spectral bias and the onset of overfitting visible.
+A two-hidden-layer tanh network written in numpy, with hand-coded backpropagation and Adam, learns a lift curve with stall from 60 noisy samples. Further figures follow two neurons through one step of training, spoil the training in three ways, and compare the network with a smoothing spline, a quadratic and kriging.
 
 ## Overview
 
@@ -9,7 +9,10 @@ A two-hidden-layer tanh network written in numpy, with hand-coded backpropagatio
 - Maps $\alpha$ onto $[-1, 1]$ and standardises $C_L$ with the training mean and standard deviation.
 - Builds a 1-32-32-1 network ($\tanh$ hidden layers, linear output, 1153 parameters) with Xavier initialisation.
 - Trains full-batch on the mean-squared error with Adam for 2000 epochs, decaying the learning rate exponentially from $10^{-2}$ to $10^{-4}$.
-- Prints the final training and validation RMSE in units of $C_L$, and plots predictions at epochs 30, 150, 500 and 2000 together with both loss histories.
+- Prints the final training and validation RMSE in units of $C_L$, and plots predictions at epochs 30, 150 and 2000 together with both error histories.
+- Compares the gradient of a 1-2-1 network with forward and central differences for steps from $10^{-13}$ to 1.
+- Repeats the training with equal weights, with weights 20 times larger, and with unscaled angles.
+- Fits a quadratic, kriging and the network to 15 to 240 samples of a synthetic lift function of three inputs, five times each, and plots the median error on 2000 new points.
 
 ## Mathematical Background
 
@@ -69,6 +72,8 @@ with $`\eta_k = 10^{-2}\, (10^{-2})^{(k-1)/1999}`$, so that $\eta$ falls from $1
 - `Adam` holds the moment estimates and its `step(params, grads)` returns updated parameters.
 - `train(params, x_train, y_train, epochs, lr, lr_final, x_val, y_val, snapshot_epochs)` runs full-batch Adam with exponential learning-rate decay and records both losses after every epoch.
 - `fit_lift_curve(seed, epochs)` scales the data, trains the network and converts the loss histories to $C_L^2$ units; `make_figure(result)` draws the two panels.
+- `hand_network`, `hand_gradients` and `gradient_check` belong to the two-neuron example, `spoiled_trainings` to the bad set-ups.
+- `lift_family` is the function of three inputs; `quadratic_model`, `kriging_model` and `network_model` each return a prediction function, and `compare_with_classical` measures their errors.
 - `HIDDEN_LAYERS`, `EPOCHS`, `LEARNING_RATE`, `FINAL_LEARNING_RATE` and `SNAPSHOT_EPOCHS` set the architecture and training. `tests/test_fundamentals_ml.py` checks `backward` against central finite differences for every weight and bias.
 
 ## Usage
@@ -80,9 +85,29 @@ python main.py --no-show --output .     # save the figure as a PNG in the curren
 
 ## Output
 
-![MLP prediction of a lift curve at several epochs, and training and validation loss against epoch](mlp_regression.png)
+`mlp_hand_network.png` shows two steps that add up to a bump, and the error of finite-difference checks of its gradient. The central difference is best near $h = 10^{-5}$, where it agrees to eleven digits.
 
-In the left panel, the network after 30 epochs is almost a straight line through the data. At epoch 150 it has the S-shape of the curve, but the stall peak is flattened, because low-frequency components are learned first. By epoch 500 the peak and the post-stall plateau are resolved. In the right panel both losses fall by more than two orders of magnitude, with plateaus where the network is reorganising. The training MSE then drops below the noise variance $\sigma^2 = 9 \times 10^{-4}$, while the validation MSE levels off above it. The script prints a final training RMSE of 0.0231 and a validation RMSE of 0.0382, against a noise standard deviation of 0.03. A training error below the noise level shows that the 1153-parameter network has started to fit the noise in its 60 training samples.
+![Two neurons and their sum, and the error of finite-difference gradients](mlp_hand_network.png)
+
+In `mlp_regression.png` the network finds the trend first and the stall peak last. The final training RMSE is 0.0231, below the noise of 0.03, and the validation RMSE is 0.0382, so the network has begun to fit the noise.
+
+![Prediction of the lift curve at three epochs, and training and validation error](mlp_regression.png)
+
+`mlp_spoiled_training.png` repeats the training with bad set-ups. The training RMSE is 0.146 with equal weights, 0.064 with weights 20 times larger (and wild swings between the samples), and 0.044 with the angle in degrees.
+
+![Training histories and results of four set-ups](mlp_spoiled_training.png)
+
+In `mlp_versus_classical.png`, five networks and a spline part company outside the data. With three inputs, kriging has the smallest error for 15 and 30 runs, the network from 60 runs on. The numbers belong to this synthetic function.
+
+![Behaviour outside the data, and errors against the number of runs](mlp_versus_classical.png)
+
+| Runs | Quadratic | Kriging | Network |
+| --- | --- | --- | --- |
+| 15 | 0.282 | 0.180 | 0.248 |
+| 30 | 0.188 | 0.090 | 0.104 |
+| 60 | 0.161 | 0.041 | 0.038 |
+| 120 | 0.156 | 0.028 | 0.024 |
+| 240 | 0.151 | 0.019 | 0.014 |
 
 ## Related Notes
 

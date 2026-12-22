@@ -1,122 +1,122 @@
 # Truth Discretization
 
-A reduced-order model never approximates the exact solution of a PDE directly. It approximates a high-fidelity discrete solution, the truth, computed with a conventional finite element, finite volume or spectral discretization fine enough to be trusted. This note describes that truth problem for the parametrized variational problems of [Parametrized Variational Problems](parameterized_variational_problems.md): the Galerkin discretization, its algebraic form and the matrices a reduced model needs, the error analysis through Galerkin orthogonality and Céa's lemma, and the assumption, implicit in every reduced basis error bound, that the truth error is negligible. The reduced model built on top of it is the subject of [Reduced Basis Approximation](reduced_basis_approximation.md).
+A reduced-order model learns from solutions computed on a mesh. It never sees the PDE itself. If those solutions are wrong, the reduced model reproduces the wrong answer quickly and, if it comes with an error bound, certifies it. The discrete solution it is compared with is therefore called the *truth*, a name that is half a joke. It is only as true as the mesh is fine.
 
-## Problem Statement
+This note is about that underlying solution: how it is computed, which of its matrices a reduced model needs, how far it can be from the exact solution, and what happens when the mesh is too coarse for some values of the parameter. The family of problems is the one of [Parametrized Variational Problems](parameterized_variational_problems.md).
 
-Given the variational problem "find $u(\mu) \in V$ with $a(u(\mu), v; \mu) = f(v; \mu)$ for all $v \in V$", choose a finite-dimensional subspace $V_h \subset V$ of dimension $N_h$ and solve
+## Four Cells
 
-```math
-\text{find } u_h(\mu) \in V_h \text{ such that } a(u_h(\mu), v_h; \mu) = f(v_h; \mu) \quad \text{for all } v_h \in V_h
-```
-
-The unknowns are the $N_h$ coefficients of $u_h$ in a basis of $V_h$; the data are the forms $a$, $f$, the domain and its mesh, and the parameter $\mu$. The truth is adequate when its discretization error $`\lVert u(\mu) - u_h(\mu) \rVert_V`$ is below the accuracy required of the final reduced model, uniformly over the parameter set $\mathcal{P}$. The difficulties are that this uniform accuracy can require a very fine mesh (for example to resolve boundary layers whose thickness changes with $\mu$), that each truth solve then costs seconds to hours, and that some parameter values make the discrete problem badly conditioned or unstable, as in convection-dominated flow.
-
-## Galerkin Discretization
-
-### Algebraic Form
-
-Let $`\{\varphi_j\}_{j=1}^{N_h}`$ be a basis of $V_h$, for example the piecewise-linear hat functions of a finite element mesh ([Finite Element Method](../fem/intro.md)). Writing $`u_h(\mu) = \sum_j (\mathbf{u}_h(\mu))_j\varphi_j`$ and testing with each $\varphi_i$ gives the linear system
+Solve $-u'' = 1$ on $(0, 1)$ with $u = 0$ at both ends. The exact solution is the parabola $x(1 - x)/2$. In weak form we seek $u$ with
 
 ```math
-A_h(\mu)\,\mathbf{u}_h(\mu) = \mathbf{f}_h(\mu),
-\qquad
-(A_h(\mu))_{ij} = a(\varphi_j, \varphi_i; \mu),
-\qquad
-(\mathbf{f}_h(\mu))_i = f(\varphi_i; \mu)
+\int_0^1 u'v'\,dx = \int_0^1 v\,dx \quad \text{for all } v \text{ with } v(0) = v(1) = 0
 ```
 
-with the stiffness matrix $A_h \in \mathbb{R}^{N_h \times N_h}$ and load vector $\mathbf{f}_h \in \mathbb{R}^{N_h}$. Local support of the basis functions makes $A_h$ sparse. For a nonlinear problem the same construction gives a nonlinear residual $\mathbf{R}_h(\mathbf{u}_h; \mu) = \mathbf{0}$, solved by Newton or Picard iteration.
-
-### Matrices a Reduced Model Needs
-
-Three objects of the truth model are used by the reduced model.
-
-- The affine components. If $`a = \sum_q\theta_q(\mu)a_q`$, then $`A_h(\mu) = \sum_q\theta_q(\mu)A_q`$ with $(A_q)_{ij} = a_q(\varphi_j, \varphi_i)$, assembled once by the same code with the parameter-dependent coefficient replaced by an indicator.
-- The inner-product matrix $X_h$ with $(X_h)_{ij} = (\varphi_j, \varphi_i)_V$, so that $`\lVert v_h \rVert_V^2 = \mathbf{v}^TX_h\mathbf{v}`$. It is not the identity: the Euclidean norm of the coefficient vector depends on the mesh and is not a discretization of any function norm.
-- The dual norm of a residual vector $\mathbf{r} \in \mathbb{R}^{N_h}$, the discrete counterpart of $`\lVert r \rVert_{V'}`$, which is $`\lVert \mathbf{r} \rVert_{X_h^{-1}} = \sqrt{\mathbf{r}^TX_h^{-1}\mathbf{r}}`$. Reduced basis error bounds are expressed in it.
-
-## Error Analysis
-
-### Galerkin Orthogonality
-
-Because $V_h \subset V$, the exact solution also satisfies the discrete equations, $a(u, v_h; \mu) = f(v_h; \mu)$ for all $v_h \in V_h$. Subtracting the discrete problem gives Galerkin orthogonality,
-
-$$
-a(u(\mu) - u_h(\mu), v_h; \mu) = 0 \quad \text{for all } v_h \in V_h
-$$
-
-The error is orthogonal to the discrete space with respect to the form $a$. When $a$ is symmetric and coercive this is orthogonality in the energy inner product, and $u_h$ is the energy-orthogonal projection of $u$ onto $V_h$.
-
-### Céa's Lemma
-
-For any $v_h \in V_h$, coercivity, Galerkin orthogonality (with $v_h - u_h \in V_h$) and continuity give
+The Galerkin method keeps this statement and shrinks the space. Divide the interval into four cells of size $h = 1/4$ and allow only functions that are straight lines in each cell, for $u$ and for $v$. Such a function is fixed by its values at the three inner points, $u_h = \sum_j u_j\varphi_j$, where the hat function $\varphi_j$ is 1 at point $j$ and 0 at all others. Testing with each hat gives one equation per point:
 
 ```math
-\alpha(\mu)\lVert u - u_h \rVert_V^2 \le a(u - u_h, u - u_h; \mu) = a(u - u_h, u - v_h; \mu) \le \gamma(\mu)\lVert u - u_h \rVert_V\,\lVert u - v_h \rVert_V
+A_h = \begin{pmatrix} 8 & -4 & 0 \\ -4 & 8 & -4 \\ 0 & -4 & 8 \end{pmatrix}, \qquad \mathbf{f}_h = \begin{pmatrix} 0.25 \\ 0.25 \\ 0.25 \end{pmatrix}, \qquad \mathbf{u}_h = \begin{pmatrix} 0.09375 \\ 0.125 \\ 0.09375 \end{pmatrix}
 ```
 
-Dividing by $`\alpha\lVert u - u_h \rVert_V`$ and minimizing over $v_h$ gives Céa's lemma,
+The diagonal entries are $2/h$, the neighbors $-1/h$, and each load is the area $h$ under a hat.
+
+The three values are exact: $0.25 \times 0.75/2 = 0.09375$. Is the error then zero? Only if we look at the points. Between them a straight line replaces a parabola. The slope is where the difference shows: in each cell the exact slope varies linearly and the computed one is constant. Its error is $\lVert u' - u_h' \rVert = h/\sqrt{12} = 0.0722$, against $\lVert u' \rVert = 1/\sqrt{12} = 0.2887$. That is 25%, and in this problem the relative error of the slope is exactly $h$.
+
+So a solution can be perfect in one measure and mediocre in another. Fluxes, wall friction and heat transfer depend on slopes. Always ask in which norm a truth is accurate.
+
+## What a Reduced Model Needs from the Solver
+
+For a general problem the same steps give $`A_h(\mu)\mathbf{u}_h(\mu) = \mathbf{f}_h(\mu)`$ with $`(A_h)_{ij} = a(\varphi_j, \varphi_i; \mu)`$ and $(\mathbf{f}_h)_i = f(\varphi_i; \mu)$. The matrix has $N_h$ rows and is sparse, because a hat overlaps only its neighbors. Three ingredients must be exported once.
+
+The first is the set of affine components. If $`a = \sum_q\theta_q(\mu)a_q`$, the matrix splits the same way, $`A_h(\mu) = \sum_q\theta_q(\mu)A_q`$. The solver's own assembly routine produces each $A_q$ if one sets the material property to 1 in one region and 0 elsewhere.
+
+The second is the matrix $X$ of the inner product, $X_{ij} = (\varphi_j, \varphi_i)_V$. It turns a list of numbers back into a function: $\mathbf{v}^TX\mathbf{v}$ is the squared norm of the function $v_h$. In the four-cell example $X = A_h$, and $\mathbf{u}_h^TX\mathbf{u}_h = 0.0781$ is $`\int u_h'^2\,dx`$. The plain sum of squares $\mathbf{u}_h^T\mathbf{u}_h = 0.0332$ measures nothing physical. On twice as many cells it would be twice as large.
+
+The third is a way to measure residuals. A residual is a load, and loads are measured by the response they cause: $`\lVert \mathbf{r} \rVert_{X'} = \sqrt{\mathbf{r}^TX^{-1}\mathbf{r}}`$. The error bounds of [Reduced Basis Approximation](reduced_basis_approximation.md) are written in this norm.
+
+## How Far from the Best
+
+The Galerkin solution is one of many functions the mesh can represent. How does it compare with the best of them? The exact solution satisfies the weak equation for all $v$, in particular for those on the mesh. Subtracting the two equations gives Galerkin orthogonality:
 
 ```math
-\lVert u(\mu) - u_h(\mu) \rVert_V \le
-\frac{\gamma(\mu)}{\alpha(\mu)}\,\inf_{v_h \in V_h} \lVert u(\mu) - v_h \rVert_V
+a(u - u_h, v_h; \mu) = 0 \quad \text{for all } v_h \in V_h
 ```
 
-The Galerkin solution is quasi-optimal: up to the factor $\gamma/\alpha$ it is as good as the best approximation from $V_h$. For symmetric $a$ the factor improves to $\sqrt{\gamma/\alpha}$, and in the energy norm the Galerkin solution is the best approximation. Combined with an interpolation estimate, for example $`\inf_{v_h}\lVert u - v_h \rVert_{H^1} \le Ch^k\lvert u \rvert_{H^{k+1}}`$ for polynomials of degree $k$ on a mesh of size $h$, Céa's lemma gives the convergence rate of the method.
+The error is invisible to every test function on the mesh. For a symmetric form this means that the error is perpendicular to the mesh functions in the energy product, so $u_h$ is the nearest point, the best approximation. The four-cell numbers confirm it through Pythagoras: $`\lVert u' \rVert^2 - \lVert u_h' \rVert^2 = 0.08333 - 0.07813 = 0.00521 = h^2/12`$, the squared error.
 
-The lemma applies verbatim to any subspace of $V$, including a reduced space $V_N \subset V_h$. This is why the reduced basis solution is quasi-optimal in the reduced space with the same constant $\gamma/\alpha$, and why a large ratio, as in convection-dominated problems, hurts the truth and the reduced model alike.
+For a form that is not symmetric we get slightly less. Take any other mesh function $v_h$. Coercivity, then orthogonality, then continuity give
 
-### Discrete Stability
+```math
+\alpha\lVert u - u_h \rVert_V^2 \le a(u - u_h, u - u_h) = a(u - u_h, u - v_h) \le \gamma\lVert u - u_h \rVert_V\lVert u - v_h \rVert_V
+```
 
-Coercivity is inherited by every conforming subspace: $a(v_h, v_h; \mu) \ge \alpha(\mu)\lVert v_h \rVert_V^2$ for $v_h \in V_h$ because $v_h \in V$. The discrete coercivity constant $\alpha_h(\mu)$, the smallest eigenvalue of the generalized problem $A_h^{\mathrm{sym}}\mathbf{v} = \lambda X_h\mathbf{v}$ with the symmetric part $A_h^{\mathrm{sym}} = (A_h + A_h^T)/2$, therefore satisfies $\alpha_h(\mu) \ge \alpha(\mu)$. The inf-sup condition of saddle-point and indefinite problems is not inherited; it has to be proven for each pair of discrete spaces, which is the origin of the stable velocity–pressure element pairs of incompressible flow.
+and dividing by the common factor gives Céa's lemma:
 
-## Choices of the Truth Space
+```math
+\lVert u - u_h \rVert_V \le \frac{\gamma}{\alpha}\,\min_{v_h \in V_h}\lVert u - v_h \rVert_V
+```
 
-| Discretization | Space $V_h$ | Conforming Galerkin? | Notes for ROM |
-| --- | --- | --- | --- |
-| Continuous finite elements | piecewise polynomials, continuous across elements | yes | the setting of reduced basis theory; affine components by assembly with indicator coefficients |
-| Spectral and spectral-element methods | global or high-degree local polynomials | yes | exponential convergence for smooth solutions, small $N_h$ for a given accuracy ([High-Order Methods](../high_order/intro.md)) |
-| Discontinuous Galerkin | piecewise polynomials, discontinuous | no; consistent penalty terms replace conformity | Galerkin orthogonality holds for the DG form; coercivity in a mesh-dependent norm |
-| Finite volumes | piecewise constants with reconstructed face values | no; a Petrov–Galerkin method with cell indicator test functions | no variational error analysis; ROMs are built by projecting the discrete equations with a volume-weighted inner product ([Finite Volume Method](../fvm/intro.md)) |
-| Stabilized finite elements (SUPG) | continuous finite elements with residual-based test functions | consistent Petrov–Galerkin | needed at high Péclet or Reynolds number; affine if the stabilization parameter is |
+The Galerkin solution is at most $\gamma/\alpha$ times worse than the best possible. For symmetric forms the factor improves to $\sqrt{\gamma/\alpha}$.
 
-Most industrial CFD codes are finite volume codes. For them the abstract framework above is replaced by the algebraic one: the truth is the discrete system as the code solves it, inner products are discrete sums weighted by cell volumes, and the reduced model is obtained by projecting the discrete operators (discretize, then project), as described in [POD-Galerkin Projection](pod_galerkin_projection.md).
+The proof used only that $V_h$ is a subspace. It holds word for word for the few-dimensional space of a reduced basis inside $V_h$. A reduced model is a Galerkin method with unusual shape functions, and a large $\gamma/\alpha$ weakens the guarantee for both.
 
-## The Truth Assumption
+Combined with an estimate of the best error, the lemma gives convergence rates. Polynomials of degree $k$ on cells of size $h$ approximate a smooth function with an error of order $h^k$ in the slope, so linear elements halve the error when the cells are halved.
 
-The error of the reduced solution $u_N(\mu)$ splits into a discretization and a reduction part,
+## A Mesh That Is Fine for One Parameter and Not for Another
 
-$$
-\lVert u(\mu) - u_N(\mu) \rVert_V \le \lVert u(\mu) - u_h(\mu) \rVert_V + \lVert
-u_h(\mu) - u_N(\mu) \rVert_V
-$$
+Now let the parameter vary. The problem $-\mu u'' + u' = 1$ has a boundary layer of thickness $\mu$ at the outlet. The [Parametrized Advection–Diffusion](../../../scripts/algorithms/parametrized_advection_diffusion/) script solves it on ten cells for $\mu = 0.01$. The layer is ten times thinner than a cell.
 
-Reduced basis error bounds control only the second term; they certify the reduced model with respect to the truth, not with respect to the exact solution. The method therefore assumes that the truth error is negligible compared with the reduction error, uniformly in $\mu$, and the truth mesh must be chosen to make this true. In practice this is checked with a mesh-refinement study at a few parameters chosen at the edges of $\mathcal{P}$ where the solution is hardest to resolve, for example with the grid convergence index described in [Generating CFD Training Data](../../machine_learning/automotive_aerodynamics/generating_cfd_datasets.md) and [Verification and Validation](../cfd/verification_and_validation.md).
+![Oscillating Galerkin solution on ten cells, and convergence for two diffusivities](../../../scripts/algorithms/parametrized_advection_diffusion/galerkin_oscillations.png)
 
-Because the online cost of a well-built reduced model does not depend on $N_h$, a rich truth space is affordable: its cost is paid only in the offline stage, once per snapshot.
+The red Galerkin solution jumps up and down across the whole domain, although the difficulty sits only at the right end. At $x = 0.9$ it gives 1.60 instead of 0.90. The reason is in the equation for point $i$:
 
-## Cost of a Truth Solve
+```math
+\frac{\mu}{h}\,(-u_{i-1} + 2u_i - u_{i+1}) + \frac{u_{i+1} - u_{i-1}}{2} = h
+```
 
-| Solver for $A_h\mathbf{u}_h = \mathbf{f}_h$ | Typical cost (3D, $N_h$ unknowns) |
-| --- | --- |
-| Dense direct solver | $O(N_h^3)$, never used for PDEs |
-| Sparse direct solver (nested dissection) | about $O(N_h^2)$ operations and $O(N_h^{4/3})$ memory |
-| Krylov solver with a good preconditioner | $O(N_h)$ per iteration, iteration count growing slowly with $N_h$ |
-| Multigrid | $O(N_h)$ |
+The advective part links $u_{i+1}$ with $u_{i-1}$ and skips $u_i$. If diffusion is weak, even and odd points hardly know of each other. The equation tolerates this once the cell Péclet number $h/(2\mu)$ exceeds 1. Here it is 5.
 
-Even with optimal $O(N_h)$ solvers, a truth solve at $N_h = 10^7$ takes minutes to hours on a workstation, and a many-query study multiplies that by thousands. The reduced model replaces it by an $N \times N$ system with $N$ typically between 10 and 100. Solver choice is discussed in [Direct and Iterative Solvers](../cfd/direct_and_iterative_solvers.md).
+Does Céa's lemma forbid this? The slope error of the Galerkin solution is 8.24, that of the best approximation on this mesh is 6.32, and their ratio of 1.30 is well below the guaranteed 15.9. The lemma is satisfied and the solution is useless. Both errors are larger than the norm of the solution itself (7.00 for the slope) or close to it, since no function on this mesh can represent the layer. Being nearly as good as the best is worth little when the best is bad.
 
-## Key Takeaways
+There are two cures. One is to resolve the layer. On the right, the error starts to fall in proportion to $h$ only for $h$ below about $2\mu$, marked by the dotted lines: 0.2 for $\mu = 0.1$, but 0.02 for $\mu = 0.01$. With 100 cells the smaller $\mu$ still has a slope error of 28%. The other cure is to change the method. The streamline-upwind Petrov–Galerkin method (SUPG) adds a weighted residual along the flow direction. For this problem it is exact at the mesh points (orange squares), even on ten cells. It still cannot show the inside of the layer, which is smaller than a cell.
 
-- The truth is a conforming Galerkin discretization $V_h \subset V$ of dimension $N_h$, giving $A_h(\mu)\mathbf{u}_h = \mathbf{f}_h(\mu)$; affine forms give affine matrices $`A_h = \sum_q\theta_qA_q`$.
-- A reduced model also needs the inner-product matrix $X_h$: function norms are $\mathbf{v}^TX_h\mathbf{v}$, and residual dual norms are $\mathbf{r}^TX_h^{-1}\mathbf{r}$.
-- Galerkin orthogonality gives Céa's lemma, $`\lVert u - u_h \rVert_V \le (\gamma/\alpha)\inf_{v_h}\lVert u - v_h \rVert_V`$, for the truth and, unchanged, for any reduced subspace.
-- Coercivity is inherited by subspaces; the inf-sup condition is not.
-- Reduced basis bounds certify the distance to the truth only, so the truth mesh must make the discretization error negligible over the whole parameter set.
+For a reduced model the lesson concerns the whole parameter set. A mesh check at one convenient $\mu$ proves nothing about the others.
+
+## The Reduced Model Inherits the Mesh Error
+
+The error of a reduced solution $u_N$ has two parts:
+
+```math
+\lVert u - u_N \rVert_V \le \underbrace{\lVert u - u_h \rVert_V}_{\text{mesh}} + \underbrace{\lVert u_h - u_N \rVert_V}_{\text{reduction}}
+```
+
+Adding basis functions reduces the second. Nothing done to the reduced model affects the first. The script demonstrates it for $\mu$ between 0.02 and 1, with bases of one to ten solutions.
+
+![Worst error of a reduced basis model against its truth and against the exact solution, for 100 and 800 cells](../../../scripts/algorithms/parametrized_advection_diffusion/truth_error_floor.png)
+
+Measured against the truth (dashed), the error falls steadily and reaches $2.4 \times 10^{-4}$ with ten functions, on both meshes. An error estimator would report this number. Measured against the exact solution (solid), the model on 100 cells stops at 15%, and the one on 800 cells at 1.8%. From the fourth basis function on, the coarse model improves only its agreement with a wrong answer.
+
+Two practical rules follow. Do the mesh study at the parameter values where the solution is hardest, at the edges of the range, with the methods of [Verification and Validation](../cfd/verification_and_validation.md). And stop adding basis functions when the reduction error is a fraction of the mesh error. A finer mesh, on the other hand, costs only offline time, because the online cost does not depend on $N_h$.
+
+## Which Truth in Practice
+
+| Discretization | Galerkin in a subspace? | What it means for a reduced model |
+| --- | --- | --- |
+| Continuous finite elements | yes | all theory of these notes applies |
+| Spectral and [high-order](../high_order/intro.md) elements | yes | the same, with fewer unknowns for smooth solutions |
+| Discontinuous Galerkin | no, jumps are penalized | the theory holds in a norm that contains the jumps |
+| Stabilized elements (SUPG) | modified test functions | affine only if the stabilization parameter is |
+| [Finite volumes](../fvm/intro.md) | no | no error theory of this kind; project the discrete equations with cell volumes as weights |
+
+Most CFD codes are finite volume codes. For them the abstract problem is replaced by the algebraic one. The truth is whatever system the code solves, inner products are sums over cells weighted by volume, and the reduced model is obtained by projecting the code's own operators ([POD-Galerkin Projection](pod_galerkin_projection.md#in-a-finite-volume-code)).
+
+A stable pair of velocity and pressure spaces is a separate requirement. Coercivity passes from a space to its subspaces, but the inf-sup condition does not. It has to be proved for each pair of finite element spaces (Elman, Silvester and Wathen 2014) and checked again for each reduced one.
+
+The cost of one truth solve sets the price of the offline stage. A sparse direct solver in 3D needs about $N_h^2$ operations and $N_h^{4/3}$ memory; multigrid, or a Krylov method with a good preconditioner, needs roughly a fixed number of operations per unknown ([Direct and Iterative Solvers](../cfd/direct_and_iterative_solvers.md)). Exercise 1 shows why the honest comparison is with the second.
 
 ## Related Scripts
 
+- [Parametrized Advection–Diffusion](../../../scripts/algorithms/parametrized_advection_diffusion/): solves a 1D advection–diffusion problem for a range of diffusivities with linear finite elements and shows how the stability constants, the oscillations of a coarse mesh and the mesh error limit a reduced basis model.
 - [Certified Reduced Basis Method for a Thermal Block](../../../scripts/algorithms/reduced_basis_thermal_block/): builds a certified reduced basis model of steady heat conduction in a 2D thermal block with three parametrized conductivities, using a weak greedy algorithm driven by the residual-based error bound $`\lVert r(\mu) \rVert_{X'}/\alpha_{\mathrm{LB}}(\mu)`$.
 - [Grid Convergence Index](../../../scripts/algorithms/grid_convergence_index/): estimates discretization error from three meshes with Richardson extrapolation and the grid convergence index (GCI), following the procedure of Celik et al. (2008).
 - [2D Schrödinger Equation Simulation](../../../scripts/simulations/schroedinger_equation/): solves the time-dependent Schrödinger equation for a free particle in two dimensions with the split-step Fourier method and animates the probability density of the spreading wavepacket as a 3D surface.
@@ -132,26 +132,7 @@ $N_h^3 = 10^{18}$ and $N^3 = 8000$, a ratio of $1.25 \times 10^{14}$. At $10^9$ 
 
 </details>
 
-**Exercise 2.** Solve $-u'' = 1$ on $(0, 1)$ with $u(0) = u(1) = 0$ using piecewise-linear finite elements on a uniform mesh, for $h = 1/2$ and $h = 1/4$. Assemble $A_h$ and $\mathbf{f}_h$ from $`a(u, v) = \int_0^1 u'v' \, dx`$ and $`f(v) = \int_0^1 v \, dx`$, solve, and compare with the exact solution $u(x) = x(1 - x)/2$.
-
-<details>
-<summary>Answer</summary>
-
-For hat functions, $a(\varphi_i, \varphi_i) = 2/h$, $a(\varphi_i, \varphi_{i \pm 1}) = -1/h$ and $f(\varphi_i) = h$.
-
-$h = 1/2$ (one interior node): $A_h = [4]$ and $\mathbf{f}_h = [1/2]$, so $u_h(1/2) = 0.125$, equal to the exact value.
-
-$h = 1/4$ (three interior nodes):
-
-```math
-A_h = \begin{pmatrix} 8 & -4 & 0 \\ -4 & 8 & -4 \\ 0 & -4 & 8 \end{pmatrix}, \qquad \mathbf{f}_h = \begin{pmatrix} 0.25 \\ 0.25 \\ 0.25 \end{pmatrix}, \qquad \mathbf{u}_h = \begin{pmatrix} 0.09375 \\ 0.125 \\ 0.09375 \end{pmatrix}
-```
-
-These equal the exact values at $x = 0.25, 0.5, 0.75$. In 1D the Galerkin solution of $-u'' = f$ is exact at the nodes; between the nodes the piecewise-linear function still differs from the parabola.
-
-</details>
-
-**Exercise 3.** Make the problem of Exercise 2 parametric: $-\mu u'' = 1$ with $\mu \in [0.1, 10]$. Show that $A_h(\mu) = \mu A_1$ and $\mathbf{u}_h(\mu) = \mathbf{u}_h(1)/\mu$. What does this imply for the discrete solution manifold and the smallest exact reduced basis?
+**Exercise 2.** Make the four-cell example parametric: $-\mu u'' = 1$ with $\mu \in [0.1, 10]$. Show that $A_h(\mu) = \mu A_1$ and $\mathbf{u}_h(\mu) = \mathbf{u}_h(1)/\mu$. What does this imply for the discrete solution manifold and the smallest exact reduced basis?
 
 <details>
 <summary>Answer</summary>
@@ -160,14 +141,27 @@ $`a(\varphi_j, \varphi_i; \mu) = \mu\int\varphi_j'\varphi_i' \, dx`$, so $A_h(\m
 
 </details>
 
-**Exercise 4.** Solve $-\mu u'' + u' = 1$ on $(0, 1)$ with $u(0) = u(1) = 0$ and $\mu = 0.01$ by piecewise-linear finite elements with $h = 0.1$. The Céa factor for this problem is $\gamma/\alpha \le 1 + 1/(\pi\mu) \approx 32.8$ (Exercise 3 of [Parametrized Variational Problems](parameterized_variational_problems.md)). Compare the $H^1$-seminorm errors of the Galerkin solution and of the nodal interpolant of the exact solution $u = x - (e^{(x-1)/\mu} - e^{-1/\mu})/(1 - e^{-1/\mu})$, and look at the nodal values.
+**Exercise 3.** For linear elements, interpolation of $u$ on cells of size $h$ gives a slope error of about $h\lVert u'' \rVert/\sqrt{12}$ if the cells are small enough. How many equal cells are needed for a relative slope error of 1% in $-\mu u'' + u' = 1$ at $\mu = 0.01$? How could one do better?
 
 <details>
 <summary>Answer</summary>
 
-The Galerkin equations are $`(\mu/h)(-u_{i-1} + 2u_i - u_{i+1}) + (u_{i+1} - u_{i-1})/2 = h`$. Solving them gives the nodal values $(0.144, 0.178, 0.377, 0.328, 0.652, 0.417, 1.019, 0.365, 1.596)$ at $x = 0.1, \dots, 0.9$, against the exact values $0.1, \dots, 0.9$ (the boundary layer at $x = 1$ has thickness $\mu = 0.01$, far below $h$). The solution oscillates from node to node, with an error of 0.70 at $x = 0.9$, because the cell Péclet number $h/(2\mu) = 5$ exceeds 1.
+Near $x = 1$ the solution behaves like $x - e^{(x-1)/\mu}$, so $\lvert u'' \rvert = e^{(x-1)/\mu}/\mu^2$ and
 
-In the $H^1$ seminorm the Galerkin error is 8.24 and the interpolation error 6.32, a ratio of 1.30. In 1D the interpolant is the best $H^1_0$-seminorm approximation from $V_h$, so Céa's bound of 32.8 is satisfied with a wide margin; both errors are dominated by the unresolved layer. The practical failure, the oscillation, is visible in the nodal values, not in the norm that Céa's lemma controls. It is cured by refining to $h < 2\mu$ or by SUPG stabilization.
+```math
+\lVert u'' \rVert = \frac{1}{\mu^2}\sqrt{\frac{\mu}{2}} = 707, \qquad \lVert u' \rVert = 7.00
+```
+
+The relative error is $`h \times 707/(\sqrt{12} \times 7.00) = 29.2\,h`$, so 1% needs $h = 3.4 \times 10^{-4}$, about 2900 cells. The formula also predicts 14.6% for 200 cells; the script finds 14.5%. Nearly all of the error comes from the layer. A mesh with small cells only in the last few percent of the interval reaches the same accuracy with a few hundred.
+
+</details>
+
+**Exercise 4.** Repeat the four-cell example with two cells. Give the matrix, the solution, the relative slope error, and check Pythagoras' relation.
+
+<details>
+<summary>Answer</summary>
+
+There is one inner point: $A_h = [4]$, $\mathbf{f}_h = [1/2]$, $u_h(1/2) = 0.125$, again exact. $`\lVert u_h' \rVert^2 = 0.125 \times 4 \times 0.125 = 0.0625`$. The squared error is $1/12 - 0.0625 = 0.0208 = h^2/12$ with $h = 1/2$, and the relative slope error is $\sqrt{0.0208/0.0833} = 0.5$.
 
 </details>
 

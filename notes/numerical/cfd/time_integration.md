@@ -1,193 +1,165 @@
 # Time Integration
 
-Most CFD codes discretize space first and time second. The spatial discretization turns the governing equations into a large system of ordinary differential equations for the cell or node values, and a time integrator advances that system. This note covers the method of lines, the explicit and implicit integrators used in CFD, their stability regions and how they combine with the eigenvalues of discretized advection and diffusion operators, order of accuracy, stiffness, and dual time stepping for implicit unsteady simulations. It ends with a table for choosing a method.
+A vortex turns in place. In reality it turns forever, or nearly so. Compute it with the simplest formula and it spirals outward, gaining energy from nowhere, until the numbers overflow. Compute it with the second simplest and it spirals inward and dies. Neither program contains a mistake. The time step is a source of physics of its own, and this note is about choosing one that does no harm.
 
-Stability of fully discrete schemes analysed directly with von Neumann's method is in [Numerical Stability](numerical_stability.md); solving the nonlinear systems that implicit methods produce is in [Dealing with Nonlinearity](dealing_with_nonlinearity.md).
+The question comes up in every unsteady calculation, and also in steady ones that are reached by marching. First we follow the vortex with three formulas. That leads to a picture, the stability region, from which the largest permissible time step can be read. Then we look at accuracy, at problems in which one process is a thousand times faster than the rest, and at what codes do in practice.
 
-## Problem Statement
+## From a Flow to a Set of Rotating and Fading Numbers
 
-After spatial discretization by finite differences, finite volumes or finite elements, the unknowns $\boldsymbol{\phi}(t) \in \mathbb{R}^N$ satisfy the semi-discrete system
-
-$$
-\frac{d\boldsymbol{\phi}}{dt} = \mathbf{L}(\boldsymbol{\phi}, t),
-\qquad \boldsymbol{\phi}(0) = \boldsymbol{\phi}_0
-$$
-
-where $\mathbf{L}$ contains the discretized convection, diffusion and source terms (for a finite-volume method, minus the sum of face fluxes divided by the cell volume). A time integrator computes approximations $\boldsymbol{\phi}^n \approx \boldsymbol{\phi}(t^n)$ with $t^n = n\Delta t$. The questions are:
-
-1. Is the integrator stable for the eigenvalues of the Jacobian $\partial\mathbf{L}/\partial\boldsymbol{\phi}$ at the chosen $\Delta t$?
-2. What is its order of accuracy $p$, meaning a global error $O(\Delta t^p)$?
-3. What does a step cost: how many evaluations of $\mathbf{L}$, and for implicit methods how many nonlinear and linear solves?
-
-The integrator is adequate when it is stable, the temporal error is below the spatial error for the time scales of interest, and the total cost is acceptable. The difficulty is that the eigenvalues of $\partial\mathbf{L}/\partial\boldsymbol{\phi}$ spread over many orders of magnitude (stiffness): fine cells, viscous terms, sound waves at low Mach number and chemical source terms all produce eigenvalues much larger than the time scales of the flow.
-
-## Method of Lines
-
-For a linear operator $\mathbf{L}(\boldsymbol{\phi}) = A\boldsymbol{\phi}$ with eigen-decomposition $A = V\Lambda V^{-1}$, the variables $\mathbf{w} = V^{-1}\boldsymbol{\phi}$ decouple into scalar equations $w' = \lambda w$, one per eigenvalue. Applied to $y' = \lambda y$, every method in this note gives $`y^{n+1} = R(z)\,y^n`$ (one-step methods) or a recurrence with characteristic roots $\xi(z)$ (multistep methods), with
-
-```math
-z = \lambda\,\Delta t
-```
-
-The fully discrete scheme is stable when every scaled eigenvalue $\lambda_k\Delta t$ lies in the **absolute-stability region** $`\{z : |R(z)| \le 1\}`$ of the integrator. This is exact for normal matrices such as periodic convection and diffusion; for non-normal matrices (convection with inflow and outflow boundaries) it is necessary, and transient growth can still occur.
-
-On a periodic grid the eigenvectors are the Fourier modes $`e^{\mathrm{i}\,i\theta}`$, and the eigenvalues of the common operators, scaled by $\Delta t$, are
-
-| Operator | Semi-discrete form | $\lambda\Delta t$ | Location in the complex plane |
-| --- | --- | --- | --- |
-| Central advection | $`-u(\phi_{i+1} - \phi_{i-1})/(2\Delta x)`$ | $`-\mathrm{i}\,C\sin\theta`$ | imaginary axis, $[-\mathrm{i}C, \mathrm{i}C]$ |
-| First-order upwind advection | $`-u(\phi_i - \phi_{i-1})/\Delta x`$ | $-C(1 - e^{-\mathrm{i}\theta})$ | circle of radius $C$ centred at $-C$ |
-| Central diffusion | $`\nu(\phi_{i+1} - 2\phi_i + \phi_{i-1})/\Delta x^2`$ | $-4r\sin^2(\theta/2)$ | negative real axis, $[-4r, 0]$ |
-
-with $C = u\Delta t/\Delta x$ and $r = \nu\Delta t/\Delta x^2$. Combining a row of this table with the stability region of an integrator gives the stability limit of the pair.
-
-## Explicit Methods
-
-Explicit methods evaluate $\mathbf{L}$ only at known states. Writing $\mathbf{L}^n = \mathbf{L}(\boldsymbol{\phi}^n, t^n)$:
-
-| Method | Update | Order | Evaluations per step |
-| --- | --- | --- | --- |
-| Explicit (forward) Euler | $`\boldsymbol{\phi}^{n+1} = \boldsymbol{\phi}^n + \Delta t\,\mathbf{L}^n`$ | 1 | 1 |
-| RK2 (Heun) | predictor $`\boldsymbol{\phi}^\ast = \boldsymbol{\phi}^n + \Delta t\,\mathbf{L}^n`$, then $`\boldsymbol{\phi}^{n+1} = \boldsymbol{\phi}^n + \tfrac{\Delta t}{2}\left(\mathbf{L}^n + \mathbf{L}(\boldsymbol{\phi}^\ast)\right)`$ | 2 | 2 |
-| AB2 (Adams–Bashforth) | $`\boldsymbol{\phi}^{n+1} = \boldsymbol{\phi}^n + \Delta t\left(\tfrac{3}{2}\mathbf{L}^n - \tfrac{1}{2}\mathbf{L}^{n-1}\right)`$ | 2 | 1 |
-| RK4 (classical) | four stages, below | 4 | 4 |
-
-The classical fourth-order Runge–Kutta method is
-
-```math
-\mathbf{k}_1 = \mathbf{L}(\boldsymbol{\phi}^n),\quad
-\mathbf{k}_2 = \mathbf{L}\!\left(\boldsymbol{\phi}^n + \tfrac{\Delta t}{2}\mathbf{k}_1\right),\quad
-\mathbf{k}_3 = \mathbf{L}\!\left(\boldsymbol{\phi}^n + \tfrac{\Delta t}{2}\mathbf{k}_2\right),\quad
-\mathbf{k}_4 = \mathbf{L}\!\left(\boldsymbol{\phi}^n + \Delta t\,\mathbf{k}_3\right),\quad
-\boldsymbol{\phi}^{n+1} = \boldsymbol{\phi}^n + \tfrac{\Delta t}{6}\left(\mathbf{k}_1 + 2\mathbf{k}_2 + 2\mathbf{k}_3 + \mathbf{k}_4\right)
-```
-
-and the third-order strong-stability-preserving method of Shu and Osher (1988) is a convex combination of forward Euler steps:
-
-```math
-\boldsymbol{\phi}^{(1)} = \boldsymbol{\phi}^n + \Delta t\,\mathbf{L}(\boldsymbol{\phi}^n),\qquad
-\boldsymbol{\phi}^{(2)} = \tfrac{3}{4}\boldsymbol{\phi}^n + \tfrac{1}{4}\left(\boldsymbol{\phi}^{(1)} + \Delta t\,\mathbf{L}(\boldsymbol{\phi}^{(1)})\right),\qquad
-\boldsymbol{\phi}^{n+1} = \tfrac{1}{3}\boldsymbol{\phi}^n + \tfrac{2}{3}\left(\boldsymbol{\phi}^{(2)} + \Delta t\,\mathbf{L}(\boldsymbol{\phi}^{(2)})\right)
-```
-
-Because every stage is a convex combination of forward Euler steps, any property that forward Euler has under a time-step limit (total variation diminishing, positivity of density and pressure, a maximum principle) is kept by SSP-RK3 under the same limit (Gottlieb, Shu and Tadmor, 2001). This is why SSP-RK2 and SSP-RK3 are the standard partners of TVD and limited schemes for compressible flow.
-
-For $y' = \lambda y$ every $s$-stage explicit Runge–Kutta method of order $s \le 4$ has the stability function
+Discretize space first and leave time alone. The unknowns in the cells, collected in a vector $\boldsymbol\varphi$, then satisfy a large system of ordinary differential equations,
 
 $$
-R(z) = \sum_{k=0}^{s} \frac{z^k}{k!}
+\frac{d\boldsymbol\varphi}{dt} = \mathbf{L}(\boldsymbol\varphi)
 $$
 
-the Taylor polynomial of $e^z$. AB2 is a two-step method; its growth factor $\xi$ solves $\xi^2 - (1 + \tfrac{3}{2}z)\xi + \tfrac{1}{2}z = 0$, and it must be started with a one-step method.
+where $\mathbf{L}$ contains all fluxes and sources. This separation is called the **method of lines**. For a linear system with a complete set of eigenvectors, the solution is a sum of modes, and each mode follows its own small equation:
 
-## Implicit Methods
+$$
+\frac{dy}{dt} = \lambda y,
+\qquad y(t) = y_0e^{\lambda t}
+$$
 
-Implicit methods evaluate $\mathbf{L}$ at the unknown new state, so each step requires the solution of a nonlinear system, usually by Newton's method or by Picard iteration with a linear solver inside ([Dealing with Nonlinearity](dealing_with_nonlinearity.md), [Direct and Iterative Solvers](direct_and_iterative_solvers.md)).
+If $\lambda$ is real and negative, the mode fades. That is what friction and conduction do. If $\lambda = i\omega$ is imaginary, the mode rotates at constant size in the complex plane. That is what waves and transport do. A flow contains millions of such modes, and a time integrator has to treat all of them decently, including those nobody is interested in.
 
-| Method | Update | Order | $R(z)$ or characteristic equation |
-| --- | --- | --- | --- |
-| Implicit (backward) Euler | $`\boldsymbol{\phi}^{n+1} = \boldsymbol{\phi}^n + \Delta t\,\mathbf{L}^{n+1}`$ | 1 | $R = 1/(1 - z)$ |
-| Crank–Nicolson (trapezoidal rule) | $`\boldsymbol{\phi}^{n+1} = \boldsymbol{\phi}^n + \tfrac{\Delta t}{2}\left(\mathbf{L}^n + \mathbf{L}^{n+1}\right)`$ | 2 | $R = (1 + z/2)/(1 - z/2)$ |
-| BDF2 | $`\tfrac{3}{2}\boldsymbol{\phi}^{n+1} - 2\boldsymbol{\phi}^n + \tfrac{1}{2}\boldsymbol{\phi}^{n-1} = \Delta t\,\mathbf{L}^{n+1}`$ | 2 | $(\tfrac{3}{2} - z)\xi^2 - 2\xi + \tfrac{1}{2} = 0$ |
+## A Vortex Under Three Formulas
 
-BDF2 is started with one implicit Euler step; a single first-order step has a local error $O(\Delta t^2)$, which does not reduce the global order.
+Take the rotating mode with $\omega = 1\ \text{s}^{-1}$, so $y' = iy$, start at $y = 1$ and choose the step $\Delta t = 0.5\ \text{s}$. One turn lasts $6.28\ \text{s}$, so this is about 13 steps per turn.
+
+**Explicit Euler** moves along the tangent at the old point: $`y^{new} = y + \Delta t\,iy = (1 + 0.5i)y`$. The size of the factor is $\sqrt{1 + 0.25} = 1.118$. The radius grows by 11.8% per step, since a tangent always leads out of the circle.
+
+**Implicit Euler** uses the slope at the new point: $`y^{new} = y + \Delta t\,iy^{new}`$, so $y^{new} = y/(1 - 0.5i)$. The factor has size $1/1.118 = 0.894$. The radius shrinks by 10.6% per step.
+
+**Crank–Nicolson** averages the two slopes: $`y^{new} = \dfrac{1 + 0.25i}{1 - 0.25i}\,y`$. Numerator and denominator have the same size, so the factor is exactly 1.
+
+![Orbits of a rotating mode under three integrators, and the amplitude against time](../../../scripts/algorithms/time_integrator_stability/time_integrator_orbits.png)
+
+After 12 steps the amplitudes are 3.81, 0.26 and 1.00. Crank–Nicolson stays on the circle, but it does not keep the right time. Its angle per step is $2\arctan0.25 = 0.490$ instead of $0.5$, so it lags by 2%.
+
+A smaller step helps Euler less than one might hope. The factor is $\sqrt{1 + (\omega\Delta t)^2}$, always larger than 1. Growth over a fixed time can be made small, but every step still adds energy.
 
 ## Stability Regions
 
-The boundary of the stability region of a one-step method is the curve $|R(z)| = 1$; for a multistep method it is the image of the unit circle under $z(\varphi) = \rho(e^{\mathrm{i}\varphi})/\sigma(e^{\mathrm{i}\varphi})$, where $\rho$ and $\sigma$ are the characteristic polynomials of the left- and right-hand sides.
+Every formula in this note turns $y' = \lambda y$ into multiplication by a number that depends only on the product $z = \lambda\Delta t$. For one-step methods we write $y^{n+1} = R(z)y^n$. The **stability region** is the set of complex $z$ with $\lvert R(z)\rvert \le 1$, where modes do not grow.
 
-![Stability regions with operator eigenvalues, order of accuracy, a stiff problem and the damping of stiff modes](../../../scripts/algorithms/time_integrator_stability/time_integrator_stability.png)
+For explicit Euler, $R = 1 + z$, and the region is a disc of radius 1 around $-1$. **Runge–Kutta methods** of order $p$ up to 4 with as many stages have the first $p + 1$ terms of the exponential series,
 
-Panel (a) shows the regions of the explicit methods (inside the curves) and of BDF2 (outside its dashed curve), with the scaled eigenvalues of central advection at $C = 1$, upwind advection at $C = 0.8$ and central diffusion at $r = 0.5$. The limits along the two axes are (the Runge–Kutta values are the ones the script measures):
+$$
+R(z) = 1 + z + \frac{z^2}{2} + \dots + \frac{z^p}{p!}
+$$
 
-| Method | Real-axis interval | Imaginary-axis interval | A-stable | L-stable |
-| --- | --- | --- | --- | --- |
-| Explicit Euler | $[-2, 0]$ | only $0$ | no | no |
-| RK2 | $[-2, 0]$ | only $0$ | no | no |
-| SSP-RK3 | $[-2.513, 0]$ | $[-1.732, 1.732]$ | no | no |
-| RK4 | $[-2.785, 0]$ | $[-2.828, 2.828]$ | no | no |
-| AB2 | $[-1, 0]$ | only $0$ | no | no |
-| Implicit Euler | $(-\infty, 0]$ | whole axis | yes | yes |
-| Crank–Nicolson | $(-\infty, 0]$ | whole axis | yes | no |
-| BDF2 | $(-\infty, 0]$ | whole axis | yes | yes |
+and their regions grow with $p$. The classical fourth-order method (RK4) evaluates the right-hand side four times per step:
 
-Reading the table against the operator eigenvalues gives the stability limits of common pairs:
+```math
+\begin{aligned}
+\mathbf{k}_1 &= \mathbf{L}(\boldsymbol\varphi^n), &
+\mathbf{k}_2 &= \mathbf{L}(\boldsymbol\varphi^n + \tfrac{\Delta t}{2}\mathbf{k}_1), \\
+\mathbf{k}_3 &= \mathbf{L}(\boldsymbol\varphi^n + \tfrac{\Delta t}{2}\mathbf{k}_2), &
+\mathbf{k}_4 &= \mathbf{L}(\boldsymbol\varphi^n + \Delta t\,\mathbf{k}_3), \\
+\boldsymbol\varphi^{n+1} &= \boldsymbol\varphi^n + \tfrac{\Delta t}{6}(\mathbf{k}_1 + 2\mathbf{k}_2 + 2\mathbf{k}_3 + \mathbf{k}_4)
+\end{aligned}
+```
 
-- Central advection with forward Euler has $|R(-\mathrm{i}C\sin\theta)|^2 = 1 + C^2\sin^2\theta > 1$: unstable for every $C$, which is the FTCS result of [Numerical Stability](numerical_stability.md). RK2 and AB2 are also unstable on the imaginary axis (weakly, $|R| - 1 = O(z^4)$ for RK2), so they need some dissipation in the spatial scheme. RK3 is stable for $C \le \sqrt{3} \approx 1.73$ and RK4 for $C \le 2\sqrt{2} \approx 2.83$.
-- Upwind advection with forward Euler: the circle of radius $C$ centred at $-C$ lies inside the unit disc centred at $-1$ exactly when $C \le 1$.
-- Central diffusion with forward Euler: $-4r \ge -2$ gives $r \le 1/2$; with RK4, $r \le 2.785/4 = 0.696$.
+![Stability regions of Runge–Kutta and two-step methods, and the eigenvalues of three operators](../../../scripts/algorithms/time_integrator_stability/time_integrator_stability.png)
 
-The [Decaying 2D Turbulence](../../../scripts/simulations/decaying_2d_turbulence/) simulation is an example of the central-advection case: its spectral convection operator has imaginary eigenvalues, and it uses RK4 with $\max|u||k|\Delta t = 2.0$, inside the limit $2\sqrt{2}$.
+To use such a picture, one needs to know where the flow puts its eigenvalues. On a uniform grid with periodic ends the modes are waves, and a wave with phase angle $\theta$ per cell gives
 
-## Order of Accuracy
-
-The local truncation error of a method of order $p$ is $O(\Delta t^{p+1})$ per step, and over a fixed time interval the global error is $O(\Delta t^p)$. Panel (b) of the figure measures it on $y' = y\cos t$, $y(0) = 1$, whose exact solution is $e^{\sin t}$:
-
-| Method | Observed order | Error at $\Delta t = 0.00625$ s, $t = 2$ s |
+| Operator | $\lambda\Delta t$ | Where it lies |
 | --- | --- | --- |
-| Explicit Euler | 0.999 | $4.7 \times 10^{-3}$ |
-| Implicit Euler | 1.001 | $4.7 \times 10^{-3}$ |
-| RK2 | 2.004 | $1.8 \times 10^{-5}$ |
-| AB2 | 1.997 | $6.0 \times 10^{-5}$ |
-| BDF2 | 1.980 | $2.4 \times 10^{-5}$ |
-| Crank–Nicolson | 2.000 | $1.2 \times 10^{-5}$ |
-| SSP-RK3 | 2.997 | $6.5 \times 10^{-8}$ |
-| RK4 | 4.003 | $1.6 \times 10^{-11}$ |
+| Advection, central differences | $-iC\sin\theta$ | Imaginary axis, up to $\pm iC$ |
+| Advection, first-order upwind | $-C(1 - e^{-i\theta})$ | Circle of radius $C$ around $-C$ |
+| Diffusion, central differences | $-4r\sin^2(\theta/2)$ | Negative real axis, down to $-4r$ |
 
-In CFD the spatial error is usually second order, so a higher temporal order mainly buys a larger stable and accurate time step. RK4 costs four evaluations per step but allows $C$ up to 2.83 on central advection, against 1.73 for RK3 with three evaluations, and both have much smaller phase errors than second-order methods at the same $C$.
+Here $C = u\Delta t/\Delta x$ is the **Courant number**, the number of cells the flow crosses in one step, and $r = \nu\Delta t/\Delta x^2$ is the diffusion number.
 
-## Stiffness, A-Stability and L-Stability
+The right panel of the figure lays these over two of the regions. The calculation is stable if all marks lie inside. Upwind advection at $C = 0.8$ (circles) fits into Euler's disc, and it would just fit at $C = 1$. Diffusion at $r = 0.5$ (triangles) reaches exactly to the edge at $-2$. Central advection (diamonds) lies on the imaginary axis, which Euler's disc touches only at zero. No time step makes that pair stable, a famous trap for beginners. RK4 covers a long piece of the axis and handles it easily.
 
-A system is **stiff** when the time step needed for stability of an explicit method is much smaller than the time step needed to resolve the solution, because some eigenvalues are far larger in magnitude than the rates of the dynamics of interest. In CFD the typical sources are:
+The script finds these limits:
 
-- explicit diffusion on fine cells, with $\Delta t \propto \Delta x^2/\nu$, worst in the wall-normal direction of boundary-layer meshes;
-- acoustic waves at low Mach number, with $\Delta t \propto \Delta x/(|u| + c)$ while the flow evolves on $\Delta x/|u|$;
-- chemical reaction and turbulence-model source terms with short time scales;
-- very small or badly shaped cells in an otherwise coarse mesh.
+| Method | Order | Reach on the negative real axis | Reach on the imaginary axis |
+| --- | --: | --: | --: |
+| Explicit Euler | 1 | 2 | 0 |
+| RK2 | 2 | 2 | 0 |
+| RK3 | 3 | 2.513 | 1.732 |
+| RK4 | 4 | 2.785 | 2.828 |
+| AB2 (Adams–Bashforth) | 2 | 1 | 0 |
+| Implicit Euler | 1 | unlimited | unlimited |
+| Crank–Nicolson | 2 | unlimited | unlimited |
+| BDF2 (backward differences) | 2 | unlimited | unlimited |
 
-A method is **A-stable** if its stability region contains the whole left half-plane, so that every decaying mode stays bounded for every $\Delta t$; no explicit method is A-stable, and no linear multistep method of order higher than 2 is (Dahlquist's second barrier). A method is **L-stable** if it is A-stable and $|R(z)| \to 0$ as $z \to -\infty$, so that very stiff modes are damped in one step.
+The two-step methods use the previous step as well. AB2 is $\boldsymbol\varphi^{n+1} = \boldsymbol\varphi^n + \Delta t(\tfrac32\mathbf{L}^n - \tfrac12\mathbf{L}^{n-1})$ and needs only one evaluation per step. BDF2 is $`\tfrac32\boldsymbol\varphi^{n+1} - 2\boldsymbol\varphi^n + \tfrac12\boldsymbol\varphi^{n-1} = \Delta t\,\mathbf{L}^{n+1}`$ and is implicit. In the middle panel of the figure, BDF2 is unstable only inside the violet shape, on the side where the exact solution grows anyway.
 
-Panel (c) shows the Prothero–Robinson problem $y' = \lambda(y - \cos t) - \sin t$ with $\lambda = -1000$ s$`^{-1}`$ and $y(0) = 2$, whose solution $\cos t + e^{\lambda t}$ has a transient of about 1 ms. With $\Delta t = 0.05$ s ($z = -50$), RK4 has $|R| = 2.4 \times 10^5$ and overflows; RK4 needs $\Delta t \le 2.785/1000$ s and the run uses 1000 steps at $\Delta t = 0.002$ s. Implicit Euler ($|R| = 0.0196$) and BDF2 (largest root 0.0985) remove the transient within a few steps. Crank–Nicolson is A-stable but $R(-50) = -0.923$, so the transient flips sign every step and decays by only 8% per step. Panel (d) shows the growth factors along the negative real axis: Crank–Nicolson approaches 1, implicit Euler and BDF2 approach 0. This is why implicit unsteady CFD codes prefer BDF2 (or a Crank–Nicolson blended with some implicit Euler) when the initial or boundary data are not smooth.
+**A time step from the table.** Air moves at $20\ \text{m/s}$ over cells of $2\ \text{mm}$, with central differences and RK4. The imaginary limit gives $C \le 2.83$, so $\Delta t \le 2.83\times0.002/20 = 0.28\ \text{ms}$. For the viscous terms $4r \le 2.785$ gives $r \le 0.696$ and $\Delta t \le 0.696\times(0.002)^2/(1.5\times10^{-5}) = 186\ \text{ms}$. Convection sets the step. At a wall with cells $10\ \mu\text{m}$ thin the viscous limit falls to $4.6\ \mu\text{s}$, and the roles are reversed.
 
-## Dual Time Stepping
+Two cautions. RK2 and AB2 have no reach on the imaginary axis either, but for them the growth is very slow, $\lvert R\rvert \approx 1 + \lvert z\rvert^4/8$ for RK2, and a little dissipation in the space scheme hides it. And the picture is exact only when the eigenvectors are orthogonal. With inflow and outflow boundaries, errors may grow for a while before they decay, even if every eigenvalue lies inside.
 
-Implicit unsteady solvers for compressible and incompressible flow commonly use BDF2 in physical time. Each physical step requires the solution of
+## Accuracy
+
+Stability only says that a solution is not absurd. The **order** says how fast its error shrinks. A method of order $p$ makes an error of size $\Delta t^{p+1}$ in each step. The number of steps grows as $1/\Delta t$, so the error at a fixed time is of size $\Delta t^p$.
+
+![Error against time step and against work for four explicit methods](../../../scripts/algorithms/time_integrator_stability/time_integrator_order.png)
+
+The test equation is $y' = y\cos t$ with the solution $e^{\sin t}$. On the left the slopes are the orders. On the right the same errors are plotted against the number of evaluations of the right-hand side, which is what a flow solver spends its time on. For an error of $10^{-2}$, all methods are within reach. For $10^{-4}$, Euler would need about 15,000 evaluations, RK4 fewer than 40. Four stages per step pay for themselves.
+
+In a flow calculation the space error is usually of second order and sets the floor. High order in time then buys mainly a longer stable step and accurate phases of waves.
+
+Compressible solvers with shocks have another wish. Their space schemes are designed so that one explicit Euler step cannot create new maxima or negative densities. The three-stage method of Shu and Osher (1988) consists of nothing but weighted averages of Euler steps,
+
+```math
+\begin{aligned}
+\boldsymbol\varphi^{(1)} &= \boldsymbol\varphi^n + \Delta t\,\mathbf{L}(\boldsymbol\varphi^n) \\
+\boldsymbol\varphi^{(2)} &= \tfrac34\boldsymbol\varphi^n + \tfrac14\left(\boldsymbol\varphi^{(1)} + \Delta t\,\mathbf{L}(\boldsymbol\varphi^{(1)})\right) \\
+\boldsymbol\varphi^{n+1} &= \tfrac13\boldsymbol\varphi^n + \tfrac23\left(\boldsymbol\varphi^{(2)} + \Delta t\,\mathbf{L}(\boldsymbol\varphi^{(2)})\right)
+\end{aligned}
+```
+
+so it inherits the property and is of third order at the same time. Such methods are called strong-stability-preserving (Gottlieb, Shu and Tadmor, 2001).
+
+## Stiffness: One Fast Process Spoils the Day
+
+Near a wall, momentum diffuses across a cell of $1\ \mu\text{m}$ in about $0.07\ \mu\text{s}$. The flow outside changes in milliseconds. Nobody wants to follow the first process; it only keeps the thin cells in equilibrium with their surroundings. But an explicit method must take steps shorter than its time scale or blow up. A problem is called **stiff** when the step is dictated by stability and not by anything one wants to see. Thin cells, sound at low Mach number, chemical reactions and the source terms of turbulence models all make a problem stiff.
+
+An **A-stable** method has the whole left half-plane in its stability region. It never blows up on a decaying mode, whatever the step. No explicit method is A-stable. But is that enough? The following test has the solution $\cos t + e^{-1000t}$, a slow motion plus a transient that lasts a millisecond:
+
+```math
+y' = -1000\,(y - \cos t) - \sin t,
+\qquad y(0) = 2
+```
+
+![Three implicit methods on a stiff problem, and the factor per step against the stiffness](../../../scripts/algorithms/time_integrator_stability/time_integrator_stiff.png)
+
+The step is $\Delta t = 50\ \text{ms}$, so $z = -50$. RK4 is not in the left panel because it cannot be: its factor is $2.4\times10^5$ per step and it overflows. Implicit Euler and BDF2 forget the transient within two or three steps and follow the slow motion. Crank–Nicolson also stays bounded, but look at the zigzag. Its factor is
 
 $$
-\mathbf{R}^\ast(\boldsymbol{\phi}) \equiv
-\frac{3\boldsymbol{\phi} - 4\boldsymbol{\phi}^n + \boldsymbol{\phi}^{n-1}}{2\Delta t} -
-\mathbf{L}(\boldsymbol{\phi}) = \mathbf{0},
-\qquad \boldsymbol{\phi}^{n+1} = \boldsymbol{\phi}
+R(-50) = \frac{1 - 25}{1 + 25} = -0.923
 $$
 
-Dual time stepping (Jameson, 1991) solves this nonlinear system by marching in a pseudo-time $\tau$,
+so the transient changes sign in every step and loses only 8% of its size. The right panel shows why no step size cures this: for very fast modes the factor tends to $-1$, while those of implicit Euler and BDF2 tend to 0. A method that is A-stable and whose factor vanishes for $z \to -\infty$ is called **L-stable**. If a computed force oscillates from step to step and the pattern has a period of exactly two steps, suspect Crank–Nicolson.
+
+The price of implicit methods is that $\mathbf{L}$ is evaluated at the unknown new state. Each step requires the solution of a large nonlinear system, as described in [Dealing with Nonlinearity](./dealing_with_nonlinearity.md) and [Direct and Iterative Solvers](./direct_and_iterative_solvers.md).
+
+And stability without accuracy is of little use. In the vortex example, implicit Euler with a step of half a turn would be perfectly stable. The vortex would lose 70% of its strength in that single step.
+
+## What Codes Do
+
+Unsteady flows in engineering are mostly computed with BDF2 and large steps. Each step has to solve $\tfrac{1}{2\Delta t}(3\boldsymbol\varphi - 4\boldsymbol\varphi^n + \boldsymbol\varphi^{n-1}) - \mathbf{L}(\boldsymbol\varphi) = 0$. **Dual time stepping** (Jameson, 1991) treats this as a steady problem and marches it to convergence in an artificial time $\tau$,
 
 $$
-\frac{d\boldsymbol{\phi}}{d\tau} = -\mathbf{R}^\ast(\boldsymbol{\phi})
+\frac{d\boldsymbol\varphi}{d\tau} = -\left(\frac{3\boldsymbol\varphi - 4\boldsymbol\varphi^n + \boldsymbol\varphi^{n-1}}{2\Delta t} - \mathbf{L}(\boldsymbol\varphi)\right)
 $$
 
-to a steady state in $\tau$, with all the acceleration techniques of steady solvers: local pseudo-time steps, multigrid, implicit residual smoothing or an approximate implicit pseudo-time step. When the pseudo-time iteration converges, the result is the BDF2 solution and is second-order accurate in $\Delta t$, whatever the pseudo-time steps were. The physical time step is then chosen for accuracy only, often hundreds of times the explicit limit, and the work per physical step is the number of pseudo-time iterations needed to drop $\mathbf{R}^\ast$ by two to four orders. The term $3\boldsymbol{\phi}/(2\Delta t)$ adds the real eigenvalue $-3/(2\Delta t)$ to the pseudo-time operator; with an explicit pseudo-time scheme it limits $\Delta\tau$ when $\Delta t$ is small, so it is usually treated point-implicitly. Pressure-based codes use the same idea with outer iterations of SIMPLE or PIMPLE within each time step ([Pressure–Velocity Coupling](../fvm/pressure_velocity_coupling.md)).
+with all the shortcuts that are allowed when only the end state counts. If the inner iteration converges, the result is BDF2, whatever path led to it. If it is cut off after a few iterations, the scheme becomes something unknown with a large error, and no warning is printed. Pressure-based codes use outer iterations of the PISO or PIMPLE type for the same purpose ([Pressure–Velocity Coupling](../fvm/pressure_velocity_coupling.md)).
 
-## Choosing a Method
-
-| Situation | Typical choice | Time step set by |
+| Situation | Common choice | What sets the step |
 | --- | --- | --- |
-| Compressible flow with shocks, explicit, time-accurate | SSP-RK2 or SSP-RK3 with a TVD or limited spatial scheme | acoustic CFL, $C \lesssim 1$ |
-| DNS and LES of incompressible or weakly compressible flow | RK3 or RK4 for convection, often with implicit (Crank–Nicolson) diffusion | convective CFL, $C \approx 1$ to 2 |
-| Incompressible projection methods | AB2 or RK3 for convection with Crank–Nicolson for diffusion (Kim and Moin, 1985) | convective CFL |
-| Unsteady RANS, implicit | BDF2 with dual time stepping or PIMPLE outer iterations | accuracy of the resolved unsteadiness, $C \gg 1$ |
-| Steady RANS or Euler | implicit Euler in pseudo-time with local time stepping | largest stable CFL, ramped |
-| Stiff source terms (chemistry, two-equation models) | implicit or point-implicit treatment of the source | flow time scales |
-| Smooth diffusion problems (heat conduction) | Crank–Nicolson, or BDF2 if the data are rough | accuracy |
+| Compressible flow with shocks | Strong-stability-preserving RK2 or RK3 | Sound, $C \lesssim 1$ |
+| Resolved turbulence (DNS, LES) | RK3, RK4 or AB2 for convection, Crank–Nicolson for diffusion | Convection, $C$ about 1 |
+| Vortex shedding, moving parts | BDF2 with inner iterations | Accuracy: 50 or more steps per period |
+| Steady flow by marching | Implicit Euler, a different step in each cell | The largest stable step |
+| Chemistry, turbulence sources | Implicit in the source terms only | The flow |
 
-## Key Takeaways
+The second row splits the equation: the harmless part is explicit, the stiff part implicit. Kim and Moin (1985) made this combination popular for incompressible flow.
 
-- The method of lines separates spatial and temporal discretization; stability requires every scaled eigenvalue $\lambda\Delta t$ of the spatial operator to lie in the stability region of the integrator.
-- Central advection has imaginary eigenvalues: forward Euler, RK2 and AB2 are unstable on them, RK3 and RK4 are stable up to $C = 1.73$ and $2.83$.
-- Explicit diffusion limits are on the negative real axis: $r \le 1/2$ for forward Euler, $r \le 0.696$ for RK4.
-- SSP Runge–Kutta methods keep the TVD and positivity properties of forward Euler steps, which is why they accompany limited schemes for compressible flow.
-- Stiff problems need A-stable implicit methods; L-stable ones (implicit Euler, BDF2) also damp the stiffest modes, while Crank–Nicolson lets them oscillate.
-- Dual time stepping solves each implicit BDF2 step with steady-state techniques in pseudo-time, so the physical time step is chosen for accuracy alone.
+Whatever the choice, halve the step once and compare. It is the same test as refining the grid, and it is skipped more often.
 
 ## Related Scripts
 
@@ -199,72 +171,66 @@ to a steady state in $\tau$, with all the acceleration techniques of steady solv
 
 ## Exercises
 
-**Exercise 1.** Derive the stability function of Heun's method (RK2) and show that $|R(\mathrm{i}y)| > 1$ for every real $y \ne 0$. What does this mean for central advection with RK2?
+**Exercise 1.** Heun's method (RK2) first takes an Euler step to $\varphi^\ast$ and then uses the average of the slopes at both ends. Derive $R(z)$ and show that $\lvert R(iy)\rvert > 1$ for every real $y \ne 0$. How much does the vortex of this note grow in 12 steps?
 
 <details>
 <summary>Answer</summary>
 
-For $y' = \lambda y$: $\phi^\ast = (1 + z)\phi^n$ and $\phi^{n+1} = \phi^n + \tfrac{z}{2}\left(\phi^n + (1 + z)\phi^n\right)$, so $R(z) = 1 + z + z^2/2$.
+$\varphi^\ast = (1 + z)\varphi$ and $\varphi^{new} = \varphi + \tfrac z2(\varphi + (1 + z)\varphi)$, so $R = 1 + z + z^2/2$.
 
-On the imaginary axis, $R(\mathrm{i}y) = 1 - y^2/2 + \mathrm{i}y$ and
+On the imaginary axis $\lvert R\rvert^2 = (1 - y^2/2)^2 + y^2 = 1 + y^4/4$.
 
-```math
-|R(\mathrm{i}y)|^2 = \left(1 - \frac{y^2}{2}\right)^2 + y^2 = 1 + \frac{y^4}{4} > 1
-```
-
-Central advection has eigenvalues $-\mathrm{i}C\sin\theta$, so every mode except $\theta = 0$ and $\pi$ grows, slowly for small $C$ (by $C^4/8$ per step at $\theta = \pi/2$ to first order). The combination is unstable and needs added dissipation, such as an upwind-biased flux or artificial viscosity.
+For $y = 0.5$ this is $1.0156$, a factor $1.0078$ per step and $1.098$ after 12 steps. Euler gave 3.81. The method is formally unstable but may be usable for short runs.
 
 </details>
 
-**Exercise 2.** What is the largest stable time step for central diffusion with $\nu = 10^{-3}$ m²/s on $\Delta x = 1$ mm with forward Euler, SSP-RK3 and RK4? Compare the cost per unit simulated time, counting evaluations of $\mathbf{L}$.
+**Exercise 2.** Diffusion with $\nu = 10^{-3}\ \text{m}^2/\text{s}$ is computed on 1 mm cells. Find the largest stable step for explicit Euler, RK3 and RK4, and the number of right-hand-side evaluations per second of simulated time. Which is cheapest?
 
 <details>
 <summary>Answer</summary>
 
-The eigenvalues lie in $[-4r, 0]$, so $4r$ must not exceed the real-axis limit: $r \le 0.5$, $0.628$ and $0.696$. With $\Delta x^2/\nu = 10^{-3}$ s:
+$\Delta x^2/\nu = 1\ \text{ms}$. The limits are $r = 2/4$, $2.513/4$ and $2.785/4$, so the steps are 0.500, 0.628 and 0.696 ms.
 
-- forward Euler: $\Delta t \le 5.0 \times 10^{-4}$ s, 1 evaluation per step, 2000 evaluations per second of simulated time;
-- SSP-RK3: $\Delta t \le 6.28 \times 10^{-4}$ s, 3 evaluations, about 4780 per second;
-- RK4: $\Delta t \le 6.96 \times 10^{-4}$ s, 4 evaluations, about 5750 per second.
+The evaluations per second are $1/0.0005 = 2000$, $3/0.000628 = 4780$ and $4/0.000696 = 5750$.
 
-For pure diffusion at the stability limit forward Euler is cheapest; the higher-order methods pay off through accuracy and on the imaginary axis, not on the real axis.
+Euler is cheapest. For pure diffusion the higher methods pay only through accuracy.
 
 </details>
 
-**Exercise 3.** A boundary-layer mesh has wall-normal spacing $\Delta y = 1$ µm and streamwise spacing $\Delta x = 1$ mm, with $u = 10$ m/s and $\nu = 1.5 \times 10^{-5}$ m²/s. Compare the explicit convective limit $\Delta x/u$ with the explicit wall-normal viscous limit $\Delta y^2/(2\nu)$. What do codes do about it?
+**Exercise 3.** How many steps do Crank–Nicolson, BDF2 and implicit Euler need to reduce the transient at $z = -50$ to one thousandth?
 
 <details>
 <summary>Answer</summary>
 
-Convective: $10^{-3}/10 = 10^{-4}$ s. Viscous: $10^{-12}/(3 \times 10^{-5}) = 3.3 \times 10^{-8}$ s, 3000 times smaller.
+Crank–Nicolson: $\ln1000/\lvert\ln0.923\rvert = 86.3$, so 87 steps.
 
-An explicit method would be limited by viscous diffusion across the near-wall cells, which carries no interesting dynamics at that time scale: the problem is stiff. Codes treat the viscous terms (at least the wall-normal ones) implicitly, use a fully implicit method, or for steady problems use local time stepping, which lets the large outer cells take large steps.
+BDF2: the factor $\xi$ solves $(1.5 + 50)\xi^2 - 2\xi + 0.5 = 0$, with roots of size $\sqrt{0.5/51.5} = 0.0985$. That takes 3 steps.
+
+Implicit Euler: the factor is $1/51 = 0.0196$. That takes 2 steps.
 
 </details>
 
-**Exercise 4.** For the stiff mode $z = \lambda\Delta t = -50$, how many steps does each of Crank–Nicolson, BDF2 and implicit Euler need to reduce an initial transient by a factor $10^3$?
+**Exercise 4.** A cylinder sheds vortices at 20 Hz. The smallest cells measure 1 mm, where the flow moves at 15 m/s. Compare the step that gives 100 steps per period with the step for $C = 1$. Which kind of method fits?
 
 <details>
 <summary>Answer</summary>
 
-- Crank–Nicolson: $R = (1 - 25)/(1 + 25) = -0.923$, so $n = \ln 10^{-3}/\ln 0.923 = 86.3$, that is 87 steps, with a sign change at each.
-- BDF2: the roots of $(1.5 + 50)\xi^2 - 2\xi + 0.5 = 0$ are $0.0194 \pm 0.0966\mathrm{i}$, with modulus 0.0985, so $n = 2.98$: 3 steps.
-- Implicit Euler: $R = 1/51 = 0.0196$, so $n = 1.76$: 2 steps.
+The period is 50 ms, so 100 steps per period means $\Delta t = 0.5$ ms.
+
+$C = 1$ requires $0.001/15 = 0.067$ ms. An explicit method would need 7.5 times as many steps as the physics asks for, and far more if the cells at the wall are thinner still. An implicit second-order method at a Courant number of 7.5 is the natural choice, provided that the inner iterations are converged.
 
 </details>
 
-**Exercise 5.** For a central-advection mode with $\lambda\Delta t = \mathrm{i}$, compute $R(\mathrm{i})$ for RK4 and the amplitude and phase errors per step. How many steps until the amplitude has dropped by 10%?
+**Exercise 5.** Compute $R(i)$ for RK4. By how much do amplitude and phase err in one step, and after how many steps has the amplitude fallen by 10%?
 
 <details>
 <summary>Answer</summary>
 
-```math
-R(\mathrm{i}) = 1 + \mathrm{i} - \frac{1}{2} - \frac{\mathrm{i}}{6} + \frac{1}{24} = 0.541667 + 0.833333\,\mathrm{i}
-```
+$R(i) = 1 + i - \tfrac12 - \tfrac i6 + \tfrac1{24} = 0.54167 + 0.83333i$.
 
-$|R| = 0.99391$, so the amplitude decreases by 0.61% per step. $\arg R = 0.99442$ rad against the exact phase change of 1 rad, a lag of 0.56%.
+The size is $0.9939$, a loss of 0.61% per step. The angle is $0.9944$ instead of 1, a lag of 0.56%.
 
-The amplitude reaches 0.9 after $\ln 0.9/\ln 0.99391 \approx 17$ steps. The damping is slight, but it shows that RK4 is not exactly neutral on the imaginary axis.
+$\ln0.9/\ln0.9939 = 17.3$, so after about 17 steps. This is less than three turns. A mode with $\omega\Delta t = 1$ has only 6 steps per turn, and even RK4 cannot carry it far.
 
 </details>
 

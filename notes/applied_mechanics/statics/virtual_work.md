@@ -1,276 +1,206 @@
 # Virtual Work and Stability of Equilibrium
 
-The principle of virtual work replaces the force and moment balances of every body in a system by one scalar equation per degree of freedom. For linkages, mechanisms and machines connected by pins, sliders and rigid links, it gives the relation between input and output forces without computing any internal pin forces. Written with the potential energy, it also decides whether an equilibrium is stable, which is the starting point of buckling theory. The same principle, applied to deformable bodies, gives the unit-load method of [Structural Analysis](./structural_analysis.md) and the weak form on which the [Finite Element Method](../../numerical/fem/intro.md) is built, and its dynamic extension leads to [Lagrangian Mechanics](../dynamics/lagrangian_mechanics.md).
+A toggle clamp holds a workpiece on a milling table. You press the handle with one hand, the links snap almost straight, and the clamp grips with the force of several people. Where does that force come from?
 
-## Problem Statement
+We could take the clamp apart, draw a free-body diagram of each link and solve for all the pin forces. There is a shorter way. Push the handle a hair further and watch what moves. The hand travels far, the jaw hardly at all. If nothing is lost in the pins, the work that goes in comes out, so the force must grow as the travel shrinks. That is the whole idea of **virtual work**: test a balance by imagining a tiny movement. It finds forces without the pin reactions, and, as the second half of this note shows, it also tells whether a balance will last.
 
-A system of rigid bodies is connected to each other and to the ground by ideal constraints, and its configuration is described by $n$ independent generalized coordinates $q_1, \dots, q_n$ (angles in rad, lengths in m). Known applied forces and couples act on it: loads, weights, spring forces. The tasks are:
+## The Clamp
 
-- to find the configuration $\mathbf{q}$ in which the system is in equilibrium under given loads, or the load needed to hold a given configuration;
-- to decide whether that equilibrium is stable, neutral or unstable, and at which load it stops being stable.
+Two links of length $L$ are joined at the knee $B$. The far end of one is pinned at $A$. The end of the other, $C$, pushes a slider along the line through $A$. Each link makes the angle $\theta$ with that line. The hand presses the knee down with $P$; the workpiece pushes back on the slider with $F$.
 
-The assumptions are that the bodies are rigid, that the constraints do no work in any displacement they allow (smooth contacts, frictionless pins, inextensible links, rolling without slip), and that friction, if present, is treated as an applied force. The governing statements are the principle of virtual work and, for conservative forces, the stationarity and convexity of the potential energy $V(\mathbf{q})$:
+Measured from $A$, the knee is at the height $y = L\sin\theta$ and the slider at the distance $x = 2L\cos\theta$. Now let the angle change by a tiny $\delta\theta$. The positions change by
 
 ```math
-\delta W = \sum_{i=1}^{n} Q_i\,\delta q_i = 0 \;\; \text{for all } \delta q_i
-\qquad\Longleftrightarrow
-\qquad \frac{\partial V}{\partial q_i} = 0,
-\qquad \text{stable if } \left[\frac{\partial^2 V}{\partial q_i\,\partial q_j}\right]
-\text{ is positive definite}
+\delta y = L \cos \theta \,\delta \theta,
+\qquad \delta x = -2L \sin \theta \,\delta \theta
 ```
 
-## Virtual Displacements and Virtual Work
+The hand pushes towards smaller $y$ and the workpiece towards smaller $x$, so together they do the work
 
-A virtual displacement $\delta\mathbf{r}$ is an imagined, infinitesimal change of configuration that the constraints allow, made at a fixed instant with the forces held at their current values. It does not have to happen; it is a test of the force balance. The virtual work of a force $\mathbf{F}$ at a point that moves by $\delta\mathbf{r}$, and of a couple $\mathbf{C}$ on a body that rotates by $\delta\boldsymbol{\theta}$, is
+```math
+\delta W = -P\,\delta y - F\,\delta x = (-PL\cos\theta + 2FL\sin\theta)\,\delta\theta
+```
 
-$$
-\delta W = \mathbf{F}\cdot\delta\mathbf{r} + \mathbf{C}\cdot\delta\boldsymbol{\theta}
-$$
-
-For a rigid body, any virtual displacement is a translation $\delta\mathbf{r}_O$ of a reference point plus a rotation $\delta\boldsymbol{\theta}$, so a point $P$ moves by $`\delta\mathbf{r}_P = \delta\mathbf{r}_O + \delta\boldsymbol{\theta}\times\mathbf{r}_{OP}`$. Summing over all forces and using $\mathbf{F}\cdot(\delta\boldsymbol{\theta}\times\mathbf{r}) = \delta\boldsymbol{\theta}\cdot(\mathbf{r}\times\mathbf{F})$:
+In balance this is zero, and
 
 $$
-\delta W = \left(\sum\mathbf{F}\right)\cdot\delta\mathbf{r}_O +
-\left(\sum\mathbf{M}_O\right)\cdot\delta\boldsymbol{\theta}
+F = \frac{P}{2 \tan \theta}
 $$
 
-$\delta W$ vanishes for every $\delta\mathbf{r}_O$ and $\delta\boldsymbol{\theta}$ if and only if $\sum\mathbf{F} = \mathbf{0}$ and $\sum\mathbf{M}_O = \mathbf{0}$. Virtual work is therefore an equivalent statement of equilibrium, not a new law.
+![A toggle clamp with its forces and the matching small movements, and the force ratio against the angle with and without pin friction](../../../scripts/plots/statics_virtual_work_stability/toggle_clamp.png)
 
-## The Principle for Connected Bodies
+At $20^\circ$, drawn on the left, 200 N become 275 N. The small grey arrows show why: while the knee moves by 3 mm, the slider moves by 2.2 mm, and $200 \times 3 = 275 \times 2.2$, up to rounding. At $5^\circ$ the slider moves by only 0.175 mm for each millimetre of the knee, and the force is 1143 N.
 
-For a system of bodies, apply the result to each body and add. The forces between bodies come in equal and opposite pairs, and an ideal constraint does no net work in any displacement it permits:
+The formula promises an infinite force for straight links. No clamp delivers that. Here friction in the pins matters more the straighter the links are. A pin of radius $r$ with a coefficient of friction $\mu$ shifts the force in a link by $\mu r$ off the centre of the pin, on opposite sides at the two ends, which tilts its line by the angle $\sin^{-1}(2\mu r/L)$. With pins of 10 mm radius, $\mu = 0.15$ and links of 0.2 m this is only $0.86^\circ$. But it adds to $\theta$. The red curve on the right lags behind, 4.9 instead of 5.7 at $5^\circ$, and never exceeds 33. The rule "work in equals work out" fails quietly, just where the clamp is most useful. Real clamps go slightly past the straight position, so that the grip itself keeps them closed.
 
-| Constraint | Why its virtual work is zero |
+## Why It Works
+
+For one particle there is nothing to prove. If the forces on it balance, their sum does no work in any small displacement $\delta\mathbf{r}$. If they do not, a displacement in the direction of the resultant gives positive work. So "no work for every small displacement" says the same as "balance".
+
+For a rigid body, a small displacement is a shift $\delta\mathbf{r}_O$ and a turn $\delta\boldsymbol{\theta}$. Summing the work of all forces gives
+
+$$
+\delta W = \left(\sum \mathbf{F}\right) \cdot \delta \mathbf{r}_O +
+\left(\sum \mathbf{M}_O\right) \cdot \delta \boldsymbol{\theta}
+$$
+
+It vanishes for every shift and turn exactly when forces and moments balance. The principle is the old conditions in a new form, not a new law of nature.
+
+The gain comes with several bodies joined together. Choose displacements that the joints allow. Then the forces in a frictionless pin act on both parts, equal and opposite, at a point that moves the same way for both, and their work cancels. The force of a smooth guide is at right angles to the motion and does none. A rigid link keeps its length. A fixed support does not move. All these unknown forces drop out, and only the applied ones remain:
+
+$$
+\delta W = 0 \quad \text{for every small movement that the joints allow}
+$$
+
+The movement is called **virtual** because it need not happen. It is a thought experiment on the geometry, done at one instant with all forces held at their values. Friction does work, so wherever something slides against friction, that force has to be counted with the applied ones.
+
+If the position of the whole system is given by a few independent numbers $q_1, \dots, q_n$, angles or lengths, then each of them can be varied alone and gives one equation. A machine with one degree of freedom needs one equation, even if it has twenty parts. In practice: write the coordinate of each applied force, measured from a *fixed* point, as a function of $q$; differentiate; add up the work with its signs.
+
+## Energy Landscapes
+
+Weights and springs have a further convenience. Their work depends only on where they start and end, so it can be stored in a function, the **potential energy** $V$:
+
+| Force | Potential energy |
 | --- | --- |
-| Smooth surface or roller | The reaction is normal to the surface, the allowed displacement tangential |
-| Frictionless pin between two bodies | Equal and opposite forces act at the same point, which moves by the same $\delta\mathbf{r}$ on both bodies |
-| Rigid link or inextensible cable | Equal and opposite forces along the link; its length cannot change |
-| Fixed pin to the ground | The point does not move |
-| Rolling without slip | The contact point has zero velocity, so zero virtual displacement |
+| weight $W$ at height $y$ | $Wy$ |
+| spring of stiffness $k$, stretched or squeezed by $s$ | $\tfrac{1}{2}ks^2$ |
+| torsional spring $k_t$, twisted by $\theta$ | $\tfrac{1}{2}k_t\theta^2$ |
 
-The principle follows: a system with ideal constraints is in equilibrium if and only if the virtual work of the applied forces alone vanishes for every virtual displacement compatible with the constraints. The reactions and internal pin forces never enter. Friction does work in sliding and must be included as an applied force, with its magnitude from the Coulomb law of [Friction](./friction.md).
-
-### Generalized Coordinates and Generalized Forces
-
-If the position of every point of application can be written as $\mathbf{r}_k(q_1, \dots, q_n)$, then $`\delta\mathbf{r}_k = \sum_i (\partial\mathbf{r}_k/\partial q_i)\,\delta q_i`$ and
-
-```math
-\delta W = \sum_i Q_i\,\delta q_i,
-\qquad Q_i = \sum_k \mathbf{F}_k\cdot \frac{\partial\mathbf{r}_k}{\partial q_i}
-```
-
-The generalized force $Q_i$ has units of force for a length coordinate and of moment for an angle. Because the $\delta q_i$ are independent, equilibrium requires $Q_i = 0$ for each $i$: one equation per degree of freedom, however many bodies the system has.
-
-### Procedure
-
-1. Count the degrees of freedom and choose generalized coordinates; a single-degree-of-freedom linkage needs one angle.
-2. Draw the system displaced, and mark only the applied (active) forces: loads, weights, spring forces, friction.
-3. Write the position coordinate of each force's point of application, measured from a fixed origin along the force's line of action, as a function of $q$.
-4. Differentiate to get the virtual displacements, $`\delta y = (dy/dq)\,\delta q`$.
-5. Add the virtual works with signs (positive when the force and the displacement point the same way), set the coefficient of $\delta q$ to zero and solve.
-
-## Worked Example: Toggle Mechanism
-
-Two links AB and BC, each of length $L$, are pinned at A to the ground and at C to a slider on a horizontal guide through A. Both links make the angle $\theta$ with the guide. A vertical force $P$ pushes the knee B down, and the slider presses on a workpiece that resists with a horizontal force $F$. Find $F$ in terms of $P$.
-
-With A at the origin, B is at height $y_B = L\sin\theta$ and C at $x_C = 2L\cos\theta$, so
-
-```math
-\delta y_B = L\cos\theta\,\delta\theta,
-\qquad \delta x_C = -2L\sin\theta\,\delta\theta
-```
-
-$P$ acts in $-y$ and $F$ on the slider in $-x$:
-
-```math
-\delta W = -P\,\delta y_B - F\,\delta
-x_C = \left(-PL\cos\theta + 2FL\sin\theta\right)\delta\theta = 0 \implies
-F = \frac{P}{2\tan\theta}
-```
-
-The mechanical advantage $F/P = 1/(2\tan\theta)$ grows without bound as the links straighten. With $P = 200$ N at $\theta = 5^\circ$, $F = 1.14$ kN. Toggle clamps, stone crushers and the locking linkages of landing gear use this; near $\theta = 0$, small elastic deflections and clearances limit the force that is actually achieved. Equilibrium of each link separately would have needed the pin forces at A, B and C, six unknowns more.
-
-## Potential Energy
-
-A force is conservative if its work depends only on the start and end positions, so it can be written as $\delta W = -\delta V$ with a potential energy $V(\mathbf{q})$ (J). The two that occur in statics are:
-
-| Force | Potential energy | Notes |
-| --- | --- | --- |
-| Weight $W$ at height $y$ of its point of application | $V_g = W y$ | $y$ measured upward from any datum |
-| Linear spring of stiffness $k$ (N/m), stretch $s$ from unstretched length | $V_e = \tfrac{1}{2}k s^2$ | Same for compression ($s < 0$) |
-| Torsional spring of stiffness $k_t$ (N m/rad), twist $\phi$ | $V_e = \tfrac{1}{2}k_t\phi^2$ |  |
-| Constant force $P$ in a fixed direction, point moving by $\mathbf{r}$ | $V = -\mathbf{P}\cdot\mathbf{r}$ | Covers dead loads that keep their direction |
-
-If all applied forces are conservative, $`\delta W = -\sum_i (\partial V/\partial q_i)\,\delta q_i`$, and equilibrium becomes stationarity of the total potential energy:
+Then $`\delta W = -\delta V`$, and balance means that $V$ does not change for a small movement:
 
 $$
-\frac{\partial V}{\partial q_i} = 0,
-\qquad i = 1, \dots, n
+\frac{dV}{dq} = 0
 $$
 
-## Stability of Equilibrium
+Picture $V(q)$ as a landscape with a ball in it. The ball can rest wherever the ground is level. But in a valley it returns when nudged, and on a summit it rolls away. So the sign of the curvature decides:
 
-Disturb a system slightly from an equilibrium configuration $q_e$. If $V$ has a minimum at $q_e$, every disturbance raises the potential energy, the forces push the system back, and it is stable. At a maximum the forces push it further away, and it is unstable. For one degree of freedom:
+- $d^2V/dq^2 > 0$: a valley, **stable**;
+- $d^2V/dq^2 < 0$: a summit, **unstable**;
+- $d^2V/dq^2 = 0$: look at higher derivatives; this is where something is about to change.
 
-| $d^2V/dq^2$ at $q_e$ | Equilibrium |
-| --- | --- |
-| $> 0$ | Stable (local minimum) |
-| $< 0$ | Unstable (local maximum) |
-| $= 0$ | Decided by the first non-zero higher derivative: stable if it is of even order and positive, otherwise unstable; neutral if all vanish (a ball on a flat table) |
+With several coordinates the curvature becomes the matrix of second derivatives, and all its eigenvalues must be positive.
 
-For several degrees of freedom the equilibrium is stable when the Hessian matrix $`\partial^2 V/\partial q_i\,\partial q_j`$ is positive definite (all its eigenvalues positive). The load at which the smallest eigenvalue reaches zero is a critical load: the system either branches into a new equilibrium path (bifurcation) or reaches the largest load it can carry (a limit point).
+Free-body diagrams cannot make this distinction. A pencil balanced on its tip satisfies every equation of balance.
 
-### Worked Example: Rigid Bar on a Torsional Spring
+## The Bar That Buckles
 
-A rigid vertical bar of length $L$ is pinned at its base, held by a torsional spring $k_t$, and carries a vertical load $P$ at its top. With $\theta$ the tilt from vertical, $V = \tfrac{1}{2}k_t\theta^2 + PL\cos\theta$, so
+A rigid bar of length $L$ stands on a hinge with a torsional spring $k_t$ and carries a load $P$ on its top. If it tilts by $\theta$, the spring stores energy and the load sinks by $L(1 - \cos\theta)$:
 
 $$
-\frac{dV}{d\theta} = k_t\theta - PL\sin\theta,
-\qquad \frac{d^2V}{d\theta^2} = k_t - PL\cos\theta
+V = \tfrac{1}{2} k_t \theta^2 - PL(1 - \cos \theta),
+\qquad \frac{dV}{d\theta} = k_t \theta - PL \sin \theta,
+\qquad \frac{d^2V}{d\theta^2} = k_t - PL \cos \theta
 $$
 
-The upright position $\theta = 0$ is always an equilibrium, stable while $P < k_t/L$ and unstable beyond. At $P_{\mathrm{cr}} = k_t/L$ two tilted equilibria with $k_t\theta = PL\sin\theta$ branch off. This is the simplest model of [Buckling](../strength_materials/buckling.md): the Euler load of an elastic column is the same kind of critical load, with the spring replaced by the bending stiffness of the column.
-
-## Worked Example: Spring-Loaded Linkage and Snap-Through
-
-Two rigid bars AB and BC of length $L = 0.5$ m form a shallow inverted V. A is pinned, C rolls on a horizontal guide and is held by a horizontal spring of stiffness $k = 4$ kN/m attached to a fixed wall, unstretched when the bars make $\theta_0 = 30^\circ$ with the guide. A downward load $P$ acts at B. Bar weights are neglected.
-
-The coordinates are $y_B = L\sin\theta$ and $x_C = 2L\cos\theta$, and the spring is compressed by $s = 2L(\cos\theta - \cos\theta_0)$ as the linkage flattens. The total potential energy is
+The upright bar, $\theta = 0$, is in balance under any load. Its curvature is $k_t - PL$. So it is stable up to the **critical load**
 
 $$
-V(\theta) = 2kL^2(\cos\theta - \cos\theta_0)^2 + PL\sin\theta
+P_{cr} = \frac{k_t}{L}
 $$
 
-Setting $dV/d\theta = 0$ gives the load that holds the linkage at angle $\theta$:
+and unstable beyond. With $k_t = 2$ kN·m/rad and $L = 1$ m, that is 2 kN.
+
+![Energy of the bar for three loads, and its equilibria against the load with and without an initial tilt](../../../scripts/plots/statics_virtual_work_stability/bar_bifurcation.png)
+
+On the left, the valley at zero gets flatter as the load grows, and above 2 kN it turns into a hill between two new valleys. At 2.5 kN the bar rests at $\theta/\sin\theta = P/P_{cr} = 1.25$, which gives $\pm 65^\circ$. On the right the equilibria are drawn against the load. At 2 kN the path forks. This is called a **bifurcation**, and a compressed [column](../strength_materials/buckling.md) does the same, with its bending stiffness in the role of the spring.
+
+The orange curve is the reason to respect a critical load well before it is reached. Real bars are never quite straight. One that leans by $2^\circ$ from the start has no fork at all. It bends from the first newton, reaches $10^\circ$ at 1.61 kN and $20^\circ$ at 1.84 kN. A test on such a bar would show no sudden event at 2 kN, only a structure that has become useless earlier. The perfect bar is the misleading one.
+
+## The Arch That Snaps
+
+Not every loss of stability is a fork. Two bars of $L = 0.5$ m form a flat roof with its top at $B$. The left foot is pinned, the right one slides against a spring of $k = 4$ kN/m that is relaxed when the bars slope at $\theta_0 = 30^\circ$. Press down on the top with $P$.
+
+As the roof flattens to the angle $\theta$, the spring is squeezed by $2L(\cos\theta - \cos\theta_0)$, and the load sits at the height $L\sin\theta$:
 
 $$
-\frac{dV}{d\theta} = -4kL^2(\cos\theta - \cos\theta_0)\sin\theta + PL\cos\theta = 0
-\implies P = 4kL(\cos\theta - \cos\theta_0)\tan\theta
+V = 2kL^2(\cos \theta - \cos \theta_0)^2 + PL \sin \theta
 $$
 
-At $\theta = 20^\circ$ this gives $P = 4 \times 4000 \times 0.5 \times (0.9397 - 0.8660) \times 0.3640 = 214.5$ N. The same equation comes out of virtual work directly: the load does $`-PL\cos\theta\,\delta\theta`$, and the spring force $2kL(\cos\theta - \cos\theta_0)$ on C does $`2kL(\cos\theta - \cos\theta_0) \cdot 2L\sin\theta\,\delta\theta`$.
-
-The second derivative,
+Setting the derivative to zero gives the load that holds the roof at the angle $\theta$:
 
 $$
-\frac{d^2V}{d\theta^2} = 4kL^2\left(\sin^2\theta - \cos^2\theta +
-\cos\theta\cos\theta_0\right) - PL\sin\theta
+P = 4kL(\cos \theta - \cos \theta_0) \tan \theta
 $$
 
-is $+154.5$ J/rad² at $\theta = 20^\circ$ with $P = 214.5$ N, so that equilibrium is stable. The load-angle curve $P(\theta)$ rises from zero at $\theta_0$, reaches a maximum and falls back to zero at $\theta = 0$. Its maximum, the limit point, is where $dP/d\theta = 0$, which reduces to $\cos^3\theta^* = \cos\theta_0$:
+At $20^\circ$, for instance, $P = 8000 \times (0.9397 - 0.8660) \times 0.3640 = 214$ N.
 
-```math
-\theta^* = \cos^{-1}\left(\cos^{1/3}\theta_0\right) = 17.6^\circ,
-\qquad P^* = 4kL\sin^3\theta^* = 221 \text{ N}
-```
+![The two-bar arch, its energy for four loads, and the load against the angle with the jump at the limit](../../../scripts/plots/statics_virtual_work_stability/statics_virtual_work_stability.png)
 
-![Spring-loaded two-bar linkage, its potential energy for four loads with stable and unstable equilibria marked, and the equilibrium path with the limit point](../../../scripts/plots/statics_virtual_work_stability/statics_virtual_work_stability.png)
+Follow the right panel from $30^\circ$, where the load is zero. The roof carries more as it flattens, up to 221 N at $17.6^\circ$. Beyond that point it carries *less*. A weight does not become lighter to suit it, so past the summit there is no balance nearby, and the roof snaps through to about $-34^\circ$, hanging downwards. The middle panel shows the same event as a landscape. The upper valley, at 100 N still comfortable, is shallow at 180 N and has gone at 240 N.
 
-Panel (b) shows the potential energy for four loads. Without load there are two wells at $\pm 30^\circ$ separated by an unstable maximum at $\theta = 0$, where the bars are flat. As $P$ grows, the right-hand well becomes shallower and moves towards the maximum, and beyond $P/(kL) = 0.1106$ it disappears. In panel (c), the stable branch (solid) and the unstable branch (dashed) meet at the limit point, where $d^2V/d\theta^2 = 0$. Loaded past $P^*$, the linkage has no nearby equilibrium and snaps through to the inverted configuration near $-34^\circ$. Shallow arches, domes, curved panels and bistable switches snap through the same way.
+The summit is where $dP/d\theta = 0$. With $c = \cos\theta$ this works out to $c^3 = \cos\theta_0$, and the largest load is
 
-## Virtual Work for Deformable Bodies
+$$
+P^{\ast} = 4kL \sin^3 \theta^{\ast}
+$$
 
-For deformable bodies the internal forces do work in the virtual displacement as well, and the principle becomes: the external virtual work equals the internal virtual work, $`\delta W_{\mathrm{ext}} = \int \boldsymbol{\sigma} : \delta\boldsymbol{\varepsilon}\,dV`$, for every kinematically admissible $\delta\mathbf{u}$. Two uses follow:
+The lid of a jam jar clicks this way, and so does the dome of a push button. Flat domes and arches fail this way.
 
-- With real displacements and a virtual system of forces (complementary virtual work), it gives the unit-load method for deflections, $\Delta = \sum N n L/(EA)$ for trusses. The [Plane Truss Solver](../../../scripts/algorithms/statics_truss_solver/) uses it to check the midspan deflection from the stiffness method.
-- With real stresses and virtual displacements, it is the weak form of the equilibrium equations. Interpolating the displacements and their variations with shape functions turns it into $\mathbf{K}\mathbf{d} = \mathbf{f}$, the finite element method; see [Weak Formulation of PDEs](../../numerical/fem/weak_formulation_pde.md).
+One more look at the panel: at 180 N there are three equilibria, two of them stable. Which one the roof is in depends on its history. The equations of balance cannot tell.
 
-## Common Mistakes
+## Bodies That Deform
 
-- Including reactions or internal pin forces, which do no virtual work under ideal constraints.
-- Measuring coordinates from a moving point instead of a fixed origin, which gives wrong virtual displacements.
-- Getting the sign of a weight's virtual work wrong; it is $`-W\,\delta y`$ with $y$ upward.
-- Using a spring's force at the wrong configuration or forgetting that compression and extension store the same energy.
-- Concluding stability from $dV/dq = 0$ alone; the second derivative (or Hessian) decides.
+If the parts are elastic, the internal forces do work as well, and the principle reads: the virtual work of the loads equals the virtual work of the internal forces. Two classics follow.
 
-## Key Takeaways
+Take the real movements of a truss with an *imagined* load of one at some point. The work of the imagined load is the deflection we want, and the work inside is the sum over the bars, which gives $`\Delta = \sum NnL/(EA)`$, used in [Structural Analysis](./structural_analysis.md).
 
-- A system with ideal constraints is in equilibrium if and only if the virtual work of the applied forces vanishes for every admissible virtual displacement.
-- Each generalized coordinate gives one equation $Q_i = 0$, without internal or reaction forces.
-- For conservative forces, equilibrium is $\partial V/\partial q_i = 0$, and stability requires a positive definite Hessian of $V$.
-- Critical loads appear where stability is lost, either at a bifurcation (buckling) or at a limit point (snap-through).
-- The same principle underlies the unit-load method and the finite element method.
+Take the real stresses with *imagined* displacements, each non-zero only around one node of a mesh, and every node yields one equation. That is the [weak form](../../numerical/fem/weak_formulation_pde.md) on which the finite element method rests. In [dynamics](../dynamics/lagrangian_mechanics.md) the same idea leads to Lagrange's equations.
 
 ## Related Scripts
 
-- [Virtual Work and Stability](../../../scripts/plots/statics_virtual_work_stability/): plots the potential energy of a spring-loaded two-bar linkage for several loads with its stable and unstable equilibria, and its equilibrium path from the virtual-work equation with the snap-through limit point.
-- [Plane Truss Solver](../../../scripts/algorithms/statics_truss_solver/): solves a plane pin-jointed truss by the method of joints and by the direct stiffness method.
+- [Virtual Work and Stability](../../../scripts/plots/statics_virtual_work_stability/): computes the clamp, the bar and the arch, with their energies, equilibria and limits.
+- [Plane Truss Solver](../../../scripts/algorithms/statics_truss_solver/): uses the unit-load form of virtual work to check a truss deflection.
 
 ## Exercises
 
-**Exercise 1.** A toggle clamp has two equal links at $\theta = 10^\circ$ to the line of the slider. A force of 500 N pushes the knee perpendicular to that line. Find the clamping force, and the angle at which the clamping force would be 5 kN.
+**Exercise 1.** A clamp with equal links at $10^\circ$ is pressed at the knee with 500 N. Find the grip without friction, and the angle that would give 5 kN.
 
 <details>
 <summary>Answer</summary>
 
-$F = P/(2\tan\theta) = 500/(2\tan 10^\circ) = 1418$ N. For $F = 5000$ N, $\tan\theta = 500/(2 \times 5000) = 0.05$, so $\theta = 2.86^\circ$.
+$500/(2\tan 10^\circ) = 1418$ N. For 5 kN, $\tan\theta = 0.05$ and $\theta = 2.86^\circ$. With the pin friction of the note's example, the effective angle would be $3.72^\circ$ and the grip only 3.84 kN.
 
 </details>
 
-**Exercise 2.** A uniform ladder of weight $W = 196.2$ N rests with its foot A on a smooth floor and its top on a smooth vertical wall, at $\theta = 60^\circ$ to the floor. Use virtual work to find the horizontal force $P$ at A, directed towards the wall, that holds it. Compare with the ladder exercise of [Rigid Body Equilibrium](./rigid_body_equilibrium.md).
+**Exercise 2.** A uniform ladder of 196 N stands on a smooth floor and leans on a smooth wall at $60^\circ$. Use virtual work to find the horizontal force at its foot that holds it.
 
 <details>
 <summary>Answer</summary>
 
-With the corner as origin, $x_A = L\cos\theta$ and the centre of gravity is at $y_G = (L/2)\sin\theta$. $P$ acts in $-x$ and $W$ in $-y$:
+The foot is at $x = L\cos\theta$ from the wall, the weight at $y = \tfrac{1}{2}L\sin\theta$. With $P$ pushing towards the wall,
 
 ```math
-\delta W = -P\,\delta x_A - W\,\delta y_G = \left(PL\sin\theta - \frac{WL}{2}\cos\theta\right)\delta\theta = 0
-\implies P = \frac{W}{2\tan\theta} = 56.6 \text{ N}
+\delta W = -P\,\delta x - W\,\delta y = \left(PL\sin\theta - \tfrac{1}{2}WL\cos\theta\right)\delta\theta = 0
 ```
 
-This equals the floor friction found there: $P$ does the job of the friction force, and the wall and floor normal reactions never appear.
+so $P = W/(2\tan\theta) = 56.6$ N. The normal forces of floor and wall never appeared.
 
 </details>
 
-**Exercise 3.** A rigid bar of length $L = 1$ m on a torsional spring $k_t = 2$ kN m/rad carries a vertical load $P$ at its top. Find the critical load. For $P = 2.5$ kN, find the tilted equilibrium angle and show that it is stable.
+**Exercise 3.** A scissor lift has a single pair of crossed arms, each 2 m long, hinged at their middle. It carries 3 kN on its platform. The lower ends are pulled together by a horizontal cylinder. Find its force when the arms slope at $30^\circ$ and at $10^\circ$.
 
 <details>
 <summary>Answer</summary>
 
-$P_{\mathrm{cr}} = k_t/L = 2$ kN. For $P = 2.5$ kN, the upright position is unstable since $k_t - PL = -500 < 0$. The tilted equilibrium solves $`2000\,\theta = 2500\sin\theta`$, i.e. $\sin\theta/\theta = 0.8$, which gives $\theta = 1.131$ rad $= 64.8^\circ$ (by Newton iteration). There
-
-```math
-\frac{d^2V}{d\theta^2} = k_t - PL\cos\theta = 2000 - 2500\cos 64.8^\circ = 936 \text{ N}\cdot\text{m/rad} > 0
-```
-
-so the tilted equilibrium is stable. The angle is large because the spring is linear in $\theta$ while the load's moment saturates as $\sin\theta$.
+The platform is at $y = 2\sin\theta$, the sliding foot at $x = 2\cos\theta$. $`-3000\,\delta y - F\,\delta x = 0`$ gives $F = 3000/\tan\theta$: 5.2 kN at $30^\circ$ and 17.0 kN at $10^\circ$. The lift is hardest to start from its lowest position.
 
 </details>
 
-**Exercise 4.** For the spring-loaded linkage of the worked example ($L = 0.5$ m, $k = 4$ kN/m, $\theta_0 = 30^\circ$), find all equilibrium angles in $-55^\circ < \theta < 55^\circ$ under $P = 150$ N, and classify them.
+**Exercise 4.** Show that the bar at 2.5 kN is stable in its tilted position.
 
 <details>
 <summary>Answer</summary>
 
-The equilibria are the roots of $4kL(\cos\theta - \cos\theta_0)\tan\theta = P$, that is $8000(\cos\theta - 0.8660)\tan\theta = 150$. Solving numerically:
-
-- $\theta = 25.0^\circ$: $d^2V/d\theta^2 = +538$ J/rad², stable (on the rising branch);
-- $\theta = 8.7^\circ$: $d^2V/d\theta^2 = -404$ J/rad², unstable;
-- $\theta = -33.1^\circ$: $d^2V/d\theta^2 = +1333$ J/rad², stable (snapped through).
-
-$P = 150$ N is below the limit load of 221 N, so the original stable state still exists; the unstable state between them is the top of the energy barrier.
+There $\theta = 1.131$ rad $= 64.8^\circ$, and $k_t - PL\cos\theta = 2000 - 2500 \times 0.426 = 936$ N·m/rad, which is positive.
 
 </details>
 
-**Exercise 5.** For the same linkage, show that the limit point satisfies $\cos^3\theta^* = \cos\theta_0$ and $P^* = 4kL\sin^3\theta^*$, and that $d^2V/d\theta^2 = 0$ there.
+**Exercise 5.** Find all equilibria of the arch under 150 N, and say which are stable.
 
 <details>
 <summary>Answer</summary>
 
-With $c = \cos\theta$, $s = \sin\theta$ and $c_0 = \cos\theta_0$, the equilibrium path is $P = 4kL(c - c_0)\tan\theta$. Its maximum is where
-
-```math
-\frac{d}{d\theta}\left[(c - c_0)\tan\theta\right] = -s\tan\theta + \frac{c - c_0}{c^2} = 0
-```
-
-Multiplying by $c^2$ gives $-s^2 c + c - c_0 = 0$, that is $c(1 - s^2) = c^3 = c_0$. Then $(c - c_0)\tan\theta = (c - c^3)s/c = s^3$, so $`P^* = 4kL\sin^3\theta^*`$. Substituting $`P^*`$ and $c_0 = c^3$ into $d^2V/d\theta^2$:
-
-```math
-4kL^2\left(s^2 - c^2 + c^4\right) - 4kL^2 s^4 = 4kL^2\left(s^2 - s^4 - c^2(1 - c^2)\right) = 4kL^2\left(s^2 c^2 - c^2 s^2\right) = 0
-```
-
-For $\theta_0 = 30^\circ$: $\theta^* = 17.6^\circ$ and $P^* = 4 \times 4000 \times 0.5 \times \sin^3 17.6^\circ = 221$ N.
+Solving $8000(\cos\theta - 0.8660)\tan\theta = 150$ numerically gives $25.0^\circ$ (stable), $8.7^\circ$ (unstable, the top of the ridge between the valleys) and $-33.1^\circ$ (stable, snapped through). The load is below 221 N, so the original position still exists, but a firm enough push can carry the roof over the ridge.
 
 </details>
 

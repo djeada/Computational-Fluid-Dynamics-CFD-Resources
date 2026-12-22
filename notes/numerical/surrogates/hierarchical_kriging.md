@@ -1,233 +1,142 @@
 # Hierarchical Kriging and Variable-Fidelity Modelling
 
-In many CFD studies the same output can be computed at more than one level of fidelity: on a coarse and a fine mesh, with an Euler and a RANS solver, with a panel method and a RANS solver, or with a converged and a partly converged run. The cheap low-fidelity (LF) model is less accurate but often captures the trends, and the expensive high-fidelity (HF) model is accurate but affordable only at a few points. Variable-fidelity modelling (VFM) combines many LF and few HF samples into one surrogate that is more accurate than either data set gives on its own. This note describes correction-based methods and co-kriging briefly and hierarchical kriging in detail: its predictor, mean squared error, hyperparameters, a worked example and the cost considerations that decide whether a second fidelity is worth using.
+A fine-mesh simulation costs a night, and the budget allows four of them. A coarse mesh gives an answer in minutes. It is wrong, by an amount nobody knows. Should one throw the coarse answers away?
 
-The single-fidelity kriging model on which everything here builds is derived in [Kriging](kriging.md).
+They are wrong in their values, but perhaps right in their *shape*. If the coarse model shows a dip in the drag at a certain angle, the fine model probably has one there too. *Variable-fidelity* methods take the shape from many cheap runs and the correct level from a few expensive ones. This note develops the simplest such method, hierarchical kriging. It shows a case in which four expensive runs beat twelve, and another in which the cheap model gains nothing and nobody is warned. It builds on [the note on kriging](kriging.md).
 
-## Problem Statement
+## Correcting a Cheap Model
 
-Two models of the same quantity are available on $\Omega \subset \mathbb{R}^d$: the HF response $y(x)$ at a cost $c_h$ per evaluation, and the LF response $y_l(x)$ at a cost $c_l \ll c_h$. The data are $n_l$ LF samples $Y_l$ at $X_l$ and $n_h$ HF samples $Y$ at $X_h$, usually with $n_l \gg n_h$. Build a predictor $\hat{y}(x)$ of the HF response, with an error estimate, that interpolates the HF data and is as accurate as possible for the total cost
+Call the expensive result $y(x)$ and the cheap one $y_l(x)$. The oldest idea is to correct the cheap model at the points where both are known. One can add a correction, $\hat y = y_l + \delta$, or multiply by one, $\hat y = \gamma y_l$, and interpolate $\delta$ or $\gamma$ between the samples. An additive correction cannot repair a wrong amplitude economically. A multiplicative one fails where $y_l$ passes through zero.
 
-```math
-C = n_h c_h + n_l c_l
-```
-
-The method succeeds when $\hat{y}$ is more accurate than kriging on $n_h + n_l c_l/c_h$ HF samples, the HF-only design of the same cost. The difficulty is that the relation between the two fidelities is unknown and may vary over $\Omega$: the LF model may be offset, scaled, shifted in $x$, or wrong in part of the domain, and the few HF samples must reveal which.
-
-## Approaches to Variable-Fidelity Modelling
-
-### Correction Functions
-
-The oldest approach fits a surrogate to the discrepancy between the fidelities at the HF points and adds it to the LF model. The correction can be additive, $\hat{y}(x) = y_l(x) + \hat{\delta}(x)$ with $\delta = y - y_l$; multiplicative, $`\hat{y}(x) = \hat{\gamma}(x)\, y_l(x)`$ with $\gamma = y/y_l$; or a weighted combination of the two. Correction functions are simple and work with any surrogate of the discrepancy, but the user has to choose the form, and a multiplicative correction is ill-defined where $y_l$ is close to zero.
-
-### Co-Kriging
-
-Kennedy and O'Hagan (2000) model the HF response as a scaled LF Gaussian process plus an independent discrepancy process,
+Hierarchical kriging (Han and Görtz, 2012) uses both and lets the data decide the mixture:
 
 ```math
-y(x) = \rho\, y_l(x) + \delta(x),
-\qquad
-\mathrm{Cov}[y_l(x), y_l(x')] = \sigma_l^2 R_l(x, x'),
-\qquad
-\mathrm{Cov}[\delta(x), \delta(x')] = \sigma_d^2 R_d(x, x')
+y(x) = \beta_0\,\hat y_l(x) + z(x)
 ```
 
-The combined data vector $(Y_l, Y)$ is then jointly Gaussian with the block covariance matrix
+First, ordinary kriging is fitted to the many cheap samples. Its prediction $\hat y_l$ is a smooth function that can be evaluated anywhere. Then a second kriging model is fitted to the few expensive samples, with $\hat y_l$ as its *trend*. The number $\beta_0$ scales the cheap model as a whole. The random part $z$ takes care of the rest.
+
+Compare this with ordinary kriging, where the trend is a constant. Between the samples ordinary kriging falls back to a mean value. Hierarchical kriging falls back to the scaled cheap model, which is a far better guess, if the cheap model deserves it.
+
+### A Scale by Hand
+
+**Example.** Three expensive runs gave $\mathbf{y} = (1.2, 2.1, 3.3)$. The cheap model says $F = (1.0, 2.0, 3.0)$ at the same points. Ignore correlations for the moment, $R = I$. Then $\beta_0$ is the ordinary least-squares factor,
+
+$$
+\beta_0 = \frac{F^T\mathbf{y}}{F^TF} = \frac{1.2 + 4.2 + 9.9}{1 + 4 + 9} = \frac{15.3}{14} = 1.093
+$$
+
+The cheap model is 9% too low overall. What remains is $\mathbf{y} - \beta_0F = (0.107, -0.086, 0.021)$, less than a tenth of the original values. Only this small remainder has to be interpolated.
+
+### The Prediction
+
+The formulas are those of kriging with a trend, with one column $F$ that holds the cheap predictions at the expensive samples:
+
+```math
+\hat{y}(x) = \beta_0\,\hat{y}_l(x) + r(x)^T R^{-1}(\mathbf{y} - \beta_0 F),
+\qquad
+\beta_0 = \frac{F^T R^{-1} \mathbf{y}}{F^T R^{-1} F}
+```
+
+The error estimate is
+
+```math
+\hat s^2(x) = \sigma^2\left[1 - r^T R^{-1} r + \frac{\left(r^T R^{-1} F - \hat{y}_l(x)\right)^2}{F^T R^{-1} F}\right]
+```
+
+The prediction passes through all expensive samples. It need not pass through the cheap ones, and the two sets of points may lie anywhere. The parameter $\theta$ of the second model is found by maximum likelihood, as usual. Since each level is a complete kriging model, one can continue with a third and a fourth level.
+
+In $\hat s$ there is no trace of the uncertainty of the cheap model itself. If its samples are sparse, the band is too narrow.
+
+## Four Runs That Beat Twelve
+
+Forrester, Sóbester and Keane (2007) introduced a test that has become the standard:
+
+```math
+y(x) = (6x - 2)^2 \sin(12x - 4),
+\qquad y_l(x) = \tfrac12\, y(x) + 10\,(x - \tfrac12) + 5
+```
+
+The cheap function has half the amplitude and an added slope. By eye the two have little in common: the squared correlation coefficient between them is $0.54$.
+
+![Kriging of four expensive samples, hierarchical kriging with eleven cheap samples, and the error against the number of expensive samples](../../../scripts/algorithms/hierarchical_kriging_multifidelity/hierarchical_kriging_multifidelity.png)
+
+On the left, ordinary kriging of four expensive samples. All four miss the valley, and the error is $5.62$. In the middle the same four samples are combined with eleven cheap ones. The prediction lies on the truth, with an error of $0.059$, nearly a hundred times less.
+
+Why does this work so well, in spite of the poor correlation? From the definition, $y - 2y_l = -20x$. The expensive function is twice the cheap one plus a *straight line*. The fit finds $\beta_0 = 1.993$ and a very long correlation for $z$, and four samples are plenty for a straight line. The correlation coefficient was the wrong question. The right one is: *how complicated is the difference, after scaling?*
+
+The right panel repeats the comparison with 20 random sets of expensive samples for each number:
+
+| Expensive samples | 3 | 4 | 6 | 8 | 10 | 12 |
+| --- | --: | --: | --: | --: | --: | --: |
+| Kriging, median error | 4.96 | 4.68 | 2.66 | 1.13 | 0.198 | 0.088 |
+| Hierarchical kriging, median error | 4.98 | 0.064 | 0.055 | 0.054 | 0.047 | 0.042 |
+
+From four samples on, hierarchical kriging is far ahead. It then stops improving at about $0.05$. That is the error of the cheap *surrogate*, $0.028$, multiplied by $\beta_0 \approx 2$. Beyond this point more cheap runs help, and more expensive ones do not. With 14 expensive samples ordinary kriging needs no help any more. Its median error drops below $0.01$, while the combined model, held back by its cheap trend, stays at $0.04$.
+
+### How Many Samples Does It Take?
+
+The first column is a surprise. With three expensive samples the method fails completely, although three points should be enough for a scale and a line. The reason is not a lack of information. It is the choice of $\theta$. As [the note on kriging](kriging.md#too-few-samples) explains, the likelihood of very few samples prefers no correlation at all, and here it drives $\theta$ towards the upper end of its search range. If instead $\theta$ is held at $0.01$, a long correlation, the median error with three samples is $0.060$. A plausible limit on $\theta$ can be worth more than another expensive run.
+
+## When the Cheap Model Misleads
+
+Coarse meshes and simple models often predict a feature in the wrong place. Stall comes too late, a shock sits too far back. To imitate this, let the cheap function have exactly the right shape, but shifted by a tenth of the interval: $y_l(x) = y(x - 0.1)$.
+
+![Hierarchical kriging with a cheap model whose valley is in the wrong place, and the median errors with a good, a misleading and no cheap model](../../../scripts/algorithms/hierarchical_kriging_multifidelity/misleading_low_fidelity.png)
+
+On the left, the prediction for the four classic samples follows the cheap model into its valley, at the wrong place. The factor $\beta_0 = 1.56$ looks harmless. The error for this design is $3.08$, less than without the cheap model, which had missed the valley altogether. But this is luck. Over the random designs on the right, the misleading model gives $5.55$ with four samples, against $4.68$ without any cheap model. Up to seven samples it is worse, and after that there is no clear difference. All cheap runs were wasted.
+
+No scale and no smooth correction can move a valley. A shift of a sharp feature makes the difference between the models *more* complicated than either of them. How can one notice this in practice? Compute a few pairs of cheap and expensive results before spending the budget, and plot the difference. Later, compare the leave-one-out errors of the two models, with and without the cheap trend. If the trend does not lower them, leave it out.
+
+## Is It Worth the Money?
+
+If one expensive run costs $c_h$ and one cheap run $c_l$, the design with 4 expensive and 11 cheap runs costs as much as $`4 + 11\,c_l/c_h`$ expensive ones. For a ratio of 10 that is $5.1$ runs, for a ratio of 5 it is $6.2$. Ordinary kriging needed more than 12 expensive samples to come near the same error. So in this example the cheap model pays off as soon as it is about 1.4 times cheaper.
+
+The cost ratio is rarely the problem in CFD. Halving the number of cells in each direction makes a steady computation roughly 8 times cheaper in three dimensions, and a panel method is cheaper by orders of magnitude. What decides is whether the models see the same physics.
+
+## Co-Kriging
+
+Kennedy and O'Hagan (2000) proposed a more complete model. The expensive function is a multiple of the cheap one plus an independent process, $y = \rho y_l + \delta$, and *both* are random processes that are fitted together. All samples enter one large covariance matrix:
 
 ```math
 C = \begin{pmatrix} \sigma_l^2 R_l(X_l, X_l) & \rho\,\sigma_l^2 R_l(X_l, X_h) \\ \rho\,\sigma_l^2 R_l(X_h, X_l) & \rho^2\sigma_l^2 R_l(X_h, X_h) + \sigma_d^2 R_d(X_h, X_h) \end{pmatrix}
 ```
 
-and the co-kriging predictor of $y(x)$ is the conditional mean of the joint Gaussian, with the vector of covariances between $y(x)$ and all $n_l + n_h$ data in place of $r(x)$ (Forrester, Sóbester and Keane, 2007). The parameters are the LF correlation parameters $\theta_l$, the discrepancy parameters $\theta_d$, the scale $\rho$ and the variances. With nested designs, $X_h \subset X_l$, they can be estimated in two stages: first the LF model from $Y_l$, then $\rho$, $\theta_d$ and $\sigma_d^2$ from the discrepancies $`Y - \rho\,Y_l(X_h)`$. Co-kriging is the most complete model, but it needs a covariance matrix of size $n_l + n_h$, more hyperparameters, and in its simplest form nested designs.
+where $X_l$ and $X_h$ are the cheap and the expensive sample points, and $R_l$, $R_d$ and $\sigma_l^2$, $\sigma_d^2$ belong to $y_l$ and $\delta$.
 
-### Hierarchical Kriging
+|  | Correction | Hierarchical kriging | Co-kriging |
+| --- | --- | --- | --- |
+| Relation | $y_l + \delta$ or $`\gamma\,y_l`$ | $\beta_0\hat y_l + z$ | $`\rho\,y_l + \delta`$ |
+| Size of the matrix | expensive samples | each level separately | all samples together |
+| Error band includes the cheap model's | no | no | yes |
+| Sample points | cheap value needed at the expensive points | anywhere | simplest if nested |
+| Suits | smooth difference, very cheap model | many cheap samples, several levels | few cheap samples, honest error bands |
 
-Han and Görtz (2012) take a simpler route: build an ordinary kriging model $\hat{y}_l(x)$ of the LF data first, and then use it, scaled by an unknown factor, as the trend of a kriging model of the HF data. The LF information enters only through the trend, the HF model has the size $n_h$ of the HF data, and the designs need not be nested. The rest of this note develops this model.
-
-## Hierarchical Kriging Model
-
-Hierarchical kriging modifies the standard kriging model by replacing the regression trend $f(x)^T\beta$ with the LF predictor, scaled by a factor $\beta_0$:
-
-```math
-y(x) = \beta_0\,\hat{y}_l(x) + z(x), \qquad x \in \Omega \subset \mathbb{R}^d
-```
-
-The term $z(x)$ is a zero-mean stationary Gaussian process with variance $\sigma^2$ and correlation function $R$, which models the deviation of the HF response from the scaled LF trend. In classical kriging the deterministic part is a constant or a polynomial. Using $\hat{y}_l(x)$ instead puts prior knowledge from a simpler model directly into the trend. When the LF model has the right shape, the remaining deviation $z$ is smoother and smaller than $y$ itself, so it can be modelled from fewer HF samples. Since $\hat{y}_l$ is itself a kriging model, it can be built from any number of LF samples at any locations.
-
-## Hierarchical Kriging Predictor
-
-As in standard kriging, the predictor $\hat{y}(x)$ at an arbitrary point $x$ is a weighted linear combination of the known HF responses $Y = (y(x^{(1)}), \dots, y(x^{(n_h)}))^T$:
-
-$$
-\hat{y}(x) = \lambda(x)^T Y
-$$
-
-where $\lambda(x) \in \mathbb{R}^{n_h}$ is a vector of weights determined by solving a linear system that ensures both unbiasedness and minimal mean squared error.
-
-Define the correlation matrix $R \in \mathbb{R}^{n_h \times n_h}$ of the HF samples and the vector $r(x) \in \mathbb{R}^{n_h}$ of correlations between $x$ and the HF sample points. In hierarchical kriging the regression matrix of standard kriging becomes the vector of LF predictions at the HF samples,
-
-```math
-F = \left(\hat{y}_l(x^{(1)}), \dots, \hat{y}_l(x^{(n_h)})\right)^T \in \mathbb{R}^{n_h},
-\qquad
-f(x) = \hat{y}_l(x)
-```
-
-Unbiasedness for every $\beta_0$ requires $F^T\lambda(x) = f(x)$, and minimizing the MSE under this constraint gives the system
-
-```math
-\begin{pmatrix}
-R & F \\ F^T & 0
-\end{pmatrix}
-\begin{pmatrix}
-\lambda(x) \\ \mu(x)
-\end{pmatrix} =
-\begin{pmatrix}
-r(x) \\ f(x)
-\end{pmatrix}
-```
-
-Solving this system yields $\lambda(x)$ and the Lagrange multiplier $\mu(x)$, which in turn give the prediction $\hat{y}(x) = \lambda(x)^T Y$.
-
-### Closed-Form Predictor and Interpretation
-
-Using the symmetry of the block matrix, the predictor can be written as
-
-```math
-\hat{y}(x) =
-\begin{pmatrix}
-r(x)^T & f(x)
-\end{pmatrix}
-\begin{pmatrix}
-R & F \\ F^T & 0
-\end{pmatrix}^{-1}
-\begin{pmatrix}
-Y \\ 0
-\end{pmatrix}
-```
-
-With the generalized least-squares scaling factor
-
-```math
-\beta_0 = \left(F^T R^{-1} F\right)^{-1} F^T R^{-1} Y
-```
-
-this becomes
-
-```math
-\hat{y}(x) = \beta_0\,\hat{y}_l(x) + r(x)^T R^{-1}(Y - \beta_0 F)
-```
-
-This form mirrors standard kriging, with the regression term replaced by the scaled LF model. The factor $\beta_0$ scales the LF model so that $\beta_0\hat{y}_l$ fits the global trend of the HF data, and the term $r(x)^T R^{-1}(Y - \beta_0 F)$ interpolates the remaining residuals through the correlation function, so the model reproduces the HF data exactly (Exercise 2).
-
-### Mean Squared Error
-
-The MSE follows from the kriging formula with $f(x) = \hat{y}_l(x)$:
-
-```math
-\mathrm{MSE}[\hat{y}(x)] = \sigma^2\left[1 - r^T R^{-1} r + \frac{\left(r^T R^{-1} F - \hat{y}_l(x)\right)^2}{F^T R^{-1} F}\right]
-```
-
-It is zero at the HF samples and grows between them. Unlike co-kriging, it treats $\hat{y}_l$ as exact and does not include the uncertainty of the LF model, so it underestimates the error where the LF samples are sparse.
-
-### Hyperparameters
-
-The LF model is fitted first, as ordinary kriging, with its own correlation parameters $\theta_l$. The HF parameters follow from the concentrated log-likelihood of [Kriging](kriging.md) with $F$ in place of the regression matrix,
-
-```math
-\ln L_c(\theta) = -\frac{n_h}{2}\ln\hat{\sigma}^2(\theta) - \frac{1}{2}\ln\det R(\theta),
-\qquad
-\hat{\sigma}^2 = \frac{(Y - \beta_0 F)^T R^{-1}(Y - \beta_0 F)}{n_h}
-```
-
-which involves only $n_h \times n_h$ matrices. The two fits are independent, so the method extends to more than two fidelities by recursion: the model of level $k$ becomes the trend of level $k + 1$.
-
-### Implementation
-
-In practice, the preferred formulation for implementation is the block form. Rather than recomputing anything per prediction point, one solves once
-
-```math
-\begin{pmatrix}
-R & F \\ F^T & 0
-\end{pmatrix}
-\begin{pmatrix}
-w^{(Y)} \\ w^{(f)}
-\end{pmatrix} =
-\begin{pmatrix}
-Y \\ 0
-\end{pmatrix}
-```
-
-The vector $(w^{(Y)}, w^{(f)})$ is independent of $x$ and can be stored; $w^{(f)} = \beta_0$ and $w^{(Y)} = R^{-1}(Y - \beta_0 F)$. The prediction at a new point is then $`\hat{y}(x) = r(x)^T w^{(Y)} + \hat{y}_l(x)\, w^{(f)}`$, one evaluation of the LF kriging model and one dot product.
-
-## Interpreting the Correction Terms
-
-When the LF model closely approximates the HF response at the sample points, $\beta_0$ approaches unity and only minor corrections are needed from the correlation terms. If the LF model has the right shape but the wrong amplitude, $\beta_0$ absorbs the scale; in the limit $Y = cF$ the correction vanishes and the predictor is exactly $`c\,\hat{y}_l(x)`$ (Exercise 4). If the LF model is only a rough approximation, the correlation correction $r(x)^T R^{-1}(Y - \beta_0 F)$ carries most of the information and pulls the prediction toward the HF data near the samples, while far from them the prediction reverts to $\beta_0\hat{y}_l(x)$. In every case the final model reproduces the HF data exactly. A negative or very small $\beta_0$ is a warning that the LF model does not resemble the HF one, or that there are too few HF samples to estimate the relation.
-
-## Worked Example: the Forrester Function
-
-Forrester, Sóbester and Keane (2007) introduced a one-dimensional test case that has become the standard check of multi-fidelity methods. The HF function and the LF function on $[0, 1]$ are
-
-```math
-y(x) = (6x - 2)^2 \sin(12x - 4),
-\qquad
-y_l(x) = A\,y(x) + B(x - 0.5) - C,
-\qquad A = 0.5,\; B = 10,\; C = -5
-```
-
-The LF function is a scaled HF function plus a linear trend, so $y - 2y_l = -20x$ is linear: the HF response is twice the LF response plus a smooth correction. The two functions are nevertheless poorly correlated in the usual sense: the squared Pearson correlation between them over $[0, 1]$ is only $r^2 = 0.54$, because the added linear trend dominates the LF curve: it varies between about 0.7 and 17.9 over the interval, rising almost monotonically, and has only a shallow dip where the HF curve has its deep minimum.
-
-![Ordinary kriging of four HF samples and hierarchical kriging of 11 LF and 4 HF samples of the Forrester function, and the test RMSE against the number of HF samples](../../../scripts/algorithms/hierarchical_kriging_multifidelity/hierarchical_kriging_multifidelity.png)
-
-The left panel fits ordinary kriging to the four HF samples $x = 0, 0.4, 0.6, 1$ of the original paper. The samples miss the valley near $x = 0.76$, so the predictor has an RMS error of 5.62, and the truth leaves the $\pm 2\hat{s}$ band there. The middle panel builds the LF kriging model from 11 equally spaced LF samples and uses it as the trend for the same four HF samples. The fitted scaling factor is $\beta_0 = 1.993$, close to $1/A = 2$, the likelihood drives the correlation parameter of the correction to its lower bound (an almost linear correction), and the RMS error falls to 0.059. The right panel repeats the comparison for random Latin hypercube HF designs of 3 to 12 points:
-
-| HF samples | 3 | 4 | 6 | 8 | 10 | 12 |
-| --- | --- | --- | --- | --- | --- | --- |
-| Median RMSE, kriging on HF only | 4.96 | 4.68 | 2.66 | 1.13 | 0.198 | 0.088 |
-| Median RMSE, hierarchical kriging | 4.98 | 0.064 | 0.055 | 0.054 | 0.047 | 0.042 |
-
-From four HF samples on, hierarchical kriging is one to two orders of magnitude more accurate. With three samples neither model can identify its hyperparameters and both fail. The hierarchical error levels off near 0.05, which is the error of the LF kriging model (0.028 against $y_l$) multiplied by $\beta_0 \approx 2$: beyond that point, more LF samples help more than more HF samples.
-
-## Choosing a Method and the Cost Ratio
-
-| Method | Relation assumed | Designs | Model size | Error estimate | Use when |
-| --- | --- | --- | --- | --- | --- |
-| Additive or multiplicative correction | $y = y_l + \delta$ or $`y = \gamma\,y_l`$ | Any; $y_l$ needed at $X_h$ | $n_h$ | From the surrogate of $\delta$ only | The discrepancy is known to be smooth, or the LF model is a closed-form or very cheap code |
-| Co-kriging | $`y = \rho\,y_l + \delta`$, both Gaussian processes | Nested for the simple two-stage fit | $n_l + n_h$ | Includes LF uncertainty | Moderate $n_l$, best accuracy needed, honest error bars for adaptive sampling |
-| Hierarchical kriging | $y = \beta_0\hat{y}_l + z$ | Any | $n_l$ and $n_h$ separately | Treats $\hat{y}_l$ as exact | Many LF samples, several fidelity levels, simple implementation |
-
-A second fidelity pays off only if two conditions hold. The LF model must carry information that the HF samples lack, which in practice means that the HF response minus a scaled LF response is simpler than the HF response itself. The Forrester case shows that the correlation coefficient between the two fidelities is a poor guide to this ($r^2 = 0.54$ there, yet the correction is linear), although in general a low correlation is a warning sign (Toal, 2015). And the LF runs must be cheap enough. With a cost ratio $c_h/c_l$, the 11 LF and 4 HF samples of the example cost as much as $`4 + 11\,c_l/c_h`$ HF runs: 6.2 for a ratio of 5, 5.1 for 10 and 4.1 for 100. Kriging on HF data alone needs about 12 samples to approach the accuracy that hierarchical kriging reaches with four, so the multi-fidelity design is cheaper for any cost ratio above about 1.4. For CFD, where a coarse mesh is typically 4 to 8 times cheaper per refinement level in 2D and 8 to 16 times in 3D, and a panel method is several orders of magnitude cheaper than RANS, the ratio is rarely the limiting factor; the similarity of the fidelities is.
-
-## Key Takeaways
-
-- Variable-fidelity models combine many cheap LF and few expensive HF samples into one HF surrogate.
-- Co-kriging models both fidelities as jointly Gaussian; hierarchical kriging uses the LF kriging predictor, scaled by $\beta_0$, as the trend of an HF kriging model.
-- The hierarchical predictor is $\beta_0\hat{y}_l(x) + r^T R^{-1}(Y - \beta_0 F)$; it interpolates the HF data and its MSE ignores the LF uncertainty.
-- On the Forrester case, 11 LF and 4 HF samples give an RMS error of 0.06 against 5.6 for kriging on the 4 HF samples alone.
-- What matters is that the HF response minus the scaled LF response is simple, and that the LF runs are much cheaper; correlation coefficients alone can mislead.
+Co-kriging is preferable when the error band will decide where to sample next. The three methods share the weakness of the previous section, since all of them assume that a scaled cheap model plus something simple gives the expensive one.
 
 ## Related Scripts
 
-- [Hierarchical Kriging for Multi-Fidelity Data](../../../scripts/algorithms/hierarchical_kriging_multifidelity/): fits a hierarchical kriging model to the Forrester test case, using a kriging model of 11 cheap low-fidelity samples as the trend of a kriging model of a few expensive high-fidelity samples, and compares it with ordinary kriging of the high-fidelity samples alone.
-- [Kriging Interpolation](../../../scripts/algorithms/kriging_interpolation/): builds an ordinary kriging model of the Forrester function from nine samples with a compactly supported cubic correlation, estimates $\theta$ by maximum likelihood and compares the predictor and its uncertainty band for three values of $\theta$.
+- [Hierarchical Kriging for Multi-Fidelity Data](../../../scripts/algorithms/hierarchical_kriging_multifidelity/): computes both examples of this note and the studies with random designs.
+- [Kriging Interpolation](../../../scripts/algorithms/kriging_interpolation/): the single-fidelity method on the same test function.
 - [Correlation Functions](../../../scripts/algorithms/correlation_functions/): plots six correlation functions used in kriging surrogate models (linear, exponential, Matérn 3/2, Matérn 5/2, cubic spline and Gaussian) for several values of the correlation parameter $\theta$.
 
 ## Exercises
 
-**Exercise 1.** Three HF samples have values $Y = (1.2, 2.1, 3.3)$, and the LF model gives $F = (1.0, 2.0, 3.0)$ at the same points. Assuming uncorrelated residuals ($R = I$), compute the scaling factor $\beta_0 = (F^T R^{-1} F)^{-1} F^T R^{-1} Y$ and the residuals $Y - \beta_0 F$ that the correlation term must interpolate.
+**Exercise 1.** Two expensive runs give $\mathbf{y} = (2, 5)$ where the cheap model gives $F = (1, 3)$. Compute $\beta_0$ with $R = I$, and the remainders. At a third point the cheap model gives $2$. Predict the expensive value there, far from both samples. What would a constant trend, ordinary kriging, have predicted?
 
 <details>
 <summary>Answer</summary>
 
-$F^T F = 1 + 4 + 9 = 14$ and $F^T Y = 1.2 + 4.2 + 9.9 = 15.3$, so $\beta_0 = 15.3/14 \approx 1.0929$. The residuals are $Y - \beta_0 F = (0.1071, -0.0857, 0.0214)$. The LF model underpredicts by about 9% overall, and the Gaussian-process part corrects the small remaining local differences.
+$`\beta_0 = (2 + 15)/(1 + 9) = 1.7`$, with remainders $(0.3, -0.1)$. Far from the samples the correction vanishes and the prediction is $`1.7 \times 2 = 3.4`$. Ordinary kriging would fall back to the mean, $3.5$. The two are close only by accident. At a point where the cheap model gives $6$, the predictions would be $10.2$ and still $3.5$.
 
 </details>
 
-**Exercise 2.** Using the form $\hat{y}(x) = \beta_0 f(x) + r(x)^T R^{-1}(Y - \beta_0 F)$, prove that hierarchical kriging interpolates the HF data: $\hat{y}(x^{(i)}) = y_i$.
+**Exercise 2.** Using the form $`\hat{y}(x) = \beta_0\,\hat{y}_l(x) + r(x)^T R^{-1}(Y - \beta_0 F)`$, prove that hierarchical kriging interpolates the HF data: $\hat{y}(x^{(i)}) = y_i$.
 
 <details>
 <summary>Answer</summary>
 
-At a sample point, the correlation vector is the $i$-th column of $R$, so $r(x^{(i)}) = R e_i$, and $f(x^{(i)}) = F_i$. Therefore
+At a sample point, the correlation vector is the $i$-th column of $R$, so $r(x^{(i)}) = R e_i$, and $\hat{y}_l(x^{(i)}) = F_i$. Therefore
 
 ```math
 \hat{y}(x^{(i)}) = F_i\beta_0 + e_i^T R R^{-1}(Y - F\beta_0) = F_i\beta_0 +
@@ -256,7 +165,7 @@ For comparison, $\hat{y}_l(0.25) = 0.5$, $\beta_0\hat{y}_l(0.25) = 0.5112$ and $
 <details>
 <summary>Answer</summary>
 
-$\beta_0 = (F^T R^{-1} F)^{-1} F^T R^{-1}(cF) = c$, so $Y - \beta_0 F = 0$ and the correlation term vanishes. Then $`\hat{y}(x) = \beta_0 f(x) = c\,\hat{y}_l(x)`$ for every $x$. When the LF model has the correct shape and is only mis-scaled, hierarchical kriging recovers the scaled model exactly and introduces no spurious bumps between samples. This is the source of its robustness compared with fitting the HF data alone.
+$\beta_0 = (F^T R^{-1} F)^{-1} F^T R^{-1}(cF) = c$, so $Y - \beta_0 F = 0$ and the correlation term vanishes. Then $`\hat{y}(x) = \beta_0\,\hat{y}_l(x) = c\,\hat{y}_l(x)`$ for every $x$. When the LF model has the correct shape and is only mis-scaled, hierarchical kriging recovers the scaled model exactly and introduces no spurious bumps between samples.
 
 </details>
 

@@ -1,178 +1,151 @@
 # Introduction to Control Systems
 
-A control system makes a physical quantity, such as a speed, a level, a temperature or an attitude angle, follow a desired value despite disturbances and imperfect knowledge of the machine. This note defines the parts of a control loop, compares open-loop and closed-loop operation, lists the specifications a design must meet, states the linear time-invariant assumption behind the classical methods, and maps the other notes of this section. The examples used throughout are a car cruise control, a pump-fed tank level loop and the pitch attitude of an aircraft.
+You drive at 90 km/h with your foot resting on the pedal, and the road begins to climb. The slope is gentle, two metres in a hundred, hardly visible. Hold the pedal perfectly still and the car slows down, and goes on slowing for minutes. What you really do is glance at the speedometer and press a little harder.
 
-## Problem Statement
+That glance is the whole subject. Something is measured, compared with what is wanted, and the difference decides what to do next. This note builds a cruise control for the car, first a simple one and then a better one, and finds the trouble that every such device brings with it: a correction that arrives late can do harm.
 
-Given a plant (the machine or process) with a measurable output $y(t)$, an input $u(t)$ that an actuator can adjust, and disturbances $d(t)$ that cannot be adjusted, find a control law that produces $u$ from the reference $r(t)$ and the measurement $y_m(t)$ so that:
+## The Car Without a Controller
 
-1. the closed loop is stable;
-2. $y$ follows $r$ with a specified speed and damping (rise time, overshoot, settling time) and a bounded or zero steady-state error;
-3. the effect of $d$ and of sensor noise $n$ on $y$ is small;
-4. the requirements hold when the plant parameters differ from their nominal values, and $u$ stays within the actuator limits.
+The car has a mass $m = 1200$ kg and drives at $v_0 = 25$ m/s. Its air drag is $\tfrac{1}{2}\rho C_d A v^2$ with the air density $\rho = 1.2$ kg/m³ and a drag area $C_d A = 0.66$ m², which makes 247.5 N. The engine supplies exactly that. (Rolling resistance hardly depends on speed and is left out.)
 
-The classical methods of this section assume a linear time-invariant (LTI) plant described by a transfer function $G(s)$, or a set of state equations, obtained from the physics and linearized about an operating point. The general model is a set of ordinary differential equations
+A slope of 2% adds the pull $mg \times 0.02 = 235$ N, nearly as much as the drag. With the pedal fixed, the car slows until the drag has fallen by those 235 N, and only 12 N are left. That happens at 5.5 m/s, the speed of a cyclist.
 
-$$
-\dot{\mathbf{x}} = \mathbf{f}(\mathbf{x}, u, d),
-\qquad y = h(\mathbf{x})
-$$
-
-and the controller is itself a dynamic system, written $C(s)$ in the linear case.
-
-## Elements of a Control Loop
-
-![Block diagram of a single feedback loop with reference, controller, actuator, disturbance, plant, sensor and noise](../../../scripts/plots/control_block_diagram/control_block_diagram.png)
-
-The figure shows the standard single-loop structure. The error $e = r - y_m$ is formed at the left summing junction; the disturbance enters at the plant input, and the noise corrupts the measurement. Each element corresponds to hardware:
-
-| Element | Role | Cruise control | Tank level | Aircraft pitch attitude |
-| --- | --- | --- | --- | --- |
-| Reference $r$ | Desired value of the output | Set speed | Set level | Commanded pitch angle |
-| Controller $C(s)$ | Computes the command from the error | Engine control unit | PLC running a PI law | Flight control computer |
-| Actuator | Converts the command into a physical input, within limits | Throttle and engine (drive force) | Pump and motor (inflow) | Elevator servo (elevator angle) |
-| Plant $G(s)$ | The dynamics being controlled | Car mass, aerodynamic and rolling drag | Tank volume and outflow | Short-period and phugoid dynamics |
-| Disturbance $d$ | Unwanted input acting on the plant | Road grade, headwind | Change in draw-off flow | Gust |
-| Sensor $H(s)$ | Measures the output, with lag and noise $n$ | Wheel-speed sensor | Pressure or ultrasonic level sensor | Attitude and rate gyros |
-
-The longitudinal dynamics of the aircraft example, including the short-period mode that a pitch controller acts on, are treated in [Airplane Stability](../transportation/airplanes/airplane_stability.md).
-
-## Open-Loop and Closed-Loop Control
-
-An open-loop controller computes $u$ from $r$ alone, using a model of the plant; a microwave timer and a fixed throttle setting are examples. It cannot react to a disturbance or to a model error, because it never sees the output. A closed-loop (feedback) controller computes $u$ from the error between $r$ and the measured output.
-
-For the loop in the figure, with $C(s)$, $G(s)$ and $H(s)$ in the paths shown, the output is
+For small changes $v$ of the speed we can replace the drag curve by its tangent, whose slope is $b = \rho C_d A v_0 = 19.8$ N per m/s. With $F$ the change of the engine force and $d$ the disturbing force, here $-235$ N, Newton's law becomes
 
 $$
-Y(s) = \frac{C G}{1 + C G H} R(s) + \frac{G}{1 + C G H} D(s) - \frac{C G}{1 + C G H}
-N(s)
+m\dot{v} + b v = F + d
 $$
 
-The product $L(s) = C(s)G(s)H(s)$ is the loop transfer function. Where $|L(j\omega)|$ is large, the output follows $R/H$ and the disturbance is divided by roughly $|L|$; but the noise passes almost unattenuated, and a large loop gain can make the loop unstable. These three effects, worked out in [Feedback Control](./feedback_control.md), are the trade-off at the centre of every design.
+This linear model is what we will work with. Note where it fails already: for the fixed pedal it predicts a loss of $235/19.8 = 11.9$ m/s, not 19.5. The tangent is a good stand-in for the curve near 25 m/s, not at 5. A controller that does its work keeps the car where the model is right.
 
-### Example: Cruise Control on a Grade
+## Closing the Loop
 
-A car of mass $m = 1200$ kg travels at $v_0 = 25$ m/s. Linearizing the aerodynamic drag $\tfrac{1}{2}\rho C_d A v^2$ about $v_0$ with $\rho = 1.2$ kg/m³ and $C_d A = 0.66$ m² gives a damping coefficient $b = \rho C_d A v_0 = 19.8$ N s/m. The speed deviation $v$ obeys
-
-$$
-m \dot{v} + b v = F + d
-$$
-
-where $F$ is the change in drive force and $d$ the change in external force. A 2% grade adds $d = -m g \times 0.02 = -235$ N.
-
-With a fixed throttle (open loop, $F = 0$) the car slows by $d/b = -11.9$ m/s, with a time constant $m/b = 61$ s. With proportional feedback $F = -K_p v$ and $K_p = 600$ N/(m/s), the steady speed loss is $d/(b + K_p) = -0.38$ m/s and the time constant drops to $m/(b + K_p) = 1.9$ s. Feedback makes the response 31 times faster and the error 31 times smaller, but does not remove it; adding integral action does, as shown in [PID Controllers](./pid_controllers.md).
-
-## Performance Specifications
-
-Specifications are stated for a step in the reference, because a step contains all frequencies and is easy to apply in a test.
-
-| Specification | Definition | Typical requirement |
-| --- | --- | --- |
-| Rise time $t_r$ | Time from 10% to 90% of the final value | Set by the required speed |
-| Peak time $t_p$ | Time of the first maximum |  |
-| Overshoot $M_p$ | $(y_{\max} - y_\infty)/y_\infty$, in percent | 5–20% for servos, 0% for many processes |
-| Settling time $t_s$ | Time after which $\lvert y - y_\infty\rvert$ stays within 2% (sometimes 5%) of $y_\infty$ |  |
-| Steady-state error $e_{ss}$ | $\lim_{t\to\infty}(r - y)$ for a step, ramp or parabola | Zero for a step in most loops |
-| Disturbance rejection | Peak and integrated error after a step disturbance |  |
-| Gain and phase margins | Distance from instability in the frequency domain | $GM \geq 6$ dB, $PM \geq 45^\circ$ |
-| Bandwidth $\omega_{BW}$ | Frequency at which the closed-loop gain falls 3 dB below its DC value | Below the sensor noise and unmodelled resonances |
-
-For the standard second-order system with natural frequency $\omega_n$ and damping ratio $\zeta$, the time-domain specifications have closed forms derived in [System Modeling](./system_modeling.md):
+Let the engine force depend on the error of the speed:
 
 $$
-M_p = e^{-\pi\zeta/\sqrt{1-\zeta^2}},
-\qquad t_p = \frac{\pi}{\omega_n\sqrt{1-\zeta^2}},
+F = -K_p v
+$$
+
+The gain $K_p$ says how many newtons are added for each metre per second that is missing. Put this into the equation of motion and the controller appears as extra damping, $m\dot{v} + (b + K_p)v = d$. With $K_p = 600$ N per m/s the car settles at a loss of $235/619.8 = 0.38$ m/s instead of 11.9. The time constant $m/(b + K_p)$ shrinks as well, from 61 s to 1.9 s. Both are 31 times smaller.
+
+![Speed of a car on a hill with a fixed pedal, with proportional control and with proportional-integral control](../../../scripts/plots/control_block_diagram/cruise_control_hill.png)
+
+The left panel has the fixed pedal in it, the right one only the two controllers. Look at where the orange curve ends. It is flat, but it is not at zero. A controller of this kind needs an error in order to push: no error, no extra force, and the hill needs 228 N for ever.
+
+The blue curve comes from a controller that also adds up the error over time and pushes in proportion to the sum. The sum goes on growing as long as any error is left, so the only place where the car can come to rest is at the right speed. That is integral action. The loss never exceeds 0.17 m/s here and then vanishes. [PID Controllers](./pid_controllers.md) are built on this.
+
+## Names for the Parts
+
+Every loop has the same parts, whatever it controls.
+
+![The parts of a control loop, with the names of the matching parts of a cruise control](../../../scripts/plots/control_block_diagram/control_block_diagram.png)
+
+Follow the arrows once around. The **reference** $r$ is the wanted value. The **controller** turns the error $e$ into a command, the **actuator** turns the command into a force or a flow, and the **plant** is the machine itself, on which **disturbances** $d$ also act. The **sensor** measures the output $y$ and adds its own noise $n$.
+
+|  | Cruise control | Water tank | Pitch of an aircraft |
+| --- | --- | --- | --- |
+| Reference | set speed | set level | commanded angle |
+| Actuator | throttle and engine | pump | elevator |
+| Plant | mass and drag of the car | tank and outlet | [airframe in flight](../transportation/airplanes/airplane_stability.md) |
+| Disturbance | hill, wind | a tap is opened | gust |
+| Sensor | wheel-speed sensor | pressure or float gauge | gyroscope |
+
+A microwave oven has no sensor. It runs for the time you set, whether the soup is hot or not. That is **open-loop** control, and it is fine when the plant is well known and nothing disturbs it. It is also always calm, because nothing travels around a loop.
+
+## When the Correction Comes Late
+
+If a gain of 600 is good, why not a larger one? To keep the loss on the hill below 0.1 m/s takes $235/K$ with $K = b + K_p = 2354$, so $K_p = 2335$ N per m/s. In the linear model that is no problem. The larger the gain, the faster and the more exact the car becomes.
+
+Real engines do not answer at once. Air has to fill the intake, a turbine has to spin up. Suppose the force arrives one second after it was asked for, and try again.
+
+![Speed of the car with an engine that answers one second late, for three gains](../../../scripts/plots/control_block_diagram/cruise_control_delay.png)
+
+At 600 the delay hardly matters. At 1500 the speed swings several times before it calms down. At 2100 each swing is larger than the one before. The controller sees the speed of a second ago, pushes when the car has already recovered, and lets go when it is already too slow. The limit lies at $K_p = 1898$, where the swings neither grow nor shrink and last 4.0 s each. The wanted gain of 2335 cannot be used.
+
+This is the bargain of feedback. It divides disturbances by a large number, and in exchange it can become unstable, which the car without a controller never does. Most of this section is about how far one can go. The integral term changes the terms of the bargain: the PI controller removes the error completely at a gain of 940, half of the limit.
+
+## What to Ask of a Controller
+
+"Fast and calm" has to become numbers before anyone can design for it. The usual test is a sudden step in the reference, because it is easy to do on a real machine and hides nothing.
+
+![A step response with its rise time, overshoot and settling time, and the settling time against the damping ratio](../../../scripts/algorithms/control_second_order_response/step_specifications.png)
+
+The left panel names what is read off the curve. The **rise time** $t_r$ runs from 10% to 90% of the final value. The **overshoot** $M_p$ is how far the first peak exceeds the final value, in percent. The **settling time** $t_s$ is when the response enters a band of 2% around the final value and stays there. What remains after that is the steady-state error.
+
+Very many loops respond almost like a mass on a spring with a damper, with a natural frequency $\omega_n$ and a damping ratio $\zeta$. For those there are formulas, derived in [System Modeling](./system_modeling.md):
+
+$$
+M_p = e^{-\pi\zeta/\sqrt{1 - \zeta^2}},
+\qquad t_p = \frac{\pi}{\omega_n\sqrt{1 - \zeta^2}},
 \qquad t_s \approx \frac{4}{\zeta\omega_n}
 $$
 
-![Step responses for six damping ratios with rise time, overshoot and settling time marked, the overshoot formula against simulation, and the pole locations in the s-plane](../../../scripts/algorithms/control_second_order_response/control_second_order_response.png)
+with $t_p$ the time of the first peak. The right panel shows that the last one is a rough rule. The true settling time jumps whenever one more swing slips inside the band, and it is shortest at $\zeta = 0.78$, not at $\zeta = 1$. A little overshoot makes a loop quicker.
 
-Panel (a) shows how the overshoot grows and the oscillation lasts longer as $\zeta$ falls; panel (b) confirms the overshoot formula against the simulated responses; panel (d) shows that a specification on $M_p$ is a ray of constant $\zeta$ in the $s$-plane and a specification on $t_s$ a vertical line $\mathrm{Re}(s) = -4/t_s$. Higher-order loops are designed by placing a pair of dominant poles where these formulas give the required response, keeping the other poles at least five times farther from the imaginary axis.
+A loop also needs a margin against what we do not know. If the engine of tomorrow is 20% stronger than that of today, or a tenth of a second slower, the loop must still be calm. [Frequency Response](./frequency_response.md) measures this with the gain and phase margins. Typical demands are a factor of 2 in the gain and $45^\circ$ in the phase.
 
-## The Linear Time-Invariant Assumption
+## The Model Behind the Methods
 
-Transfer functions, poles, root loci, Bode plots and the Nyquist criterion all rest on two properties of the plant and controller. Linearity means superposition holds: the response to $a u_1 + b u_2$ is $a y_1 + b y_2$, so the response to any input follows from the response to an impulse or a sinusoid. Time invariance means the coefficients do not change, so a delay in the input delays the output by the same amount.
+The methods of this section (transfer functions, poles, root locus, Bode and Nyquist plots) all assume a plant that is linear and does not change with time. Linear means that twice the cause has twice the effect and that causes can be studied one by one. No machine is quite like that, so it pays to know the usual ways out of the model:
 
-Real machines satisfy these only approximately:
+1. The physics is curved. Drag grows with $v^2$, the outflow of a tank with the root of the level. The tangent changes with the working point, and a car tuned at 25 m/s has another $b$ at 40. Autopilots carry tables of gains for speed and altitude.
+2. Actuators have limits. The loss of 1 m/s at the gain of 2335 would demand 2.3 kN at once. An engine that has only half of it left gives half, and the linear loop no longer exists. With integral action this leads to windup, shown in [PID Controllers](./pid_controllers.md).
+3. Digital controllers look at the plant only now and then. This is harmless when they look some twenty times faster than the loop acts. Otherwise the sampling is one more delay.
 
-1. Nonlinear physics (aerodynamic drag $\propto v^2$, outflow $\propto \sqrt{h}$) is linearized about an operating point. The linear model holds for small deviations, and its parameters change with the operating point, which is why an autopilot schedules its gains with speed and altitude.
-2. Actuators saturate, have rate limits, dead zones and backlash. Saturation is the most common cause of a well-tuned linear design misbehaving, through integrator windup.
-3. Transport delay $e^{-sT}$ is linear and time-invariant but not a rational function; it is handled exactly in the frequency domain ([Frequency Response](./frequency_response.md)).
-4. Digital controllers sample the signals; the continuous-time analysis holds when the sampling frequency is well above the closed-loop bandwidth.
-
-## Map of the Notes
-
-1. [System Modeling](./system_modeling.md): differential equations of mechanical, electrical, fluid and thermal systems, transfer functions, first- and second-order responses, state-space form, linearization and block-diagram algebra.
-2. [Stability Analysis](./stability_analysis.md): BIBO and internal stability, pole locations, the Routh–Hurwitz criterion and the root locus.
-3. [Frequency Response](./frequency_response.md): Bode plots, the Nyquist criterion, gain and phase margins, bandwidth, time delay and loop shaping.
-4. [Feedback Control](./feedback_control.md): closed-loop transfer functions, sensitivity and complementary sensitivity, disturbance and noise, steady-state error and system type, lead and lag compensation.
-5. [PID Controllers](./pid_controllers.md): the P, I and D actions, controller forms, derivative filtering, windup, tuning rules and discrete implementation.
-
-State feedback (pole placement, LQR), observers, robust and model predictive control are not covered; Franklin, Powell and Emami-Naeini and Åström and Murray treat them.
-
-## Key Takeaways
-
-- A loop consists of a reference, controller, actuator, plant, sensor, and the disturbance and noise that act on it; the loop transfer function $L = CGH$ governs its behaviour.
-- Feedback reduces the effect of disturbances and plant variations by the factor $1 + L$, at the price of a stability question and of passing sensor noise to the output.
-- Specifications are set on the step response ($t_r$, $M_p$, $t_s$, $e_{ss}$) or in the frequency domain (margins, bandwidth); for a dominant second-order pair they map to $\zeta$ and $\omega_n$.
-- The classical tools assume an LTI model, valid near an operating point and within the actuator limits.
+A pure delay, on the other hand, is linear. It has no simple transfer function, but the frequency methods handle it exactly.
 
 ## Related Scripts
 
-- [Control Loop Block Diagram](../../../scripts/plots/control_block_diagram/): draws the standard single-loop feedback structure with reference, controller, actuator, input disturbance, plant, sensor and measurement noise, and names the matching parts of a car cruise control.
-- [Second-Order Step Response](../../../scripts/algorithms/control_second_order_response/): simulates the step response of the standard second-order system for six damping ratios, measures rise time, peak time, overshoot and settling time, and compares them with the closed-form formulas and the pole locations.
+- [Control Loop Block Diagram](../../../scripts/plots/control_block_diagram/): draws the loop and simulates the car on the hill, with the fixed pedal, the two controllers and the late engine.
+- [Second-Order Step Response](../../../scripts/algorithms/control_second_order_response/): simulates step responses for many damping ratios and compares their specifications with the formulas.
 
 ## Exercises
 
-**Exercise 1.** A plant $G(s) = \frac{10}{s+1}$ is operated (a) open loop and (b) inside a unity-feedback loop. Find the DC gain from input to output in each case, and the percentage change in that gain when the plant gain drops by 20% (from 10 to 8). What does the comparison show?
+**Exercise 1.** A plant multiplies its input by 10 in the steady state. It is used once directly and once in a loop with its output subtracted from the reference. Find the steady gain of both, and how much each changes when the plant weakens from 10 to 8.
 
 <details>
 <summary>Answer</summary>
 
-(a) Open loop: the DC gain is $G(0) = 10$, which falls to 8, a change of $`-20\%`$.
-
-(b) Closed loop: $T(0) = \frac{10}{1 + 10} = 0.909$, which falls to $\frac{8}{1+8} = 0.889$, a change of $`-2.2\%`$.
-
-Feedback makes the output about $1 + G(0) = 11$ times less sensitive to plant variation. The price is that the closed-loop DC gain is not exactly 1 (a 9% steady-state error for a step), which integral action would remove.
+Directly: from 10 to 8, a loss of 20%. In the loop $y = 10(r - y)$ gives $y/r = 10/11 = 0.909$, which falls to $8/9 = 0.889$, a loss of 2.2%. The loop is about nine to eleven times less sensitive. In exchange it misses the reference by 9%.
 
 </details>
 
-**Exercise 2.** A mass-spring-damper has $m = 2$ kg, $c = 8$ N s/m and $k = 50$ N/m. Find $\omega_n$, $\zeta$, the poles, the percentage overshoot of the step response and the 2% settling time.
+**Exercise 2.** The car of this note descends a slope of 3% with the gain $K_p = 600$ N per m/s. How much too fast does it go, and what does the controller ask of the engine? Can the engine do it by itself?
 
 <details>
 <summary>Answer</summary>
 
-$\omega_n = \sqrt{k/m} = 5$ rad/s and $\zeta = \frac{c}{2\sqrt{km}} = \frac{8}{20} = 0.4$. The poles are the roots of $2s^2 + 8s + 50 = 0$: $s = -2 \pm 4.58j$.
-
-Overshoot: $M_p = e^{-\pi\zeta/\sqrt{1-\zeta^2}} = e^{-1.371} = 0.254$, i.e. 25.4%. Settling time: $t_s \approx \frac{4}{\zeta\omega_n} = 2.0$ s.
+The slope pushes with $`1200 \times 9.81 \times 0.03 = 353`$ N. The excess is $353/619.8 = 0.57$ m/s, and the controller asks for $-342$ N. At 25 m/s the engine was giving 247.5 N against the drag, so it would have to pull backwards with 94 N: engine braking, or a touch of the brakes. If the cruise control can only close the throttle, it runs into its limit and the car goes faster than calculated.
 
 </details>
 
-**Exercise 3.** In the cruise-control example, what proportional gain keeps the speed loss on the 2% grade below 0.1 m/s? What happens to the drive force demanded when the car meets the grade, and why might the actuator not deliver it?
+**Exercise 3.** A loop may overshoot by at most 10% and must settle within 2 s. Which damping ratio and natural frequency does a second-order loop need at least?
 
 <details>
 <summary>Answer</summary>
 
-The steady speed loss is $\lvert d\rvert/(b + K_p) = 235/(19.8 + K_p) < 0.1$, so $K_p > 2335$ N/(m/s).
-
-At steady state the controller must supply $F = -d = 235$ N extra drive force whatever the gain; what the gain changes is how fast the force builds up. Immediately after a speed error appears, the demanded force change is $K_p v$, which for $K_p = 2335$ N/(m/s) and a 1 m/s error is 2.3 kN. An engine near full throttle cannot deliver that, so the actuator saturates and the loop no longer behaves linearly.
-
-</details>
-
-**Exercise 4.** A specification asks for at most 10% overshoot and a 2% settling time of at most 2 s. Translate it into a region of the $s$-plane for a dominant pole pair, and give the slowest pair that meets both.
-
-<details>
-<summary>Answer</summary>
-
-Inverting $M_p = e^{-\pi\zeta/\sqrt{1-\zeta^2}}$ gives
+Solving the formula for the overshoot for the damping ratio gives
 
 ```math
-\zeta = \frac{-\ln M_p}{\sqrt{\pi^2 + \ln^2 M_p}} = \frac{2.303}{\sqrt{9.870 + 5.302}} = 0.591
+\zeta = \frac{-\ln 0.1}{\sqrt{\pi^2 + \ln^2 0.1}} = \frac{2.303}{\sqrt{9.870 + 5.302}} = 0.591
 ```
 
-so the poles must lie inside the sector $\lvert\arg(-s)\rvert \leq \arccos 0.591 = 53.8^\circ$ about the negative real axis. The settling time requires $\zeta\omega_n \geq 4/2 = 2$ s⁻¹, so they must lie to the left of $\mathrm{Re}(s) = -2$.
+and $4/(\zeta\omega_n) = 2$ s gives $\omega_n = 2/0.591 = 3.38$ rad/s.
 
-The slowest pair is at the corner: $\zeta\omega_n = 2$, $\omega_n = 2/0.591 = 3.38$ rad/s, $\omega_d = \omega_n\sqrt{1-\zeta^2} = 2.73$ rad/s, so $s = -2 \pm 2.73j$.
+</details>
+
+**Exercise 4.** The engine answers one second late. The gain of 1898 N per m/s was the limit. Check it with this argument: at the limit the speed swings as $\sin\omega t$ and the delayed force has to keep the swing going exactly.
+
+<details>
+<summary>Answer</summary>
+
+With $v = \sin\omega t$ the equation $`m\dot{v} + bv = -K_p v(t - T)`$ splits into its sine and cosine parts:
+
+```math
+b = -K_p\cos\omega T, \qquad m\omega = K_p\sin\omega T
+```
+
+Dividing them gives $\tan\omega T = -m\omega/b$. For $T = 1$ s the solution is $\omega = 1.581$ rad/s, a little above $\pi/2$ (check: $`\tan 1.581 = -96`$ and $`1200 \times 1.581/19.8 = 96`$). Then $K_p = m\omega/\sin\omega T = 1898$ N per m/s, and one swing lasts $2\pi/1.581 = 4.0$ s, four times the delay.
 
 </details>
 

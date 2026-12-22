@@ -17,6 +17,7 @@ import numpy as np
 # Allow execution with `python main.py` from any working directory.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from _common import create_parser, finish_figures  # noqa: E402
+from _plotting import C, use_note_style  # noqa: E402
 
 GAMMA = 1.4  # ratio of specific heats [-]
 CFL = 0.9  # Courant number of the first-order scheme
@@ -51,6 +52,11 @@ LABELS = {
     "hllc": "HLLC",
     "roe": "Roe",
 }
+# The three solvers that resolve the contact give nearly the same curve: one colour.
+COLORS = {
+    "exact": C.blue, "hllc": C.blue, "roe": C.blue, "hll": C.aqua, "rusanov": C.orange,
+}  # fmt: skip
+GROUPS = {"exact": "exact, HLLC and Roe fluxes", "hll": "HLL", "rusanov": "Rusanov"}
 ROE_ENTROPY_FIX = 0.1  # Harten's delta as a fraction of |u~| + c~
 
 
@@ -98,12 +104,14 @@ def pressure_function(p, rho_k, p_k, c_k, gamma=GAMMA):
     return np.where(shock, f_shock, f_fan), np.where(shock, d_shock, d_fan)
 
 
-def star_state(left, right, gamma=GAMMA, tol=1e-14, max_iter=100):
+def star_state(left, right, gamma=GAMMA, tol=1e-12, max_iter=100):
     """Pressure p* and velocity u* between the outer waves (Newton iteration).
 
     ``left`` and ``right`` are (rho, u, p) tuples of scalars or arrays. The
     initial guess is the primitive-variable (PVRS) estimate of Toro (2009),
-    eq. 4.47, kept positive. Returns (p_star, u_star, iterations).
+    eq. 4.47, kept positive. Returns (p_star, u_star, iterations). Newton's
+    method converges quadratically, so the last step below ``tol`` already
+    leaves an error at round-off; a smaller ``tol`` would never be met.
     """
     rl, ul, pl = (np.asarray(v, dtype=float) for v in left)
     rr, ur, pr = (np.asarray(v, dtype=float) for v in right)
@@ -309,9 +317,11 @@ def godunov_step(U, flux, dt, dx, boundary="transmissive", gamma=GAMMA):
 def initial_state(problem, n_cells, gamma=GAMMA):
     """Cell centres and cell averages of the shock-tube initial data on [0, 1]."""
     x = (np.arange(n_cells) + 0.5) / n_cells
-    left = x < problem["x0"]
-    prim = [np.where(left, a, b) for a, b in zip(problem["left"], problem["right"])]
-    return x, conservative(*prim, gamma)
+    # Share of each cell to the left of the diaphragm, which may cut through one.
+    share = np.clip(problem["x0"] * n_cells - np.arange(n_cells), 0.0, 1.0)
+    left = conservative(*problem["left"], gamma)[:, None]
+    right = conservative(*problem["right"], gamma)[:, None]
+    return x, share * left + (1.0 - share) * right
 
 
 def solve(problem, solver, n_cells, cfl=CFL, gamma=GAMMA):
@@ -346,73 +356,81 @@ def observed_rate(cells, errors):
 # ------------------------------------------------------------------ figures
 def solution_figure(results, gamma=GAMMA):
     """Density and velocity for both problems, plus zooms on the Sod waves."""
-    fig, axes = plt.subplots(2, 3, figsize=(13, 7.5), constrained_layout=True)
-    colors = dict(zip(SOLVERS, plt.cm.tab10.colors, strict=False))
+    fig, axes = plt.subplots(2, 3, figsize=(13, 7.8), layout="constrained")
     markers = dict(zip(SOLVERS, "osD^v", strict=True))
     x_exact = np.linspace(0.0, 1.0, N_EXACT)
     panels = [
-        (axes[0, 0], "sod", 0, None, "Density"),
-        (axes[0, 1], "sod", 0, (0.22, 0.52), "Density, rarefaction"),
-        (axes[0, 2], "sod", 0, (0.62, 0.78), "Density, contact"),
-        (axes[1, 0], "toro3", 0, None, "Density"),
-        (axes[1, 1], "toro3", 0, (0.62, 0.84), "Density, contact and shock"),
-        (axes[1, 2], "toro3", 1, None, "Velocity"),
+        (axes[0, 0], "sod", 0, None, "Sod: density"),
+        (axes[0, 1], "sod", 0, (0.22, 0.52), "Sod: rarefaction, all alike"),
+        (axes[0, 2], "sod", 0, (0.62, 0.78), "Sod: contact, they differ"),
+        (axes[1, 0], "toro3", 0, None, "Blast wave: density"),
+        (axes[1, 1], "toro3", 0, (0.62, 0.84), "Blast wave: shocked shell"),
+        (axes[1, 2], "toro3", 1, None, "Blast wave: velocity"),
     ]
     for ax, name, var, window, title in panels:
         problem = PROBLEMS[name]
         exact = exact_solution(problem, x_exact, problem["t_end"], gamma)
-        ax.plot(x_exact, exact[var], color="black", lw=1.5, label="exact", zorder=5)
+        ax.plot(x_exact, exact[var], color=C.ink, lw=1.5, label="exact solution")
         for solver in SOLVERS:
             x, U = results[name][solver]
             q = primitive(U, gamma)[var]
             zoomed = window is not None
             ax.plot(
                 x, q, marker=markers[solver] if zoomed else None, ms=4,
-                lw=1.0, color=colors[solver], label=LABELS[solver],
+                lw=1.4, color=COLORS[solver], label=GROUPS.get(solver),
             )  # fmt: skip
         if window is not None:
             ax.set_xlim(window)
             inside = (x_exact >= window[0]) & (x_exact <= window[1])
             low, high = exact[var][inside].min(), exact[var][inside].max()
             pad = 0.12 * (high - low)
+            ax.locator_params(axis="x", nbins=5)
             ax.set_ylim(low - pad, high + pad)
-        ax.set_title(f"{problem['title']}: {title}")
-        ax.set_xlabel("x [-]")
-        ax.set_ylabel(r"$\rho$ [-]" if var == 0 else "u [-]")
-        ax.grid(alpha=0.3)
-    axes[0, 0].legend(loc="lower left", fontsize=9)
-    fig.suptitle(
-        f"First-order Godunov scheme, {N_CELLS} cells, CFL = {CFL}", fontsize=13
-    )
+        ax.set_title(title)
+        ax.set_xlabel("position x [-]")
+        ax.set_ylabel(r"density $\rho$ [-]" if var == 0 else "velocity u [-]")
+    handles, labels = axes[0, 0].get_legend_handles_labels()
+    fig.legend(handles, labels, loc="outside upper center", ncols=4)
     return fig
 
 
 def convergence_figure(errors):
     """L1 density error against cell count for both problems."""
-    fig, axes = plt.subplots(1, 2, figsize=(11, 4.5), constrained_layout=True)
-    colors = dict(zip(SOLVERS, plt.cm.tab10.colors, strict=False))
+    fig, axes = plt.subplots(1, 2, figsize=(11, 4.6), layout="constrained")
     cells = np.array(N_REFINEMENT)
-    for ax, name in zip(axes, PROBLEMS, strict=True):
+    names = ("Sod: L1 error in density", "Blast wave: L1 error in density")
+    for ax, name, title in zip(axes, PROBLEMS, names, strict=True):
+        rates = {s: observed_rate(cells, errors[name][s]) for s in SOLVERS}
         for solver in SOLVERS:
-            e = errors[name][solver]
-            rate = observed_rate(cells, e)
+            label = GROUPS.get(solver)
+            if solver == "exact":  # one label for the three solvers of this colour
+                group = [f"{rates[s]:.2f}" for s in ("exact", "hllc", "roe")]
+                span = " to ".join(sorted({min(group), max(group)}))
+                label = f"{label} (slope {span})"
+            elif label is not None:
+                label = f"{label} (slope {rates[solver]:.2f})"
             ax.loglog(
-                cells, e, "o-", color=colors[solver],
-                label=f"{LABELS[solver]} (slope {rate:.2f})",
+                cells, errors[name][solver], "o-", ms=5, lw=1.5,
+                color=COLORS[solver], label=label,
             )  # fmt: skip
-        reference = errors[name]["hllc"][0] * (cells / cells[0]) ** -0.5
-        ax.loglog(cells, reference, "k--", lw=1, label=r"$N^{-1/2}$")
-        ax.set_title(f"{PROBLEMS[name]['title']}: L1 error in density")
-        ax.set_xlabel("number of cells N [-]")
-        ax.set_ylabel(r"$\|\rho - \rho_{exact}\|_1$ [-]")
-        ax.grid(alpha=0.3, which="both")
-        ax.legend(fontsize=9)
+        reference = 0.8 * errors[name]["hllc"][0] * (cells / cells[0]) ** -0.5
+        ax.loglog(cells, reference, "--", color=C.gray, lw=1.2, label="slope 1/2")
+        ax.set_title(title)
+        ax.set_xlabel("number of cells N")
+        ax.set_ylabel("mean error [-]")
+        ax.set_xticks(cells, [str(n) for n in cells])
+        ax.minorticks_off()
+        ticks = (3e-3, 5e-3, 1e-2, 2e-2) if name == "sod" else (0.05, 0.1, 0.2, 0.3)
+        ax.set_yticks(ticks, [f"{t:g}" for t in ticks])
+        ax.set_ylim(bottom=0.35 * min(min(e) for e in errors[name].values()))
+        ax.legend(fontsize=10, loc="lower left")
     return fig
 
 
 def main(argv=None):
     parser = create_parser(__doc__)
     args = parser.parse_args(argv)
+    use_note_style()
 
     for name, problem in PROBLEMS.items():
         p_star, u_star, iterations = star_state(problem["left"], problem["right"])

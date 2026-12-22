@@ -1,6 +1,6 @@
 # Ising Model Simulation
 
-This script simulates the two-dimensional Ising model with the Metropolis Monte Carlo algorithm and animates the spin lattice together with its magnetization and energy. With the default inverse temperature $\beta = 0.6$, which is below the critical temperature, a random start coarsens into large ordered domains of up and down spins.
+This script simulates the two-dimensional Ising model with the Metropolis Monte Carlo algorithm and animates the spin lattice together with its magnetization and energy. At the default inverse temperature $\beta = 0.6$, which corresponds to a temperature below the critical one, a random start coarsens into large ordered domains of up and down spins.
 
 ## Overview
 

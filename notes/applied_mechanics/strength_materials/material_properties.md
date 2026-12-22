@@ -1,212 +1,181 @@
 # Mechanical Properties of Materials
 
-The formulas of strength of materials need numbers: a modulus to turn stress into deformation, a strength to compare the stress with, and some measure of how much the material can deform or absorb before it breaks. This note explains how these properties are measured in the tensile test, how engineering and true stress–strain curves differ, what yield strength, ultimate strength, ductility, resilience, toughness and hardness mean, and how the properties change with temperature, loading rate and time. It gives a table of typical values for common structural materials and introduces Ashby's performance indices for choosing between them. The definitions of stress and strain are in [Stress and Strain](stress_strain.md); fatigue under cyclic loading is treated separately in [Fatigue](fatigue.md).
+Bend a paper clip a little and it springs back. Bend it further and it stays bent. Bend the same spot again and you will notice that it has become harder. Do the same with a glass rod, and it breaks without any warning.
 
-## Problem Statement
-
-Given a material in a specified condition (composition, heat treatment, product form), determine the properties that a structural calculation needs:
-
-- elastic constants: Young's modulus $E$ (GPa) and Poisson's ratio $\nu$;
-- strength: yield strength $\sigma_Y$ and ultimate tensile strength $\sigma_u$ (MPa), and for brittle materials the separate tensile and compressive strengths;
-- ductility: elongation and reduction of area at fracture (%);
-- energy absorption: modulus of resilience and toughness (MJ/m³), impact energy (J), fracture toughness $K_{Ic}$ (MPa√m);
-- physical properties: density $\rho$ (kg/m³) and thermal expansion coefficient $\alpha$ (K⁻¹);
-- the dependence of all of these on temperature $T$, strain rate $\dot{\varepsilon}$ and time under load (creep).
-
-The reference measurement is the quasi-static uniaxial tensile test at room temperature (ISO 6892-1, ASTM E8/E8M). The material is assumed homogeneous and, except for fibre composites, isotropic. A further question is how to combine properties into a single figure of merit when the design goal is minimum mass or cost.
+These few experiments contain most of what an engineer has to know about a material: how stiff it is, when it begins to deform for good, how much deformation it survives, and how much it can take before it breaks. The rest of this note turns them into numbers that can be put into a calculation, and shows how to choose a material with them. Stress and strain themselves are introduced in [Stress and Strain](./stress_strain.md).
 
 ## The Tensile Test
 
-A specimen with a reduced, parallel gauge section of initial length $L_0$ and area $A_0$ is pulled at a slow, controlled rate. A load cell measures the force $P$ and an extensometer the change of gauge length $\Delta L$. The **engineering stress** and **engineering strain** refer to the initial dimensions:
+A round bar with a thinner middle part is clamped into a machine and slowly pulled apart. The machine records the force $P$, and a gauge records the change $\Delta L$ of a marked length $L_0$. Divide by the original dimensions and the size of the bar drops out:
 
 $$
 \sigma_e = \frac{P}{A_0},
 \qquad \varepsilon_e = \frac{\Delta L}{L_0}
 $$
 
-The **true stress** uses the current area $A$, and the **true strain** sums the increments $dL/L$:
+These are the **engineering** stress and strain.
+
+![Stress-strain curves of a ductile and a brittle model material, for the whole test and for the first 0.8 percent](../../../scripts/plots/materials_stress_strain_curves/materials_stress_strain_curves.png)
+
+The curves are computed from a model, not measured, with values typical of a structural steel (blue) and a brittle material (violet). Begin with the right panel, which magnifies the start of the test.
+
+**Elastic.** At first the stress is proportional to the strain, $\sigma = E\varepsilon$, and everything springs back when the load is removed. The slope is **Young's modulus** $E$, here 200 GPa.
+
+**Yielding.** Then the curve bends over. Beyond this point part of the strain remains. Where exactly does it happen? In most metals the transition is gradual, so one agrees on a convention: the **yield strength** is the stress that leaves a permanent strain of 0.2%. Shift the elastic line by $0.002$ and read off where it meets the curve, here at 350 MPa. Only annealed low-carbon steels show a distinct yield point, followed by a plateau.
+
+**Hardening.** The stress continues to rise, although much more slowly. Deformation makes the metal stronger, as in the paper clip.
+
+**Necking.** The curve reaches a maximum, the **ultimate tensile strength**, 516 MPa in the model. After that the bar no longer stretches evenly. One spot becomes thinner, a neck forms, and the bar breaks there.
+
+The violet material does none of this. It follows its straight line to 300 MPa and breaks at a strain of 0.25%. Glass, ceramics, concrete and grey cast iron are brittle in tension. In compression, where cracks are pressed shut, they are many times stronger.
+
+The model for the blue curve is that of Ramberg and Osgood. It adds an elastic and a plastic strain,
+
+$$
+\varepsilon = \frac{\sigma}{E} + 0.002\left(\frac{\sigma}{\sigma_{0.2}}\right)^n
+$$
+
+with $n = 8$. At $\sigma = \sigma_{0.2}$ the plastic part is exactly 0.002, as the convention demands.
+
+### Why a Neck Forms
+
+The engineering stress falls near the end. Does the material become weaker? No. The force was divided by the original area, but the bar has become thinner. The **true stress** and **true strain** use the current dimensions:
 
 $$
 \sigma_t = \frac{P}{A},
 \qquad \varepsilon_t = \int_{L_0}^{L} \frac{dL}{L} = \ln \frac{L}{L_0}
 $$
 
-Plastic deformation of metals conserves volume, $AL = A_0 L_0$. As long as the gauge section deforms uniformly this gives
+Plastic deformation leaves the volume unchanged, $AL = A_0L_0$. As long as the bar deforms evenly this gives
 
 $$
 \sigma_t = \sigma_e(1 + \varepsilon_e),
 \qquad \varepsilon_t = \ln(1 + \varepsilon_e)
 $$
 
-The two descriptions agree to within 1% for strains below 0.01, which covers the whole elastic range of metals. True strains are additive over successive deformations and are the natural measure for metal forming and crash simulations; engineering values are what design codes quote.
+At 1% strain the difference is 1%, and for elastic calculations it can be forgotten. The orange curve in the first figure shows it at larger strains: the true stress never stops rising.
 
-### Features of the Curve
-
-The figure below shows a model curve for a ductile metal and a brittle one.
-
-![Engineering and true stress-strain curves of a Ramberg-Osgood ductile metal with toughness shaded, and the small-strain region with the 0.2 % offset construction](../../../scripts/plots/materials_stress_strain_curves/materials_stress_strain_curves.png)
-
-The curves come from the [stress–strain script](../../../scripts/plots/materials_stress_strain_curves/), which describes the ductile metal by the Ramberg–Osgood law in true stress and strain,
-
-$$
-\varepsilon_t = \frac{\sigma_t}{E} + 0.002\left(\frac{\sigma_t}{\sigma_{0.2}}\right)^{n}
-$$
-
-with $E = 200$ GPa, $\sigma_{0.2} = 350$ MPa and $n = 8$; they are a model, not data for a specific grade. Read from small strain to large:
-
-1. The **proportional limit** ends the linear part, $\sigma = E\varepsilon$. The **elastic limit** is the highest stress after which unloading returns to zero strain; for most metals the two are close and hard to measure.
-2. **Yielding** is the onset of significant plastic deformation. Annealed low-carbon steel shows a distinct upper and lower yield point followed by a plateau (Lüders bands). Most other metals yield gradually, as in the model, and the **0.2% offset yield strength** is used (right panel): draw a line of slope $E$ through $\varepsilon = 0.002$ and read the stress where it meets the curve. For the Ramberg–Osgood law this is exactly $\sigma_{0.2}$, 350 MPa.
-3. Beyond yield the true stress keeps rising because the material **strain-hardens**. A simple fit is the Hollomon law $`\sigma_t = K\varepsilon_t^{\,n_H}`$ with hardening exponent $n_H$ typically 0.1–0.5.
-4. The engineering stress reaches a maximum, the **ultimate tensile strength** $\sigma_u$, when the loss of area outpaces hardening. Setting $dP = d(\sigma_t A) = 0$ with $dA/A = -d\varepsilon_t$ gives the Considère condition $d\sigma_t/d\varepsilon_t = \sigma_t$; for the Hollomon law it is met at $\varepsilon_t = n_H$. In the model $\sigma_u = 516$ MPa at $\varepsilon_e = 0.136$.
-5. After the maximum the deformation localizes in a **neck**, the engineering stress falls, and the specimen fractures (drawn schematically). The true stress in the neck keeps rising, but the neck is in a triaxial stress state and the measured $P/A$ needs the Bridgman correction to give the flow stress.
-
-A brittle material (grey line, $E = 120$ GPa, linear to fracture at 300 MPa) fractures at a strain of 0.0025 with no yielding. Ceramics, glass, grey cast iron and concrete behave this way in tension; they are much stronger in compression, so their tensile and compressive strengths are listed separately.
-
-### Elastic Modulus
-
-$E$ is set by the stiffness of the interatomic bonds and the packing of atoms. Alloying, cold work and heat treatment change the yield strength of a steel by a factor of five or more but leave $E$ within a few per cent of 200–210 GPa. A stronger steel therefore does not make a stiffer part, and a stiffness-limited design cannot be improved by choosing a higher grade. The slope of a tensile curve is a poor measurement of $E$ because of machine and grip compliance; precise values come from extensometers with careful unloading or from resonance and ultrasonic methods.
-
-## Ductility
-
-Ductility is the plastic deformation a material sustains before fracture. It is reported as the **percent elongation** and the **percent reduction of area**,
+Now the neck can be explained. The force $P = \sigma_tA$ is a product in which one factor grows and the other shrinks. By constant volume, $dA/A = -d\varepsilon_t$, so the force stops growing when
 
 ```math
-\%EL = \frac{L_f - L_0}{L_0} \times 100, \qquad \%RA = \frac{A_0 - A_f}{A_0} \times 100
+dP = A\, d\sigma_t + \sigma_t\, dA = 0 \quad\Longrightarrow\quad
+\frac{d\sigma_t}{d\varepsilon_t} = \sigma_t
 ```
 
-where $L_f$ is the gauge length measured after fracture and $A_f$ the area of the fracture surface. Elongation depends on the gauge length because the neck contributes a fixed extension, so it is quoted with the gauge length (for example $L_0 = 5.65\sqrt{A_0}$ in ISO tests). Reduction of area does not, and $\ln(A_0/A_f)$ is the true fracture strain. A material with a fracture strain below about 5% is usually called brittle (Callister and Rethwisch). Ductility matters even when the design stress is elastic: it allows local yielding to relieve stress concentrations, warns of overload by visible deformation, and absorbs energy in a crash.
+This is the condition of Considère. Before it is met, a spot that happens to be thinner hardens enough to carry the load, and its neighbours have to stretch instead. After it, the thin spot loses area faster than it gains strength. It gets all further deformation, and the neck runs away.
 
-The following data come from a test on a steel specimen with $d_0 = 12.5$ mm and $L_0 = 50$ mm: yield load 38 kN, maximum load 58 kN, length after fracture 63 mm and fracture diameter 8.5 mm. With $A_0 = 122.7$ mm² and $A_f = 56.7$ mm²,
+![Force as the product of rising true stress and shrinking area, and the crossing of true stress and hardening rate](../../../scripts/plots/materials_stress_strain_curves/materials_necking.png)
 
-```math
-\sigma_Y = \frac{38\,000}{122.7} = 309.7 \text{ MPa}, \quad
-\sigma_u = \frac{58\,000}{122.7} = 472.6 \text{ MPa}, \quad
-\%EL = \frac{63 - 50}{50} \times 100 = 26\%, \quad
-\%RA = \frac{122.7 - 56.7}{122.7} \times 100 = 53.8\%
-```
+For the model the two curves in the right panel cross at a true strain of 0.128 (an engineering strain of 0.136) and a true stress of 587 MPa. Hardening is therefore not only about strength. A metal that hardens strongly can be drawn into deep shapes without tearing, because the necks come late. For the common fit of Hollomon, $`\sigma_t = K\varepsilon_t^{\,n_H}`$ the condition gives a strikingly simple result: the neck begins at $\varepsilon_t = n_H$.
 
-and the true fracture strain is $\ln(122.7/56.7) = 0.77$, three times the engineering elongation.
+In the neck itself the formulas above no longer hold. The stress there is three-dimensional, and $P/A$ overestimates the resistance of the metal.
 
-## Resilience, Toughness and Hardness
+### An Evaluation
 
-### Resilience
+A steel bar with $d_0 = 12.5$ mm and $L_0 = 50$ mm yields at 38 kN, carries at most 58 kN, and after breaking has a length of 63 mm and a neck of 8.5 mm diameter.
 
-The **modulus of resilience** is the strain energy per unit volume stored up to the elastic limit, the area under the linear part of the curve:
+- Initial area: $A_0 = \pi(12.5)^2/4 = 122.7$ mm².
+- Yield strength: $38000/122.7 = 310$ MPa. Ultimate strength: $58000/122.7 = 473$ MPa.
+- Elongation: $`13/50 = 26\%`$.
+- Area of the neck: $56.7$ mm², a reduction by $`53.8\%`$.
+
+The last two measure **ductility**. The elongation mixes the even stretching with the local neck, so it depends on the length $L_0$ and must be quoted with it. The reduction of area does not. It tells what the metal endured at the break, a true strain of $\ln(122.7/56.7) = 0.77$, three times the elongation.
+
+Ductility is not used in any stress formula, and yet nobody builds a bridge without it. A ductile part yields locally where the calculation missed something, warns by visible deformation, and absorbs energy in an accident.
+
+## Strong, Stiff and Tough Are Three Different Things
+
+**Stiffness** comes from the bonds between the atoms. Alloying and heat treatment hardly change it: all steels lie at about 200 to 210 GPa. If a steel beam sags too much, a stronger and more expensive steel will not help.
+
+**Strength** depends on how easily the crystal planes slip, and this can be hindered by alloying, cold work and heat treatment. The yield strength of steels ranges from below 200 to above 1500 MPa.
+
+**Toughness** is the energy needed to break the material. In the tensile test it is the area under the curve. The model steel absorbs 145 MJ per cubic metre, the brittle material $\frac12(300)(0.0025) = 0.375$ MJ, nearly 400 times less, at more than half the strength. The recoverable part of the energy is the small triangle in the right panel, the **resilience**
 
 $$
-u_r = \frac{\sigma_Y^2}{2E}
+u_r = \frac{\sigma_Y^2}{2E} = \frac{350^2}{2\times200000} = 0.31\ \text{MJ/m}^3
 $$
 
-It is the figure of merit for springs, which must store elastic energy without yielding. For the model metal $`u_r = 350^2/(2 \times 200\,000) = 0.31`$ MJ/m³ (green triangle in the figure).
+It decides how much energy a spring can store.
 
-### Toughness
+Real parts contain cracks, and for them a different measure is needed. The **fracture toughness** $K_{Ic}$ gives the stress at which a crack of depth $a$ begins to run: $\sigma = K_{Ic}/(Y\sqrt{\pi a})$, where $Y \approx 1.1$ for a small crack at an edge. Typical values are 50 to 150 MPa$`\sqrt{\text{m}}`$ for structural steels and below 1 for window glass. With a scratch of 0.1 mm, glass of $`K_{Ic} = 0.75`$ MPa$`\sqrt{\text{m}}`$ breaks at $0.75/(1.12\sqrt{\pi\times10^{-4}}) = 38$ MPa. In the same steel plate a scratch of this size would not matter at all.
 
-The **toughness** in the sense of the tensile test is the energy absorbed per unit volume up to fracture, the area under the whole engineering curve:
+**Hardness** is the resistance to a small ball or diamond pressed into the surface. It takes a minute, leaves only a small mark and correlates with strength, because the indentation is plastic flow. For steels the ultimate strength in MPa is about 3.45 times the Brinell hardness, so a reading of 200 suggests 690 MPa.
 
-```math
-u_T = \int_0^{\varepsilon_f} \sigma_e \, d\varepsilon_e \approx \frac{\sigma_Y + \sigma_u}{2}\,\varepsilon_f
-```
+## Typical Values
 
-the approximation being for ductile metals. The model metal absorbs about 145 MJ/m³ (blue area), the brittle material 0.38 MJ/m³, a factor of nearly 400 although its strength is similar. Two other measures are used in practice. The **Charpy impact energy** (J) is absorbed by a notched bar broken by a pendulum; it is a comparative test, used mainly to locate the ductile-to-brittle transition (below). The **fracture toughness** $K_{Ic}$ (MPa√m) is the critical value of the stress intensity factor $K_I = Y\sigma\sqrt{\pi a}$ at the tip of a crack of length $a$ under plane strain; it predicts the stress at which a known flaw grows unstably. Structural steels have $K_{Ic}$ of order 50–150 MPa√m, soda-lime glass below 1 MPa√m and most engineering ceramics 2–10 MPa√m.
-
-### Hardness
-
-Hardness is the resistance to local plastic indentation. It is cheap, nearly non-destructive and can be measured on finished parts.
-
-| Scale | Indenter | Typical use |
-| --- | --- | --- |
-| Brinell (HB) | 10 mm hardened steel or carbide ball | castings, forgings, coarse microstructures |
-| Rockwell (HRB, HRC) | 1.588 mm ball (B) or diamond cone (C) | production control, hardened steels (C) |
-| Vickers (HV) | diamond pyramid | thin sections, coatings, microhardness |
-
-Because indentation is a plastic process, hardness correlates with strength. For steels, and roughly for cast iron and brass, $`\sigma_u \approx 3.45\,\mathrm{HB}`$ MPa (Callister and Rethwisch), so a steel of 200 HB has $\sigma_u \approx 690$ MPa.
-
-## Typical Properties
-
-The table lists room-temperature values for five structural materials. They are representative values from the sources cited; minimum guaranteed values in material standards are lower, and design must use the values specified for the actual product.
-
-| Material | $E$ (GPa) | $\nu$ | $\sigma_Y$ (MPa) | $\sigma_u$ (MPa) | Elongation (%) | $\rho$ (kg/m³) | $\alpha$ ($10^{-6}$ K⁻¹) |
-| --- | --- | --- | --- | --- | --- | --- | --- |
+| Material | $E$ (GPa) | $\nu$ | Yield (MPa) | Ultimate (MPa) | Elongation (%) | Density (kg/m³) | $\alpha$ ($10^{-6}$/K) |
+| --- | --: | --: | --: | --: | --: | --: | --: |
 | Structural steel S355 | 210 | 0.30 | 355 | 470–630 | ≥ 22 | 7850 | 12 |
-| Aluminium alloy 6061-T6 | 69 | 0.33 | 276 | 310 | 12 | 2700 | 23.6 |
-| Titanium alloy Ti-6Al-4V, annealed | 114 | 0.34 | 830 | 900 | 14 | 4430 | 8.6 |
-| Concrete C30/37 | 33 | 0.2 | compression 30 | tension 2.9 | — | 2400 | 10 |
-| CFRP, unidirectional, along fibres | 130–180 | 0.3 | — | 1500–2000 | 1–1.5 | 1550–1600 | about 0 |
+| Aluminium 6061-T6 | 69 | 0.33 | 276 | 310 | 12 | 2700 | 23.6 |
+| Titanium Ti-6Al-4V, annealed | 114 | 0.34 | 830 | 900 | 14 | 4430 | 8.6 |
+| Concrete C30/37 | 33 | 0.2 | 30 in compression | 2.9 in tension | – | 2400 | 10 |
+| Carbon–epoxy, along the fibres | 130–180 | 0.3 | – | 1500–2000 | 1–1.5 | 1550–1600 | about 0 |
 
-For S355 the yield value is the minimum for thickness up to 16 mm in EN 10025-2, with $E$ and $\alpha$ from EN 1993-1-1. Concrete values are the characteristic cylinder compressive strength $f_{ck}$, the mean tensile strength $f_{ctm}$ and the secant modulus $E_{cm}$ of EN 1992-1-1. The aluminium and titanium values are from Callister and Rethwisch, Appendix B. For a unidirectional carbon–epoxy laminate with a fibre fraction near 60%, the modulus and strength across the fibres are an order of magnitude lower (about 10 GPa and 50 MPa); quasi-isotropic laminates have $E$ of roughly 50–70 GPa. CFRP fails without yielding.
+These are typical values at room temperature, for orientation and exercises. A design needs the minimum values guaranteed for the actual product and thickness. For S355 the table lists such a minimum, valid up to 16 mm; thicker plates have less. The concrete values are the characteristic compressive strength and the mean tensile strength and modulus of Eurocode 2. Across its fibres, carbon–epoxy has less than a tenth of the stiffness and strength listed.
 
-## Material Selection and Ashby Charts
+## The Lightest Material for the Job
 
-When the goal is minimum mass, the properties combine into a **performance index**. For a tie of length $L$ carrying a force $F$ without yielding, the area must be $A = F/\sigma_Y$, so the mass is
-
-```math
-m = \rho A L = F L\, \frac{\rho}{\sigma_Y}
-```
-
-and the lightest tie maximizes $\sigma_Y/\rho$. For a beam of square section $b \times b$ whose bending stiffness $S = C_1 E I/L^3$ is prescribed, $I = b^4/12$ gives $b^2 = (12 S L^3/(C_1 E))^{1/2}$, and
+Which material makes the lightest part? Not simply the strongest, nor the lightest. Take a rod of given length $L$ that must not stretch more than a given amount, so its stiffness $k = EA/L$ is fixed. The required area is $A = kL/E$ and the mass
 
 ```math
-m = \rho b^2 L = \left(\frac{12 S}{C_1}\right)^{1/2} L^{5/2}\, \frac{\rho}{E^{1/2}}
+m = \rho AL = kL^2\, \frac{\rho}{E}
 ```
 
-so the lightest stiff beam maximizes $E^{1/2}/\rho$. The same argument gives the other common indices:
+The first factors are given by the task, the last belongs to the material. The best one has the largest $E/\rho$.
 
-| Design goal (minimum mass) | Index to maximize |
-| --- | --- |
-| tie, given stiffness | $E/\rho$ |
-| tie, given strength | $\sigma_Y/\rho$ |
-| beam, given stiffness | $E^{1/2}/\rho$ |
-| beam, given strength | $\sigma_Y^{2/3}/\rho$ |
-| panel in bending, given stiffness | $E^{1/3}/\rho$ |
-| panel in bending, given strength | $\sigma_Y^{1/2}/\rho$ |
+For a beam the answer changes. A square section of side $b$ has the bending stiffness $EI = Eb^4/12$. If $EI$ is fixed, the area is $`b^2 = \sqrt{12\,EI/E}`$, and the mass is proportional to $\rho/\sqrt E$. For a wide plate, where only the thickness is free, it is $\rho/E^{1/3}$. A light material may be made thicker, and thickness counts more in bending than modulus.
 
-An **Ashby chart** plots one property against another on logarithmic axes, for example $E$ against $\rho$, with each material class as a bubble covering its range. On such a chart a line of constant index, $E^{1/m}/\rho = C$, is a straight line of slope $m$, so lines of slope 1, 2 and 3 for the three stiffness indices can be slid across the chart; materials above the line are better. The $E$–$`\rho`$ chart shows at once why the common metals are almost interchangeable as stiff ties ($E/\rho \approx 26$ GPa m³/Mg for steel, aluminium and titanium alike) while CFRP is three times better, and why wood and foams excel as panels.
+![Young's modulus against density with lines of equal tie, beam and panel mass through steel](../../../scripts/plots/materials_stress_strain_curves/materials_ashby_chart.png)
 
-## Temperature, Strain Rate and Time
+Ashby's idea was to plot this on logarithmic axes, where materials of equal merit lie on straight lines, of slope 1 for the tie, 2 for the beam and 3 for the plate. The three lines are drawn through steel. Whatever lies to the left of a line gives a lighter part than steel.
 
-### Temperature
+|  | $E/\rho$ (tie) | $E^{1/2}/\rho$ (beam) | $E^{1/3}/\rho$ (plate) |
+| --- | --: | --: | --: |
+| Steel | 26.8 | 1.85 | 0.76 |
+| Aluminium | 25.6 | 3.08 | 1.52 |
+| Titanium | 25.7 | 2.41 | 1.09 |
+| Carbon–epoxy | 84.4 | 7.26 | 3.21 |
+| Softwood, along the grain | 26.2 | 7.90 | 5.30 |
 
-Elastic modulus and strength fall as the temperature rises. The natural scale is the **homologous temperature** $T/T_m$ with both in kelvin. Below about $`0.3\,T_m`$ the properties of metals are nearly independent of time; above about $0.3$–$`0.4\,T_m`$ they creep (below). Aluminium alloys ($T_m \approx 900$ K) therefore lose much of their age-hardened strength above 150–200 °C, while nickel superalloys keep useful strength in gas turbines at homologous temperatures of 0.7 and above.
+(GPa and t/m³; 135 GPa for carbon–epoxy, and 11 GPa and 0.42 t/m³ for softwood of class C24.) As ties, steel, aluminium, titanium and wood are practically equal, which is a remarkable coincidence. As beams, they are not. An aluminium beam as stiff as a steel one has 60% of its mass, and a wooden one 23%. This is why floors are made of joists and why early aircraft were made of spruce.
 
-At low temperature the danger is embrittlement. Body-centred cubic metals, including ferritic structural steels, have a **ductile-to-brittle transition** temperature, below which the Charpy energy drops from over 100 J to a few joules and fracture becomes cleavage. Steel grades are specified with a Charpy energy at a test temperature (S355J2 means 27 J at −20 °C) for this reason. Face-centred cubic metals (aluminium, copper, austenitic stainless steel) show no such transition and are used for cryogenic service. Polymers change from glassy to rubbery behaviour near the glass transition temperature, where the modulus drops by orders of magnitude.
+If the strength is prescribed instead of the stiffness, the same reasoning gives $\sigma_Y/\rho$ for ties, $\sigma_Y^{2/3}/\rho$ for beams and $\sigma_Y^{1/2}/\rho$ for plates. And if the price per kilogram $c$ counts, $\rho$ is replaced by $c\rho$, which brings steel and concrete back.
 
-### Strain Rate
+## When the Table Is Not Enough
 
-The flow stress of most metals rises with strain rate, which matters for impact, crash and blast. A common model for mild steel is the Cowper–Symonds relation
+The values above hold for slow loading at room temperature. Three things can change them.
+
+**Cold.** Below a certain temperature the ferritic steels used for buildings and ships lose their toughness and break almost like glass. The transition is found by breaking notched bars with a pendulum (the Charpy test) at several temperatures. The steel S355J2 is guaranteed to absorb 27 J at $-20$ °C. Aluminium, copper and austenitic stainless steel have no such transition, so tanks for liquid gases are made of them.
+
+**Speed.** Metals resist more when they are deformed fast. For mild steel the formula of Cowper and Symonds,
 
 $$
-\frac{\sigma_{\mathrm{dyn}}}{\sigma_{\mathrm{stat}}} = 1 +
-\left(\frac{\dot{\varepsilon}}{D}\right)^{1/q}
+\frac{\sigma_{dyn}}{\sigma_{stat}} = 1 + \left(\frac{\dot\varepsilon}{D}\right)^{1/q},
+\qquad D = 40.4\ \text{s}^{-1},
+\qquad q = 5
 $$
 
-with $D = 40.4$ s⁻¹ and $q = 5$ (Jones). The dynamic flow stress doubles at $\dot{\varepsilon} = D$ and is 2.2 times the static value at 100 s⁻¹; even a nominally quasi-static rate of $10^{-3}$ s⁻¹ gives a factor 1.12, which shows that the "static" reference value is itself rate-dependent. Aluminium alloys are much less rate-sensitive, and polymers far more.
+doubles the yield stress at a strain rate of 40 per second, which occurs in a car crash. Even an ordinary tensile test at $10^{-3}$ per second reads 12% more than infinitely slow loading would (left panel below).
 
-### Creep and Stress Relaxation
+![Rate factor of mild steel, and stress relaxation at constant strain for three creep exponents](../../../scripts/plots/materials_stress_strain_curves/materials_rate_and_relaxation.png)
 
-Under a constant stress at high homologous temperature, strain grows with time. The creep curve has a primary stage with decreasing rate, a long secondary stage at nearly constant rate $\dot{\varepsilon}_s$, and a tertiary stage of accelerating strain ending in rupture. The secondary rate follows the Norton–Arrhenius law
+**Heat and time.** Above roughly 0.3 to 0.4 of the melting temperature, in kelvin, a metal under constant stress keeps deforming. This is **creep**. After a short start it settles to a steady rate that grows with stress and temperature,
+
+$$
+\dot\varepsilon = A\sigma^n e^{-Q/(RT)}
+$$
+
+where $n$ is typically 3 to 8, $Q$ is an activation energy and $R = 8.314$ J/(mol K). For aluminium the range begins at about 100 °C, for lead at room temperature, and turbine blades live in it permanently.
+
+Creep ends in rupture. Larson and Miller found that rupture times $t_r$ measured at different temperatures $T$ but the same stress fall together if plotted against the parameter $\mathrm{LMP} = T(C + \log_{10}t_r)$, with $t_r$ in hours and $C \approx 20$. A hot test of a few hundred hours can thus stand in for years at a lower temperature, within limits.
+
+A bolt in a hot flange shows another consequence. Its length is fixed, so the total strain is constant. As creep strain accumulates, elastic strain must disappear, and with it the stress. With the law $\dot\varepsilon = B\sigma^n$, the condition $\dot\sigma/E + B\sigma^n = 0$ integrates to
 
 ```math
-\dot{\varepsilon}_s = A\,\sigma^{n} \exp\left(-\frac{Q}{RT}\right)
+\frac{\sigma}{\sigma_0} = \left[1 + (n - 1)\,EB\sigma_0^{\,n-1}\,t\right]^{-1/(n-1)}
 ```
 
-with a material constant $A$, stress exponent $n$ (typically 3–8 for metals), activation energy $Q$ and gas constant $R = 8.314$ J/(mol K). Rupture data at different temperatures are collapsed by the Larson–Miller parameter $\mathrm{LMP} = T(C + \log_{10} t_r)$, with $T$ in K, the rupture time $t_r$ in hours and $C \approx 20$, plotted against stress.
-
-If instead the total strain is held fixed, as in a bolted flange or a shrink fit, creep converts elastic strain into creep strain and the stress relaxes. With Norton creep at a fixed temperature, $\dot{\varepsilon}_s = B\sigma^n$, the condition $\dot{\sigma}/E + B\sigma^n = 0$ integrates to
-
-```math
-\sigma(t) = \sigma_0\left[1 + (n - 1)\,E B \sigma_0^{\,n-1} t\right]^{-1/(n-1)}
-```
-
-For $n = 1$ (a linear Maxwell material) the limit is exponential, $\sigma = \sigma_0 e^{-EBt}$. Bolts in hot joints are therefore re-tightened or designed with a creep allowance. Polymers creep and relax at room temperature.
-
-## Key Takeaways
-
-- Engineering stress and strain use the original dimensions; true values use the current ones and are related by $\sigma_t = \sigma_e(1 + \varepsilon_e)$ and $\varepsilon_t = \ln(1 + \varepsilon_e)$ until necking.
-- Yield is defined by the 0.2% offset unless the material has a distinct yield point; the ultimate strength is the peak of the engineering curve, reached when $d\sigma_t/d\varepsilon_t = \sigma_t$.
-- Resilience is the elastic area $\sigma_Y^2/(2E)$, toughness the area to fracture; strength and toughness are different properties.
-- $E$ barely changes with alloying or heat treatment; strength does.
-- Performance indices such as $E/\rho$, $E^{1/2}/\rho$ and $\sigma_Y^{2/3}/\rho$ decide the lightest material for a given loading.
-- Check the service temperature against the creep regime and the ductile-to-brittle transition, and the loading rate against rate-dependent strength.
+The right panel shows the result. A high exponent makes the loss fast at the beginning and very slow later, because creep nearly stops once the stress has dropped. In practice this means that a hot bolt should be tightened again after the first hours.
 
 ## Related Scripts
 
@@ -240,14 +209,12 @@ The aluminium stores 1.8 times more elastic energy per volume and 5.3 times more
 
 </details>
 
-**Exercise 3.** Using the property table (with the lower end of the CFRP ranges, $E = 135$ GPa, $\sigma_u = 1500$ MPa, $\rho = 1600$ kg/m³, and $\sigma_u$ in place of $\sigma_Y$ for CFRP), rank S355 steel, 6061-T6, Ti-6Al-4V and CFRP for (a) a light, stiff tie ($E/\rho$) and (b) a light, strong beam ($\sigma_Y^{2/3}/\rho$). Work in GPa, MPa and Mg/m³.
+**Exercise 3.** A plate of steel is to be replaced by an aluminium plate of the same width, length and bending stiffness. By what factor must the thickness grow, and how does the mass change?
 
 <details>
 <summary>Answer</summary>
 
-(a) $E/\rho$: steel 26.8, aluminium 25.6, titanium 25.7, CFRP 84.4. The three metals are practically identical, which is why weight-critical stiff structures move to composites.
-
-(b) $\sigma^{2/3}/\rho$: steel 6.4, aluminium 15.7, titanium 19.9, CFRP 81.9. The order is CFRP, titanium, aluminium, steel; for strength-limited beams the light alloys beat steel even though steel is cheaper per unit strength.
+The bending stiffness is proportional to $Et^3$, so $t_{al}/t_{st} = (210/69)^{1/3} = 1.45$. The mass ratio is $1.45\times2.70/7.85 = 0.50$, the ratio of the indices $0.76/1.52$. Half the mass, for 45% more thickness.
 
 </details>
 

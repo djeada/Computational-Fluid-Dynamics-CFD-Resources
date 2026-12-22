@@ -1,13 +1,9 @@
 """Stability regions, order of accuracy and stiffness of common time integrators.
 
-Draws the absolute-stability regions of explicit Euler, RK2, RK3, RK4, AB2 and
-BDF2 in the complex plane of z = lambda dt, together with the scaled
-eigenvalues of the semi-discrete central-advection, upwind-advection and
-diffusion operators, so the stable combinations of space and time
-discretisation can be read off. It then measures the order of accuracy of each
-method on y' = y cos t, integrates the stiff Prothero-Robinson problem
-y' = lambda (y - cos t) - sin t with explicit and implicit methods, and plots
-the damping |R(z)| of very stiff modes on the negative real axis.
+Follows one rotating mode y' = i y, draws the stability regions of explicit Euler,
+RK2, RK3, RK4, AB2 and BDF2 with the scaled eigenvalues of semi-discrete advection
+and diffusion operators, measures the order of accuracy on y' = y cos t, and
+integrates the stiff Prothero-Robinson problem y' = lambda (y - cos t) - sin t.
 """
 
 import sys
@@ -15,10 +11,12 @@ from pathlib import Path
 
 import matplotlib.pyplot as plt
 import numpy as np
+from matplotlib.ticker import NullFormatter
 
 # Allow execution with `python main.py` from any working directory.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from _common import create_parser, finish_figures  # noqa: E402
+from _plotting import C, use_note_style  # noqa: E402
 
 ADVECTION_COURANT = 1.0  # C = a dt / dx for the central-advection overlay
 UPWIND_COURANT = 0.8  # C for the upwind-advection overlay
@@ -40,16 +38,15 @@ RK_COEFFS = {  # Taylor coefficients of R(z) for s-stage RK of order s = 1..4
     "RK3 (SSP)": (1, 1, 1 / 2, 1 / 6),
     "RK4": (1, 1, 1 / 2, 1 / 6, 1 / 24),
 }
-COLORS = {
-    "Explicit Euler": "tab:red",
-    "RK2": "tab:orange",
-    "RK3 (SSP)": "tab:green",
-    "RK4": "tab:blue",
-    "AB2": "tab:purple",
-    "BDF2": "tab:brown",
-    "Implicit Euler": "tab:gray",
-    "Crank-Nicolson": "tab:olive",
-}
+EXPLICIT = (  # the Runge-Kutta methods, in the order of their colours
+    ("Explicit Euler", C.red),
+    ("RK2", C.orange),
+    ("RK3 (SSP)", C.aqua),
+    ("RK4", C.blue),
+)
+EVALUATIONS = {"Explicit Euler": 1, "RK2": 2, "RK3 (SSP)": 3, "RK4": 4}
+ORBIT_DT = 0.5  # step for the rotating mode y' = i y, whose period is 2 pi
+ORBIT_STEPS = 12
 
 
 def rk_stability_function(name, z):
@@ -159,7 +156,7 @@ def integrate(method, a, b, y0, t_end, n_steps):
     """
     dt = t_end / n_steps
     t = np.linspace(0.0, t_end, n_steps + 1)
-    y = np.empty(n_steps + 1)
+    y = np.empty(n_steps + 1, dtype=np.result_type(float, y0))
     y[0] = y0
     for n in range(n_steps):
         tn, yn = t[n], y[n]
@@ -257,170 +254,178 @@ def observed_order(errors, steps=ORDER_STEPS):
     return np.log(errors[-2] / errors[-1]) / np.log(steps[-1] / steps[-2])
 
 
-def make_figure(errors):
-    fig, axes = plt.subplots(2, 2, figsize=(13, 12), layout="constrained")
-    fig.get_layout_engine().set(h_pad=0.15)
+def orbit(method, dt=ORBIT_DT, n_steps=ORBIT_STEPS):
+    """The mode y' = i y, y(0) = 1, whose exact solution stays on the unit circle."""
+    return integrate(
+        method, lambda t: 1j, lambda t: 0.0, 1.0 + 0j, n_steps * dt, n_steps
+    )
 
-    ax = axes[0, 0]
-    xr = np.linspace(-4.5, 4.5, 601)
-    yr = np.linspace(-3.5, 3.5, 501)
-    zz = xr[None, :] + 1j * yr[:, None]
-    for name in RK_COEFFS:
-        mag = np.abs(rk_stability_function(name, zz))
-        ax.contourf(xr, yr, mag, levels=[0, 1], colors=[COLORS[name]], alpha=0.08)
-        ax.contour(xr, yr, mag, levels=[1], colors=[COLORS[name]], linewidths=2)
-        ax.plot([], [], color=COLORS[name], linewidth=2, label=name)
-    for name, style in (("AB2", "-"), ("BDF2", "--")):
-        z = boundary_locus(name)
-        label = name + (" (stable outside)" if name == "BDF2" else "")
-        ax.plot(z.real, z.imag, style, color=COLORS[name], linewidth=2, label=label)
+
+def plot_orbits():
+    """One rotating mode: growing, shrinking or staying on its circle."""
+    fig, (left, right) = plt.subplots(1, 2, figsize=(11, 4.9))
+    circle = np.exp(1j * np.linspace(0, 2 * np.pi, 200))
+    left.plot(circle.real, circle.imag, color=C.gray, lw=1.2, label="exact")
+    cases = (
+        ("Explicit Euler", C.red, "o"),
+        ("Implicit Euler", C.violet, "s"),
+        ("Crank-Nicolson", C.blue, "^"),
+    )
+    for method, color, marker in cases:
+        t, y = orbit(method)
+        left.plot(y.real, y.imag, marker + "-", color=color, lw=1.3, ms=5, label=method)
+        right.semilogy(t, np.abs(y), marker + "-", color=color, ms=5)
+    right.axhline(1, color=C.gray, lw=1.2)
+    left.set(
+        xlabel="Re y", ylabel="Im y", aspect="equal", title="Out, in, or on the circle"
+    )
+    left.set(xlim=(-3.4, 3.6), ylim=(-5.2, 2.2))
+    left.legend(fontsize=10, loc="lower left")
+    right.set(
+        xlabel="time t [s]",
+        ylabel="amplitude |y|",
+        title=rf"The factor per step, $\Delta t$ = {ORBIT_DT} s",
+    )
+    right.set_yticks((0.25, 0.5, 1, 2, 4), ("0.25", "0.5", "1", "2", "4"))
+    right.yaxis.set_minor_formatter(NullFormatter())
+    fig.tight_layout()
+    return fig
+
+
+def _complex_plane(ax, title):
+    ax.axhline(0, color=C.gray, lw=0.8)
+    ax.axvline(0, color=C.gray, lw=0.8)
+    ax.set(xlabel=r"Re $\lambda\Delta t$", title=title, aspect="equal")
+
+
+def plot_regions():
+    """Stability regions and, on top of them, the eigenvalues of three operators."""
+    fig, axes = plt.subplots(1, 3, figsize=(14, 5.6))
+    x, y = np.linspace(-3.4, 1.4, 481), np.linspace(-3.2, 3.2, 641)
+    z = x[None, :] + 1j * y[:, None]
+    for name, color in EXPLICIT:
+        size = np.abs(rk_stability_function(name, z))
+        axes[0].contour(x, y, size, levels=[1], colors=[color], linewidths=2)
+        axes[0].plot([], [], color=color, label=name)
+    axes[0].set(ylabel=r"Im $\lambda\Delta t$", xlim=(-3.4, 2.6), ylim=(-3.2, 4.9))
+    axes[0].legend(fontsize=10, loc="upper left", ncol=2)
+    _complex_plane(axes[0], "Runge–Kutta: stable inside")
+
+    for name, color in (("AB2", C.orange), ("BDF2", C.violet)):
+        locus = boundary_locus(name)
+        axes[1].fill(locus.real, locus.imag, color=color, alpha=0.15, lw=0)
+        axes[1].plot(locus.real, locus.imag, color=color)
+    axes[1].text(-1.5, 1.05, "AB2: stable\ninside", color=C.orange)
+    axes[1].text(0.7, 0.25, "BDF2: unstable\nonly inside", color=C.violet)
+    axes[1].set(xlim=(-1.6, 4.4), ylim=(-3.2, 4.9))
+    _complex_plane(axes[1], "Two-step methods")
+
     central, upwind, diffusion = operator_eigenvalues()
-    ax.plot(
-        central.real,
-        central.imag,
-        "kD",
-        markersize=4,
-        label=f"central advection, C = {ADVECTION_COURANT:g}",
+    for name, color in (EXPLICIT[-1], EXPLICIT[0]):
+        size = np.abs(rk_stability_function(name, z))
+        axes[2].contourf(x, y, size, levels=[0, 1], colors=[color], alpha=0.12)
+        axes[2].contour(x, y, size, levels=[1], colors=[color], linewidths=1.5)
+    operators = (
+        (central, "D", f"central advection, C = {ADVECTION_COURANT:g}"),
+        (upwind, "o", f"upwind advection, C = {UPWIND_COURANT:g}"),
+        (diffusion, "^", f"diffusion, r = {DIFFUSION_NUMBER:g}"),
     )
-    ax.plot(
-        upwind.real,
-        upwind.imag,
-        "ko",
-        markersize=4,
-        fillstyle="none",
-        label=f"upwind advection, C = {UPWIND_COURANT:g}",
-    )
-    ax.plot(
-        diffusion.real,
-        diffusion.imag,
-        "k^",
-        markersize=4,
-        label=f"central diffusion, r = {DIFFUSION_NUMBER:g}",
-    )
-    ax.axhline(0, color="k", linewidth=0.6)
-    ax.axvline(0, color="k", linewidth=0.6)
-    ax.set_aspect("equal")
-    ax.set_xlim(-4.5, 4.5)
-    ax.set_ylim(-3.5, 3.5)
-    ax.set_xlabel(r"Re$(\lambda\Delta t)$ [-]", fontsize=11)
-    ax.set_ylabel(r"Im$(\lambda\Delta t)$ [-]", fontsize=11)
-    ax.set_title("(a) Stability regions and operator eigenvalues", fontsize=12)
-    ax.legend(fontsize=9.5, loc="upper center", bbox_to_anchor=(0.5, -0.12), ncol=3)
+    for values, marker, label in operators:
+        axes[2].plot(
+            values.real,
+            values.imag,
+            marker,
+            color=C.ink,
+            ms=4,
+            mfc="white",
+            label=label,
+        )
+    axes[2].text(-1.35, -1.45, "Euler", color=C.red)
+    axes[2].text(-1.6, 2.0, "RK4", color=C.blue)
+    axes[2].set(xlim=(-3.4, 2.6), ylim=(-3.2, 4.9))
+    axes[2].legend(fontsize=10, loc="upper left")
+    _complex_plane(axes[2], "Do the eigenvalues fit?")
+    fig.tight_layout()
+    return fig
 
-    ax = axes[0, 1]
+
+def plot_order(errors):
+    """Error against the step, and against the work spent."""
+    fig, (left, right) = plt.subplots(1, 2, figsize=(11, 4.6), sharey=True)
     dt = ORDER_T_END / np.array(ORDER_STEPS)
-    for method in ORDER_METHODS:
+    for method, color in EXPLICIT:
         p = observed_order(errors[method])
-        style = "--" if method in ("Implicit Euler", "AB2", "Crank-Nicolson") else "-"
-        ax.loglog(
-            dt,
-            errors[method],
-            "o" + style,
-            color=COLORS[method],
-            markersize=4,
-            label=f"{method}: p = {p:.2f}",
-        )
-    ax.set_xlabel(r"Time step $\Delta t$ [s]", fontsize=11)
-    ax.set_ylabel(r"Error $|y_N - y(T)|$ at $T$ = 2 s [-]", fontsize=11)
-    ax.set_title(r"(b) Order of accuracy on $y' = y\cos t$", fontsize=12)
-    ax.grid(True, which="both", linestyle="--", linewidth=0.5, alpha=0.6)
-    ax.legend(fontsize=9, loc="lower right", ncol=2)
+        label = f"{method}: order {p:.2f}"
+        left.loglog(dt, errors[method], "o-", color=color, ms=5, label=label)
+        work = EVALUATIONS[method] * np.array(ORDER_STEPS)
+        right.loglog(work, errors[method], "o-", color=color, ms=5)
+    left.set(
+        xlabel=r"time step $\Delta t$ [s]",
+        ylabel="error at t = 2 s",
+        title="The slope is the order",
+        ylim=(1e-12, 30),
+    )
+    left.legend(fontsize=10, loc="lower right")
+    right.set(
+        xlabel="evaluations of the right-hand side",
+        title="Four stages are worth their price",
+    )
+    fig.tight_layout()
+    return fig
 
-    ax = axes[1, 0]
+
+def plot_stiff():
+    """A transient of one millisecond under steps of fifty milliseconds."""
+    fig, (left, right) = plt.subplots(1, 2, figsize=(11.5, 4.8))
     a, b, y0, exact = stiff_problem()
-    tf = np.linspace(0, STIFF_T_END, 2001)
-    ax.plot(tf, exact(tf), "k-", linewidth=1.5, label="exact")
-    n_big = int(round(STIFF_T_END / STIFF_DT))
-    for method, marker in (
-        ("Implicit Euler", "s"),
-        ("BDF2", "^"),
-        ("Crank-Nicolson", "o"),
-    ):
-        t, y = integrate(method, a, b, y0, STIFF_T_END, n_big)
-        ax.plot(
-            t,
-            y,
-            marker + "-",
-            color=COLORS[method],
-            markersize=4,
-            linewidth=1,
-            label=rf"{method}, $\Delta t$ = {STIFF_DT}",
-        )
-    t, y = integrate("RK4", a, b, y0, STIFF_T_END, n_big)
-    finite = np.isfinite(y)
-    ax.plot(
-        t[finite][:4],
-        y[finite][:4],
-        "x-",
-        color=COLORS["RK4"],
-        markersize=7,
-        label=rf"RK4, $\Delta t$ = {STIFF_DT} (diverges)",
+    fine = np.linspace(0, STIFF_T_END, 2001)
+    left.plot(fine, exact(fine), color=C.gray, lw=1.2, label="exact")
+    n_steps = int(round(STIFF_T_END / STIFF_DT))
+    cases = (
+        ("Crank-Nicolson", C.orange, "o"),
+        ("Implicit Euler", C.violet, "s"),
+        ("BDF2", C.blue, "^"),
     )
-    n_small = int(round(STIFF_T_END / STIFF_DT_EXPLICIT_STABLE))
-    t, y = integrate("RK4", a, b, y0, STIFF_T_END, n_small)
-    ax.plot(
-        t,
-        y,
-        ":",
-        color=COLORS["RK4"],
-        linewidth=2.5,
-        label=rf"RK4, $\Delta t$ = {STIFF_DT_EXPLICIT_STABLE} ({n_small} steps)",
+    for method, color, marker in cases:
+        t, y = integrate(method, a, b, y0, STIFF_T_END, n_steps)
+        left.plot(t, y, marker + "-", color=color, lw=1, ms=4, label=method)
+    left.set(
+        xlabel="time t [s]",
+        ylabel="y",
+        title="Stable is not the same as damped",
+        ylim=(-1.1, 2.9),
     )
-    ax.set_ylim(-1.5, 2.5)
-    ax.set_xlabel("Time $t$ [s]", fontsize=11)
-    ax.set_ylabel("$y$ [-]", fontsize=11)
-    ax.set_title(
-        rf"(c) Stiff problem, $\lambda$ = {STIFF_LAMBDA:g} s$^{{-1}}$", fontsize=12
+    left.legend(fontsize=10, loc="upper right", ncol=2)
+    z = -np.logspace(-1, 3, 400)
+    growth = (
+        ("RK4", C.red, np.abs(rk_stability_function("RK4", z))),
+        ("Crank-Nicolson", C.orange, None),
+        ("Implicit Euler", C.violet, None),
+        ("BDF2", C.blue, multistep_growth("BDF2", z)),
     )
-    ax.grid(True, linestyle="--", linewidth=0.5, alpha=0.6)
-    ax.legend(fontsize=9, loc="upper right")
-
-    ax = axes[1, 1]
-    x = -np.logspace(-1, 3, 400)
-    for name in ("Implicit Euler", "Crank-Nicolson"):
-        ax.loglog(
-            -x,
-            np.abs(implicit_stability_function(name, x)),
-            color=COLORS[name],
-            linewidth=2,
-            label=name,
-        )
-    ax.loglog(
-        -x,
-        multistep_growth("BDF2", x),
-        color=COLORS["BDF2"],
-        linewidth=2,
-        label="BDF2 (largest root)",
+    for name, color, value in growth:
+        if value is None:
+            value = np.abs(implicit_stability_function(name, z))
+        right.loglog(-z, value, color=color, label=name)
+    right.axhline(1, color=C.gray, lw=1)
+    mark = -STIFF_LAMBDA * STIFF_DT
+    right.axvline(mark, color=C.gray, lw=1, ls="--")
+    right.text(1.15 * mark, 30, "step used\non the left", color=C.gray, size=10)
+    right.set(
+        xlabel=r"$-\lambda\Delta t$",
+        ylabel="factor per step",
+        title="Fast modes: blown up, flipped or removed",
+        ylim=(1e-3, 1e3),
     )
-    ax.loglog(
-        -x,
-        np.abs(rk_stability_function("RK4", x)),
-        color=COLORS["RK4"],
-        linewidth=2,
-        label="RK4",
-    )
-    ax.axhline(1.0, color="k", linewidth=0.8)
-    ax.axvline(-STIFF_LAMBDA * STIFF_DT, color="0.5", linestyle=":", linewidth=1)
-    ax.text(
-        -STIFF_LAMBDA * STIFF_DT * 1.1,
-        2e-3,
-        r"$|\lambda|\Delta t$ of (c)",
-        fontsize=10,
-        color="0.3",
-    )
-    ax.set_ylim(1e-3, 1e3)
-    ax.set_xlabel(r"$-\lambda\Delta t$ on the negative real axis [-]", fontsize=11)
-    ax.set_ylabel(r"Growth factor per step $|R(\lambda\Delta t)|$ [-]", fontsize=11)
-    ax.set_title("(d) Damping of stiff modes (L-stability)", fontsize=12)
-    ax.grid(True, which="both", linestyle="--", linewidth=0.5, alpha=0.6)
-    ax.legend(fontsize=10, loc="upper left")
-
+    right.legend(fontsize=10, loc="lower left")
+    fig.tight_layout()
     return fig
 
 
 def main(argv=None):
     parser = create_parser(__doc__)
     args = parser.parse_args(argv)
+    use_note_style()
 
     for name in RK_COEFFS:
         print(
@@ -445,12 +450,17 @@ def main(argv=None):
         f"BDF2 {multistep_growth('BDF2', z)[0]:.4f}, RK4 {abs(rk_stability_function('RK4', z)):.3e}"
     )
 
-    fig = make_figure(errors)
-    finish_figures(
-        {"time_integrator_stability.png": fig},
-        output=args.output,
-        show=not args.no_show,
-    )
+    for method in ("Explicit Euler", "Implicit Euler", "Crank-Nicolson"):
+        y = orbit(method)[1]
+        print(f"orbit: {method:15s} |y| after {ORBIT_STEPS} steps {abs(y[-1]):.4f}")
+
+    figures = {
+        "time_integrator_orbits.png": plot_orbits(),
+        "time_integrator_stability.png": plot_regions(),
+        "time_integrator_order.png": plot_order(errors),
+        "time_integrator_stiff.png": plot_stiff(),
+    }
+    finish_figures(figures, output=args.output, show=not args.no_show)
 
 
 if __name__ == "__main__":

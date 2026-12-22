@@ -1,73 +1,54 @@
 # Velocity Layers and Viscosity
 
-This script draws a schematic of three stacked fluid layers moving at different speeds to illustrate Newton's law of viscosity, $`\tau = \mu\, du/dy`$. Each layer is a horizontal bar whose length equals its velocity, so the bars form a stepped velocity profile, and the velocity gradient between neighbouring layers is labelled at each interface.
+This script illustrates Newton's law of viscosity with sliding layers, the start-up of flow between two plates, the flow curves of non-Newtonian fluids, and the effect of temperature.
 
 ## Overview
 
-- Draws three layers, slow (bottom), medium (middle) and fast (top), with velocities 0, 5 and 10 in arbitrary units, as bars of matching length in three shades of blue.
-- Labels each bar with its velocity ("V = ...") using an arrow to the end of the bar.
-- Draws the two layer interfaces as dashed lines and labels each with its velocity gradient $\Delta V/\Delta y = 5$ (from layer centre to layer centre) and the relation $`\tau = \mu\, du/dy`$.
-- Points to the upper interface with a red "Velocity gradient (viscous forces)" label.
-- Adds a legend listing each layer and its velocity.
+- Draws three layers with speeds 0, 5 and 10 (arbitrary units), the velocity gradient at each interface, and the equal and opposite drag the layers exert on each other.
+- Computes the exact velocity between two plates 1 mm apart, filled with water, at four times after the upper plate starts to move at 1 m/s.
+- Plots stress and apparent viscosity against shear rate for a Newtonian, a shear-thinning, a shear-thickening and a Bingham fluid. The parameters are illustrative, not those of real materials.
+- Plots the viscosity of water and air from 0 to 100 °C relative to its value at 20 °C.
 
 ## Mathematical Background
 
-### Newton's Law of Viscosity
+Newton's law is $`\tau = \mu\, du/dy`$. The start-up flow obeys $`\partial u/\partial t = \nu\,\partial^2u/\partial y^2`$ with $u(0) = 0$ and $u(h) = U$, and has the exact solution
 
 $$
-\tau = \mu \frac{du}{dy}
+\frac{u}{U} = \frac{y}{h} + \frac{2}{\pi}\sum_{n=1}^{\infty}
+\frac{(-1)^n}{n}\sin\left(\frac{n\pi y}{h}\right)e^{-n^2\pi^2\nu t/h^2}
 $$
 
-where $\tau$ is the shear stress (Pa), $\mu$ the dynamic viscosity (Pa·s) and $du/dy$ the velocity gradient normal to the flow direction.
-
-### Discrete Layers
-
-For layers of thickness $\Delta y$ with velocities $V_j$, the gradient between neighbouring layers is approximated by
-
-$$
-\frac{du}{dy} \approx \frac{V_{j+1} - V_j}{\Delta y}
-$$
-
-With $V = 0, 5, 10$ and $\Delta y = 1$ both interfaces have gradient 5, so the shear stress is the same at both, as in Couette flow.
-
-### Couette Flow
-
-Between a fixed plate and a plate moving at $U_w$ a distance $h$ above it, the velocity profile is linear,
-
-$$
-u(y) = U_w \frac{y}{h}
-$$
-
-and the shear stress $\tau = \mu U_w/h$ is uniform. The three layers are a coarse, stepped version of this profile.
-
-### Momentum Transport
-
-The faster layer drags the slower layer forward and the slower layer holds the faster one back: viscosity transfers momentum from fast to slow fluid.
+The flow curves use the Herschel–Bulkley law $`\tau = \tau_0 + K\dot\gamma^{\,n}`$. For water the script uses the fit $\mu = 2.414\times10^{-5}\times10^{247.8/(T-140)}$ Pa s, and for air Sutherland's law $`\mu = 1.716\times10^{-5}(T/273)^{3/2}\,(273+111)/(T+111)`$ Pa s, with $T$ in kelvin.
 
 ## Implementation
 
-- Constants: `LAYERS` (names), `VELOCITIES`, `LAYER_BOUNDARIES` and `COLORS`.
-- `interface_gradients(velocities, boundaries)` returns $\Delta V/\Delta y$ between the centres of adjacent layers.
-- `draw_layers(layers, velocities, boundaries)` draws the bars with `fill_betweenx`, the velocity labels, the interface lines and gradient labels, and the red annotation, and returns the figure.
-- `main(argv=None)` parses the flags, saves the figure if requested, and shows it.
+- `interface_gradients(velocities, boundaries)` returns $\Delta u/\Delta y$ between the centres of adjacent layers.
+- `couette_startup(y, t, gap, speed, nu, terms)` sums the series.
+- `shear_stress(rate, yield_stress, consistency, exponent)` evaluates the Herschel–Bulkley law for the entries of `FLUIDS`.
+- `water_viscosity(temperature)` and `air_viscosity(temperature)` take kelvin.
+- `draw_layers`, `plot_startup`, `plot_flow_curves` and `plot_temperature` build the figures.
 
 ## Usage
 
 ```bash
 python main.py                      # open the figure in a window
-python main.py --no-show --output . # save velocity_layers_viscosity.png without opening a window
+python main.py --no-show --output . # save the PNGs without opening a window
 ```
 
 | Flag | Description |
 | --- | --- |
 | `--no-show` | Do not open a plot window |
-| `--output DIR` | Create `DIR` and save the figure there as a PNG |
+| `--output DIR` | Create `DIR` and save the PNGs in it |
 
 ## Output
 
-Three bars stacked vertically: none for the stationary bottom layer (V = 0), a medium bar for V = 5 and a long bar for V = 10, with dashed interface lines labelled with the velocity gradient and the viscosity law.
+![Three fluid layers and the drag between them](velocity_layers_viscosity.png)
 
-![Velocity layers and viscosity](velocity_layers_viscosity.png)
+![Start-up of the flow between two plates](couette_startup.png)
+
+![Flow curves of four kinds of fluid](flow_curves.png)
+
+![Viscosity of water and air against temperature](viscosity_temperature.png)
 
 ## Related Notes
 

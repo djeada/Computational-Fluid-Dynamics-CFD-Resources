@@ -4,10 +4,9 @@ This script plots normalised laminar and turbulent boundary-layer velocity profi
 
 ## Overview
 
-- Evaluates both profiles at 200 points in $0 \le \eta \le 1$
-- Plots velocity ratio $u/U_\infty$ on the horizontal axis against $\eta$ on the vertical axis
-- Annotates the laminar curve (gradual rise, lower near-wall momentum) and the turbulent curve (fuller, steep at the wall)
-- Adds a legend, grid, and axis labels
+- Evaluates both profiles at 400 heights in $0 \le \eta \le 1$, clustered at the wall.
+- Plots the velocity ratio $u/U_\infty$ against $\eta$.
+- Plots the momentum flux $(u/U_\infty)^2$ against $\eta$.
 
 ## Mathematical Background
 
@@ -42,8 +41,7 @@ For the quadratic profile the wall gradient is 2, so $\tau_w = 2\mu U_\infty/\de
 
 - `laminar_profile(eta)` returns $2\eta - \eta^2$.
 - `turbulent_profile(eta)` returns $\eta^{1/7}$.
-- `make_figure(n_points)` builds `eta = np.linspace(0, 1, n_points)` (`N_POINTS = 200`), plots both profiles, and places the annotations on points of the curves.
-- `main(argv=None)` handles the flags.
+- `make_figure(n_points)` draws both panels (`N_POINTS = 400`).
 
 ## Usage
 
@@ -59,9 +57,9 @@ python main.py --no-show --output out   # save laminar_vs_turbulent_boundary_lay
 
 ## Output
 
-The laminar curve rises gradually from the wall. The turbulent curve jumps to about 60% of $U_\infty$ within the first 3% of the layer and then stays close to $U_\infty$, lying to the right of the laminar curve almost everywhere. The two curves meet at $\eta = 1$.
+The laminar curve rises gradually from the wall. The turbulent curve reaches 60% of $U_\infty$ within the first 3% of the layer and lies to the right of the laminar one up to $\eta = 0.85$. Above that the parabola, which joins the free stream smoothly, is slightly ahead. The right panel shows the extra momentum near the wall that lets a turbulent layer resist separation.
 
-![Laminar vs. turbulent boundary layer profiles](laminar_vs_turbulent_boundary_layer.png)
+![Laminar and turbulent boundary-layer profiles](laminar_vs_turbulent_boundary_layer.png)
 
 ## Related Notes
 

@@ -7,9 +7,10 @@ This script computes POD modes of a synthetic spatio-temporal field with the sna
 - Generates the same synthetic field as the [POD script](../pod/README.md): three separable structures on a $50 \times 30$ grid with 100 time samples.
 - Builds the $1500 \times 100$ snapshot matrix and subtracts the temporal mean at every point.
 - Forms the $100 \times 100$ temporal correlation matrix $C_s$ and solves its symmetric eigenvalue problem with `numpy.linalg.eigh`.
-- Recovers the spatial modes by projecting the data onto the eigenvectors and normalises them to unit length.
+- Recovers the spatial modes by projecting the data onto the eigenvectors and normalizes them to unit length.
 - Prints the energy fraction $\lambda_i / \sum_j \lambda_j$ of the first three modes.
 - Plots the first three spatial modes next to their amplitude-scaled temporal coefficients.
+- Samples a travelling wave over records of different length and with clustered snapshots, and plots the energy share of the first modes, whose exact value is 50%.
 
 ## Mathematical Background
 
@@ -49,13 +50,14 @@ The amplitude-scaled time coefficient of spatial mode $i$ is $a_i(t) = \sigma_i\
 - The returned `PODResult` contains unit-norm spatial `modes` and amplitude-scaled `coefficients` $A = \Sigma\Psi^T$. Its `eigenvalues` are $\sigma_i^2/(M-1)$ and its `energy_fractions` give each retained mode's energy share.
 - `result.reconstruct(n_modes)` reconstructs the original data, including its temporal mean. Constant fields retain no fluctuation modes and reconstruct from their mean.
 - `plot_snapshot_modes_and_time_coeffs` uses the same paired contour/time-series layout as the SVD example.
+- `wave_snapshots(phases)` samples the wave $\cos(x - \varphi)$, `first_mode_share(record_length)` returns the energy of mode 1 for a record of so many periods, and `clustered_phases()` with `weighted_snapshot_energies(snapshots, weights)` treats unevenly spaced snapshots; `plot_sampling()` draws the figure.
 - `N_SAMPLES`, `N_X`, `N_Y` and `NUM_MODES` set the data size and the number of modes plotted.
 
 ## Usage
 
 ```bash
-python main.py                          # show the figure
-python main.py --no-show --output .     # save the figure as a PNG in the current directory
+python main.py                          # show the figures
+python main.py --no-show --output .     # save the figures as PNGs in the current directory
 ```
 
 ## Output
@@ -63,6 +65,10 @@ python main.py --no-show --output .     # save the figure as a PNG in the curren
 ![First three snapshot POD modes and temporal coefficients](snapshot_pod_modes.png)
 
 The printed energy fractions are 49.14 %, 39.16 % and 11.70 %, identical to the SVD-based POD script. The modes and temporal coefficients match that script's figure up to the sign of each mode, which is arbitrary in both methods. Mode 1 is the $\cos(2t)$ structure, mode 2 the slowly varying $\sin(0.5t)$ structure, and mode 3 the $\sin(4t)$ structure.
+
+![Energy of mode 1 against the record length, and for clustered snapshots](snapshot_sampling.png)
+
+A record of a quarter period puts 95.9% of the energy in mode 1 and half a period 84.1%; the wave seems to need only one mode. From one period on the share stays within a few percent of 50%. With 80% of the snapshots in the first tenth of the period the shares are 67.2 and 32.8%. Weighting each snapshot by the time it represents restores 50 and 50%.
 
 ## Related Notes
 

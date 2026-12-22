@@ -25,7 +25,7 @@ so $u_N = (1 + \Delta x)^{-(N-1)}$. A Taylor expansion shows that the local trun
 
 - `solve_backward_difference(n_points)` returns the grid and the discrete solution in closed form.
 - `assemble_system(n_points)` builds the matrix with the Dirichlet row first, the form a general solver would use.
-- `outlet_errors()` and `observed_orders(dx, err)` produce the convergence data for `N_STUDY`; `N_COMPARE` sets the grids of panel (b).
+- `outlet_errors()` and `observed_orders(dx, err)` produce the convergence data for `N_STUDY`; `N_COMPARE` sets the grids whose solutions are drawn.
 - `make_figure()` draws the three panels.
 
 ## Usage
@@ -46,7 +46,7 @@ The error at $x = 1$ is 0.05400 (14.68%) with 4 points, 0.02482 (6.75%) with 8, 
 
 ![Continuous and discrete domain, solutions and convergence](continuous_vs_discrete_domain.png)
 
-Panel (a) contrasts the continuous field with the four stored values $u_1, \dots, u_4$. Panel (b) shows the discrete solutions approaching $e^{-x}$ from above, and panel (c) the outlet error parallel to the slope-1 line.
+The upper panel contrasts the continuous field with the four stored values $u_1, \dots, u_4$. Below, the discrete solutions approach $e^{-x}$ from above, and the outlet error runs parallel to the line of slope 1.
 
 ## Related Notes
 

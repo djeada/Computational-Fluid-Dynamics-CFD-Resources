@@ -1,14 +1,13 @@
 # Flow Rate Through a Circular Pipe
 
-This script computes the volumetric flow rate $Q = \pi r^2 v$ of a circular pipe and draws a labelled side view of the pipe with flow arrows. It takes the pipe radius, a uniform (plug) velocity, and the pipe length. From these it computes the cross-sectional area and flow rate and lists all of them on the diagram. It is meant as an introductory illustration of flow rate and continuity.
+This script computes the volumetric flow rate $Q = \pi r^2 v$ of a circular pipe and draws the slug of fluid that passes a section in a quarter of a second. The volume of that slug, divided by the time, is the flow rate.
 
 ## Overview
 
-- Takes the pipe radius $r$ (0.1 m), velocity $v$ (2 m/s), and length $L$ (5 m) as function arguments
-- Computes the cross-sectional area $A = \pi r^2$ and the flow rate $`Q = A\,v`$
-- Draws the pipe as a grey rectangle of height $2r$ and length $L$, labelled "Inlet" and "Outlet" at its ends
-- Fills the pipe with a grid of blue arrows (8 columns × 5 rows) whose length is proportional to $v$
-- Lists $r$, $L$, $v$, $A$, and $Q$ in a text block below the pipe
+- Takes the pipe radius $r$ (0.1 m), the mean velocity $v$ (2 m/s) and a time $\Delta t$ (0.25 s) as function arguments.
+- Computes the area $A = \pi r^2$ and the flow rate $Q = Av$.
+- Draws the pipe to scale with the cylinder of length $`v\,\Delta t`$ that crosses the section in that time.
+- Writes the velocity, the length of the slug, $A$ and $Q$ on the figure.
 
 ## Mathematical Background
 
@@ -28,7 +27,7 @@ For the defaults, $A = \pi (0.1)^2 = 0.0314\ \text{m}^2$ and $Q = 0.0628\ \text{
 
 ### Uniform Velocity Assumption
 
-The script treats $v$ as the same across the whole section:
+The drawing treats $v$ as the same across the whole section:
 
 $$
 u(r') = v \quad \text{for } 0 \le r' \le r
@@ -38,9 +37,9 @@ For a real, non-uniform profile the same formula holds if $v$ is the area-averag
 
 ## Implementation
 
-- `flow_rate(pipe_radius, velocity)` returns `(area, Q)`.
-- `plot_flow_rate(pipe_radius, velocity, length)` draws the pipe with `plt.Rectangle` and the arrows with `ax.annotate`, each of length `velocity * ARROW_TIME` (`ARROW_TIME = 0.2` s). It also adds the inlet and outlet labels and the text block, and returns the figure.
-- `main(argv=None)` handles the flags; the defaults are the constants `PIPE_RADIUS`, `VELOCITY`, and `PIPE_LENGTH`.
+- `flow_rate(pipe_radius, velocity)` returns `(area, Q)` and rejects a radius that is not positive.
+- `plot_flow_rate(pipe_radius, velocity, duration)` draws the pipe and the slug from rectangles and ellipses and returns the figure.
+- `PIPE_RADIUS`, `VELOCITY` and `SLUG_TIME` are the defaults.
 
 ## Usage
 
@@ -56,9 +55,9 @@ python main.py --no-show --output out   # save flow_rate_pipe.png into out/
 
 ## Output
 
-A side view of the pipe (axes hidden, equal scale) with rows of identical blue arrows pointing from inlet to outlet. Below the pipe, the text block reads $r = 0.1$ m, $L = 5$ m, $v = 2$ m/s, $A = 0.0314\ \text{m}^2$, and $Q = 0.0628\ \text{m}^3/\text{s}$.
+The blue cylinder is 0.5 m long and has a volume of 0.0157 m³. It passes in 0.25 s, so $Q = 0.0628\ \text{m}^3/\text{s}$.
 
-![Flow rate through a pipe](flow_rate_pipe.png)
+![The cylinder of fluid that passes a pipe section](flow_rate_pipe.png)
 
 ## Related Notes
 

@@ -1,111 +1,99 @@
 # How Cars Work
 
-A car converts stored chemical or electrical energy into tractive force at the tyre contact patches, and spends that energy against rolling resistance, aerodynamic drag, gradients and braking. This note treats the car as a mechanical system: the road-load equation that sets the force and power demand, the combustion engine and the electric motor that supply it, the transmission that matches them to the wheels, the tyre friction that limits braking and traction, the quarter-car model of the suspension, and the aerodynamic quantities that external-flow CFD is asked to predict. The design and production of the vehicle are covered in [Car Design and Manufacturing](manufacturing_and_design_process.md).
+Take a car up to 120 km/h on a level motorway, put it in neutral and let it roll. It slows down, at first by about 1.4 km/h every second, later ever more gently, and it takes two and a half minutes to fall to 20 km/h. Nobody touched the brakes. Something was holding the car back all the time, and while the engine was running, it was working against that something.
 
-## Problem Statement
+If we know this force, we know the power a car needs, the fuel or battery it empties and how fast it can go. The rest of the car follows from two more questions: how an engine can supply the force, and how four patches of rubber, each the size of a hand, can pass it on to the road. All numbers below belong to one ordinary car of 1500 kg.
 
-Given a vehicle (mass $m$, drag area $C_dA$, rolling-resistance coefficient $C_{rr}$, wheel radius $r$, gear ratios, the torque and efficiency characteristics of the engine or motor, brake and suspension parameters) and a driving task (a speed profile $U(t)$ on a road of grade $\theta$ and roughness $`z_r(x)`$), find
+## What Holds a Car Back
 
-- the tractive force and power at the wheels, and the energy per distance travelled;
-- acceleration, top speed and gradeability for the available powertrain and gearing;
-- the braking distance and the axle loads, limited by tyre friction;
-- the ride response of the body and the variation of tyre load caused by road roughness.
-
-The vehicle is treated as a point mass for longitudinal motion and as a two-degree-of-freedom quarter car for vertical motion, both linear except for the tyre friction limit. The governing equations are the longitudinal equation of motion with the road load,
-
-$$
-m_{eff} \frac{dU}{dt} = F_t -
-\left(m g C_{rr} + \tfrac{1}{2}\rho C_d A U^2 + m g\sin\theta\right),
-\qquad \lvert F_t \rvert \le \mu F_z
-$$
-
-and the quarter-car equations given below.
-
-## Road Load
-
-At constant acceleration $a$ the tractive force at the wheels must be
-
-$$
-F = m g C_{rr} + \tfrac{1}{2}\rho C_d A U^2 + m g\sin\theta + m a
-$$
-
-The four terms are rolling resistance, aerodynamic drag, the grade force and the inertial force. Rolling resistance comes mainly from hysteresis in the deforming tyre; $C_{rr}$ is 0.007–0.012 for modern passenger-car tyres on asphalt and rises slowly with speed. The inertial term is often written with an effective mass $m_{eff} = m(1 + \delta)$ that includes the rotating wheels, driveline and engine; $\delta$ is a few per cent in top gear and can exceed 0.2 in first gear.
-
-On a level road the rolling and aerodynamic forces are equal at the crossover speed
-
-$$
-U_c = \sqrt{\frac{2 m g C_{rr}}{\rho C_d A}}
-$$
-
-Below $U_c$ mass and tyres dominate the consumption; above it the shape of the car does. Power is $P = FU$, so the aerodynamic part grows as $U^3$. At constant speed the energy per unit distance is simply the force, and 1 N of road load costs $10^5$ J = 0.028 kWh per 100 km at the wheels.
-
-![Road-load power, drive cycle and energy demand of a mid-size car](../../../../scripts/algorithms/car_road_load_and_quarter_car/car_road_load.png)
-
-For a 1500 kg car with $C_{rr} = 0.010$, $C_d = 0.30$ and $A = 2.2$ m², rolling resistance is 147 N and $U_c = 19.1$ m/s (69 km/h), as panel (a) shows. At 120 km/h the road load is 596 N, the power 19.9 kW and the wheel energy 16.6 kWh per 100 km, against 6.3 kWh at 50 km/h. Panel (b) is a synthetic mixed cycle at a mean of 68 km/h, and panel (c) compares its energy, 14.8 kWh per 100 km of traction energy, with the constant-speed values. On the cycle 2.3 kWh per 100 km is dissipated in the brakes; an electric car that recovers 60% of it needs 13.4 kWh per 100 km at the wheels. Real consumption also includes the powertrain losses, which for an engine are much larger than the road load, and accessories such as heating and air conditioning.
-
-## Powertrain
-
-### Combustion Engine
-
-A four-stroke engine completes one thermodynamic cycle in two crankshaft revolutions:
-
-1. intake: the piston moves down with the inlet valve open and draws in air (and fuel, in a port-injected spark-ignition engine);
-2. compression: both valves close and the piston compresses the charge by the compression ratio $r = V_{max}/V_{min}$;
-3. combustion and expansion: the spark (or, in a diesel, the injection of fuel into the hot compressed air) starts combustion near top dead centre, and the high-pressure gas pushes the piston down, which is the only stroke that delivers work;
-4. exhaust: the exhaust valve opens and the rising piston expels the burned gas.
-
-The connecting rod and crankshaft turn the reciprocating motion into rotation (see [Mechanisms and Linkages](../../mechanical_systems/mechanisms.md)), and a camshaft driven at half crankshaft speed times the valves. The ideal model of the spark-ignition engine is the air-standard Otto cycle, with isentropic compression and expansion and heat addition at constant volume. Its thermal efficiency depends only on the compression ratio and the ratio of specific heats $\gamma$:
-
-$$
-\eta_{Otto} = 1 - r^{1-\gamma}
-$$
-
-For $r = 10$ and $\gamma = 1.4$, $\eta = 0.60$. Real engines reach brake efficiencies of about 30–40% for spark ignition and 40–45% for large diesels, because of heat transfer to the walls, finite combustion duration, friction, pumping work and, at part load, throttling. The compression ratio of a spark-ignition engine is limited by knock (autoignition of the end gas) to about 10–13; diesels avoid this because the fuel is injected only when combustion should start, and run at 15–20.
-
-The engine output is described by its torque $T$ and speed $\omega$, with power $P = T\omega$. A convenient size-independent measure is the brake mean effective pressure: for a four-stroke engine of displacement $V_d$ at $N$ revolutions per second, $P = \bar p_b V_d N/2$ and $T = \bar p_b V_d/(4\pi)$. A 2.0 L engine with $\bar p_b = 1.2$ MPa produces 191 N·m and, at 6000 rpm, 120 kW. Efficiency is plotted on an engine map of brake-specific fuel consumption against speed and torque; the best region is at moderate speed and high load, which is what the transmission tries to keep the engine near.
-
-### Electric Motor and Battery
-
-An electric drive consists of a battery, an inverter that converts its direct current into the three-phase alternating current of the motor, and a permanent-magnet synchronous or induction motor. The motor gives its maximum torque from standstill up to a base speed, where the back-EMF reaches the available voltage, and roughly constant power above it, so a single fixed reduction gear usually suffices. Motor and inverter efficiencies are 90–97% over most of the operating range, against 20–40% for an engine over a typical cycle. The motor can run as a generator to recover braking energy.
-
-A battery stores $`E = V_{nom}\,Q`$, with nominal voltage $V_{nom}$ and capacity $Q$ in ampere-hours. Lithium-ion packs store roughly 0.15–0.25 kWh/kg, far below the 12 kWh/kg chemical energy of petrol, but the much higher efficiency of the electric drive narrows the difference in usable energy. The rate of charge and discharge is expressed as a C-rate (1C empties the battery in one hour), and the internal resistance of the cells sets the losses $I^2R$ and the voltage drop at high power.
-
-## Transmission and Gear Ratios
-
-With gear ratio $i_g$, final-drive ratio $i_f$, driveline efficiency $\eta_d$ and tyre rolling radius $r$, the wheel force and the road speed are
+Four things ask for force at the wheels:
 
 ```math
-F_t = \frac{T_e\,i_g\,i_f\,\eta_d}{r},
-\qquad U = \frac{\omega_e\,r}{i_g\,i_f}
+F = mg\, C_{rr} + \tfrac12\rho\, C_dA\, U^2 + mg\sin\theta + ma
 ```
 
-The product $F_tU = \eta_d T_e\omega_e$ is fixed by the engine, and the gearbox only chooses the trade between force and speed. A combustion engine produces useful torque only between idle (about 800 rpm) and its maximum speed (about 6000–7000 rpm), so it needs a clutch or torque converter to start from rest and several ratios to cover the speed range. Low gears give the tractive force for starting and climbing; high gears let the engine cruise at low speed and high load, where it is most efficient. The ratios of consecutive gears are usually close to a geometric progression so that each upshift drops the engine speed by a similar fraction. Manual, automatic (planetary gearsets with a torque converter), dual-clutch and continuously variable transmissions differ in how the ratio is changed, not in this principle.
+The first is **rolling resistance**. A loaded tyre is flattened where it touches the road, and as it turns, every piece of rubber is bent and released. Not all the work comes back. The coefficient $C_{rr}$ is about 0.007 to 0.012 for modern tyres on asphalt, and we take 0.010. The second is the drag of the air at the speed $U$, with the frontal area $A = 2.2$ m² and $C_d = 0.30$. The third is the slope and the fourth the acceleration. (Rolling resistance on a slope should be multiplied by $\cos\theta$, but on any normal road that is 0.99 or more.)
 
-Top speed is reached where the maximum wheel power equals the road-load power. For the car above with 100 kW at the wheels, solving $(m g C_{rr} + \tfrac{1}{2}\rho C_dAU^2)U = 100$ kW gives about 220 km/h, provided the top gear lets the engine reach its maximum power at that speed.
+![Rolling and air resistance against speed, the power at the wheels during a synthetic trip, and the energy needed per 100 km](../../../../scripts/algorithms/car_road_load_and_quarter_car/car_road_load.png)
 
-## Braking and Tyre Friction
+Rolling costs 147 N at any speed. The air costs 78 N at 50 km/h and 449 N at 120. The two are equal at
 
-The brakes convert kinetic energy into heat: stopping a 1500 kg car from 100 km/h dissipates 579 kJ in a few seconds. In a hydraulic system the pedal force, multiplied by the pedal lever and a vacuum or electric booster, pressurizes the master cylinder, and the same pressure acts on the caliper pistons that clamp the pads against the discs. The deceleration is limited by tyre friction, $a \le \mu g$, so the stopping distance with driver reaction time $t_r$ is
+```math
+U_c = \sqrt{\frac{2mg\,C_{rr}}{\rho\,C_dA}} = 19.1\ \text{m/s} = 69\ \text{km/h}
+```
+
+Below this speed a car is mostly a weight on rubber wheels, above it mostly a body in a wind tunnel. In town, low mass and good tyres save energy. On the motorway it is the shape.
+
+A force has a direct translation into energy: 1 N along 100 km is $10^5$ J, or 0.028 kWh. At a steady 120 km/h the car needs 596 N, hence 16.6 kWh per 100 km at the wheels, and a power of $596 \times 33.3 = 19.9$ kW. At 50 km/h it is 6.3 kWh and only 3.1 kW. Compare this with the 100 kW of an ordinary engine. Most of it is there for hills and overtaking. A slope of 5% adds 735 N, more than everything else at 120.
+
+In town a car gives its kinetic energy to the brakes again and again. The middle panel shows a synthetic trip with eight stops. Over this trip the wheels need 14.8 kWh per 100 km, and 2.3 of them end as heat in the brakes. If an electric car recovers 60% of that, 13.4 remain.
+
+## The Engine
+
+A petrol engine turns the crankshaft twice for each working stroke. The piston draws in air and fuel, compresses them, is driven down by the burning gas, and pushes the exhaust out. (How piston and crank move is the subject of [Mechanisms and Linkages](../../mechanical_systems/mechanisms.md).)
+
+Why compress first? In the ideal version of this cycle, named after Otto, the gas is heated at constant volume and then expands by the compression ratio $r$. It leaves with less heat the further it has expanded, and a short calculation gives the efficiency
 
 $$
-s = U t_r + \frac{U^2}{2\mu g}
+\eta = 1 - r^{1-\gamma}
 $$
 
-From 100 km/h with $\mu = 0.9$ and $t_r = 1$ s this is $27.8 + 43.7 = 71.5$ m.
+With $\gamma = 1.4$ for air and $r = 10$ this is 60%. Real engines give 30 to 40% at their best. The gas loses heat to the walls, burns in finite time, and the engine has friction. A higher $r$ would help, but then the mixture ignites by itself and the engine knocks. The limit is about 10 to 13 for petrol. A diesel compresses pure air, can go to 15 to 20, and is more efficient.
 
-Braking transfers load to the front axle. For a wheelbase $L$, centre of gravity at height $h$ and at distance $b$ in front of the rear axle, the front axle load during a deceleration $a$ is
+Torque and size are linked by the **mean effective pressure** $p$, the constant pressure that would do the same work. In two turns, an angle of $4\pi$, it does the work $pV_d$ on the displaced volume $V_d$, so $T = pV_d/4\pi$. With 1.2 MPa, a good value without a turbocharger, two litres give 191 N m. To get more, use a larger engine, or force more air into it.
+
+## Why There Are Gears
+
+An engine pushes only while it turns, from perhaps 1000 to 6500 revolutions per minute. The wheels turn 860 times a minute at 100 km/h. A gear with the ratio $i$ between them multiplies the torque and divides the speed:
+
+```math
+F = \frac{T\,i\,\eta}{r_w},
+\qquad U = \frac{\omega r_w}{i}
+```
+
+with the wheel radius $r_w = 0.31$ m and the efficiency $\eta$ of the driveline. The product $FU$ does not contain $i$. A gearbox makes no power. It trades speed for force.
+
+![Force at the wheels in five gears and from an electric motor, with the road load and the grip of the tyres](../../../../scripts/algorithms/car_road_load_and_quarter_car/car_tractive_force.png)
+
+The left panel shows the force in five gears for a synthetic engine with 190 N m and 104 kW. (Its shape is invented, but typical for two litres.) The dotted curve is what the car could do if the engine always gave its full power. Each gear touches it at one point. More gears follow it more closely.
+
+First gear pulls with up to 8.1 kN. The front tyres on a dry road can pass on only 6.2 kN, so a heavy foot makes them spin. In fifth gear at 100 km/h there are 1.8 kN left, which is why one shifts down to overtake. The top speed is where the last gear crosses the road load, 214 km/h. In this car the maximum of power lies just there, as the designer intended.
+
+An electric motor gives its full torque from standstill, up to the speed at which the battery voltage is used up. From then on its power is constant. That is the ideal curve, without any gears. The motor on the right, with almost the same power, reaches 100 km/h in 8.5 s, against 9.4 s with the engine and instantaneous shifts. It is also more efficient, by a wide margin: a motor with its electronics converts around 90% of the energy or more, and an engine in everyday traffic 20 to 30%. The battery spoils the picture. It stores 0.15 to 0.25 kWh per kilogram, petrol 12.
+
+## Four Patches of Rubber
+
+Whatever engine and brakes can do, the tyres have to pass on. When a car brakes, a tyre does not roll quite as fast as the car moves. The **slip** is the missing part of the speed, zero for free rolling and one for a locked wheel.
+
+![Deceleration at which the first axle locks against the brake balance, tyre friction against slip, and a wheel with and without anti-lock control on a wet road](../../../../scripts/algorithms/car_road_load_and_quarter_car/car_braking.png)
+
+The middle panel shows how grip depends on slip. (The curves follow Pacejka's "magic formula" with illustrative coefficients.) At first the rubber stretches, and the force grows in proportion. It peaks at about 10 to 20% slip on dry and wet roads. Beyond that the tyre begins to slide, and the force *falls*.
+
+That falling part is a trap. Suppose the driver brakes a little harder than the peak allows. The wheel slows, its slip grows, the road holds it less, and it slows even more. On the right you see the red wheel stop dead after 0.4 s, while the car slides on. It needs 62 m from 100 km/h on the wet road of this model. The blue wheel has an **anti-lock system**: the pressure is released when the slip grows beyond 18% and applied again below 8%. It stops the car in 55 m. More important is what the figure does not show. A locked tyre has no force left for the sideways direction. The friction of a tyre is one budget for both, and the car with locked front wheels goes straight on, wherever the wheels point. With ABS it can still steer.
+
+On dry road with a friction coefficient $\mu = 0.9$ and a reaction time of one second the whole stopping distance from 100 km/h is
 
 $$
-F_{zf} = m g \frac{b}{L} + m a \frac{h}{L}
+s = U t_r + \frac{U^2}{2\mu g} = 27.8 + 43.7 = 71.5\ \text{m}
 $$
 
-With $L = 2.7$ m, $b = 1.5$ m, $h = 0.55$ m and $a = 0.9g$, the front share rises from 56% at rest to 74%. The brakes are therefore proportioned toward the front, so that the rear wheels do not lock first, which would make the car unstable.
+More than a third of it goes by before the brakes are touched. The brakes turn 579 kJ into heat, enough to bring a litre and a half of cold water to the boil.
 
-The friction force of a tyre depends on the longitudinal slip $\kappa = (\omega r - U)/U$. It rises almost linearly with slip, peaks at about 10–20% slip on dry asphalt, and falls toward the lower sliding value as the wheel locks. A locked tyre also loses its lateral force, so the car cannot be steered. An anti-lock braking system (ABS) measures the wheel speeds and modulates the brake pressure to keep each wheel near the peak of the slip curve. Lateral force is generated in the same way by the slip angle between the wheel plane and its direction of travel; the combined longitudinal and lateral force cannot exceed about $\mu F_z$, the friction circle.
+### Front and Rear
 
-## Suspension and Ride
+Braking pushes the nose of the car down. The braking force acts at the road, the inertia at the height $h$ of the centre of gravity, and this pair of forces must be balanced by a shift of load from the rear to the front. With the wheelbase $L$ and the centre of gravity a distance $b$ in front of the rear axle, moments about the rear contact patch give the front load at the deceleration $a$
 
-The suspension carries the body on springs and dampers, keeps the tyres in contact with the road, and controls the wheel position under load. The simplest model of its vertical dynamics is the **quarter car**, made of a sprung mass $m_s$ (a quarter of the body), an unsprung mass $m_u$ (wheel, hub, brake and part of the links), the suspension spring $k_s$ and damper $c_s$ between them, and the tyre as a spring $k_t$ to the road profile $z_r$. With body and wheel displacements $z_s$ and $z_u$,
+$$
+F_{f} = mg \frac bL + ma \frac hL
+$$
+
+For $L = 2.7$ m, $b = 1.5$ m and $h = 0.55$ m the front axle carries 56% of the weight at rest and 74% at $a = 0.9g$. So the front brakes should do 74% of the work. But on snow, where only $0.3g$ is possible, the right share would be 62%.
+
+The left panel shows what happens with a fixed share. Choose 60%, and the rear wheels lock first on a dry road, at $0.69g$. This is dangerous. The rear axle then has no side force, and the car turns around. If the front locks first, it merely goes straight. So brakes are set toward the front, to the safe side of the peak, and electronics fine-tune the rest.
+
+## Riding on Springs
+
+The road is not flat, and the wheels have to follow it while the body should not. The simplest model that shows the conflict is a **quarter car**: a body mass $m_s = 400$ kg on a spring $k_s = 22$ kN/m and a damper $c_s$, resting on a wheel of mass $m_u = 40$ kg, which rests on the tyre, a stiff spring $k_t = 200$ kN/m:
 
 ```math
 m_s\ddot z_s = -k_s(z_s - z_u) - c_s(\dot z_s - \dot z_u)
@@ -115,120 +103,81 @@ m_s\ddot z_s = -k_s(z_s - z_u) - c_s(\dot z_s - \dot z_u)
 m_u\ddot z_u = k_s(z_s - z_u) + c_s(\dot z_s - \dot z_u) - k_t(z_u - z_r)
 ```
 
-Because $m_u \ll m_s$ and $k_s \ll k_t$, the two undamped natural frequencies are well separated and close to
+where $z_s$, $z_u$ and $z_r$ are the heights of body, wheel and road. There are two natural frequencies, so far apart that each can be found by itself. The body swings on both springs in series, at about $`\frac{1}{2\pi}\sqrt{19\,820/400} = 1.12`$ Hz. The wheel bounces between both, at about $`\frac{1}{2\pi}\sqrt{222\,000/40} = 11.9`$ Hz.
 
-$$
-f_{body} \approx \frac{1}{2\pi} \sqrt{\frac{k_s k_t}{(k_s + k_t)m_s}},
-\qquad f_{wheel} \approx \frac{1}{2\pi} \sqrt{\frac{k_s + k_t}{m_u}}
-$$
+![Body acceleration and tyre deflection of a quarter car against the frequency of the road, for two dampers](../../../../scripts/algorithms/car_road_load_and_quarter_car/car_quarter_car.png)
 
-Passenger cars have body frequencies of about 1–1.5 Hz and wheel-hop frequencies of about 10–15 Hz. The vibration theory behind this two-degree-of-freedom system is in [Vibrations and Oscillations](../../dynamics/vibrations.md).
+Both frequencies stand out as peaks. The left panel tells how much of the road the passenger feels, the right how much the load on the tyre varies, and with it the grip. Compare the two dampers, given by $\zeta = c_s/(2\sqrt{k_sm_s})$. The strong one flattens the peaks. But between them, at 3 Hz, it passes on twice as much of the road as the weak one, because a stiff damper ties the body to the wheel.
 
-![Quarter-car frequency response for two damping ratios](../../../../scripts/algorithms/car_road_load_and_quarter_car/car_quarter_car.png)
+A real road contains all frequencies. The next figure uses the standard spectrum of a good road (ISO 8608, class B) at 80 km/h and adds everything up.
 
-For $m_s = 400$ kg, $m_u = 40$ kg, $k_s = 22$ kN/m and $k_t = 200$ kN/m the modes are at 1.12 Hz and 11.86 Hz. Panel (a) shows the body acceleration per unit road displacement, a measure of comfort, and panel (b) the tyre deflection, which is proportional to the variation of tyre load and so to the loss of grip. Light damping ($\zeta = 0.2$) isolates the body well between the two modes but lets both resonances grow; heavy damping ($\zeta = 0.5$) suppresses the resonances but transmits more motion between and above them. Damper tuning is a compromise between comfort and road holding, and adaptive or active suspensions change the damping with the driving situation.
+![Body acceleration against tyre-load variation for all damper settings and two springs](../../../../scripts/algorithms/car_road_load_and_quarter_car/car_ride_tradeoff.png)
 
-## Vehicle Aerodynamics
+Follow the blue curve from the right. More damping at first improves both comfort and grip. The most comfortable setting is $\zeta = 0.17$, with 0.60 m/s². The best grip comes at $\zeta = 0.42$, but the ride is then 19% rougher. Between the two lies the honest range of compromise, and it is where family cars and sports cars take different places. Beyond it more damping makes everything worse. The stiffer spring is less comfortable throughout. Its merits, less roll and less sinking under load, do not appear in this model.
 
-The aerodynamic force on a car is written with the frontal area $A$ as reference:
+## The Air Around a Car
 
-$$
-D = \tfrac{1}{2}\rho U^2 C_d A,
-\qquad L = \tfrac{1}{2}\rho U^2 C_L A
-$$
-
-The product $C_dA$, the drag area, is what the road load depends on; a tall car with a low $C_d$ can have more drag than a low car with a higher one.
+A car is a blunt body. Its Reynolds number is about $10^7$, friction makes up only a small part of its drag, and most comes from the low pressure in the wake behind it ([Understanding Drag](../../../fluid_mechanics/viscous_flow/drag.md)). What counts on the road is the product $C_dA$, the **drag area**. Typical ranges, not data of particular models, are
 
 | Vehicle | $C_d$ | $A$ (m²) | $C_dA$ (m²) |
 | --- | --- | --- | --- |
-| streamlined modern saloon | 0.22–0.26 | 2.2–2.3 | 0.50–0.60 |
-| typical hatchback or saloon | 0.28–0.33 | 2.1–2.3 | 0.60–0.75 |
+| very streamlined saloon | 0.22–0.26 | 2.2–2.3 | 0.50–0.60 |
+| hatchback or saloon | 0.28–0.33 | 2.1–2.3 | 0.60–0.75 |
 | SUV | 0.32–0.40 | 2.6–2.9 | 0.85–1.15 |
-| pickup or van | 0.38–0.45 | 3.0–3.5 | 1.15–1.55 |
+| van or pickup | 0.38–0.45 | 3.0–3.5 | 1.15–1.55 |
 
-These are representative ranges, not data for particular models. A car is a bluff body at a Reynolds number of order $10^7$ (based on length), and most of its drag is pressure drag from the separated wake behind the rear end; skin friction contributes only about a tenth. The wheels and wheel arches, the underbody, the mirrors and the cooling flow contribute much of the rest. Air ducted through the radiator and engine bay loses momentum and leaves through the underbody, which adds cooling drag; closing the grille with active shutters when little cooling is needed is one of the cheapest drag reductions available.
+The coefficient alone deceives. A tall car with a good $C_d$ of 0.32 and 2.8 m² has more drag than an ordinary one with 0.36 and 2.2 m². Besides the wake, the wheels, the rough underbody, the mirrors and the air that is led through the radiator all take their share.
 
-A road car usually produces some lift, which reduces the tyre loads at speed, and the lift is split into front and rear components because their balance changes the handling: rear lift reduces stability at high speed. Spoilers, diffusers and underbody shaping reduce lift or produce downforce, $C_L < 0$, which racing cars use to increase grip beyond $\mu mg$ without adding mass. Downforce costs drag, so its benefit depends on the circuit. The flow physics of drag is covered in [Drag](../../../fluid_mechanics/viscous_flow/drag.md), and the prediction of $C_d$ for many car shapes with CFD and machine learning in the [automotive aerodynamics case study](../../../machine_learning/automotive_aerodynamics/ml_process.md).
-
-## Key Takeaways
-
-- The road load $F = m g C_{rr} + \tfrac{1}{2}\rho C_d A U^2 + m g\sin\theta + m a$ sets the force and energy demand; aerodynamics dominates above the crossover speed $U_c = \sqrt{2mgC_{rr}/(\rho C_dA)}$, about 70 km/h for a typical car.
-- The ideal Otto efficiency $1 - r^{1-\gamma}$ explains why compression ratio matters; real engines lose much more, especially at part load.
-- Electric drives are efficient over a wide speed range and recover braking energy, which makes road load, and therefore aerodynamics, the main factor in their range.
-- The gearbox trades force for speed at constant power so that the engine runs in an efficient region.
-- Tyre friction limits braking and traction to about $\mu F_z$; ABS keeps the tyres near the peak of the slip curve.
-- The quarter car separates a 1 Hz body mode from a 10–15 Hz wheel-hop mode, and damping trades comfort against tyre-load variation.
+Many cars also have some lift, which takes load off the tyres at high speed. If it acts at the rear, the car becomes nervous. Spoilers and diffusers reduce it, and racing cars turn it around: at speed, the downforce presses them onto the road, which gives grip without mass. How shapes are developed and measured is told in [Car Design and Manufacturing](manufacturing_and_design_process.md), and the prediction of drag for many shapes at once is the subject of a [case study](../../../machine_learning/automotive_aerodynamics/ml_process.md) in the machine-learning section.
 
 ## Related Scripts
 
-- [Car Road Load and Quarter-Car Ride](../../../../scripts/algorithms/car_road_load_and_quarter_car/): computes the road-load power and energy demand of a mid-size car and the ride response of a quarter-car suspension model.
+- [Car Road Load and Quarter-Car Ride](../../../../scripts/algorithms/car_road_load_and_quarter_car/): computes the forces, the gears, the braking, the ride and every figure of this note.
 
 ## Exercises
 
-**Exercise 1.** (a) How many power strokes per second does a four-cylinder four-stroke engine produce at 3000 rpm? (b) Find the ideal Otto efficiency for compression ratios 10 and 12 with $\gamma = 1.4$, and explain why a real engine reaches much less.
+**Exercise 1.** An engine gives 200 N m. First gear has the ratio 3.5, the final drive 4.1, and the driveline an efficiency of 0.90. The wheel radius is 0.31 m, the car has 1400 kg and front drive, with 60% of the weight on the front axle. Find the force and the acceleration. Can the tyres do it, with $\mu = 0.9$?
 
 <details>
 <summary>Answer</summary>
 
-(a) At 3000 rpm there are 50 rev/s. Each cylinder fires once every two revolutions, 25 times per second, so four cylinders give 100 power strokes per second. More cylinders give smaller, overlapping torque pulses and a smoother output.
-
-(b) $\eta = 1 - 10^{-0.4} = 0.602$ and $\eta = 1 - 12^{-0.4} = 0.630$. The ideal cycle assumes instantaneous combustion, no heat loss to the walls, no friction, no pumping work and air as a perfect gas with constant $\gamma$. The real working fluid has a lower $\gamma$ at high temperature, combustion takes time, and at part load the throttle adds pumping losses, so brake efficiencies are 30–40%.
+$F = 200 \times 3.5 \times 4.1 \times 0.90/0.31 = 8330$ N, or 5.95 m/s². The front tyres can carry at most $0.9 \times 0.6 \times 1400 \times 9.81 = 7420$ N, and less in fact, because the acceleration shifts load to the rear. The wheels spin.
 
 </details>
 
-**Exercise 2.** An engine delivers 200 N·m. First gear has a ratio of 3.5, the final drive 4.1, and the driveline efficiency is 0.90. The tyre rolling radius is 0.31 m. Find the tractive force and the acceleration of a 1400 kg car, ignoring rolling resistance, drag and wheel slip. Is the result achievable?
+**Exercise 2.** The driver presses the pedal with 300 N, and the pedal is a 4:1 lever. The master cylinder has a diameter of 20 mm and each brake piston 50 mm. Find the pressure and the force of one piston, without a booster.
 
 <details>
 <summary>Answer</summary>
 
-```math
-F = \frac{T\,i_g\,i_f\,\eta}{r} = \frac{200 \times 3.5 \times 4.1 \times 0.90}{0.31} = 8330\ \mathrm{N}, \qquad a = \frac{8330}{1400} = 5.95\ \mathrm{m/s^2}
-```
-
-Tyre grip limits it. For a front-driven car with about 60% of its weight on the driven wheels and $\mu = 0.9$, the limit is $0.6 \times 1400 \times 9.81 \times 0.9 = 7.4$ kN, and load transfer to the rear during acceleration lowers it further. The rotating inertia, large in first gear, also reduces the acceleration.
+1200 N act on $3.14\times10^{-4}$ m², which gives 3.8 MPa. One piston presses with $3.82\times10^6 \times 1.96\times10^{-3} = 7.5$ kN. The foot has been multiplied by 25, and has to move 25 times as far as the pads.
 
 </details>
 
-**Exercise 3.** A driver presses the brake pedal with 300 N and the pedal lever ratio is 4:1. The master cylinder bore is 20 mm and each caliper piston has a diameter of 50 mm. (a) Find the hydraulic pressure and the clamping force per caliper piston, ignoring the booster. (b) Find the stopping distance from 100 km/h on a dry road with $\mu = 0.9$ and a reaction time of 1 s.
+**Exercise 3.** The car becomes electric, with a battery of 60 kWh and an efficiency of 0.88 from battery to wheel. It needs 6.3, 11.1 and 16.6 kWh per 100 km at 50, 90 and 120 km/h. Find the ranges. What does 10% less drag area bring at 120?
 
 <details>
 <summary>Answer</summary>
 
-(a) The force on the master cylinder is $300 \times 4 = 1200$ N, so
-
-```math
-p = \frac{1200}{\pi (0.010)^2} = 3.82\ \mathrm{MPa}, \qquad F_{clamp} = p\,\pi (0.025)^2 = 7.5\ \mathrm{kN}
-```
-
-a hydraulic advantage of $(50/20)^2 = 6.25$.
-
-(b) $U = 27.8$ m/s, so $s = 27.8 \times 1 + 27.8^2/(2 \times 0.9 \times 9.81) = 27.8 + 43.7 = 71.5$ m. More than a third of the distance is covered before the brakes are applied.
+There are 52.8 kWh for the wheels, so 840, 475 and 319 km. At 120 km/h the air takes 75% of the road load. A tenth less saves 7.5% and adds 26 km. Heating and accessories shorten all these figures, most of all the one at low speed, because they run for longer.
 
 </details>
 
-**Exercise 4.** Explain, using the dependence of tyre force on wheel slip, why an anti-lock braking system shortens stopping distances on most surfaces and preserves steering, and why it may not on loose gravel.
+**Exercise 4.** On which slope would the car hold 90 km/h with 40 kW at the wheels?
 
 <details>
 <summary>Answer</summary>
 
-Longitudinal tyre force rises with slip to a peak at about 10–20% slip on dry asphalt, then falls toward the lower sliding value at 100% slip, when the wheel is locked. A locked tyre also produces no useful lateral force, so the car cannot be steered. ABS senses impending lock-up from the wheel deceleration and modulates the pressure to keep each wheel near the peak, which gives close to the maximum braking force while keeping lateral grip.
-
-On loose gravel or deep snow a locked wheel ploughs up a wedge of material in front of it, which can stop the car in a shorter distance than a rolling wheel, so ABS stopping distances may be longer there.
+At 25 m/s, 40 kW give 1600 N. Rolling and air take 400 N, so 1200 N are left: $`\sin\theta = 1200/14\,715 = 0.0816`$, a slope of 8.2%.
 
 </details>
 
-**Exercise 5.** The car of the road-load example needs 6.3, 11.1 and 16.6 kWh per 100 km at the wheels at 50, 90 and 120 km/h. As an electric car with a 60 kWh battery and a battery-to-wheel efficiency of 0.88, what is its constant-speed range at each speed? What does the result say about the value of drag reduction?
+**Exercise 5.** On loose gravel a locked wheel can stop a car in a shorter distance than ABS. Why? Would you want to switch ABS off?
 
 <details>
 <summary>Answer</summary>
 
-The battery energy per 100 km is the wheel energy divided by 0.88: 7.2, 12.6 and 18.9 kWh. The ranges are
-
-```math
-R = \frac{60}{7.16} \times 100 = 838\ \mathrm{km}, \qquad \frac{60}{12.6} \times 100 = 476\ \mathrm{km}, \qquad \frac{60}{18.9} \times 100 = 318\ \mathrm{km}
-```
-
-The range at 120 km/h is less than 40% of that at 50 km/h. At 120 km/h aerodynamic drag is 75% of the road load, so a 10% reduction in $C_dA$ cuts consumption by about 7.5% and adds about 25 km of range, which costs nothing in battery mass. Real ranges are lower because of accessory loads, heating and battery temperature effects.
+A locked wheel digs in and pushes a wedge of gravel ahead of it, which resists more than the rolling tyre. The curve of force against slip then has no falling part, and the largest force is at 100% slip. Still, the locked wheels do not steer. Keeping control is usually worth more than the last metres.
 
 </details>
 

@@ -9,6 +9,7 @@ This script computes the root locus of a third-order position servo by sweeping 
 - Builds the Routh array of the characteristic polynomial, including the $\varepsilon$ substitution for a zero pivot and the auxiliary-polynomial rule for a row of zeros, and finds the critical gain by bisection on the number of first-column sign changes.
 - Finds, independently, the gain at which the largest real part of the closed-loop poles crosses zero, and the frequency of the imaginary-axis crossing from the auxiliary polynomial.
 - Finds the gain that places the complex pair on the line of damping ratio 0.5.
+- Simulates the unit step response at four gains, and a loop whose controller cancels an unstable pole of the plant.
 
 ## Mathematical Background
 
@@ -23,27 +24,38 @@ For $P(s) = s^3 + 7s^2 + 10s + K$ the Routh array has first column $1$, $7$, $(7
 - `routh_array(coeffs)` builds the array with both special cases; `sign_changes(column)` counts right-half-plane roots.
 - `routh_critical_gain()` bisects on the Routh sign changes; `locus_crossing_gain()` bisects on the largest real part of the roots; `crossing_frequency(k)` reads the auxiliary polynomial.
 - `damping_line_gain(zeta)` bisects for the gain that gives the requested damping ratio on the complex branch.
-- `make_figure(gains, branches, data)` draws the two panels. `NUMERATOR` and `DENOMINATOR` define the loop.
+- `step_response(k, t)` simulates the closed loop; `cancelled_pole_response(t, disturbance)` the loop $P = 1/(s - 1)$, $C = (s - 1)/(s + 1)$ with a small constant disturbance at the plant input.
+- `make_figure`, `plot_steps` and `plot_cancelled_pole` draw the figures. `NUMERATOR` and `DENOMINATOR` define the loop.
 
 ## Usage
 
 ```bash
-python main.py                          # print the results and show the figure
-python main.py --no-show --output .     # save control_root_locus.png
+python main.py                          # print the results and show the figures
+python main.py --no-show --output .     # save the figures in the current directory
 ```
 
 | Flag | Meaning |
 | --- | --- |
 | `--no-show` | Do not open a plot window |
-| `--output DIR` | Create `DIR` and save the figure as a PNG |
+| `--output DIR` | Create `DIR` and save the figures as PNG files |
 
 ## Output
 
 The script prints an asymptote centroid of $-2.3333$ with angles $60^\circ$, $180^\circ$ and $300^\circ$, a breakaway point at $s = -0.8804$ with $K = 4.0607$, a Routh critical gain of $K_u = 70.000000$, the same value from the locus crossing, and a crossing frequency of 3.162278 rad/s ($\sqrt{10}$). The damping ratio 0.5 is reached at $K = 11.37$, with poles $-0.714 \pm 1.237j$ and $-5.571$.
 
-![Root locus with asymptotes, breakaway point and imaginary-axis crossing, and largest real part of the closed-loop poles against gain](control_root_locus.png)
+At $K = 11.37$ the step response overshoots by 15.7% and settles in 5.81 s.
 
-Panel (a) shows the three branches, the open-loop poles, the dashed asymptotes from the centroid, the breakaway point, the design point on the $\zeta = 0.5$ line and the imaginary-axis crossing labelled with the Routh result. Panel (b) shows the largest real part of the closed-loop poles against $K$: it dips to its most negative value at the breakaway gain and crosses zero at the Routh critical gain.
+![Paths of the closed-loop poles, and the largest real part against the gain](control_root_locus.png)
+
+The slowest pole is fastest at the gain where the two branches meet, and crosses the axis at the Routh critical gain.
+
+![Step responses at four gains](servo_step_responses.png)
+
+At the critical gain the swing neither grows nor dies.
+
+![Response of a loop with a cancelled unstable pole](cancelled_pole.png)
+
+A disturbance of one thousandth of the reference grows as $e^t$, although the reference response is stable.
 
 ## Related Notes
 

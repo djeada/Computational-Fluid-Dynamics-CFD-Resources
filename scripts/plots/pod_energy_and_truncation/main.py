@@ -3,9 +3,10 @@
 A synthetic cylinder-wake transverse velocity field v(x, y, t) is sampled on
 a mesh that is stretched toward the wake centreline. Because the cells have
 different sizes, POD is computed in the area-weighted inner product (weights
-from the trapezoidal rule). The figure shows the eigenvalue spectrum, the
-cumulative energy with the 90 % and 99 % thresholds, and one snapshot
-reconstructed with r = 1, 2, 5 and 10 modes.
+from the trapezoidal rule). The figures show the eigenvalue spectrum with the
+90 % and 99 % energy thresholds, one snapshot reconstructed with r = 1, 2, 5
+and 10 modes, and what the mesh does to the result when the weights are
+left out.
 """
 
 import sys
@@ -18,6 +19,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from _common import create_parser, finish_figures  # noqa: E402
 from _numerics import PODResult, compute_pod  # noqa: E402
+from _plotting import C, use_note_style  # noqa: E402
 
 # Flow and wake model (lengths in cylinder diameters D, velocities in U_inf).
 STROUHAL = 0.2  # shedding Strouhal number f D / U_inf [-]
@@ -41,6 +43,7 @@ RANKS = (1, 2, 5, 10)
 THRESHOLDS = (0.90, 0.99)
 SNAPSHOT_INDEX = 37  # snapshot shown in the reconstruction panels
 N_SPECTRUM = 40  # modes shown in the spectrum panels
+STRETCHINGS = (0.0, 1.0, 2.0, 3.0, 4.0)  # meshes of the weighting figure
 
 
 def stretched_mesh(n_x=N_X, n_y=N_Y, beta=STRETCHING):
@@ -146,76 +149,101 @@ def relative_error(pod, snapshots, weights, rank, index):
     return np.sqrt((weights * error**2).sum() / (weights * fluctuation**2).sum())
 
 
-def plot_figure(x, y, snapshots, pod, weights, index=SNAPSHOT_INDEX):
+def plot_spectrum(pod):
     fractions = pod.energy_fractions
-    cumulative = np.cumsum(fractions)
     n_show = min(N_SPECTRUM, fractions.size)
     modes = np.arange(1, n_show + 1)
-
-    fig = plt.figure(figsize=(13, 9.5), layout="constrained")
-    grid = fig.add_gridspec(3, 3, height_ratios=(1.3, 1.0, 1.0))
-
-    ax = fig.add_subplot(grid[0, :2])
-    ax.semilogy(modes, fractions[:n_show], "o-", color="tab:blue", ms=4)
-    ax.set_xlabel("mode number i")
-    ax.set_ylabel(r"$\lambda_i \,/\, \Sigma_j \lambda_j$ [-]")
-    ax.set_title("(a) Eigenvalue spectrum: travelling structures give pairs")
-    ax.grid(alpha=0.3, which="both")
-
-    ax = fig.add_subplot(grid[0, 2])
-    ax.plot(modes, 100 * cumulative[:n_show], "-", color="tab:blue")
-    for threshold, color in zip(THRESHOLDS, ("tab:orange", "tab:red")):
-        r = modes_for_energy(fractions, threshold)
-        ax.axhline(100 * threshold, color=color, ls="--", lw=1)
-        ax.plot(
-            r,
-            100 * cumulative[r - 1],
-            "o",
-            color=color,
-            label=f"{100 * threshold:.0f} % at r = {r}",
-        )
-    ax.plot(
-        RANKS,
-        100 * cumulative[np.array(RANKS) - 1],
-        "s",
-        color="black",
-        ms=5,
-        label="r = " + ", ".join(map(str, RANKS)),
+    fig, (left, right) = plt.subplots(1, 2, figsize=(12, 4.8), layout="constrained")
+    left.semilogy(modes, 100 * fractions[:n_show], "o", color=C.blue, ms=5)
+    left.set(
+        xlabel="mode",
+        ylabel="share of the energy  [%]",
+        title="Travelling structures give pairs",
     )
-    ax.set_xlabel("number of modes r")
-    ax.set_ylabel("cumulative energy [%]")
-    ax.set_ylim(35, 101)
-    ax.set_title("(b) Cumulative energy")
-    ax.legend(loc="lower right", fontsize=10)
-    ax.grid(alpha=0.3)
+    left.annotate("shedding", (2, 100 * fractions[1]), (4, 38), va="center")
+    left.annotate("second harmonic", (4, 100 * fractions[3]), (6, 5.2), va="center")
 
+    cumulative = 100 * np.cumsum(fractions)
+    right.plot(modes, cumulative[:n_show], "o-", color=C.blue, ms=4)
+    for threshold in THRESHOLDS:
+        r = modes_for_energy(fractions, threshold)
+        right.axhline(100 * threshold, color=C.gray, ls="--", lw=1.2)
+        right.plot(r, cumulative[r - 1], "o", color=C.orange, ms=9, zorder=4)
+        right.annotate(
+            f"{100 * threshold:.0f}%: {r} modes",
+            (r, cumulative[r - 1]),
+            (6, -16),
+            textcoords="offset points",
+        )
+    right.set(
+        ylim=(35, 102),
+        xlabel="number of modes kept",
+        ylabel="energy captured  [%]",
+        title="The last 9% cost 22 more modes",
+    )
+    return fig
+
+
+def plot_snapshots(x, y, snapshots, pod, weights, index=SNAPSHOT_INDEX):
+    """One snapshot, its truncated reconstructions and what is left over."""
     fluctuation = snapshots[:, index] - pod.mean[:, 0]
     limit = np.abs(fluctuation).max()
-    shape = (x.size, y.size)
-    panels = [("(c) snapshot $v'$", fluctuation)]
+    panels = [("Snapshot (synthetic wake)", fluctuation)]
     for rank in RANKS:
         approx = pod.modes[:, :rank] @ pod.coefficients[:rank, index]
         err = relative_error(pod, snapshots, weights, rank, index)
-        label = "(" + "defg"[len(panels) - 1] + ")"
-        panels.append((f"{label} r = {rank}, error {100 * err:.0f} %", approx))
-    panels.append(("(h) residual for r = 10", fluctuation - approx))
-    for n, (title, values) in enumerate(panels):
-        ax = fig.add_subplot(grid[1 + n // 3, n % 3])
+        name = "mode" if rank == 1 else "modes"
+        panels.append((f"{rank} {name}: error {100 * err:.0f}%", approx))
+    panels.append((f"Left over after {RANKS[-1]} modes", fluctuation - approx))
+    fig, axes = plt.subplots(
+        2, 3, figsize=(13, 6), sharex=True, sharey=True, layout="constrained"
+    )
+    for ax, (title, values) in zip(axes.flat, panels, strict=True):
         mesh = ax.pcolormesh(
             x,
             y,
-            values.reshape(shape).T,
+            values.reshape(x.size, y.size).T,
             cmap="RdBu_r",
             vmin=-limit,
             vmax=limit,
             shading="nearest",
+            rasterized=True,
         )
-        ax.set_title(title)
-        ax.set_xlabel("x / D")
-        if n % 3 == 0:
-            ax.set_ylabel("y / D")
-        ax.set_aspect("equal")
-    fig.colorbar(mesh, ax=fig.axes[2:], shrink=0.8, label=r"$v' / U_\infty$ [-]")
+        ax.set(title=title, aspect="equal")
+        ax.grid(False)
+    for ax in axes[1]:
+        ax.set_xlabel("$x/D$")
+    for ax in axes[:, 0]:
+        ax.set_ylabel("$y/D$")
+    fig.colorbar(mesh, ax=axes, shrink=0.8, label=r"$v'/U_\infty$")
+    return fig
+
+
+def leading_pair_shares(t, stretchings=STRETCHINGS):
+    """Energy of modes 1 and 2 on differently stretched meshes, (weighted, plain)."""
+    shares = []
+    for beta in stretchings:
+        x, y = stretched_mesh(beta=beta)
+        snapshots = wake_snapshots(x, y, t)
+        weighted = weighted_pod(snapshots, area_weights(x, y))
+        plain = compute_pod(snapshots)
+        shares.append([r.energy_fractions[:2].sum() for r in (weighted, plain)])
+    return np.array(shares)
+
+
+def plot_weighting(t):
+    shares = 100 * leading_pair_shares(t)
+    fig, ax = plt.subplots(figsize=(8, 4.8), layout="constrained")
+    ax.plot(STRETCHINGS, shares[:, 1], "s-", color=C.red, label="every point counts 1")
+    ax.plot(STRETCHINGS, shares[:, 0], "o-", color=C.blue, label="weighted by area")
+    ax.set(
+        xticks=STRETCHINGS,
+        ylim=(78, 90),
+        xlabel=r"mesh stretching $\beta$ (0 = uniform)",
+        ylabel="energy in modes 1 and 2  [%]",
+        title="Without weights the mesh changes the physics",
+    )
+    ax.legend(loc="upper left")
     return fig
 
 
@@ -223,6 +251,7 @@ def main(argv=None):
     parser = create_parser(__doc__)
     args = parser.parse_args(argv)
 
+    use_note_style()
     x, y = stretched_mesh()
     t = DT * np.arange(N_SNAPSHOTS)
     snapshots = wake_snapshots(x, y, t)
@@ -245,6 +274,11 @@ def main(argv=None):
             f"{modes_for_energy(pod.energy_fractions, threshold)} modes "
             f"(unweighted: {modes_for_energy(plain.energy_fractions, threshold)})"
         )
+    for beta, (weighted, unweighted) in zip(STRETCHINGS, leading_pair_shares(t)):
+        print(
+            f"stretching {beta:g}: modes 1 and 2 hold {100 * weighted:.1f} % weighted,"
+            f" {100 * unweighted:.1f} % unweighted"
+        )
     cumulative = np.cumsum(pod.energy_fractions)
     for rank in RANKS:
         err = relative_error(pod, snapshots, weights, rank, SNAPSHOT_INDEX)
@@ -254,9 +288,12 @@ def main(argv=None):
             f"error of snapshot {SNAPSHOT_INDEX} {100 * err:.1f} %"
         )
 
-    fig = plot_figure(x, y, snapshots, pod, weights)
     finish_figures(
-        {"pod_energy_and_truncation.png": fig},
+        {
+            "pod_energy_and_truncation.png": plot_spectrum(pod),
+            "truncated_snapshots.png": plot_snapshots(x, y, snapshots, pod, weights),
+            "mesh_weighting.png": plot_weighting(t),
+        },
         output=args.output,
         show=not args.no_show,
     )

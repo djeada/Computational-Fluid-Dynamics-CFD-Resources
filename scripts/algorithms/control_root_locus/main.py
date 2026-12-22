@@ -7,6 +7,8 @@ of K. The script computes the asymptote centroid and angles, the breakaway point
 from dK/ds = 0, the gain where the locus meets the line of damping ratio 0.5,
 and the gain where a branch crosses the imaginary axis. That crossing gain is
 compared with the critical gain found from the first column of the Routh array.
+Two further figures show the step responses at four gains, and a loop whose
+controller cancels an unstable pole of the plant instead of moving it.
 """
 
 import sys
@@ -14,10 +16,12 @@ from pathlib import Path
 
 import matplotlib.pyplot as plt
 import numpy as np
+from scipy import signal
 
 # Allow execution with `python main.py` from any working directory.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from _common import create_parser, finish_figures  # noqa: E402
+from _plotting import C, use_note_style  # noqa: E402
 
 # Loop transfer function L(s) = K N(s) / D(s)
 NUMERATOR = (1.0,)  # N(s) = 1
@@ -25,6 +29,7 @@ DENOMINATOR = tuple(np.poly([0.0, -2.0, -5.0]))  # D(s) = s (s + 2) (s + 5)
 K_MIN, K_MAX, N_GAINS = 1e-3, 1e3, 4000  # gain sweep (logarithmic)
 TARGET_ZETA = 0.5  # damping ratio for the design point marked on the locus
 EPS = 1e-9  # replaces a zero pivot in the Routh array
+NUDGE = 1e-3  # disturbance (fraction of the unit reference) for the cancelled pole
 
 
 def closed_loop_polynomial(k, num=NUMERATOR, den=DENOMINATOR):
@@ -118,7 +123,11 @@ def sign_changes(column):
 
 
 def routh_critical_gain(num=NUMERATOR, den=DENOMINATOR, k_hi=1e4, tol=1e-10):
-    """Smallest K > 0 at which the Routh first column first changes sign."""
+    """Gain K > 0 at which the Routh first column first changes sign (bisection).
+
+    The loop must be stable at small gain and have a single stability boundary
+    below k_hi; a loop that is stable only above some gain raises ValueError.
+    """
 
     def unstable(k):
         return sign_changes(routh_array(closed_loop_polynomial(k, num, den))[:, 0]) > 0
@@ -181,86 +190,137 @@ def damping_line_gain(zeta, num=NUMERATOR, den=DENOMINATOR, k_lo=1e-3, k_hi=1e3)
     return np.sqrt(k_lo * k_hi)
 
 
-def make_figure(gains, branches, data):
-    fig, (ax, bx) = plt.subplots(1, 2, figsize=(13, 5.8))
-    colors = plt.cm.tab10(np.arange(branches.shape[1]))
-    for j in range(branches.shape[1]):
-        ax.plot(
-            branches[:, j].real,
-            branches[:, j].imag,
-            color=colors[j],
-            lw=2,
-            label=f"Branch {j + 1}",
-        )
-    poles = np.roots(DENOMINATOR)
-    ax.plot(poles.real, poles.imag, "kx", ms=11, mew=2.5, label="Open-loop poles")
+def step_response(k, t, num=NUMERATOR, den=DENOMINATOR):
+    """Closed-loop response to a unit step in the reference at gain k."""
+    system = (k * np.asarray(num), closed_loop_polynomial(k, num, den))
+    return signal.step(system, T=t)[1]
 
-    centroid, angles = data["centroid"], data["angles"]
-    for ang in angles:
-        r = 9.0
+
+def cancelled_pole_response(t, disturbance=NUDGE):
+    """Unit step response of P = 1/(s - 1) with C = (s - 1)/(s + 1), and a nudge.
+
+    States: plant output y and controller state x, with C = 1 - 2/(s + 1).
+    `disturbance` is a constant added at the plant input.
+    """
+    # e = r - y; u = e - x; dy/dt = y + u + d; dx/dt = -x + 2 e
+    a = np.array([[0.0, -1.0], [-2.0, -1.0]])
+    b = np.array([[1.0, 1.0], [2.0, 0.0]])  # inputs r, d
+    inputs = np.column_stack((np.ones_like(t), np.full_like(t, disturbance)))
+    system = signal.StateSpace(a, b, np.array([[1.0, 0.0]]), np.zeros((1, 2)))
+    return signal.lsim(system, inputs, t)[1]
+
+
+def make_figure(gains, branches, data):
+    """The locus in the s-plane, and its largest real part against the gain."""
+    fig, (ax, bx) = plt.subplots(1, 2, figsize=(12, 6), width_ratios=[1, 1])
+    for ang in data["angles"]:
+        end = 9.0 * np.exp(1j * np.radians(ang))
         ax.plot(
-            [centroid, centroid + r * np.cos(np.radians(ang))],
-            [0, r * np.sin(np.radians(ang))],
-            "k--",
+            [data["centroid"], data["centroid"] + end.real],
+            [0, end.imag],
+            "--",
+            color=C.gray,
             lw=1,
         )
-    ax.plot(centroid, 0, "kD", ms=7, label=rf"Centroid $\sigma_a$ = {centroid:.3f}")
-
-    s_b, k_b = data["breakaway"]
-    ax.plot(s_b, 0, "o", color="k", mfc="w", ms=9, mew=2)
-    ax.annotate(
-        f"breakaway s = {s_b:.3f}\nK = {k_b:.3f}",
-        xy=(s_b, 0),
-        xytext=(-6.6, -2.4),
-        fontsize=10,
-        arrowprops={"arrowstyle": "->"},
-    )
+    for branch in branches.T:
+        ax.plot(branch.real, branch.imag, color=C.blue, lw=2.6)
+    poles = np.roots(DENOMINATOR)
+    ax.plot(poles.real, 0 * poles.real, "x", color=C.ink, ms=12, mew=3, zorder=5)
+    ax.text(-5, 0.35, "$K = 0$", ha="center")
     w_u, k_u = data["omega_u"], data["k_routh"]
-    ax.plot([0, 0], [w_u, -w_u], "ks", ms=8, mfc="gold")
+    pair = closed_loop_poles(data["k_zeta"])
+    pair = pair[np.abs(pair.imag) > 1e-9]
+    ax.plot(pair.real, pair.imag, "o", color=C.orange, ms=9, zorder=5)
+    ax.plot([0, 0], [w_u, -w_u], "o", color=C.red, ms=9, zorder=5)
+    ax.text(0.25, w_u - 0.35, f"$K$ = {k_u:.0f}", color=C.red)
     ax.annotate(
-        f"Routh: $K_u$ = {k_u:.2f}\n$s = \\pm j${w_u:.3f} rad/s",
-        xy=(0, w_u),
-        xytext=(0.4, w_u + 1.3),
-        fontsize=10,
-        arrowprops={"arrowstyle": "->"},
+        f"$K$ = {data['k_zeta']:.1f}",
+        (pair.real[0], abs(pair.imag[0])),
+        (0.25, 1.1),
+        color=C.orange,
+        arrowprops={"arrowstyle": "-", "color": C.orange},
     )
-    k_z = data["k_zeta"]
-    p_z = closed_loop_poles(k_z)
-    pz = p_z[np.abs(p_z.imag) > 1e-9]
-    ax.plot(pz.real, pz.imag, "o", color="k", ms=7)
-    angle = np.arccos(TARGET_ZETA)
-    ax.plot([0, -8 * np.cos(angle)], [0, 8 * np.sin(angle)], ":", color="0.4", lw=1.2)
+    s_b, k_b = data["breakaway"]
+    ax.plot(s_b, 0, "o", color=C.aqua, ms=9, zorder=5)
     ax.annotate(
-        rf"$\zeta$ = {TARGET_ZETA}: K = {k_z:.2f}",
-        xy=(pz[pz.imag > 0][0].real, pz[pz.imag > 0][0].imag),
-        xytext=(-4.6, 2.6),
-        fontsize=10,
-        arrowprops={"arrowstyle": "->"},
+        f"$K$ = {k_b:.2f}",
+        (s_b, 0),
+        (-2.2, -1.7),
+        color=C.aqua,
+        ha="right",
+        arrowprops={"arrowstyle": "-", "color": C.aqua},
     )
-    ax.axhline(0, color="k", lw=0.7)
-    ax.axvline(0, color="k", lw=0.7)
-    ax.set_xlim(-7, 2.5)
-    ax.set_ylim(-6, 6)
-    ax.set_aspect("equal")
-    ax.set_xlabel(r"Real part $\sigma$ (1/s)", fontsize=11)
-    ax.set_ylabel(r"Imaginary part $\omega$ (rad/s)", fontsize=11)
-    ax.set_title(r"(a) Root locus of $K/[s(s+2)(s+5)]$", fontsize=12)
-    ax.legend(fontsize=9, loc="lower left")
-    ax.grid(alpha=0.3)
+    ax.axhline(0, color=C.gray, lw=0.8)
+    ax.axvline(0, color=C.ink, lw=1.4)
+    ax.axvspan(0, 3, color=C.red, alpha=0.07)
+    ax.set(
+        xlim=(-7, 3),
+        ylim=(-5, 5),
+        aspect="equal",
+        xlabel="real part [1/s]",
+        ylabel="imaginary part [rad/s]",
+        title="Three poles on the move",
+    )
 
-    max_real = branches.real.max(axis=1)
-    bx.semilogx(gains, max_real, color="C0", lw=2, label="Largest Re(p) from the sweep")
-    bx.axhline(0, color="k", lw=0.8)
-    bx.axvline(
-        k_u, color="C3", ls="--", lw=1.5, label=f"Routh critical gain $K_u$ = {k_u:.2f}"
+    largest = branches.real.max(axis=1)
+    bx.semilogx(gains[1:], largest[1:], color=C.blue)
+    bx.axhline(0, color=C.ink, lw=1.4)
+    bx.axhspan(0, 1.5, color=C.red, alpha=0.07)
+    bx.plot(k_b, s_b, "o", color=C.aqua, ms=9)
+    bx.plot(data["k_zeta"], pair.real[0], "o", color=C.orange, ms=9)
+    bx.plot(k_u, 0, "o", color=C.red, ms=9)
+    bx.text(0.13, 0.15, "unstable", color=C.red)
+    bx.text(k_b * 0.8, s_b - 0.02, "fastest decay", color=C.aqua, ha="right")
+    bx.set(
+        xlim=(0.1, 400),
+        ylim=(-1, 1.5),
+        xlabel="gain $K$",
+        ylabel="largest real part [1/s]",
+        title="Too little gain is slow, too much is unstable",
     )
-    bx.axvline(k_b, color="0.4", ls=":", lw=1.5, label=f"Breakaway gain K = {k_b:.3f}")
-    bx.set_xlabel("Gain K", fontsize=11)
-    bx.set_ylabel("Largest real part of closed-loop poles (1/s)", fontsize=11)
-    bx.set_title("(b) Stability boundary: sweep against Routh", fontsize=12)
-    bx.legend(fontsize=10, loc="upper left")
-    bx.grid(alpha=0.3, which="both")
-    bx.set_xlim(K_MIN, K_MAX)
+    fig.tight_layout()
+    return fig
+
+
+def plot_steps(data):
+    """Step responses at the marked gains of the locus and at the stability limit."""
+    fig, ax = plt.subplots(figsize=(9, 4.8))
+    t = np.linspace(0, 12, 1201)
+    for k, color in (
+        (data["breakaway"][1], C.aqua),
+        (data["k_zeta"], C.orange),
+        (35.0, C.blue),
+        (data["k_routh"], C.red),
+    ):
+        ax.plot(t, step_response(k, t), color=color, label=f"$K$ = {k:.3g}")
+    ax.axhline(1, color=C.gray, lw=1, ls=":")
+    ax.set(
+        xlim=(0, 12),
+        ylim=(0, 2.35),
+        xlabel="time [s]",
+        ylabel="shaft angle for a unit step",
+        title="At K = 70 the servo never comes to rest",
+    )
+    ax.legend(ncol=4, loc="upper center")
+    fig.tight_layout()
+    return fig
+
+
+def plot_cancelled_pole():
+    """A cancelled unstable pole: perfect on paper, lost after the smallest nudge."""
+    fig, ax = plt.subplots(figsize=(9, 4.4))
+    t = np.linspace(0, 9, 901)
+    ax.plot(t, cancelled_pole_response(t), color=C.red, label="with the nudge")
+    paper = 0.5 * (1 - np.exp(-2 * t))
+    ax.plot(t, paper, color=C.blue, ls="--", label="from $1/(s + 2)$")
+    ax.set(
+        xlim=(0, 9),
+        ylim=(0, 4),
+        xlabel="time [s]",
+        ylabel="output for a unit step",
+        title="A cancelled unstable pole comes back",
+    )
+    ax.legend(loc="upper left")
     fig.tight_layout()
     return fig
 
@@ -286,6 +346,7 @@ def analyse():
 def main(argv=None):
     parser = create_parser(__doc__)
     args = parser.parse_args(argv)
+    use_note_style()
 
     gains, branches, data = analyse()
     print("L(s) = K / (s (s + 2) (s + 5))")
@@ -303,9 +364,19 @@ def main(argv=None):
     print("Routh array at K = 35:")
     print(routh_array(closed_loop_polynomial(35.0)))
 
-    fig = make_figure(gains, branches, data)
+    t = np.linspace(0, 40, 40001)
+    y = step_response(k_z, t)
+    late = np.nonzero(np.abs(y - 1) > 0.02)[0][-1]
+    print(f"step at K = {k_z:.2f}: overshoot {100 * (y.max() - 1):.1f} %,", end=" ")
+    print(f"settles in {t[late + 1]:.2f} s")
+    print(f"cancelled pole after 9 s: y = {cancelled_pole_response(t)[9000]:.2f}")
+
     finish_figures(
-        {"control_root_locus.png": fig},
+        {
+            "control_root_locus.png": make_figure(gains, branches, data),
+            "servo_step_responses.png": plot_steps(data),
+            "cancelled_pole.png": plot_cancelled_pole(),
+        },
         output=args.output,
         show=not args.no_show,
     )

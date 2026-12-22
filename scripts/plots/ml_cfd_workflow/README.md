@@ -1,6 +1,6 @@
 # ML-CFD Surrogate Workflow
 
-This script draws a schematic of the workflow for building a machine-learning surrogate of CFD results, from the design of experiments to deployment in an optimisation loop. The eight steps are coloured by stage (data generation, learning, deployment), connected by arrows in the order they are carried out, and labelled with the note in `notes/machine_learning/` that covers each step. A dashed arrow from deployment back to the design of experiments marks the active-learning loop, in which new CFD samples are added where the model is uncertain or where the optimiser is searching.
+This script draws a schematic of the workflow for building a machine-learning surrogate of CFD results, from the design of experiments to its use in an optimisation loop. The eight steps are coloured by stage (data generation, learning, use), connected by arrows in the order they are carried out, and labelled with the note in `notes/machine_learning/` that covers each step. A dashed arrow from the last step back to the design of experiments marks the active-learning loop, in which new CFD samples are added where the model is uncertain or where the optimiser is searching.
 
 ## Overview
 
@@ -15,7 +15,7 @@ The figure contains no computation. It summarises the surrogate-modelling proble
 
 ## Implementation
 
-- `STAGES` maps each stage to a light fill colour and a tab10 edge colour (blue, orange, green).
+- `STAGES` maps each stage to a light fill colour and an edge colour (blue, orange, aqua).
 - `BOX_W`, `BOX_H`, `ROW_Y` and `COL_X` set the box size and the two-row, four-column layout.
 - `draw_box(ax, step)` draws one box with its title, description and note name.
 - `connect(ax, a, b)` draws a straight arrow between facing edges of two boxes; `arrow` wraps `FancyArrowPatch`.
@@ -32,7 +32,7 @@ python main.py --no-show --output .     # save the figure as a PNG in the curren
 
 ![Schematic of the CFD surrogate-modelling workflow, coloured by stage](ml_cfd_workflow.png)
 
-Blue boxes produce the training data (design space, morphing, meshing, CFD, post-processing), orange boxes fit and test the model, and the green box uses it. The note file names in each box correspond to `notes/machine_learning/automotive_aerodynamics/` except `training_and_validation.md`, which is in `notes/machine_learning/fundamentals/`.
+Blue boxes produce the training data (design space, morphing, meshing, simulation, outputs), orange boxes fit and test the model, and the last box uses it. The file names in the boxes are notes in `notes/machine_learning/automotive_aerodynamics/`.
 
 ## Related Notes
 

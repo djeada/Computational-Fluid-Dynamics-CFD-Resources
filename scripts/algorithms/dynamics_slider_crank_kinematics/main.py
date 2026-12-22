@@ -19,6 +19,7 @@ import numpy as np
 # Allow execution with `python main.py` from any working directory.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from _common import create_parser, finish_figures  # noqa: E402
+from _plotting import C, use_note_style  # noqa: E402
 
 CRANK = 0.1  # r = OA (m)
 ROD = 0.3  # l = AB (m)
@@ -28,6 +29,8 @@ DRAW_ANGLE_DEG = 60.0  # crank angle of the mechanism drawing (deg)
 
 def slider_position(theta, r=CRANK, l=ROD):
     """Exact slider coordinate x_B (m) for crank angle theta (rad)."""
+    if np.any(np.abs(r * np.sin(theta)) > l):
+        raise ValueError("the rod is too short: the mechanism cannot reach this angle")
     return r * np.cos(theta) + np.sqrt(l**2 - (r * np.sin(theta)) ** 2)
 
 
@@ -85,99 +88,126 @@ def finite_difference_check(n=721, w=CRANK_RATE):
 
 def draw_mechanism(ax, theta):
     """Draw the linkage, the velocity vectors and the rod's IC."""
-    colors = plt.get_cmap("tab10").colors
     k = kinematics(theta)
     a, b = k["A"], k["B"]
     ic = instantaneous_centre(theta)
-    ax.plot([-0.12, 0.45], [0.0, 0.0], color="0.7", linewidth=6, zorder=0)
-    ax.plot([0.0, a[0]], [0.0, a[1]], color=colors[0], linewidth=4, label="crank OA")
-    ax.plot([a[0], b[0]], [a[1], b[1]], color=colors[1], linewidth=4, label="rod AB")
-    ax.add_patch(plt.Rectangle((b[0] - 0.03, -0.02), 0.06, 0.04, color="0.3"))
-    ax.plot([0.0, ic[0]], [0.0, ic[1]], color="0.5", linestyle="--", linewidth=1)
-    ax.plot([b[0], ic[0]], [b[1], ic[1]], color="0.5", linestyle="--", linewidth=1)
-    ax.plot(*ic, "o", color=colors[3], ms=8, label="IC of rod AB")
-    scale = 0.1  # drawing scale (m per m/s)
-    for point, vel, name in ((a, k["v_A"], "$v_A$"), (b, [k["v_B"], 0.0], "$v_B$")):
-        ax.annotate(
-            "",
-            xy=(point[0] + scale * vel[0], point[1] + scale * vel[1]),
-            xytext=point,
-            arrowprops={"arrowstyle": "-|>", "color": colors[2], "lw": 2},
-        )
-        ax.text(
-            point[0] + scale * vel[0] - 0.02,
-            point[1] + scale * vel[1] + 0.015,
-            name,
-            fontsize=11,
-            color=colors[2],
-        )
-    for point, name in ((np.zeros(2), "O"), (a, "A"), (b, "B")):
-        ax.plot(*point, "ko", ms=5)
-        ax.text(point[0] + 0.01, point[1] - 0.035, name, fontsize=11)
-    ax.set(
-        xlim=(-0.15, 0.45),
-        ylim=(-0.08, 0.62),
-        aspect="equal",
-        xlabel="$x$ (m)",
-        ylabel="$y$ (m)",
-        title=rf"(a) $\theta$ = {np.degrees(theta):.0f}°: "
-        rf"$\omega_{{AB}}$ = {k['w_AB']:.2f} rad/s, $v_B$ = {k['v_B']:.3f} m/s",
+    ax.plot([-0.12, 0.45], [0.0, 0.0], color=C.light, linewidth=8, zorder=0)
+    for start in (a, b):
+        ax.plot([start[0], ic[0]], [start[1], ic[1]], "--", color=C.gray, lw=1)
+    ax.plot([0.0, a[0]], [0.0, a[1]], color=C.gray, linewidth=5)
+    ax.plot([a[0], b[0]], [a[1], b[1]], color=C.blue, linewidth=5)
+    ax.add_patch(plt.Rectangle((b[0] - 0.035, -0.025), 0.07, 0.05, color="0.4"))
+    ax.plot(*ic, "o", color=C.red, ms=9)
+    ax.text(
+        ic[0] - 0.02, ic[1], "the rod turns\nabout this point", color=C.red, ha="right"
     )
-    ax.legend(fontsize=9, loc="upper left")
+    scale = 0.12  # drawing scale (m per m/s)
+    arrows = (
+        (a, k["v_A"], "$v_A$", (-0.02, 0.02)),
+        (b, [k["v_B"], 0.0], "$v_B$", (-0.01, -0.065)),
+    )
+    for point, vel, name, shift in arrows:
+        tip = np.asarray(point) + scale * np.asarray(vel, dtype=float)
+        style = {
+            "arrowstyle": "-|>",
+            "color": C.orange,
+            "lw": 2.5,
+            "mutation_scale": 16,
+        }
+        ax.annotate("", xy=tip, xytext=point, arrowprops=style, zorder=5)
+        ax.text(*(tip + shift), name, color=C.orange, fontsize=14)
+    for point, name, shift in (
+        (np.zeros(2), "O", (-0.01, -0.06)),
+        (a, "A", (0.015, 0.02)),
+        (b, "B", (0.0, -0.075)),
+    ):
+        ax.plot(*point, "o", color=C.ink, ms=6, zorder=6)
+        ax.text(*(point + shift), name, fontsize=13)
+    ax.set(
+        xlim=(-0.14, 0.44),
+        ylim=(-0.1, 0.64),
+        aspect="equal",
+        title=f"Crank at {np.degrees(theta):.0f}°",
+    )
+    ax.axis("off")
 
 
 def make_figure():
-    """Draw the mechanism and the slider and rod histories over one revolution."""
-    colors = plt.get_cmap("tab10").colors
-    fig, (ax_mech, ax_slider, ax_rod) = plt.subplots(
-        1, 3, figsize=(13.5, 5.0), gridspec_kw={"width_ratios": [1.0, 1.1, 1.1]}
+    """Draw the mechanism and the slider velocity over one revolution."""
+    fig, (left, right) = plt.subplots(
+        1, 2, figsize=(11.5, 4.9), gridspec_kw={"width_ratios": [1.0, 1.3]}
     )
-    draw_mechanism(ax_mech, np.radians(DRAW_ANGLE_DEG))
-
+    draw_mechanism(left, np.radians(DRAW_ANGLE_DEG))
     theta = np.linspace(0.0, 2.0 * np.pi, 721)
     k = kinematics(theta)
+    th_fd, v_fd, _ = finite_difference_check(n=36)
+    right.plot(np.degrees(theta), k["v_B"], color=C.blue, label="relative motion")
+    right.plot(
+        np.degrees(th_fd), v_fd, "o", color=C.blue, ms=5, label="differences of $x_B$"
+    )
+    right.plot(
+        np.degrees(theta),
+        -CRANK * CRANK_RATE * np.sin(theta),
+        ":",
+        color=C.gray,
+        label="endless rod",
+    )
+    right.plot(
+        DRAW_ANGLE_DEG,
+        kinematics(np.radians(DRAW_ANGLE_DEG))["v_B"],
+        "o",
+        color=C.red,
+        ms=9,
+    )
+    right.set(
+        xlabel="crank angle (degrees)",
+        ylabel="slider velocity (m/s)",
+        title="Fastest before the crank stands upright",
+        xlim=(0.0, 360.0),
+        xticks=np.arange(0, 361, 60),
+        ylim=(-1.25, 1.25),
+    )
+    right.legend(loc="upper left", fontsize=11)
+    fig.tight_layout()
+    return fig
+
+
+def plot_acceleration():
+    """Slider acceleration with its two-term series, and the rotation of the rod."""
+    fig, (left, right) = plt.subplots(1, 2, figsize=(11.5, 4.5))
+    theta = np.linspace(0.0, 2.0 * np.pi, 721)
     deg = np.degrees(theta)
-    th_fd, v_fd, a_fd = finite_difference_check(n=36)
-    ax_slider.plot(deg, k["v_B"], color=colors[0], label=r"$v_B$ (m/s)")
-    ax_slider.plot(deg, k["a_B"] / 10.0, color=colors[1], label=r"$a_B / 10$ (m/s$^2$)")
-    ax_slider.plot(
+    k = kinematics(theta)
+    left.plot(deg, k["a_B"], color=C.blue, label="exact")
+    left.plot(
         deg,
-        approximate_piston_acceleration(theta) / 10.0,
-        color=colors[1],
-        linestyle="--",
-        linewidth=1.0,
-        label=r"two-term $a_B/10$",
+        approximate_piston_acceleration(theta),
+        "--",
+        color=C.orange,
+        label="two terms",
     )
-    ax_slider.plot(np.degrees(th_fd), v_fd, "o", color=colors[0], ms=3.5)
-    ax_slider.plot(np.degrees(th_fd), a_fd / 10.0, "s", color=colors[1], ms=3.5)
-    ax_slider.plot([], [], "ko", ms=3.5, label="finite differences of $x_B$")
-    ax_slider.set(
-        xlabel=r"crank angle $\theta$ (deg)",
-        ylabel="slider velocity and acceleration",
-        title="(b) Slider B",
-        xlim=(0.0, 360.0),
-        xticks=np.arange(0, 361, 60),
-        ylim=(-1.6, 2.0),
+    left.plot(
+        deg, -CRANK * CRANK_RATE**2 * np.cos(theta), ":", color=C.gray, label="one term"
     )
-    ax_slider.legend(fontsize=9, loc="upper center", ncol=2)
-    ax_rod.plot(deg, k["w_AB"], color=colors[2], label=r"$\omega_{AB}$ (rad/s)")
-    ax_rod.plot(
-        deg,
-        k["alpha_AB"] / 10.0,
-        color=colors[4],
-        label=r"$\alpha_{AB}/10$ (rad/s$^2$)",
+    left.set(
+        ylabel=r"slider acceleration (m/s$^2$)",
+        title="Twice as hard at one end as at the other",
+        ylim=(-15.0, 15.0),
     )
-    ax_rod.set(
-        xlabel=r"crank angle $\theta$ (deg)",
-        ylabel="rod angular velocity and acceleration",
-        title="(c) Connecting rod AB",
-        xlim=(0.0, 360.0),
-        xticks=np.arange(0, 361, 60),
-        ylim=(-4.5, 5.5),
+    left.legend(loc="upper left", fontsize=11, ncol=3)
+    right.plot(deg, k["w_AB"], color=C.blue)
+    right.axhline(0.0, color=C.gray, lw=0.8)
+    right.set(
+        ylabel="angular velocity of the rod (rad/s)",
+        title="The rod swings to and fro",
+        ylim=(-4.0, 4.0),
     )
-    ax_rod.legend(fontsize=9, loc="upper center", ncol=2)
-    for ax in (ax_mech, ax_slider, ax_rod):
-        ax.grid(True, linewidth=0.5, alpha=0.5)
+    for ax in (left, right):
+        ax.set(
+            xlabel="crank angle (degrees)",
+            xlim=(0.0, 360.0),
+            xticks=np.arange(0, 361, 60),
+        )
     fig.tight_layout()
     return fig
 
@@ -185,6 +215,7 @@ def make_figure():
 def main(argv=None):
     parser = create_parser(__doc__)
     args = parser.parse_args(argv)
+    use_note_style()
 
     for deg in (0.0, 60.0, 90.0, 180.0):
         theta = np.radians(deg)
@@ -200,7 +231,10 @@ def main(argv=None):
         f"max |a_B - FD| = {np.max(np.abs(k['a_B'] - a_fd)):.2e} m/s^2"
     )
     finish_figures(
-        {"dynamics_slider_crank_kinematics.png": make_figure()},
+        {
+            "dynamics_slider_crank_kinematics.png": make_figure(),
+            "slider_acceleration.png": plot_acceleration(),
+        },
         output=args.output,
         show=not args.no_show,
     )

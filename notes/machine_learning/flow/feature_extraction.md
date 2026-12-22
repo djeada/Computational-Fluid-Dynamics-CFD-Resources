@@ -1,332 +1,184 @@
 # Flow Feature Extraction
 
-A single unsteady CFD run or time-resolved PIV campaign produces thousands of snapshots, each with $10^5$ to $10^9$ values. Feature extraction compresses such data into a few coordinates, coherent structures or discrete flow states that can be inspected, used as inputs for a reduced-order model, or used to decide where to put sensors. This note covers linear and nonlinear dimensionality reduction, randomized and sparse methods that make the computations affordable, and clustering and classification of flow regimes.
+A camera records the wake behind a bluff body, 660 images with 4608 values each. An engineer who watches the film says: for a while the vortices alternate, then they come in pairs, then the wake is calm, then they alternate again. Three million numbers have become a sentence with four words in it.
 
-Most methods here are unsupervised: they need snapshots but no labels. That suits fluid mechanics, where large curated, labeled datasets are rare compared with fields such as computer vision.
+This note is about getting that sentence from a computer. It uses three tools in turn. A *reduction* describes each image by a few numbers. A *clustering* sorts the images into kinds. A *sensor choice* asks how few points would have been enough to tell them apart. The most common reduction, proper orthogonal decomposition (POD), has [its own notes](../../numerical/pod/pod_intro.md), and here it is only used. How the numbers change in time is the subject of [Modeling Flow Dynamics](flow_dynamics.md).
 
-## Problem Statement
+## A Snapshot Is a Point
 
-Collect $m$ snapshots $\mathbf{x}_1, \dots, \mathbf{x}_m \in \mathbb{R}^n$ (for example all velocity components at all cells at $m$ instants or $m$ parameter values) as the columns of the snapshot matrix
+Write every image as a column of $n$ numbers. It is then a point in a space with $n$ axes, and a film is a path through that space. Two similar images are close together. The distance is the root of the summed squared differences, which for a velocity field is, up to the cell size, the energy of the difference.
 
-$$
-\mathbf{X} = [\mathbf{x}_1 \ \cdots \ \mathbf{x}_m] \in \mathbb{R}^{n \times m},
-\qquad n \gg m
-$$
+The space is huge, but a flow visits little of it. POD finds the best flat subspace: the $r$ directions along which the points spread most. Each image is then described by $r$ amplitudes, and the distances survive, because the directions are orthonormal:
 
-Usually the temporal mean $\bar{\mathbf{x}}$ is subtracted first. Feature extraction then seeks one of:
+```math
+\|\mathbf{x}_i - \mathbf{x}_j\|^2 \approx \sum_{k=1}^{r}\left(a_{ki} - a_{kj}\right)^2
+```
 
-1. Low-dimensional coordinates, given by an encoder $E: \mathbb{R}^n \to \mathbb{R}^r$ and a decoder $D: \mathbb{R}^r \to \mathbb{R}^n$ with $r \ll n$.
-2. Coherent structures, meaning spatial fields (modes) that represent the data with few coefficients.
-3. Discrete states, found by partitioning the snapshots into $K$ clusters of similar flow, or, given labels $y_i$, by learning a classifier $\mathbf{x} \mapsto y$.
-4. A small set of $p \ll n$ sensor locations from which the full field can be estimated.
-
-For the first two tasks the encoder and decoder minimize the reconstruction loss
-
-$$
-\mathcal{L} = \frac{1}{m}\sum_{i=1}^{m} \lVert \mathbf{x}_i - D(E(\mathbf{x}_i))
-\rVert_{\mathbf{M}}^2
-$$
-
-where $\lVert \mathbf{v} \rVert_{\mathbf{M}}^2 = \mathbf{v}^T\mathbf{M}\mathbf{v}$ and $\mathbf{M}$ is a diagonal matrix of cell volumes, so that $\mathcal{L}$ measures kinetic energy rather than a sum over grid points. Clustering minimizes a within-cluster spread instead, and classification a cross-entropy, both defined below.
-
-The difficulties are size and structure. With $n = 10^7$ the $n \times n$ spatial covariance cannot be formed. Variables with different units (velocity, pressure, temperature) must be scaled before they share one norm. Advection makes linear subspaces inefficient: a structure that translates across the domain needs many modes, even though only one parameter (its position) changes. Snapshots taken close in time are strongly correlated, so the effective number of samples is much smaller than $m$.
-
-## Linear Embeddings: POD and PCA
-
-### SVD of the Snapshot Matrix
-
-Proper orthogonal decomposition (POD) is the thin singular value decomposition of the mean-subtracted, weighted snapshot matrix $\mathbf{X}$:
-
-$$
-\mathbf{X} = \mathbf{U}\boldsymbol{\Sigma}\mathbf{V}^T,
-\qquad \sigma_1 \geq \sigma_2 \geq \dots \geq \sigma_m \geq 0
-$$
-
-The columns $\mathbf{u}_j$ of $\mathbf{U} \in \mathbb{R}^{n \times m}$ are the POD modes, and row $j$ of $\boldsymbol{\Sigma}\mathbf{V}^T$ holds the temporal coefficients $a_j(t_i)$. When the weighting $\mathbf{M}$ is not the identity, the SVD is taken of $\mathbf{M}^{1/2}\mathbf{X}$ and the modes are mapped back with $\mathbf{M}^{-1/2}$. The encoder and decoder of the problem statement are then linear: $E(\mathbf{x}) = \mathbf{U}_r^T\mathbf{x}$ and $D(\mathbf{a}) = \mathbf{U}_r\mathbf{a}$.
-
-By the Eckart–Young theorem, truncating to $r$ modes gives the best rank-$`r`$ approximation in the Frobenius norm, with error and captured energy fraction
-
-$$
-\lVert \mathbf{X} - \mathbf{U}_r\boldsymbol{\Sigma}_r\mathbf{V}_r^T
-\rVert_F^2 = \sum_{j > r} \sigma_j^2,
-\qquad \frac{E_r}{E} = \frac{\sum_{j=1}^{r} \sigma_j^2}{\sum_{j=1}^{m} \sigma_j^2}
-$$
-
-Principal component analysis (PCA) is the same computation applied to mean-subtracted data: the PCA directions are the eigenvectors of the sample covariance $\mathbf{X}\mathbf{X}^T/(m - 1)$, which are the left singular vectors of $\mathbf{X}$, with variances $\sigma_j^2/(m - 1)$.
-
-The derivations, the method of snapshots (which solves the $m \times m$ eigenproblem of $\mathbf{X}^T\mathbf{X}$ instead of the $n \times n$ one) and worked examples are in the POD notes: [POD in CFD](../../numerical/pod/pod_intro.md), [POD and SVD](../../numerical/pod/pod_vs_svd.md), [snapshot POD](../../numerical/pod/snapshot_pod.md) and the [N-dimensional derivation](../../numerical/pod/derivation_in_n_dim.md).
+What is lost is the part of the difference outside the subspace. This is why one may cluster in ten amplitudes instead of 4608 pixels, and why it is hundreds of times cheaper and hardly changes the answer.
 
 ### Choosing the Rank
 
-Three rules are common:
+For a plain description, keep enough modes for a chosen share of the energy, and say which share. For noisy data there is a better rule. Independent noise of standard deviation $\sigma$ in an $m \times n$ matrix, $m \le n$, has singular values of its own, up to about $\sigma(\sqrt m + \sqrt n)$. A mode of the flow that is weaker than this drowns. Gavish and Donoho (2014) worked out which cut gives the smallest error when the noise is known:
 
-- An energy threshold takes the smallest $r$ with $E_r/E \geq 0.9$ to $0.99$. It is simple but says nothing about noise.
-- A gap in the singular value spectrum separates structure from noise: clean low-rank data plotted as $\log\sigma_j$ against $j$ show a drop followed by a noise floor (panel (b) of the [DMD figure](../../../scripts/algorithms/dynamic_mode_decomposition/dynamic_mode_decomposition.png) is an example).
-- The optimal hard threshold of Gavish and Donoho (2014) keeps, for a square matrix with white noise of known standard deviation $\eta$, the singular values above $`(4/\sqrt{3})\sqrt{n}\,\eta \approx 2.31\sqrt{n}\,\eta`$. For unknown noise and an $n \times m$ matrix the threshold is $`\omega(\beta)\,\sigma_{\mathrm{med}}`$, where $\sigma_{\mathrm{med}}$ is the median singular value and $\omega(\beta) \approx 0.56\beta^3 - 0.95\beta^2 + 1.82\beta + 1.43$ with aspect ratio $\beta = m/n \leq 1$.
+```math
+\tau = \lambda(\beta)\,\sqrt{n}\,\sigma,
+\qquad
+\lambda(\beta) = \sqrt{2(\beta + 1) + \frac{8\beta}{\beta + 1 + \sqrt{\beta^2 + 14\beta + 1}}},
+\qquad \beta = \frac{m}{n}
+```
 
-### Where Linear Subspaces Fail
+For a square matrix, $\lambda = 4/\sqrt3 = 2.31$, a little above the edge of the noise at $2$. Keep the modes above $\tau$ and drop the rest. The rule assumes noise that is independent from point to point. Neighbouring PIV vectors share particles, their errors are correlated, and the true noise edge is higher. [The note on cleansing](superresolution_and_flow_cleansing.md#removing-noise) uses the rule on an example.
 
-POD is optimal among linear subspaces, but the best linear subspace can still be poor. A Gaussian pulse that translates across the domain produces snapshots that are nearly orthogonal once the pulse has moved more than its width, so the singular values decay slowly, while the data lie on a one-dimensional curve parameterized by the pulse position. Flows dominated by convection (shocks, fronts, vortices travelling through the domain) behave the same way. This is the motivation for nonlinear embeddings.
+## When Flat Is Not Enough
 
-## Nonlinear Embeddings
+Take a single round vortex, $\omega = e^{-r^2/r_0^2}$, that drifts ten radii to the right. One number describes every image: its position. How many POD modes are needed?
 
-### Kernel PCA
+![One vortex, rebuilt from two and six POD modes, the error against the number of modes, and the diffusion coordinate against the true position](../../../scripts/plots/flow_regime_clustering/moving_vortex.png)
 
-Kernel PCA performs PCA in a feature space $\boldsymbol{\varphi}(\mathbf{x})$ defined only through a kernel $k(\mathbf{x}, \mathbf{x}') = \boldsymbol{\varphi}(\mathbf{x})^T\boldsymbol{\varphi}(\mathbf{x}')$, for example the Gaussian kernel $\exp(-\lVert \mathbf{x} - \mathbf{x}' \rVert^2/\epsilon)$. The steps are:
-
-1. Form the Gram matrix $K_{ij} = k(\mathbf{x}_i, \mathbf{x}_j)$, of size $m \times m$.
-2. Center it in feature space: $\tilde{\mathbf{K}} = \mathbf{H}\mathbf{K}\mathbf{H}$ with $\mathbf{H} = \mathbf{I} - \mathbf{1}\mathbf{1}^T/m$.
-3. Solve $\tilde{\mathbf{K}}\mathbf{v}_j = \mu_j\mathbf{v}_j$; the $j$-th coordinate of snapshot $i$ is $`\sqrt{\mu_j}\,(\mathbf{v}_j)_i`$.
-
-The cost is that of the method of snapshots, but there is no linear decoder: mapping a point in the embedding back to a flow field requires solving a separate pre-image problem. With the linear kernel $k = \mathbf{x}^T\mathbf{x}'$ kernel PCA reduces to the method of snapshots.
-
-### Autoencoders
-
-An autoencoder is a neural network trained to reproduce its input through a bottleneck of width $r$:
+With two modes the vortex is a smear, with an error of 61%. With six it is recognizable, with 21%. It takes 14 modes to come within 1%. The reason can be seen from the distances. The images of two vortices a distance $d$ apart have a normalized inner product of
 
 $$
-\mathbf{z} = E_{\boldsymbol\theta}(\mathbf{x}) \in \mathbb{R}^r,
-\qquad \hat{\mathbf{x}} = D_{\boldsymbol\theta}(\mathbf{z}),
-\qquad \mathcal{L}(\boldsymbol\theta) = \frac{1}{m}\sum_{i=1}^m \lVert \mathbf{x}_i -
-D_{\boldsymbol\theta}(E_{\boldsymbol\theta}(\mathbf{x}_i)) \rVert^2
+c(d) = e^{-d^2/(2r_0^2)}
 $$
 
-A one-hidden-layer encoder is $E(\mathbf{x}) = \sigma(\mathbf{W}_e\mathbf{x} + \mathbf{b}_e)$ and the decoder $D(\mathbf{z}) = \mathbf{W}_d\mathbf{z} + \mathbf{b}_d$, with an activation function $\sigma$; deep versions stack several layers, and convolutional layers are used for fields on structured grids. Training uses the backpropagation and optimizers described in [Neural Networks](../fundamentals/neural_networks.md).
+which is $0.61$ for $d = r_0$ but only $0.011$ for $d = 3r_0$. Images more than three radii apart are practically perpendicular. So a path of length $`10\,r_0`$ keeps turning into new directions, and a flat subspace must hold them all. This is the general trouble with POD and anything that travels (shocks, fronts, vortices) and is known as a slowly falling [Kolmogorov width](../../numerical/rom/reduced_basis_approximation.md).
 
-When the activation is the identity, $`\hat{\mathbf{x}} = \mathbf{W}_d\mathbf{W}_e\mathbf{x}`$ is a rank-$`r`$ linear map, and the Eckart–Young theorem says its error cannot fall below $`\sum_{j > r}\sigma_j^2`$. Baldi and Hornik (1989) showed that every minimum of this loss is a global one, and at the minimum $`\mathbf{W}_d`$ spans the subspace of the first $`r`$ POD modes, although its columns need not be orthogonal or equal to the modes. A linear autoencoder is therefore POD found by gradient descent. Milano and Koumoutsakos (2002) demonstrated this for near-wall turbulence and then showed that a nonlinear autoencoder with the same latent size reconstructs the flow better.
+### Following the Curve Instead
 
-The practical test follows directly. Train an autoencoder with latent size $r$ and compare its validation error with the POD error at rank $r$. If the autoencoder is clearly better, the data lie near a curved manifold; if not, POD is the cheaper, interpretable and orthogonal choice. Autoencoders need more data, careful validation ([Training and Validation](../fundamentals/training_and_validation.md)), and their latent coordinates have no unique ordering or physical meaning.
+The images lie on a *curve*. Large distances are useless on it, since all far pairs look equally far. Small distances are reliable. So connect only neighbours, and find the coordinate that varies as slowly as possible along the connections.
 
-### Manifold Learning
+That is what a *diffusion map* does (Coifman and Lafon, 2006). Between images $i$ and $j$ put the weight
 
-Manifold learning builds coordinates from a graph of nearest neighbors instead of a global projection.
+```math
+w_{ij} = e^{-\|\mathbf{x}_i - \mathbf{x}_j\|^2/\epsilon}
+```
 
-- Isomap (Tenenbaum, de Silva and Langford, *Science*, 2000) connects each snapshot to its $k$ nearest neighbors, approximates distances along the manifold by shortest paths through this graph, and embeds the snapshots with classical multidimensional scaling of those distances.
-- Diffusion maps (Coifman and Lafon, *Applied and Computational Harmonic Analysis*, 2006) form the kernel $`W_{ij} = \exp(-\lVert \mathbf{x}_i - \mathbf{x}_j \rVert^2/\epsilon)`$, normalize its rows to the Markov matrix $`\mathbf{P} = \mathbf{D}^{-1}\mathbf{W}`$ with $`D_{ii} = \sum_j W_{ij}`$, and use the leading non-trivial eigenvectors $\boldsymbol{\psi}_k$ of $\mathbf{P}$, scaled by $\lambda_k^t$, as coordinates. Distances in this embedding approximate diffusion distances after $t$ steps of a random walk on the data.
+and divide each row by its sum. The rows are now the probabilities of a random walk that hops from image to image, mostly to close ones. Its first eigenvector is constant and says nothing. The second changes sign once, in the middle of the longest path through the data, and orders the images along it.
 
-For the translating pulse, both recover the pulse position as a single coordinate. Neither gives a decoder or a map for new snapshots without extra steps (Nyström extension or a regression from coordinates to fields), and both are sensitive to the neighborhood size $k$ or the kernel width $\epsilon$.
+On the lower right of the figure this second eigenvector is plotted against the true position. It never saw a position, only the images, and still it orders them without a mistake. It is not the position itself but a stretched version of it, close to $-\cos(\pi x_c/L)$, with the ends compressed. It was found with one choice, the reach $\sqrt\epsilon$, here three times the typical distance between nearest neighbours. With too short a reach the graph falls apart into islands; with too long a reach all images are neighbours and we are back at POD.
 
-## Sparse and Randomized Methods
+An *autoencoder* does the same job with networks. One network squeezes the image into $r$ numbers, another one restores it, and both are trained to make the round trip accurate. With linear layers the result is the POD subspace again (Baldi and Hornik, 1989). With nonlinear layers it can bend, as Milano and Koumoutsakos (2002) showed for near-wall turbulence. It also provides what the diffusion map lacks: a way back from the coordinate to the image, and a formula for images not in the data. The price is training, many more images, and a result that depends on the starting weights. The coordinates have no order and no units, so plot them against something known before giving them a name.
+
+Try POD first. If a few modes reach the error you need, nothing is gained by bending.
+
+## Sorting Images into Kinds
+
+Now the wake from the beginning. It is synthetic, so that the truth is known: three regimes, seven stretches of time, and short blends in between. Ten POD modes hold 95.1% of the energy.
+
+The simplest way to sort points is *$`k`$-means*. Choose $K$ centres. Give every point to its nearest centre. Move every centre to the mean of its points. Repeat. The quantity
+
+```math
+J = \sum_{j=1}^{K}\;\sum_{i \in \mathcal{C}_j}\left\|\mathbf{a}_i - \mathbf{c}_j\right\|^2
+```
+
+falls in both steps: the first picks the smallest distance for each point, the second uses that the mean minimizes a sum of squares. Since there are finitely many ways to sort, the loop ends.
+
+**Example.** Four amplitudes $0, 1, 5, 6$, two centres starting at $0$ and $1$. The first round gives the groups $`\{0\}`$ and $`\{1, 5, 6\}`$, with centres $0$ and $4$ and $J = 9 + 1 + 4 = 14$. In the second round the point $1$ is closer to $0$ than to $4$ and changes sides. The centres become $0.5$ and $5.5$, and $J = 4 \times 0.25 = 1$. In the third round nothing changes.
+
+It does not always go this well. If two starting centres land in the same group, they may split it for good and leave two other groups to share one centre. Run it from several random starts and keep the smallest $J$.
+
+![Snapshots in the plane of the first two amplitudes, the regime found at each time, and one snapshot and the average of each cluster](../../../scripts/plots/flow_regime_clustering/flow_regime_clustering.png)
+
+Each point on the upper left is one image. The three groups are the three regimes, and the points between them are the blends. All 612 images outside the blends are sorted correctly. The bottom row is a warning: the average of a cluster is not a typical member. The average of a street of vortices is two stripes, because the vortices pass at every phase.
+
+### How Many Kinds?
+
+Nobody tells the computer that $K = 3$. The spread $J$ is no help by itself, since it always falls when a centre is added.
+
+![Spread and silhouette against the number of clusters, and the sequence of clusters for six clusters](../../../scripts/plots/flow_regime_clustering/cluster_count.png)
+
+A common aid is the *silhouette*. For each point, let $a$ be the mean distance to its own cluster and $b$ the mean distance to the nearest other one. The score $(b - a)/\max(a, b)$ is near 1 for a well-placed point and negative for one that would fit better next door. One then takes the $K$ with the highest average.
+
+Here it fails. The score is $0.51$ at $K = 3$, slightly *lower* than at $K = 2$, and it creeps up to $0.56$ at $K = 8$. The right panel shows what the extra clusters are: the alternating street is cut into three phases of its cycle, visited in turn. Nor is that wrong. A shedding cycle is a ring in the space of amplitudes, and phases are as real as regimes. The method answers "which images are alike", and only we can say which likeness we care about. To find regimes and not phases, cluster quantities without a phase: energies, averages over one period, or spectra.
+
+Two more habits prevent trouble. If the inputs have different units, scale them, because a pressure in pascals will otherwise outvote a velocity in metres per second. And keep a few labelled images aside to check the names.
+
+### A Map of the Transitions
+
+Once every image has a label, count how often $j$ is followed by $k$ and divide by the number of departures from $j$. For the sequence $1,1,2,2,2,1,3,3,1,1$, state 1 is left four times: twice to itself, once to 2 and once to 3. The first row of the table is $(0.5, 0.25, 0.25)$.
+
+This is a small model of the dynamics, called cluster-based reduced-order modelling (Kaiser et al., 2014). For the wake the diagonal entries are $0.988$ to $0.993$. An entry $P_{jj}$ means that the state lasts on average $1/(1 - P_{jj})$ steps, so $0.99$ stands for 100 images. But only six switches were seen. Whether calm follows the alternating street more often than the paired one cannot be learned from six events, however many images there are.
+
+If the kinds are known beforehand and labelled examples exist, the task is *classification*, and it is easier. [Learning Paradigms](../intro.md) shows the difference.
+
+## Fast Decompositions
 
 ### Randomized SVD
 
-For very large $\mathbf{X}$, the randomized range finder of Halko, Martinsson and Tropp (2011) computes an approximate rank-$`r`$ SVD with a few passes over the data:
+For large data the SVD itself becomes the obstacle. If only $r$ modes matter, a detour helps (Halko, Martinsson and Tropp, 2011). Multiply the $n \times m$ data matrix by a random matrix with $r + p$ columns, $p$ about 10. Each product is a random mixture of all images, and therefore almost surely contains the strong modes. Orthonormalize the mixtures into $\mathbf{Q}$, and take the SVD of the small matrix $\mathbf{Q}^T\mathbf{X}$.
 
-1. Draw a Gaussian test matrix $\boldsymbol{\Omega} \in \mathbb{R}^{m \times (r + p)}$, with oversampling $p \approx 5$ to $10$.
-2. Sample the range: $\mathbf{Y} = \mathbf{X}\boldsymbol{\Omega}$. For slowly decaying spectra, apply $q$ power iterations, $\mathbf{Y} = (\mathbf{X}\mathbf{X}^T)^q\mathbf{X}\boldsymbol{\Omega}$, with re-orthonormalization between them.
-3. Orthonormalize: $\mathbf{Y} = \mathbf{Q}\mathbf{R}$, $\mathbf{Q} \in \mathbb{R}^{n \times (r + p)}$.
-4. Project: $\mathbf{B} = \mathbf{Q}^T\mathbf{X}$, a small $(r + p) \times m$ matrix.
-5. Take the SVD $\mathbf{B} = \hat{\mathbf{U}}\boldsymbol{\Sigma}\mathbf{V}^T$ and set $\mathbf{U} = \mathbf{Q}\hat{\mathbf{U}}$.
+The cost falls from about $nm^2$ to about $2nm(r + p)$ operations. With $m = 2000$ images and $r + p = 60$ the ratio is $17$, and the data need to be read only twice. If the singular values fall slowly, one or two extra multiplications by $\mathbf{X}\mathbf{X}^T$ sharpen the result. [POD and the SVD](../../numerical/pod/pod_vs_svd.md) shows how much on wake data.
 
-The cost is $O(nm(r + p))$ instead of $O(nm^2)$ for a full thin SVD. The expected error is close to the optimal $\sigma_{r+1}$ and improves rapidly with $p$ and $q$. Because $\mathbf{X}$ is only touched through products, the snapshots can stay on disk or be distributed across processors.
+## Sparse Sensor Placement
 
-### Compressed Sensing
+In an experiment we do not have the image, only a few probes. If the flow is known to lie near the span of $r$ modes, $\mathbf{x} \approx \boldsymbol\Phi_r\mathbf{a}$, then $p \ge r$ probes determine the amplitudes by least squares, as in [gappy POD](../../numerical/pod/gappy_pod.md). The question is where to put them.
 
-Compressed sensing reconstructs a signal from far fewer measurements than its dimension when the signal is sparse in a known basis $\boldsymbol{\Psi}$: $\mathbf{x} = \boldsymbol{\Psi}\mathbf{s}$ with only $K$ non-zero entries in $\mathbf{s}$. Given $p$ measurements $\mathbf{y} = \mathbf{C}\mathbf{x}$, where each row of $\mathbf{C}$ selects or combines grid values, the sparse coefficients are found from the convex problem
-
-$$
-\min_{\mathbf{s}} \lVert \mathbf{s} \rVert_1 \quad \text{subject to} \quad
-\mathbf{y} = \mathbf{C}\boldsymbol{\Psi}\mathbf{s}
-$$
-
-Exact recovery requires $\mathbf{C}$ to be incoherent with $\boldsymbol{\Psi}$ (random point samples in a Fourier basis are the standard example) and about $p = O(K\log(n/K))$ measurements. In flows the generic Fourier or wavelet bases are often far from sparse, so data-driven bases are used instead.
-
-### Sparse Sensor Placement
-
-If the flow is well represented by $r$ POD modes, $\mathbf{x} \approx \boldsymbol{\Psi}_r\mathbf{a}$ with $\boldsymbol{\Psi}_r = \mathbf{U}_r$, then $p \geq r$ point sensors suffice, provided they are well placed. With $\mathbf{C} \in \mathbb{R}^{p \times n}$ selecting the sensor locations, the coefficients and the field estimate are
-
-$$
-\hat{\mathbf{a}} = (\mathbf{C}\boldsymbol{\Psi}_r)^{+}\mathbf{y},
-\qquad \hat{\mathbf{x}} = \boldsymbol{\Psi}_r\hat{\mathbf{a}}
-$$
-
-Noise in $\mathbf{y}$ is amplified by the conditioning of $\mathbf{C}\boldsymbol{\Psi}_r$, so the sensors should make this matrix as well conditioned as possible, for example by maximising $\lvert\det(\mathbf{C}\boldsymbol{\Psi}_r)\rvert$ for $p = r$. The combinatorial search is replaced by a greedy one: QR factorization with column pivoting of $\boldsymbol{\Psi}_r^T$,
-
-$$
-\boldsymbol{\Psi}_r^T\mathbf{P} = \mathbf{Q}\mathbf{R}
-$$
-
-picks at each step the grid point whose row of $\boldsymbol{\Psi}_r$ has the largest component orthogonal to the rows already chosen. The first $r$ pivots in $\mathbf{P}$ are the sensor locations (Manohar et al. 2018). The same idea underlies the discrete empirical interpolation method used for hyper-reduction, and the reconstruction formula is the [gappy POD](../../numerical/pod/gappy_pod.md) estimate with point masks.
-
-## Clustering and Classification
-
-### k-means
-
-k-means partitions $m$ points $\mathbf{a}_i$ (here usually POD coefficients, since distances between full snapshots are expensive and noisy) into $K$ clusters $C_1, \dots, C_K$ with centroids $\mathbf{c}_j$ by minimizing the within-cluster sum of squares
-
-$$
-J = \sum_{j=1}^{K}\sum_{i \in C_j} \lVert \mathbf{a}_i - \mathbf{c}_j \rVert^2
-$$
-
-Lloyd's algorithm alternates two steps:
-
-1. Assign each point to the cluster of its nearest centroid.
-2. Move each centroid to the mean of its members, $`\mathbf{c}_j = |C_j|^{-1}\sum_{i \in C_j}\mathbf{a}_i`$.
-
-Each step minimizes $J$ over one set of unknowns with the other held fixed, so $J$ never increases, and since there are finitely many partitions the iteration terminates. It finds a local minimum only, so practical codes restart from several k-means++ seeds (Arthur and Vassilvitskii, ACM-SIAM Symposium on Discrete Algorithms, 2007), which pick each new initial centroid with probability proportional to its squared distance from the centroids already chosen. $K$ is chosen from the elbow in $J(K)$, from a silhouette score, or from the physics. Gaussian mixture models are the probabilistic generalization, with soft assignments and per-cluster covariances.
-
-Because the POD coordinates are orthonormal projections, Euclidean distances between coefficient vectors equal the (weighted) distances between the rank-$`r`$ reconstructions of the fields, so clusters in POD space are clusters of flow fields. A centroid maps back to a field, $\bar{\mathbf{x}} + \mathbf{U}_r\mathbf{c}_j$, which can be checked against physical intuition.
-
-![POD coefficients of a regime-switching wake clustered by k-means, cluster sequence and centroid fields](../../../scripts/plots/flow_regime_clustering/flow_regime_clustering.png)
-
-In the figure, a synthetic wake switches between an antisymmetric vortex street, a symmetric street and a nearly steady wake. In the $(a_1, a_2)$ plane each regime forms a compact group, with trails of transitional snapshots between groups, and k-means with $K = 3$ recovers the true regime of every non-transitional snapshot. The centroids (bottom row) are regime averages, so the travelling vortices seen in the individual snapshots (middle row) are averaged out.
-
-### Cluster-Based Reduced-Order Models
-
-Kaiser et al. (2014) turned clustering into a dynamical model. With snapshots sampled at a fixed interval $\Delta t$ and clustered into $K$ states, the transition probabilities
-
-$$
-P_{jk} = \frac{n_{jk}}{\sum_{l} n_{jl}}
-$$
-
-are estimated from the counts $n_{jk}$ of consecutive snapshot pairs that move from cluster $j$ to cluster $k$. The probability row vector $\mathbf{q}_\ell$ of being in each cluster at step $\ell$ then evolves as a Markov chain,
+A probe at point $i$ measures $\boldsymbol\phi_i^T\mathbf{a}$, where $\boldsymbol\phi_i$ is the $i$-th row of $\boldsymbol\Phi_r$. The error in the amplitudes is governed by the matrix of the chosen rows, $\mathbf{P}\boldsymbol\Phi_r$. If the probe noise has variance $\sigma^2$, the covariance of the amplitudes is
 
 ```math
-\mathbf{q}_{\ell+1} = \mathbf{q}_\ell\,\mathbf{P}
+\sigma^2\left[(\mathbf{P}\boldsymbol\Phi_r)^T\mathbf{P}\boldsymbol\Phi_r\right]^{-1}
 ```
 
-The stationary distribution (the left eigenvector of $\mathbf{P}$ with eigenvalue 1) gives the fraction of time spent in each state, and the other eigenvalues give the time scales of switching. Applied to a mixing layer, the model identified a few representative states and the transitions between them, and could be inspected cluster by cluster. With $K$ much larger than the number of regimes, a periodic regime is divided into phases of its cycle, and the transition matrix approximates the cycle as a chain of clusters. The model loses phase information within each cluster and smears out deterministic dynamics into probabilities, so it represents statistics better than individual trajectories.
+Its determinant is the squared volume of the cloud of uncertainty. With $p = r$ it is smallest when $|\det\mathbf{P}\boldsymbol\Phi_r|$ is largest, that is, when the chosen rows span the largest box.
 
-### Classification of Flow Regimes
+Trying all choices is hopeless, but there is a good greedy rule. The volume of a box is the product of heights: the length of the first row, times the length of the second row perpendicular to the first, and so on. So at each step take the row with the largest part perpendicular to those already chosen. That is exactly how a QR factorization with column pivoting of $\boldsymbol\Phi_r^T$ picks its pivots, so one library call does it (Manohar et al., 2018).
 
-When labels are available, for example "attached" and "separated", or a range of Reynolds numbers, supervised classifiers map features to labels. With POD coefficients or a few sensor readings as features $\mathbf{a}$ and classes $c = 1, \dots, C$, a softmax (multinomial logistic) classifier predicts
+**Example.** Three points and two modes, with rows $\boldsymbol\phi_1 = (0.9, 0)$, $\boldsymbol\phi_2 = (0.8, 0.3)$ and $\boldsymbol\phi_3 = (0.1, 0.6)$. Point 1 is the longest and goes first. Perpendicular to it, point 2 has $0.3$ left and point 3 has $0.6$. So points 1 and 3 are chosen, with $\det = 0.54$, against $0.27$ for the two points with the largest amplitudes. Two probes at the two loudest places would largely have measured the same thing.
 
-$$
-\hat{p}_c(\mathbf{a}) = \frac{\exp(\mathbf{w}_c^T\mathbf{a} + b_c)}{\sum_{c'}\exp(\mathbf{w}_{c'}^T\mathbf{a} + b_{c'})}
-$$
+On a synthetic cylinder wake with ten modes, ten probes placed this way reconstruct the field with an error of 33%. The median of 50 random layouts has an error of 440%. With 20 probes it is 29% against 57%, and with 80 there is no difference left. Good placement matters when probes are scarce.
 
-and is trained by minimizing the cross-entropy $`\mathcal{L} = -\sum_i \log \hat{p}_{y_i}(\mathbf{a}_i)`$. Nearest-neighbor classifiers, support vector machines and convolutional networks on vorticity images are common alternatives. Bright, Lin and Kutz (*Physics of Fluids*, 2013) classified the Reynolds-number regime of a cylinder wake from a few surface pressure sensors by combining a library of POD modes per regime with sparse representation; Colvert, Alsalman and Kanso (*Bioinspiration & Biomimetics*, 2018) trained neural networks to classify the wake topology (2S, 2P) behind an oscillating airfoil from local vorticity time series.
-
-Two pitfalls are specific to flow data. Neighbouring snapshots of one run are nearly identical, so a random train/test split leaks information and overstates accuracy; split by run or by blocks of time instead. Classes are often unbalanced (transitions are rare), so report per-class accuracy or a confusion matrix, not only the overall accuracy.
-
-### Comparison
-
-| Method | Map | Decoder | Cost for $m$ snapshots of size $n$ | Data needed | Interpretability |
-| --- | --- | --- | --- | --- | --- |
-| POD / PCA | linear | linear, exact | $O(nm^2)$ SVD, or $O(nmr)$ randomized | small | orthogonal modes ranked by energy |
-| Kernel PCA | nonlinear | pre-image problem | $O(nm^2 + m^3)$ | moderate | low; depends on kernel |
-| Autoencoder | nonlinear | learned | training cost, many epochs | large | low; latent axes not unique |
-| Isomap, diffusion maps | nonlinear | none (needs regression) | $O(nm^2 + m^3)$ | dense sampling of the manifold | coordinates often physical (phase, position) |
-| k-means, CROM | discrete | centroids | $O(nmK)$ per iteration | moderate | centroids are flow fields |
-| QR sensor placement | linear | POD reconstruction | $O(nr^2)$ | as for POD | sensor locations |
-
-## Practical Workflow
-
-1. Define what is sought: compression, coherent structures, flow states or sensor locations. This fixes the method and the error measure.
-2. Assemble the snapshots with sufficient temporal and spatial resolution, subtract the mean, scale each variable (for example by a reference velocity and dynamic pressure) and include cell volumes in the inner product.
-3. Compute POD (randomized SVD if $\mathbf{X}$ does not fit in memory), inspect the singular value spectrum and the leading modes, and pick $r$.
-4. If the spectrum decays slowly because of convection or large deformations, try an autoencoder or a manifold-learning embedding of the same dimension and compare validation errors with POD.
-5. Cluster in the reduced coordinates to find regimes, check that centroids look like physically recognizable fields, and build a transition matrix if switching dynamics matter.
-6. Validate on held-out runs or time windows and compare modes, clusters and sensor locations with known physics or independent measurements.
-
-## Key Takeaways
-
-- POD (the SVD of the mean-subtracted snapshot matrix) is the optimal linear embedding; its singular values give the reconstruction error of every truncation directly.
-- A linear autoencoder can only rediscover the POD subspace, so a nonlinear autoencoder is worth its cost only when it clearly beats POD at the same latent dimension.
-- Convection-dominated flows have slowly decaying POD spectra even when the underlying manifold is low-dimensional; kernel PCA, autoencoders and manifold learning target this case.
-- Randomized SVD makes POD affordable for very large data, and QR pivoting on the POD basis places a few sensors from which the whole field can be estimated.
-- k-means on POD coefficients turns flow data into discrete states with interpretable centroids, and transition counts between clusters give a Markov model of regime switching.
-- Snapshots from the same run are strongly correlated; split training and test data by run or by time block.
+The rule knows only the modes it was given. If the flow does something the modes have never seen, the probes are in the wrong place and nothing will tell you, except a residual at one or two spare probes. Buy the spare ones.
 
 ## Related Scripts
 
-- [Flow Regime Clustering with POD and k-means](../../../scripts/plots/flow_regime_clustering/): groups the snapshots of a synthetic wake that switches between three flow regimes into clusters, by projecting them onto their leading POD modes and running k-means on the POD coefficients.
-- [Dynamic Mode Decomposition (DMD)](../../../scripts/algorithms/dynamic_mode_decomposition/): applies exact dynamic mode decomposition to a noisy synthetic 1D wave field built from three wave packets whose frequencies and growth rates are known, and checks how well DMD recovers them.
-- [Proper Orthogonal Decomposition (POD)](../../../scripts/algorithms/pod/): performs Proper Orthogonal Decomposition on a synthetic spatio-temporal field by taking the singular value decomposition of the mean-subtracted snapshot matrix.
-- [Snapshot Proper Orthogonal Decomposition (Snapshot POD)](../../../scripts/algorithms/snapshot_pod/): computes POD modes of a synthetic spatio-temporal field with the snapshot method, which solves an eigenvalue problem for the $M \times M$ temporal correlation matrix instead of the much larger $N \times N$ spatial one.
-- [POD Analysis for Flow Fields](../../../scripts/plots/pod_analysis_for_flow_fields/): performs Proper Orthogonal Decomposition (POD) on a synthetic 100 × 50 snapshot matrix with the singular value decomposition (SVD) and plots the eigenvalue spectrum with the share of turbulent kinetic energy (TKE) in each mode.
-- [POD Spatial Modes and Temporal Coefficients](../../../scripts/plots/pod_modes_and_temporal_coefficients/): extracts the first three POD spatial modes and their temporal coefficients from a synthetic two-dimensional, time-dependent field and plots them.
-- [Learning Paradigms on Flow Data](../../../scripts/plots/ml_learning_paradigms/): Three panels contrast supervised regression, supervised classification and unsupervised clustering on synthetic flow data, each computed in numpy.
-- [Gappy POD Reconstruction](../../../scripts/algorithms/gappy_pod_reconstruction/): reconstructs complete flow fields from incomplete data with gappy POD: a POD basis built from complete snapshots of a synthetic cylinder wake is fitted by least squares to held-out snapshots of which only 50% of the points, or a few point sensors, are known.
+- [Flow Regime Clustering with POD and k-means](../../../scripts/plots/flow_regime_clustering/): draws the figures of this note: the three regimes, the number of clusters and the moving vortex.
+- [Gappy POD Reconstruction](../../../scripts/algorithms/gappy_pod_reconstruction/): compares sensors placed by pivoted QR with random ones.
+- [Cylinder Wake Modes](../../../scripts/algorithms/cylinder_wake_modes/): computes a real wake at Reynolds number 100 and its POD modes.
+- [Learning Paradigms on Flow Data](../../../scripts/plots/ml_learning_paradigms/): sets regression, classification and clustering side by side.
+- [Dynamic Mode Decomposition (DMD)](../../../scripts/algorithms/dynamic_mode_decomposition/): applies exact dynamic mode decomposition to a noisy synthetic 1D wave field built from three wave packets whose frequencies and growth rates are known, checks how well DMD recovers them, and shows how noise and slow sampling mislead it.
 
 ## Exercises
 
-**Exercise 1.** A snapshot matrix has singular values $\sigma = (10, 5, 2, 1, 0.5)$. Compute the cumulative energy fraction $E_r/E$ for $r = 1, \dots, 5$ and find the smallest $r$ that captures at least 99% of the energy.
+1. Run two rounds of $k$-means by hand on the values $0, 2, 3, 9, 10$ with $K = 2$, starting from the centres $2$ and $3$. Give $J$ after each round.
 
-<details>
-<summary>Answer</summary>
+   <details><summary>Answer</summary>
 
-The energies are $\sigma_j^2 = (100, 25, 4, 1, 0.25)$, which sum to 130.25.
+   Round one: $0$ and $2$ go to the first centre, $3, 9, 10$ to the second. The centres become $1$ and $7.33$, and $J = 2 + 28.67 = 30.67$. Round two: $3$ is $2$ away from the first centre and $4.33$ from the second, so it moves. The centres become $1.67$ and $9.5$, and $J = 4.67 + 0.5 = 5.17$. A third round changes nothing.
 
-The cumulative fractions are 0.768, 0.960, 0.990, 0.998 and 1.000.
+   </details>
 
-$r = 3$ is the smallest rank that captures at least 99% (99.04%).
+2. A vortex drifts 40 radii instead of 10. Estimate from $c(d)$ how the number of POD modes for 1% error changes.
 
-</details>
+   <details><summary>Answer</summary>
 
-**Exercise 2.** For the same data, what is the smallest possible squared reconstruction error $\lVert \mathbf{X} - \tilde{\mathbf{X}} \rVert_F^2$ of any rank-2 approximation? A linear autoencoder with a two-dimensional latent space is trained on the (mean-subtracted) data. Can it beat this error? What would it mean if a nonlinear autoencoder with a two-dimensional latent space reached 1% relative error?
+   Positions more than about three radii apart are nearly perpendicular, so each stretch of the path needs its own directions, and the number grows in proportion to the length. From 14 modes for 10 radii one expects roughly $4 \times 14 \approx 55$, or a little fewer, since the ends of the path count only once. The diffusion map still needs one coordinate.
 
-<details>
-<summary>Answer</summary>
+   </details>
 
-By the Eckart–Young theorem the best rank-2 approximation is the truncated SVD, with error $\sum_{j > 2}\sigma_j^2 = 4 + 1 + 0.25 = 5.25$, or $`5.25/130.25 = 4.0\%`$ of the total.
+3. Three candidate points have the mode rows $(0.7, 0.1)$, $(0.6, -0.5)$ and $(0.2, 0.6)$. Which two does the pivoting rule choose? Is this the best pair?
 
-A linear autoencoder computes $\mathbf{W}_d\mathbf{W}_e\mathbf{x}$, a rank-2 map, so it cannot go below 4.0%. At best it learns the span of the first two POD modes.
+   <details><summary>Answer</summary>
 
-A nonlinear autoencoder reaching 1% would show that the data lie close to a curved two-dimensional manifold that no two-dimensional linear subspace can represent. The comparison must be made on validation data; on training data a large network can reach a low error by memorising.
+   The squared lengths are $0.50$, $0.61$ and $0.40$, so point 2 goes first. The part of a row perpendicular to it is $|\det|$ divided by the length $0.781$. For point 1, $|0.7 \cdot (-0.5) - 0.1 \cdot 0.6| = 0.41$. For point 3, $|0.2 \cdot (-0.5) - 0.6 \cdot 0.6| = 0.46$. So point 3 is second. The third pair, 1 and 3, has $|0.7 \cdot 0.6 - 0.1 \cdot 0.2| = 0.40$. The greedy choice is the best here, though it need not always be.
 
-</details>
+   </details>
 
-**Exercise 3.** A flow dataset has $n = 10^6$ values per snapshot and $m = 500$ snapshots, stored as 8-byte floats. Compute the storage of $\mathbf{X}$ and of a rank-20 POD representation ($\mathbf{U}_r$, $\boldsymbol{\Sigma}_r$, $\mathbf{V}_r$). Why is forming $\mathbf{X}\mathbf{X}^T$ out of the question? Estimate the ratio of floating-point work between a full thin SVD and a randomized SVD with $r = 20$ and oversampling $p = 10$.
+4. A cluster model of a flow recorded at 50 images per second has $P_{11} = 0.96$. How long does state 1 last on average? What changes in the table if the same film is sampled at 10 images per second?
 
-<details>
-<summary>Answer</summary>
+   <details><summary>Answer</summary>
 
-$\mathbf{X}$ takes $10^6 \times 500 \times 8 = 4.0 \times 10^9$ bytes, or 4 GB.
+   $1/(1 - 0.96) = 25$ steps, or $0.5$ s. At 10 images per second one step covers five old ones. If returns within these steps are neglected, the state survives with probability $0.96^5 = 0.815$, which gives $5.4$ steps or $0.54$ s. The table depends on the sampling rate, the duration in seconds hardly.
 
-At rank 20, $\mathbf{U}_r$ takes $10^6 \times 20 \times 8 = 160$ MB, $\mathbf{V}_r$ takes $500 \times 20 \times 8 = 80$ kB, and $\boldsymbol{\Sigma}_r$ is 20 numbers. The compression ratio is about 25.
-
-$\mathbf{X}\mathbf{X}^T$ would be a $10^6 \times 10^6$ matrix of $8 \times 10^{12}$ bytes (8 TB). The method of snapshots ($500 \times 500$) or a randomized SVD avoids forming it.
-
-The thin SVD costs $O(nm^2)$ and the randomized SVD $O(nm(r + p))$, so the ratio is about $m/(r + p) = 500/30 \approx 17$, before counting power iterations, each of which adds two more products with $\mathbf{X}$.
-
-</details>
-
-**Exercise 4.** A field on five equally spaced points is represented by two orthonormal modes, $\boldsymbol{\psi}_1 = (1, 1, 1, 1, 1)/\sqrt{5}$ and $\boldsymbol{\psi}_2 = (-2, -1, 0, 1, 2)/\sqrt{10}$. Apply QR pivoting to $\boldsymbol{\Psi}_2^T$ to choose two sensor locations, compare $\lvert\det(\mathbf{C}\boldsymbol{\Psi}_2)\rvert$ with that of sensors at points 1 and 2, and reconstruct the field from the readings $y_1 = 0.262$ and $y_5 = 1.527$.
-
-<details>
-<summary>Answer</summary>
-
-The columns of $\boldsymbol{\Psi}_2^T$ are the rows of $\boldsymbol{\Psi}_2$, with norms $\sqrt{1/5 + 4/10} = 0.775$ at points 1 and 5, $\sqrt{1/5 + 1/10} = 0.548$ at points 2 and 4, and $0.447$ at point 3. The first pivot is point 1 (tied with point 5).
-
-After removing the component along row 1, the largest remainder is at point 5, so the sensors are at points 1 and 5, the two ends.
-
-```math
-\mathbf{C}\boldsymbol{\Psi}_2 = \begin{bmatrix} 1/\sqrt{5} & -2/\sqrt{10} \\ 1/\sqrt{5} & 2/\sqrt{10} \end{bmatrix}, \qquad \lvert\det\rvert = \frac{4}{\sqrt{50}} = 0.566
-```
-
-Sensors at points 1 and 2 give $1/\sqrt{50} = 0.141$, four times smaller, so noise in the readings would be amplified much more.
-
-Solving $\mathbf{C}\boldsymbol{\Psi}_2\hat{\mathbf{a}} = (0.262, 1.527)$: the sum of the two equations gives $2\hat{a}_1/\sqrt{5} = 1.789$, so $\hat{a}_1 = 2.00$; the difference gives $4\hat{a}_2/\sqrt{10} = 1.265$, so $\hat{a}_2 = 1.00$. The reconstructed field is $2\boldsymbol{\psi}_1 + \boldsymbol{\psi}_2 = (0.262, 0.578, 0.894, 1.211, 1.527)$.
-
-</details>
-
-**Exercise 5.** k-means on reduced coordinates assigns successive snapshots to clusters as A, A, B, B, C, A, A, B, C, C, A, B. Estimate the transition matrix of the cluster-based Markov model and describe the dominant cycle.
-
-<details>
-<summary>Answer</summary>
-
-The 11 transitions are AA: 2, AB: 3, BB: 1, BC: 2, CA: 2, CC: 1. Normalizing each row gives
-
-```math
-\mathbf{P} = \begin{bmatrix} 0.4 & 0.6 & 0 \\ 0 & 1/3 & 2/3 \\ 2/3 & 0 & 1/3 \end{bmatrix}
-```
-
-with rows and columns ordered A, B, C.
-
-The dominant cycle is A to B to C and back to A, with each state often repeating once before moving on. This is how a cluster-based model represents a quasi-periodic flow. Twelve snapshots are far too few for reliable probabilities; a real model needs many periods of data.
-
-</details>
+   </details>
 
 ## References
 
-- Holmes, P., Lumley, J. L., Berkooz, G., and Rowley, C. W., *Turbulence, Coherent Structures, Dynamical Systems and Symmetry*, 2nd ed., Cambridge University Press, 2012.
-- Taira, K., Brunton, S. L., Dawson, S. T. M., Rowley, C. W., Colonius, T., McKeon, B. J., Schmidt, O. T., Gordeyev, S., Theofilis, V., and Ukeiley, L. S., "Modal analysis of fluid flows: An overview", *AIAA Journal* 55(12), 4013–4041, 2017.
-- Brunton, S. L., and Kutz, J. N., *Data-Driven Science and Engineering: Machine Learning, Dynamical Systems, and Control*, Cambridge University Press, 2019.
-- Brunton, S. L., Noack, B. R., and Koumoutsakos, P., "Machine learning for fluid mechanics", *Annual Review of Fluid Mechanics* 52, 477–508, 2020.
-- Baldi, P., and Hornik, K., "Neural networks and principal component analysis: Learning from examples without local minima", *Neural Networks* 2(1), 53–58, 1989.
-- Milano, M., and Koumoutsakos, P., "Neural network modeling for near wall turbulent flow", *Journal of Computational Physics* 182(1), 1–26, 2002.
-- Halko, N., Martinsson, P.-G., and Tropp, J. A., "Finding structure with randomness: Probabilistic algorithms for constructing approximate matrix decompositions", *SIAM Review* 53(2), 217–288, 2011.
-- Gavish, M., and Donoho, D. L., "The optimal hard threshold for singular values is $4/\sqrt{3}$", *IEEE Transactions on Information Theory* 60(8), 5040–5053, 2014.
-- Manohar, K., Brunton, B. W., Kutz, J. N., and Brunton, S. L., "Data-driven sparse sensor placement for reconstruction: Demonstrating the benefits of exploiting known patterns", *IEEE Control Systems Magazine* 38(3), 63–86, 2018.
-- Kaiser, E., Noack, B. R., Cordier, L., Spohn, A., Segond, M., Abel, M., Daviller, G., Östh, J., Krajnović, S., and Niven, R. K., "Cluster-based reduced-order modelling of a mixing layer", *Journal of Fluid Mechanics* 754, 365–414, 2014.
+- P. Baldi and K. Hornik, "Neural networks and principal component analysis: Learning from examples without local minima", *Neural Networks* 2(1), 53–58, 1989.
+- S. L. Brunton, B. R. Noack and P. Koumoutsakos, "Machine learning for fluid mechanics", *Annual Review of Fluid Mechanics* 52, 477–508, 2020.
+- R. R. Coifman and S. Lafon, "Diffusion maps", *Applied and Computational Harmonic Analysis* 21(1), 5–30, 2006.
+- M. Gavish and D. L. Donoho, "The optimal hard threshold for singular values is $4/\sqrt{3}$", *IEEE Transactions on Information Theory* 60(8), 5040–5053, 2014.
+- N. Halko, P.-G. Martinsson and J. A. Tropp, "Finding structure with randomness: Probabilistic algorithms for constructing approximate matrix decompositions", *SIAM Review* 53(2), 217–288, 2011.
+- E. Kaiser et al., "Cluster-based reduced-order modelling of a mixing layer", *Journal of Fluid Mechanics* 754, 365–414, 2014.
+- K. Manohar, B. W. Brunton, J. N. Kutz and S. L. Brunton, "Data-driven sparse sensor placement for reconstruction: Demonstrating the benefits of exploiting known patterns", *IEEE Control Systems Magazine* 38(3), 63–86, 2018.
+- M. Milano and P. Koumoutsakos, "Neural network modeling for near wall turbulent flow", *Journal of Computational Physics* 182(1), 1–26, 2002.
+- K. Taira et al., "Modal analysis of fluid flows: An overview", *AIAA Journal* 55(12), 4013–4041, 2017.

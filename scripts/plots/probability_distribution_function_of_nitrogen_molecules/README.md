@@ -6,7 +6,7 @@ This script plots the Maxwell-Boltzmann speed distribution of nitrogen (N₂) mo
 
 - Evaluates the Maxwell-Boltzmann probability density $f(v)$ on 500 points from 0 to 3000 m/s.
 - Plots one curve per temperature (300, 600, 900 and 1200 K) on a single axes.
-- Marks the most probable speed $v_p$ (dotted), mean speed $\bar{v}$ (dashed) and RMS speed $v_{rms}$ (dash-dot) of each curve with a vertical line from the axis up to the curve, in the curve's colour.
+- Marks the most probable speed $v_p$ (circle), mean speed $\bar{v}$ (square) and RMS speed $v_{rms}$ (triangle) on each curve, in the curve's colour.
 - Prints the three characteristic speeds for each temperature.
 - Uses the N₂ molecular mass $m = 4.65 \times 10^{-26}$ kg and $k_B = 1.380649 \times 10^{-23}$ J/K.
 
@@ -43,21 +43,23 @@ $$
 v_{rms} = \sqrt{\frac{3 k_B T}{m}}
 $$
 
-so $v_p < \bar{v} < v_{rms}$ at every temperature, and all three scale with $\sqrt{T}$. At 300 K the script gives $v_p = 422$ m/s, $\bar{v} = 476$ m/s and $v_{rms} = 517$ m/s.
+The pressure of the gas follows from the last one, $p = \frac{1}{3} n m v_{rms}^2$ with $n$ molecules per unit volume.
+
+Hence $v_p < \bar{v} < v_{rms}$ at every temperature, and all three scale with $\sqrt{T}$. At 300 K the script gives $v_p = 422$ m/s, $\bar{v} = 476$ m/s and $v_{rms} = 517$ m/s.
 
 ## Implementation
 
 - Constants: `K_B` (J/K), `M_N2` (kg), `TEMPERATURES` (K) and `MAX_SPEED` (m/s).
 - `maxwell_boltzmann_distribution(v, T, m)` evaluates $f(v)$.
 - `characteristic_speeds(T, m)` returns $(v_p, \bar{v}, v_{rms})$.
-- `plot_distributions(temperatures, max_speed)` plots the curves and draws the speed markers with `plt.vlines`, then builds a legend with one entry per temperature and one per marker style.
+- `plot_distributions(temperatures, max_speed)` plots the curves and marks the three speeds on them, then builds a legend with one entry per temperature and one per marker style.
 - `main(argv=None)` prints the speeds, parses the flags, saves the figure if requested, and shows it.
 
 ## Usage
 
 ```bash
 python main.py                      # open the figure in a window
-python main.py --no-show --output . # save probability_distribution_function.png without opening a window
+python main.py --no-show --output . # save the PNGs without opening a window
 ```
 
 | Flag | Description |
@@ -67,7 +69,7 @@ python main.py --no-show --output . # save probability_distribution_function.png
 
 ## Output
 
-Four distribution curves, one per temperature, with vertical markers at the most probable, mean and RMS speeds. The 300 K curve is tall and narrow with a peak near 420 m/s; the 1200 K curve is flatter and extends past 2000 m/s.
+Four distribution curves, one per temperature, with markers at the most probable, mean and RMS speeds. The 300 K curve is tall and narrow with a peak near 420 m/s; the 1200 K curve is flatter and extends past 2000 m/s.
 
 ![Maxwell-Boltzmann speed distribution of N2](probability_distribution_function.png)
 
@@ -77,3 +79,4 @@ Four distribution curves, one per temperature, with vertical markers at the most
 - [The Boltzmann Equation](../../../notes/numerical/lattice_boltzmann/boltzmann_equation.md)
 - [Thermodynamics of Compressible Flow](../../../notes/fluid_mechanics/compressible_flow/thermodynamics.md)
 - [Speed of Sound](../../../notes/fluid_mechanics/compressible_flow/speed_of_sound.md)
+- [Pressure and Compressibility](../../../notes/fluid_mechanics/fluid_properties/pressure_and_compressibility.md)

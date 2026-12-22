@@ -8,7 +8,7 @@ This script solves the 1D Laplace equation with Gauss-Seidel iteration on a 100-
 - Starts from a random interior guess (seeded, so the run is reproducible).
 - Applies in-place Gauss-Seidel sweeps and computes the normalised RMS change between successive iterates after each sweep.
 - Stops when the residual drops below $10^{-9}$ (after 9709 iterations with the default seed) or after a maximum number of iterations (50000, or `--steps N`).
-- Plots the residual history on a logarithmic y-axis with the convergence criterion as a dashed line, and prints the iteration count, final residual and maximum error against the exact solution.
+- Plots the residual history with the convergence criterion as a dashed line, and prints the iteration count, the final residual, the maximum error and the error estimated from the last changes.
 
 ## Mathematical Background
 
@@ -50,7 +50,8 @@ High-wavenumber error components are damped within a few sweeps, which gives the
 - `compute_residual(u, u_old)` returns $R^n$.
 - `gauss_seidel_sweep(u)` updates the interior points in place.
 - `solve(n, max_iterations, tol, seed)` sets the initial guess and boundary values, sweeps until $R^n$ < `tol` or `max_iterations` is reached, and returns the solution and the residual list.
-- `plot_residuals(residuals, tol)` draws the residual history (markers on about 25 points) and returns the figure.
+- `error_estimate(residuals)` returns $\rho$ and the error implied by the last changes.
+- `plot_residuals(residuals, tol)` draws the residual history against a linear and a logarithmic axis.
 - `main(argv=None)` parses the flags, runs the solver, prints a summary, saves the figure if requested, and shows it.
 
 ## Usage
@@ -69,9 +70,11 @@ python main.py --no-show --output out --steps 10  # stop after at most 10 iterat
 
 ## Output
 
-A semi-logarithmic plot of the residual against iteration number. The residual falls from about 0.5 to $10^{-2}$ within 10 iterations and to $10^{-3}$ within about 100, then decreases steadily until it crosses the $10^{-9}$ line after 9709 iterations.
+The residual falls from about 0.5 to $10^{-2}$ within 10 iterations and to $10^{-3}$ within about 100, then decreases steadily and crosses $10^{-9}$ after 9709 iterations. The final ratio of successive changes is $\rho = 0.998993$, so the estimated error is $\rho/(1 - \rho) = 992$ times the last change, $9.92\times10^{-7}$. The true error in the same norm is $9.92\times10^{-7}$; the largest pointwise error is $7.05\times10^{-7}$.
 
-![Residual against iteration number](variation_of_residual.png)
+![Residual against iteration number on a linear and a logarithmic iteration axis](variation_of_residual.png)
+
+The linear axis on the left shows the straight tail that decides the run time. The logarithmic axis on the right shows the quick start.
 
 ## Related Notes
 

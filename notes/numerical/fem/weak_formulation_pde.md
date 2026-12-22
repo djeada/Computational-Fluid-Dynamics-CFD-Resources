@@ -1,166 +1,175 @@
 # Weak Formulation of a Reaction–Diffusion Equation
 
-Every finite element solver starts from a weak form: the equation multiplied by test functions, integrated over the domain, and integrated by parts until the trial and test functions carry the same number of derivatives. This note carries out the derivation for a time-dependent reaction–diffusion equation, the template for heat conduction, scalar transport and the energy equation in CFD. It states the function spaces precisely, shows where each kind of boundary condition goes, proves well-posedness of the steady problem with the Lax–Milgram lemma, and discretizes in space and time to reach the fully discrete matrix system. The Galerkin method, basis functions and error estimates are introduced in [Finite Element Method](./intro.md).
+The wall of a house is made of brick on the inside and insulation on the outside. The temperature in it is continuous, but at the joint its slope changes abruptly, because the heat passes through the insulation only with a much steeper gradient. Textbooks write heat conduction as $\nabla\cdot(\kappa\nabla u) = 0$. At the joint, $\nabla u$ jumps, and there the derivative in this equation does not exist. Is the temperature of an ordinary wall not a solution of the heat equation?
 
-## Problem Statement
+It is, if the equation is read properly. Physics never demanded a second derivative. It demanded that no heat gets lost. The *weak form* says just that, and it is the starting point of every finite element program.
 
-Let $\Omega \subset \mathbb{R}^d$ be a bounded domain with boundary $\Gamma = \partial\Omega$ split into a Dirichlet part $\Gamma_D$ and a Neumann part $\Gamma_N$. Find $u(\mathbf{x}, t)$ such that
+[Finite Element Method](intro.md) introduced it in one dimension. This note derives it in general, for a quantity that diffuses, reacts and changes in time. It then answers three questions: which functions are allowed, when there is exactly one solution, and what can go wrong when time is discretized too.
+
+## The Problem
+
+Let $u(\mathbf{x}, t)$ be a temperature or a concentration in a region $\Omega$:
 
 ```math
-\frac{\partial u}{\partial t} = \nabla\cdot\left(D\,\nabla u\right) - s\,u + f \quad \text{in } \Omega \times (0, T]
+\frac{\partial u}{\partial t} = \nabla\cdot(D\nabla u) - s\, u + f
+```
+
+$D > 0$ is the diffusivity, $s \ge 0$ a rate of decay and $f$ a source. On one part of the boundary, $\Gamma_D$, the value is given, $u = g$. On the rest, $\Gamma_N$, the inflow is given, $`D\,\partial u/\partial n = q`$, where $\mathbf{n}$ points outward. At $t = 0$ the field is $u_0$.
+
+## The Derivation
+
+Multiply by a test function $v(\mathbf{x})$ and integrate over $\Omega$. The diffusion term contains the unwanted second derivative. The product rule
+
+```math
+\nabla\cdot(vD\nabla u) = v\,\nabla\cdot(D\nabla u) + D\nabla u\cdot\nabla v
+```
+
+and the divergence theorem give
+
+```math
+\int_\Omega v\,\nabla\cdot(D\nabla u)\, dV = \int_\Gamma v\, D
+\frac{\partial u}{\partial n}\, dA - \int_\Omega D\nabla u\cdot\nabla v\, dV
+```
+
+The boundary integral has two parts. On $\Gamma_D$ we know $u$ and need no equation, so we use only test functions with $v = 0$ there. On $\Gamma_N$ the flux is known to be $q$. What remains is the weak form: find $u$ with $u = g$ on $\Gamma_D$ such that, for all $v$ with $v = 0$ on $\Gamma_D$,
+
+```math
+\int_\Omega \frac{\partial u}{\partial t}\, v\, dV + a(u, v) = \ell(v)
 ```
 
 ```math
-u = g \ \text{on } \Gamma_D, \qquad D\,\frac{\partial u}{\partial n} = q \ \text{on } \Gamma_N, \qquad u(\mathbf{x}, 0) = u_0(\mathbf{x}) \ \text{in } \Omega
+a(u, v) = \int_\Omega\left(D\nabla u\cdot\nabla v + s\, uv\right)dV,
+\qquad \ell(v) = \int_\Omega fv\, dV + \int_{\Gamma_N}qv\, dA
 ```
 
-Here $u$ is a concentration or temperature, $D(\mathbf{x})$ the diffusivity with $0 < D_0 \le D \le D_1$, $s(\mathbf{x}) \ge 0$ a first-order reaction (decay) rate, $f$ a source, $g$ a prescribed value, $q$ a prescribed flux and $\mathbf{n}$ the outward unit normal. The goal is a weak formulation that needs only one derivative of $u$, is well-posed (a unique solution that depends continuously on the data), and leads after discretization to a linear system for the nodal values at each time level. A solution of that system is acceptable when its error decreases at the rates predicted by the theory as $h$ and $\Delta t$ are reduced, and when it inherits the stability of the continuous problem: no growth of $`\|u\|`$ when $f = 0$, $q = 0$ and $g = 0$.
+What has been gained? In $a(u, v)$, only first derivatives appear, and equally many for $u$ and $v$. $D$ may jump. The given flux has found its place in $\ell$. An insulated wall, $q = 0$, needs no treatment whatsoever. Doing nothing means insulating.
 
-## Function Spaces
+If $u$ happens to be smooth, one can integrate by parts backwards and recovers the original equation. The weak form loses nothing. It only admits more.
 
-The weak form is posed in Sobolev spaces, which measure functions by integrals rather than pointwise values. $L^2(\Omega)$ is the space of square-integrable functions, with inner product $`(u, v) = \int_\Omega uv\,d\Omega`$ and norm $`\|u\| = (u, u)^{1/2}`$. $H^1(\Omega)$ contains the functions in $L^2(\Omega)$ whose first (weak) derivatives are also in $L^2(\Omega)$, with norm and seminorm
+### The Wall by Hand
+
+Let the wall reach from $0$ to $1$ with the conductivity $\kappa = 1$ in the left half and $\kappa = 5$ in the right, $u(0) = 1$ and $u(1) = 0$. Take two linear elements that meet at the joint. An element of length $\frac12$ has the stiffness $\kappa/h = 2\kappa$, here $2$ and $10$. The equation of the middle node, with its hat function as $v$, is
 
 ```math
-\| u\|_{H^1}^2 = \int_\Omega \left(u^2 + |\nabla u|^2\right) d\Omega,
-\qquad
-| u|_{H^1} = \| \nabla u\|
+-2 \times 1 + (2 + 10)\, U_1 - 10 \times 0 = 0
+\qquad\Longrightarrow
+\qquad U_1 = \tfrac16
 ```
 
-Functions in $H^1$ can have kinks (a continuous piecewise linear function is in $H^1$) but not jumps. A function in $H^1(\Omega)$ has a well-defined boundary value (its trace) in $L^2(\Gamma)$, so a condition such as $u = g$ on $\Gamma_D$ makes sense, and the functions that vanish on $\Gamma_D$ form the subspace
+The flux is $1 \times (1 - \frac16)/\frac12 = \frac53$ on the left and $5 \times \frac16/\frac12 = \frac53$ on the right. They agree, as they must. Nobody told the method that there is a joint. The condition of equal flux came out of the weak form by itself.
+
+![The temperature in a wall of two materials, and the error if the joint lies inside an element](../../../scripts/algorithms/fem_1d_poisson/fem_composite_wall.png)
+
+The four-element solution (orange) also has a node at the joint and is exact. The red one has five elements, so the joint lies in the middle of one. A straight line cannot have a kink inside, and the error is $0.065$. It spreads to all nodes, and it falls only with first order, as the right panel shows. The practical rule: put mesh lines along material boundaries.
+
+## Which Functions Are Allowed?
+
+The integrals must be finite, so $u$ and its first derivatives must be square integrable:
+
+$$
+\int_\Omega\left(u^2 + |\nabla u|^2\right)dV < \infty
+$$
+
+The functions with this property form the *Sobolev space* $H^1(\Omega)$. The integral is the square of its norm $`\|u\|_{H^1}`$. We write $`\|u\|`$, without an index, for the root of $`\int u^2\,dV`$ alone.
+
+Kinks are allowed. Are jumps? Replace a jump of height $1$ by a steep ramp of width $\varepsilon$. Its slope is $1/\varepsilon$, and
 
 ```math
-H^1_{\Gamma_D}(\Omega) = \left\{v \in H^1(\Omega) : v = 0 \text{ on } \Gamma_D\right\}
+\int u'^2\, dx = \frac{1}{\varepsilon^2} \times \varepsilon = \frac1\varepsilon
 ```
 
-written $H^1_0(\Omega)$ when $\Gamma_D = \Gamma$.
+This grows without bound as the ramp gets steeper. A jump costs infinite energy and is excluded. This is why standard finite elements are continuous. The [discontinuous Galerkin method](../high_order/intro.md) breaks the rule and has to pay with extra terms at the faces.
 
-The trial space consists of the functions in $H^1(\Omega)$ that equal $g$ on $\Gamma_D$, and the test space is $V = H^1_{\Gamma_D}(\Omega)$. The two differ by a fixed function: if $u_g \in H^1(\Omega)$ is any extension (lifting) of $g$, then $u = u_g + w$ with $w \in V$. Test functions vanish exactly where the solution is prescribed, because there the equation is replaced by the boundary condition and there is nothing to test.
+Since a function in $H^1$ cannot jump at the boundary, it has definite values there, and conditions such as $u = g$ make sense.
 
-When $\Gamma_D$ has positive measure, the **Poincaré inequality** holds on $V$:
+## Is There Exactly One Solution?
+
+Consider the steady problem with $g = 0$: find $u$ with $a(u, v) = \ell(v)$ for all $v$. The **Lax–Milgram lemma** guarantees one and only one solution if two conditions hold (and $\ell$ is bounded):
 
 ```math
-\| v\| \le C_P\,\| \nabla v\| \quad \text{for all } v \in V
+|a(u, v)| \le M\,\| u\|_{H^1}\| v\|_{H^1}, \qquad a(v, v) \ge \alpha\,\| v\|_{H^1}^2 \quad \text{with } \alpha > 0
 ```
 
-with a constant $C_P$ that depends on the domain (for $\Omega = (0, L)$ with $v(0) = 0$, $C_P = 2L/\pi$). It makes the seminorm $`|v|_{H^1}`$ a norm on $V$ and is what makes the pure diffusion problem coercive.
+The first says that $a$ does not blow up. The second, *coercivity*, is the important one. It says that no function except zero is free of charge. If there were two solutions, their difference $w$ would satisfy $a(w, w) = 0$, hence $w = 0$.
 
-## Derivation
+For our equation, $`a(v, v) = \int(D|\nabla v|^2 + sv^2)\,dV`$, and there are three cases.
 
-Multiply the equation by a test function $v \in V$ and integrate over $\Omega$:
+**With decay**, $s > 0$: $\alpha = \min(D, s)$. Every function pays through $sv^2$.
+
+**Without decay, but with a given value somewhere.** A function that is zero on $\Gamma_D$ can only become large by having a gradient. The *Poincaré inequality* says so: $`\|v\| \le C_P\|\nabla v\|`$. On an interval of length $L$ with $v = 0$ at one end, $C_P = 2L/\pi$. This gives $\alpha = D/(1 + C_P^2)$.
+
+**Without decay, with fluxes only.** The constant $v = 1$ costs nothing, $a(1, 1) = 0$, and coercivity fails. This is the box with insulated walls. Its temperature is determined only up to a constant. Moreover, with $v = 1$ the equation reads $0 = \ell(1)$: the sources and the boundary fluxes must add up to zero, or there is no steady state at all. A solver reports a singular matrix here. It is not a programming error but physics.
+
+The same lemma holds for the finite element functions, which are a subset. With both constants one obtains *Céa's lemma*:
 
 ```math
-\int_\Omega \frac{\partial u}{\partial t}\,v\,d\Omega = \int_\Omega \nabla\cdot\left(D\nabla u\right) v\,d\Omega - \int_\Omega s\,u\,v\,d\Omega + \int_\Omega f\,v\,d\Omega
+\| u - u_h\|_{H^1} \le \frac M\alpha\,\min_{v_h}\| u - v_h\|_{H^1}
 ```
 
-The product rule $`\nabla\cdot(vD\nabla u) = v\,\nabla\cdot(D\nabla u) + D\nabla u\cdot\nabla v`$ and the divergence theorem give Green's first identity,
+The computed solution is at most $M/\alpha$ times worse than the best one the mesh allows. For $D = 1$ and no decay this factor is harmless. For $D = 10^{-4}$ and $s = 1$ it is $10^4$, and the guarantee is worth little. Thin layers of width $\sqrt{D/s} = 0.01$ form at the walls, and unless the mesh resolves them the solution can oscillate.
+
+## Space, Then Time
+
+Insert $u_h = \sum_jU_j(t)\phi_j$ and take $v = \phi_i$. The result is a system of ordinary differential equations,
 
 ```math
-\int_\Omega \nabla\cdot\left(D\nabla u\right) v\,d\Omega = \int_\Gamma v\,D\,\frac{\partial u}{\partial n}\,d\Gamma - \int_\Omega D\,\nabla u\cdot\nabla v\,d\Omega
+M \frac{dU}{dt} + AU = F,
+\qquad M_{ij} = \int\phi_i\phi_j\, dV,
+\qquad A_{ij} = a(\phi_j, \phi_i)
 ```
 
-The boundary integral splits into two parts. On $\Gamma_D$ it vanishes because $v = 0$ there. On $\Gamma_N$ the flux $`D\,\partial u/\partial n`$ is the prescribed $q$. Therefore
+New is the **mass matrix** $M$. For a linear element of length $h$,
 
 ```math
-\int_\Gamma v\,D\,\frac{\partial u}{\partial n}\,d\Gamma = \int_{\Gamma_N} q\,v\,d\Gamma
+M^e = \frac h6\begin{pmatrix} 2 & 1 \\ 1 & 2 \end{pmatrix}
 ```
 
-and the weak formulation is: find $u(t)$ with $u(t) - u_g \in V$ for each $t$ and $u(0) = u_0$, such that
+It is not diagonal: a change at one node is felt at its neighbours at once. This has no counterpart in finite differences, and it will cause a surprise.
+
+For the time step, weight the old and the new level with $\theta$:
 
 ```math
-\left(\frac{\partial u}{\partial t}, v\right) + a(u, v) = \ell(v) \quad \text{for all } v \in V
+(M + \theta\,\Delta t\, A)\, U^{n+1} = \left(M - (1 - \theta)\,\Delta t\, A\right)U^n +
+\Delta t\, F
 ```
 
-with the bilinear and linear forms
+$\theta = 0$ is forward Euler, $\theta = 1$ backward Euler, $\theta = \frac12$ Crank–Nicolson, the only one of second order. Look at a single spatial pattern that decays with the rate $\lambda$. Each step multiplies it by
+
+$$
+G = \frac{1 - (1 - \theta)\lambda\Delta t}{1 + \theta\lambda\Delta t}
+$$
+
+For $\theta \ge \frac12$, $|G| \le 1$ for every step size. For forward Euler, $\Delta t \le 2/\lambda_{\max}$. The fastest pattern is the sawtooth $+1, -1, +1, \dots$. The stiffness rows $\frac Dh(-1, 2, -1)$ multiply it by $4D/h$ and the mass rows $\frac h6(1, 4, 1)$ by $h/3$, so $\lambda_{\max} = 12D/h^2$ and
+
+$$
+\Delta t \le \frac{h^2}{6D}
+$$
+
+This is three times smaller than the finite difference limit $h^2/(2D)$.
+
+### Two Ways to Get It Wrong
+
+![Ringing with a large time step, and an undershoot with a tiny one](../../../scripts/algorithms/fem_1d_poisson/fem_heat_steps.png)
+
+**Steps too large.** On the left, a rod that was hot in one half and cold in the other is computed with $\Delta t = 10h^2/D$, sixty times the explicit limit. Both schemes are stable, but Crank–Nicolson leaves a zigzag in the middle. For the sawtooth, $\lambda\Delta t = 120$ and $G = (1 - 60)/(1 + 60) = -0.97$. It hardly decays and changes its sign at every step. Backward Euler has $G = 1/121$ and wipes it out. A common remedy is to begin with a few backward Euler steps and then switch.
+
+**Steps too small.** On the right, a cold wall is heated on its left face to $u = 1$. After a single, very short step of $\Delta t = 0.01h^2/D$ one expects nothing to have happened at the next node. Instead the temperature there is $-0.24$, colder than anything in the problem. The mass matrix is to blame. If the first node jumps to $1$, the rows $(1, 4, 1)$ demand that the neighbours compensate. The matrix $M + \Delta t A$ has off-diagonal entries $h/6 - \Delta tD/h$, and only when these are not positive is an undershoot impossible for backward Euler:
+
+$$
+\Delta t \ge \frac{h^2}{6D}
+$$
+
+So a finer time step makes things worse. The cure is a finer mesh, or **mass lumping**: replace $M$ by a diagonal matrix with the row sums $h$. The orange curve shows the result. For linear elements the order of accuracy is unchanged, and explicit steps no longer require the solution of a system. On linear elements in one dimension one is then back at the finite difference scheme.
+
+### Energy
+
+One property carries over from the exact equation. Without sources and with $u = 0$ or no flux on the boundary, set $v = u$ in the weak form:
 
 ```math
-a(u, v) = \int_\Omega \left(D\,\nabla u\cdot\nabla v + s\,u\,v\right) d\Omega,
-\qquad
-\ell(v) = \int_\Omega f\,v\,d\Omega + \int_{\Gamma_N} q\,v\,d\Gamma
+\frac12 \frac{d}{dt}\| u\|^2 = -a(u, u) \le 0
 ```
 
-The Dirichlet condition is built into the trial space (essential), and the Neumann condition appears only in $\ell$ (natural). With $q = 0$ on $\Gamma_N$ (no flux) the boundary term drops out entirely, not because $v$ vanishes but because the flux does. If the solution of the weak problem is smooth enough, integrating by parts backwards and choosing $v$ freely in the interior and on $\Gamma_N$ recovers both the differential equation and the Neumann condition.
-
-## Well-Posedness: The Lax–Milgram Lemma
-
-Consider first the steady problem: find $w \in V$ with $a(w, v) = \ell(v) - a(u_g, v)$ for all $v \in V$. The **Lax–Milgram lemma** states that if $V$ is a Hilbert space and
-
-1. $a$ is continuous: $`|a(u, v)| \le M\| u\|_{H^1}\| v\|_{H^1}`$,
-2. $a$ is coercive: $`a(v, v) \ge \alpha\| v\|_{H^1}^2`$ with $\alpha > 0$,
-3. $\ell$ is continuous: $`|\ell(v)| \le \Lambda\| v\|_{H^1}`$,
-
-then the problem has exactly one solution, and $`\|w\|_{H^1} \le \Lambda/\alpha`$. For the reaction–diffusion form:
-
-- Continuity follows from the Cauchy–Schwarz inequality with $M = \max(D_1, \max s)$. Continuity of $\ell$ needs $f \in L^2(\Omega)$ and $q \in L^2(\Gamma_N)$, together with the trace inequality.
-- Coercivity: $`a(v, v) \ge D_0\|\nabla v\|^2 + \int s v^2\,d\Omega`$. If $s \ge s_0 > 0$, then $\alpha = \min(D_0, s_0)$. If $s = 0$ but $\Gamma_D$ has positive measure, the Poincaré inequality gives $`\|v\|_{H^1}^2 \le (1 + C_P^2)\|\nabla v\|^2`$, so $\alpha = D_0/(1 + C_P^2)$.
-- If $s = 0$ and $\Gamma_D$ is empty (pure Neumann), constants satisfy $a(1, 1) = 0$ and coercivity fails. The solution is unique only up to a constant, and it exists only if $`\ell(1) = \int_\Omega f\,d\Omega + \int_\Gamma q\,d\Gamma = 0`$ (the sources balance the boundary fluxes).
-
-Lax–Milgram also applies to the discrete problem on any subspace $V_h \subset V$ with the same constants. This is the starting point of Céa's lemma and of the error estimates in [Finite Element Method](./intro.md#a-priori-error-estimates).
-
-For the time-dependent problem with $f = 0$, $q = 0$, $g = 0$, choosing $v = u$ gives the energy identity
-
-```math
-\frac{1}{2}\frac{d}{dt}\| u\|^2 + a(u, u) = 0
-\quad\Longrightarrow\quad
-\| u(t)\| \le \| u_0\|
-```
-
-The $L^2$ norm of the solution never grows. A good discretization should reproduce this property.
-
-## Spatial Discretization
-
-Choose a finite element space $V_h \subset V$ with basis $\phi_1, \dots, \phi_n$ and expand $`u_h(\mathbf{x}, t) = \sum_j U_j(t)\,\phi_j(\mathbf{x})`$ (for $g = 0$; otherwise the Dirichlet nodes are fixed and moved to the right-hand side). Taking $v = \phi_i$ gives a system of ordinary differential equations for the nodal values:
-
-```math
-M\frac{dU}{dt} + (K + R)\,U = F(t),
-\qquad
-M_{ij} = \int_\Omega \phi_i\phi_j\,d\Omega,
-\quad
-K_{ij} = \int_\Omega D\,\nabla\phi_j\cdot\nabla\phi_i\,d\Omega,
-\quad
-R_{ij} = \int_\Omega s\,\phi_j\phi_i\,d\Omega
-```
-
-with $F_i = \ell(\phi_i)$. $M$ is the mass matrix, $K$ the stiffness (diffusion) matrix and $R$ the reaction matrix; for constant $s$, $R = sM$. All three are symmetric, $M$ is positive definite and $K$ positive semi-definite, with $K\mathbf{1} = \mathbf{0}$ when there are no Dirichlet nodes. In 1D with linear elements of length $h$ and constant $D$,
-
-```math
-M^e = \frac{h}{6}\begin{pmatrix} 2 & 1 \\ 1 & 2 \end{pmatrix},
-\qquad
-K^e = \frac{D}{h}\begin{pmatrix} 1 & -1 \\ -1 & 1 \end{pmatrix}
-```
-
-Replacing $M$ by a diagonal matrix with the row sums of $M$ on the diagonal (mass lumping) turns the P1 system into the standard finite difference scheme, and makes explicit time stepping cheap.
-
-## Time Discretization: The θ-Scheme
-
-Let $U^n \approx U(t^n)$ with $t^n = n\Delta t$ and $A = K + R$. The θ-scheme evaluates the spatial terms as a weighted average of the old and new time levels:
-
-```math
-\left(M + \theta\Delta t\,A\right)U^{n+1} = \left(M - (1 - \theta)\Delta t\,A\right)U^n + \Delta t\left(\theta F^{n+1} + (1 - \theta)F^n\right)
-```
-
-| $\theta$ | Scheme | Order in $\Delta t$ | Stability |
-| --- | --- | --- | --- |
-| 0 | forward Euler | 1 | $\Delta t \le 2/\lambda_{\max}$ |
-| 1/2 | Crank–Nicolson | 2 | unconditional; large-$`\Delta t`$ modes oscillate |
-| 1 | backward Euler | 1 | unconditional; damps all modes (L-stable) |
-
-Here $\lambda_{\max}$ is the largest eigenvalue of the generalized problem $A\mathbf{x} = \lambda M\mathbf{x}$. A mode with eigenvalue $\lambda \ge 0$ is multiplied in each step by
-
-```math
-G(\lambda\Delta t) = \frac{1 - (1 - \theta)\lambda\Delta t}{1 + \theta\lambda\Delta t}
-```
-
-and $|G| \le 1$ for every $\lambda\Delta t \ge 0$ exactly when $\theta \ge 1/2$. For Crank–Nicolson $G \to -1$ as $\lambda\Delta t \to \infty$, so stiff, poorly resolved modes (sharp initial data, for example) decay slowly while changing sign every step; backward Euler sends them to zero. For 1D P1 elements, $\lambda_{\max} \approx 12D/h^2$ with the consistent mass matrix, so forward Euler requires $\Delta t \le h^2/(6D)$; with the lumped mass matrix $\lambda_{\max} \approx 4D/h^2$ and the limit is the finite difference value $h^2/(2D)$. Even explicit schemes require a solve with $M$ at every step unless the mass is lumped.
-
-For $\theta \ge 1/2$ the system matrix $`M + \theta\Delta t\,A`$ is symmetric positive definite, so it is solved by a Cholesky factorization computed once (for a fixed $\Delta t$) or by preconditioned conjugate gradients. Time integration methods are compared in more depth in [Time Integration](../cfd/time_integration.md), and stability analysis in [Numerical Stability](../cfd/numerical_stability.md).
-
-## Key Takeaways
-
-- The weak form needs only $u \in H^1$, so piecewise polynomials with kinks are admissible solutions.
-- Test functions vanish on the Dirichlet boundary; Neumann data enter the right-hand side through the boundary integral of Green's identity.
-- Lax–Milgram gives existence and uniqueness from continuity and coercivity; coercivity comes from the reaction term or, through the Poincaré inequality, from a Dirichlet boundary.
-- Semi-discretization gives $M\dot U + (K + R)U = F$; the θ-scheme is unconditionally stable for $\theta \ge 1/2$, second order only for $\theta = 1/2$.
-- With a consistent mass matrix the explicit time-step limit is three times smaller than with a lumped one.
+The norm can only decrease. Backward Euler inherits this for every step size, by the same choice of test function (Exercise 4). Proofs of this kind, choosing $v$ cleverly instead of analyzing waves, are the great advantage of the weak form. They need no regular mesh and no constant coefficients.
 
 ## Related Scripts
 
@@ -170,76 +179,62 @@ For $\theta \ge 1/2$ the system matrix $`M + \theta\Delta t\,A`$ is symmetric po
 
 ## Exercises
 
-**Exercise 1.** Suppose $\Gamma = \Gamma_D \cup \Gamma_N$ with $u = g$ on $\Gamma_D$ and $\partial u/\partial n = 0$ on $\Gamma_N$. Which conditions do the trial and test functions satisfy, and why does the boundary integral of Green's identity vanish?
+**Exercise 1.** At a wall that loses heat to the air, $`D\,\partial u/\partial n = \beta(u_\infty - u)`$. Where do the two terms go in the weak form? What does the condition do to coercivity?
 
 <details>
 <summary>Answer</summary>
 
-- Trial functions satisfy the essential condition $u = g$ on $\Gamma_D$.
-- Test functions vanish on $\Gamma_D$: $`V = \{v \in H^1(\Omega) : v = 0 \text{ on } \Gamma_D\}`$.
-
-The boundary integral $`\int_\Gamma v D\,\partial u/\partial n\,d\Gamma`$ vanishes for two different reasons: on $\Gamma_D$ because $v = 0$, and on $\Gamma_N$ because $\partial u/\partial n = 0$.
+The boundary integral becomes $`\int_{\Gamma_N}\beta(u_\infty - u)v\,dA`$. The part with $u_\infty$ is known and goes to $\ell(v)$. The part with $u$ goes to the left, $`a(u, v)`$ gains $`\int_{\Gamma_N}\beta uv\,dA`$. Now the constant costs something, $a(1, 1) = \beta \times \text{area} > 0$, and the steady problem has exactly one solution, even without decay and without a given value.
 
 </details>
 
-**Exercise 2.** Show that the steady problem $`-u'' + s\,u = f`$ on $(0, 1)$ with $u'(0) = u'(1) = 0$ is coercive on $H^1(0, 1)$ when $s > 0$, and give $\alpha$. What fails when $s = 0$, and what condition must $f$ then satisfy?
+**Exercise 2.** A wall consists of $20\ \text{cm}$ of brick ($\kappa = 0.8\ \text{W/(m K)}$) and $10\ \text{cm}$ of insulation ($0.04$). It is $20$ °C inside and $-10$ °C outside. Find the temperature at the joint with two linear elements, and the heat flux.
 
 <details>
 <summary>Answer</summary>
 
-Here $`a(v, v) = \|v'\|^2 + s\|v\|^2 \ge \min(1, s)\left(\|v'\|^2 + \|v\|^2\right) = \min(1, s)\|v\|_{H^1}^2`$, so $\alpha = \min(1, s)$.
-
-For $s = 0$ the constant function $v = 1$ gives $a(1, 1) = 0$ with $`\|1\|_{H^1} = 1`$, so no $\alpha > 0$ exists. Choosing $v = 1$ in the weak form gives $`0 = \int_0^1 f\,dx`$, so a solution exists only if $f$ has zero mean, and then it is unique only up to an added constant.
+The stiffnesses are $0.8/0.2 = 4$ and $`0.04/0.1 = 0.4\ \text{W/(m}^2\text{K)}`$. The equation of the middle node is $`4.4\,U_1 = 4 \times 20 + 0.4 \times (-10) = 76`$, so $U_1 = 17.3$ °C. The flux is $`4 \times (20 - 17.27) = 10.9\ \text{W/m}^2`$. Nearly the whole temperature drop occurs in the insulation.
 
 </details>
 
-**Exercise 3.** In 1D with linear elements of length $h$ and constant $D$ and $s$, write the fully discrete θ-scheme for $f = 0$, $q = 0$ and no Dirichlet nodes. For backward Euler, show that the system matrix is symmetric positive definite.
+**Exercise 3.** Take a single linear element on $[0, 1]$ with $D = 1$, $s = 0$, insulated ends and $U^0 = (1, 0)$. Do one backward Euler step with $\Delta t = 0.1$ and check that $`\int u\,dx`$ is conserved.
 
 <details>
 <summary>Answer</summary>
 
-With $R = sM$:
+$(M + 0.1K)U^1 = MU^0$ reads
 
 ```math
-\left[(1 + \theta\Delta t\,s)M + \theta\Delta t\,K\right]U^{n+1} = \left[(1 - (1 - \theta)\Delta t\,s)M - (1 - \theta)\Delta t\,K\right]U^n
+\tfrac{13}{30}U_1 + \tfrac{1}{15}U_2 = \tfrac13,
+\qquad
+\tfrac{1}{15}U_1 + \tfrac{13}{30}U_2 = \tfrac16
 ```
 
-assembled from $M^e$ with entries $h/3$ (diagonal) and $h/6$ (off-diagonal) and $K^e$ with entries $\pm D/h$. For $\theta = 1$ this is $`[(1 + \Delta t\,s)M + \Delta t\,K]U^{n+1} = MU^n`$. $M$ is symmetric positive definite and $K$ symmetric positive semi-definite, so for $\Delta t > 0$ and $s \ge 0$ their positive combination is symmetric positive definite and a linear solve is needed at each step.
+The sum of the equations gives $U_1 + U_2 = 1$ and the difference $U_1 - U_2 = \frac{5}{11}$, so $U^1 = (0.727, 0.273)$. The integral $\frac12(U_1 + U_2)$ remains $0.5$. In general it is conserved because the columns of $K$ add up to zero, which reflects $a(u, 1) = 0$.
 
 </details>
 
-**Exercise 4.** Take $\Omega = [0, 1]$ as a single linear element with $D = 1$, $s = 0$ and $\Delta t = 0.1$, starting from nodal values $U^0 = (1, 0)$. Compute $U^1$ with backward Euler, and verify that $`\int_\Omega u_h\,dx`$ is conserved, as expected with no-flux boundaries and no reaction.
+**Exercise 4.** Show that backward Euler never increases $`\|u\|`$ if $f = 0$ and $q = 0$.
 
 <details>
 <summary>Answer</summary>
 
-With $h = 1$, $M$ has diagonal $1/3$ and off-diagonal $1/6$, and $K$ has diagonal $1$ and off-diagonal $-1$. The system $(M + 0.1K)U^1 = MU^0$ reads
+Take $v = u^{n+1}$ in $`\int(u^{n+1} - u^n)v\,dV + \Delta t\,a(u^{n+1}, v) = 0`$. Since $a \ge 0$,
 
 ```math
-\frac{13}{30}U_1 + \frac{1}{15}U_2 = \frac{1}{3},
-\qquad \frac{1}{15}U_1 + \frac{13}{30}U_2 = \frac{1}{6}
+\|u^{n+1}\|^2 \le \int u^nu^{n+1}\,dV \le \|u^n\|\,\|u^{n+1}\|
 ```
 
-Adding the equations gives $U_1 + U_2 = 1$; subtracting gives $U_1 - U_2 = 5/11$. So $U^1 = (8/11, 3/11) = (0.727, 0.273)$.
-
-For one linear element $`\int u_h\,dx = (U_1 + U_2)/2`$, which is $0.5$ both before and after the step. Mass is conserved because every row and column of $K$ sums to zero: multiplying the scheme by $\mathbf{1}^T$ gives $`\mathbf{1}^T M U^{n+1} = \mathbf{1}^T M U^n`$, and $`\mathbf{1}^T M U = \int u_h\,dx`$.
+by the Cauchy–Schwarz inequality. Divide by $`\|u^{n+1}\|`$.
 
 </details>
 
-**Exercise 5.** Show that the backward-Euler weak form is unconditionally stable in the $L^2$ norm when $D \ge 0$ and $s \ge 0$ (with $f = 0$, $q = 0$, $g = 0$). Then find the largest stable forward Euler time step for 1D P1 elements with consistent mass, using the sawtooth mode.
+**Exercise 5.** A steel plate ($D = 1.2\times10^{-5}\ \text{m}^2/\text{s}$) is computed with elements of $5\ \text{mm}$. Between which time steps does forward Euler with a consistent mass matrix work, and from which step on is backward Euler free of undershoots? What does lumping change?
 
 <details>
 <summary>Answer</summary>
 
-With $v = u^{n+1}$ in $`(u^{n+1} - u^n, v) + \Delta t\,a(u^{n+1}, v) = 0`$:
-
-```math
-\| u^{n+1}\|^2 + \Delta t\, a(u^{n+1}, u^{n+1}) = (u^n, u^{n+1}) \le \| u^n\|\,\| u^{n+1}\|
-```
-
-by Cauchy–Schwarz. Since $a(u^{n+1}, u^{n+1}) \ge 0$, this gives $`\|u^{n+1}\| \le \|u^n\|`$ for any $\Delta t > 0$.
-
-For forward Euler the sawtooth $U_j = (-1)^j$ is the worst case. The assembled interior rows of $K$ are $(D/h)(-1, 2, -1)$ and those of $M$ are $(h/6)(1, 4, 1)$, so $`(KU)_j = (D/h)(1 + 2 + 1)(-1)^j = (4D/h)(-1)^j`$ and $`(MU)_j = (h/6)(-1 + 4 - 1)(-1)^j = (h/3)(-1)^j`$. So $`\lambda_{\max} = (4D/h)/(h/3) = 12D/h^2`$, and $`|G| = |1 - \lambda\Delta t| \le 1`$ requires $`\Delta t \le 2/\lambda_{\max} = h^2/(6D)`$, three times smaller than the lumped-mass (finite difference) limit $h^2/(2D)$.
+$`h^2/(6D) = 25\times10^{-6}/(7.2\times10^{-5}) = 0.35\ \text{s}`$. Forward Euler needs $\Delta t \le 0.35\ \text{s}$, and backward Euler is free of undershoots for $\Delta t \ge 0.35\ \text{s}$. With lumping, forward Euler is stable up to $`h^2/(2D) = 1.04\ \text{s}`$, and backward Euler has no undershoot at any step.
 
 </details>
 

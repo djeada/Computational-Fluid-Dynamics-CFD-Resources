@@ -1,264 +1,202 @@
 # Center of Mass and Centroids
 
-The center of mass is the point at which the whole mass of a body can be taken as concentrated for its translational motion and for the moment of its weight; the centroid is the corresponding geometric point of a line, area or volume. Statics needs them to place the resultant of a weight or a distributed load, strength of materials needs the centroid of a cross section to locate its neutral axis, and fluid statics needs the centroid of a submerged surface to find the hydrostatic force. This note covers the definitions, centroids by integration and by composite parts, the theorems of Pappus and Guldinus, and leads into the second moments of area used for bending.
+Why does a double-decker bus not fall over? It is tall and narrow, and on a cambered road it leans visibly. Yet it is far more stable than it looks, because what counts is not how high the bus is but how high its weight sits. The engine, the axles and the chassis are all near the road.
 
-## Problem Statement
+To make that precise we need one point: the **centre of mass**, where the weight of the whole body may be thought to act. This note finds that point for things made of a few parts, for plates with holes and for shapes with curved edges. It ends with a closely related quantity that says how stiff a shape is.
 
-Given a body described by its geometry and its density $\rho(\mathbf{r})$ (kg/m³), or a plane shape described by its boundary, find the position of its center of mass, center of gravity or centroid, and in some cases the surface area or volume it generates when revolved. The assumptions are:
+## Balancing a Bus
 
-- gravity is uniform over the body, so the center of gravity coincides with the center of mass;
-- for a centroid, the density (or thickness of a plate) is uniform, so the center of mass coincides with the centroid of the shape;
-- composite bodies are made of parts whose own centroids are known.
+Two people of 60 and 40 kg sit on a seesaw. It balances if the support is nearer to the heavier one, at the average of their positions weighted by mass. The same average works for any collection of masses $m_i$ at positions $\mathbf{r}_i$:
 
-The governing definitions are the first moments
+$$
+\bar{\mathbf{r}} = \frac{\sum m_i \mathbf{r}_i}{\sum m_i}
+$$
 
-```math
-\bar{\mathbf{r}} = \frac{\int \mathbf{r}\,dm}{\int dm},
-\qquad \bar{x} = \frac{\int x\,dA}{A}, \quad \bar{y} = \frac{\int y\,dA}{A}
-```
+This is the point about which the weights have no total moment, and so the point where a single force $\sum m_i g$ may replace them all, as for the columns on a slab in [Force Systems](../fundamentals/force_systems.md). It assumes that gravity is the same all over the body, which is true to better than a part in ten thousand for anything less than 300 m tall.
 
-for the center of mass and for the centroid of a plane area, and the corresponding sums for composite parts.
+Take a bus of 10 t whose own centre of mass is 1.2 m above the road. (All numbers of this example are illustrative.) Forty passengers of 70 kg sit upstairs, their centres of mass at 3.0 m. Then
 
-## Center of Gravity, Center of Mass and Centroid
+$$
+\bar{h} = \frac{10 \times 1.2 + 2.8 \times 3.0}{12.8} = 1.59\ \text{m}
+$$
 
-For a system of particles of masses $m_i$ at positions $\mathbf{r}_i$, the center of mass is $\bar{\mathbf{r}} = \sum m_i\mathbf{r}_i/\sum m_i$; for a continuous body the sums become integrals over $`dm = \rho\,dV`$. The center of gravity is the point through which the resultant weight acts. The moment of the weights about any point equals the moment of the total weight placed at $\bar{\mathbf{r}}$ only if $\mathbf{g}$ is the same everywhere, which holds for every body on the scale of engineering structures. The centroid is a purely geometric property:
+The bus tips sideways when the vertical through this point passes outside the wheels. With 2.1 m between the wheels, that takes a slope with $\tan\alpha = 1.05/\bar{h}$: $41^\circ$ for the empty bus, $33^\circ$ with a full upper deck.
 
-| Object | Centroid | First moments |
-| --- | --- | --- |
-| Line (wire) of length $L$ | $`\bar{x} = \int x\,dL/L`$ | $`\int x\,dL`$ |
-| Area $A$ | $`\bar{x} = \int x\,dA/A`$ | $`Q_y = \int x\,dA`$, $`Q_x = \int y\,dA`$ |
-| Volume $V$ | $`\bar{x} = \int x\,dV/V`$ | $`\int x\,dV`$ |
+![A bus on a slope with its centre of mass over the lower wheel, and the tipping slope against the number of passengers](../../../scripts/plots/statics_composite_centroid/bus_tilt.png)
 
-A centroid lies on every axis of symmetry of the shape, and at the intersection of two such axes. It need not lie inside the shape: the centroid of a ring is at its centre.
+On the left the bus stands on the slope of $33^\circ$. The red line, for the loaded bus, just passes through the lower wheel, while the blue one of the empty bus still falls inside the track. On the right, passengers on the lower deck hardly change anything, since they sit near the height of the centre of mass. The same people upstairs cost eight degrees. A real bus leans on its springs, which moves the point further out, and tips earlier than a rigid one.
 
-## Centroids by Integration
+## Centroids
 
-### Procedure
-
-1. Choose coordinates in which the boundary is simple.
-2. Choose a differential element whose own centroid is known: a thin strip parallel to an axis, a thin ring, or a polar sector.
-3. Express $dA$ and the coordinates $\tilde{x}$, $\tilde{y}$ of the element's centroid in terms of one variable.
-4. Integrate $A = \int dA$, $`Q_y = \int \tilde{x}\,dA`$ and $`Q_x = \int \tilde{y}\,dA`$, and divide.
-
-### Worked Example: Parabolic Spandrel
-
-The area under $y = h(x/b)^2$ from $x = 0$ to $x = b$ is a parabolic spandrel. Take vertical strips of width $dx$ and height $y$, with centroid at $(\tilde{x}, \tilde{y}) = (x, y/2)$:
+If a body has the same density throughout, the density cancels from the average, and only the shape is left. The point is then called the **centroid**. For a flat shape of area $A$,
 
 ```math
-A = \int_0^b \frac{h}{b^2}x^2\, dx = \frac{bh}{3},
-\qquad Q_y = \int_0^b x\, \frac{h}{b^2}x^2\, dx = \frac{hb^2}{4},
-\qquad Q_x = \int_0^b \frac{1}{2}\left(\frac{h}{b^2}x^2\right)^2 dx = \frac{h^2 b}{10}
+\bar{x} = \frac{1}{A}\int x\,dA, \qquad \bar{y} = \frac{1}{A}\int y\,dA
 ```
 
-so $\bar{x} = Q_y/A = 3b/4$ and $\bar{y} = Q_x/A = 3h/10$. The centroid lies towards the tall, wide end of the spandrel, as it should.
+An axis of symmetry always contains the centroid, since every piece on one side is balanced by its mirror image. Two axes of symmetry settle the matter without calculation. The centroid need not lie in the material: that of a ring is in the hole.
 
-### Common Shapes
+### From strips to an integral
+
+What does the integral mean in practice? Take the area under the parabola $y = h(x/b)^2$, with $b = 4$ m and $h = 3$ m. Cut it into four strips of 1 m and treat each as a rectangle, with the height of the curve at its middle.
+
+| Strip, middle at $x$ | Height | Area | Area × $x$ | Area × half the height |
+| --- | --- | --- | --- | --- |
+| 0.5 | 0.047 | 0.047 | 0.023 | 0.001 |
+| 1.5 | 0.422 | 0.422 | 0.633 | 0.089 |
+| 2.5 | 1.172 | 1.172 | 2.930 | 0.687 |
+| 3.5 | 2.297 | 2.297 | 8.039 | 2.638 |
+| Sum |  | 3.938 | 11.625 | 3.415 |
+
+So $\bar{x} \approx 11.625/3.938 = 2.95$ m and $\bar{y} \approx 3.415/3.938 = 0.87$ m. With ever thinner strips the sums become integrals:
+
+```math
+A = \int_0^b \frac{h}{b^2}x^2\,dx = \frac{bh}{3}, \qquad \bar{x} = \frac{1}{A}\int_0^b \frac{h}{b^2}x^3\,dx = \frac{3b}{4}, \qquad \bar{y} = \frac{1}{A}\int_0^b \frac{1}{2}\left(\frac{h}{b^2}x^2\right)^2 dx = \frac{3h}{10}
+```
+
+or exactly 3.00 and 0.90 m.
+
+![Four strips under a parabola with their centres, and the error of the centroid against the number of strips](../../../scripts/plots/statics_composite_centroid/strip_centroid.png)
+
+Four strips are within 2% for $\bar{x}$ and 4% for $\bar{y}$. Each doubling of their number divides the error by four. Mind the factor of one half in the last integral. A strip has its own centre at half its height; to use $y$ instead of $y/2$ is the usual slip, and doubles $\bar{y}$.
+
+The same procedure gives the shapes that keep coming back.
 
 | Shape | Area | $\bar{x}$ | $\bar{y}$ |
 | --- | --- | --- | --- |
-| Rectangle $b \times h$, corner at origin | $bh$ | $b/2$ | $h/2$ |
-| Right triangle, legs $b$ (along $x$) and $h$ (along $y$) | $bh/2$ | $b/3$ | $h/3$ |
-| Semicircle of radius $r$, diameter on the $x$-axis | $\pi r^2/2$ | $0$ | $4r/(3\pi)$ |
-| Quarter circle of radius $r$ | $\pi r^2/4$ | $4r/(3\pi)$ | $4r/(3\pi)$ |
-| Circular sector of radius $r$, half-angle $\alpha$, axis along $x$ | $\alpha r^2$ | $2r\sin\alpha/(3\alpha)$ | $0$ |
-| Parabolic spandrel $y = h(x/b)^2$ | $bh/3$ | $3b/4$ | $3h/10$ |
-| Semicircular arc (line) of radius $r$ | $\pi r$ (length) | $0$ | $2r/\pi$ |
+| rectangle $b \times h$, corner at the origin | $bh$ | $b/2$ | $h/2$ |
+| right triangle, legs $b$ along $x$ and $h$ along $y$ | $bh/2$ | $b/3$ | $h/3$ |
+| semicircle of radius $r$, diameter on the $x$ axis | $\pi r^2/2$ | 0 | $4r/(3\pi)$ |
+| quarter circle of radius $r$ | $\pi r^2/4$ | $4r/(3\pi)$ | $4r/(3\pi)$ |
+| sector of radius $r$ and half-angle $\alpha$, axis along $x$ | $\alpha r^2$ | $2r\sin\alpha/(3\alpha)$ | 0 |
+| area under $y = h(x/b)^2$ | $bh/3$ | $3b/4$ | $3h/10$ |
+| semicircular wire of radius $r$ | $\pi r$ (length) | 0 | $2r/\pi$ |
 
-## Composite Parts
+## Shapes Made of Parts
 
-A shape made of parts with areas $A_i$ and centroids $(\bar{x}_i, \bar{y}_i)$ has
+Most engineering shapes are put together from these. A T-section has a web of 20 mm × 80 mm and on top of it a flange of 120 mm × 20 mm. The web has 1600 mm² with its centre at 40 mm, the flange 2400 mm² with its centre at 90 mm. So
 
 $$
-\bar{x} = \frac{\sum A_i\bar{x}_i}{\sum A_i},
-\qquad \bar{y} = \frac{\sum A_i\bar{y}_i}{\sum A_i}
+\bar{y} = \frac{1600 \times 40 + 2400 \times 90}{4000} = 70\ \text{mm}
 $$
 
-A hole or cut-out enters as a part with negative area. The same formulas hold with masses for composite bodies and with lengths for composite wires. A table with columns $A_i$, $\bar{x}_i$, $\bar{y}_i$, $A_i\bar{x}_i$ and $A_i\bar{y}_i$ keeps the arithmetic in order.
+![A T-section and a plate with a hole and a cut corner, with the centres of the parts and of the whole](../../../scripts/plots/statics_composite_centroid/statics_composite_centroid.png)
 
-### Worked Example: T-Section
+What about holes? A plate with a hole is a full plate from which something has been taken away, so the hole enters the same sum with a *negative* area. The plate on the right is a rectangle of 200 mm × 120 mm with a semicircular end of 60 mm radius, a hole of 40 mm diameter and a corner cut off with legs of 60 mm.
 
-A T-section has a $120 \times 20$ mm flange on top of a $20 \times 80$ mm web. By symmetry the centroid lies on the vertical axis of symmetry. Measuring $y$ from the bottom of the web:
-
-| Part | $A_i$ (mm²) | $\bar{y}_i$ (mm) | $A_i\bar{y}_i$ (mm³) |
+| Part | Area (mm²) | $x$ (mm) | $y$ (mm) |
 | --- | --- | --- | --- |
-| Web | 1600 | 40 | 64 000 |
-| Flange | 2400 | 90 | 216 000 |
-| Sum | 4000 |  | 280 000 |
+| rectangle | 24 000 | 100 | 60 |
+| semicircle | 5654.9 | $200 + 4(60)/(3\pi) = 225.5$ | 60 |
+| hole | −1256.6 | 200 | 60 |
+| corner | −1800 | 20 | 20 |
+| Sum | 26 598 | 127.4 | 62.7 |
 
-so $`\bar{y} = 280\,000/4000 = 70`$ mm above the bottom of the web.
+The sums are weighted ones: $\bar{x} = \sum A_ix_i/\sum A_i$. Check them against the picture. The missing corner at the lower left pushes the centroid up and to the right, and up is possible only because of it, since everything else is symmetric about $y = 60$ mm. The script repeats the calculation from the exact outline of the plate, with a formula that knows nothing about parts, and agrees to all printed digits.
 
-### Worked Example: Plate With a Hole and a Notch
+All coordinates in such a table must be measured from the same origin.
 
-A plate consists of a $200 \times 120$ mm rectangle with its lower-left corner at the origin, and a semicircular end of radius 60 mm centred at $(200, 60)$ mm. A circular hole of diameter 40 mm is drilled at the centre of the semicircle, and a right-triangular notch with 60 mm legs is cut from the lower-left corner.
+## Pappus's Shortcut
 
-| Part | $A_i$ (mm²) | $\bar{x}_i$ (mm) | $\bar{y}_i$ (mm) |
-| --- | --- | --- | --- |
-| Rectangle | 24 000.0 | 100.00 | 60.00 |
-| Semicircle | 5654.9 | $200 + 4(60)/(3\pi) = 225.46$ | 60.00 |
-| Hole | $-1256.6$ | 200.00 | 60.00 |
-| Notch | $-1800.0$ | 20.00 | 20.00 |
-
-The net area is 26 598.2 mm², and the centroid is at
+Turn a flat shape about an axis in its plane, one that does not cut it. It sweeps out a solid. A small piece $dA$ at distance $y$ from the axis travels along a circle of length $2\pi y$ and sweeps the volume $`2\pi y\,dA`$. Add them all up and the integral for the centroid appears:
 
 $$
-\bar{x} = \frac{\sum A_i\bar{x}_i}{\sum A_i} = 127.36 \text{ mm},
-\qquad \bar{y} = \frac{\sum A_i\bar{y}_i}{\sum A_i} = 62.71 \text{ mm}
+V = 2\pi \bar{y} A
 $$
 
-![T-section with its part and composite centroids, and the plate with hole and notch with each part's centroid and the composite centroid](../../../scripts/plots/statics_composite_centroid/statics_composite_centroid.png)
+The volume is the area times the path of its centroid. In the same way a line of length $\ell$ sweeps out a surface of $2\pi\bar{y}\ell$.
 
-The figure marks each part's centroid and the composite one. Removing the notch from the lower left moves the centroid up and to the right; the semicircular end moves it right. The script checks the table against the centroid of the exact boundary computed with the shoelace formulas, and both agree to the printed digits.
+A ring with a circular section of radius $r = 3$ mm, bent to a mean radius of $R = 50$ mm, has the volume $2\pi R \cdot \pi r^2 = 8883$ mm³ and the surface $2\pi R \cdot 2\pi r = 5922$ mm². That is an O-ring, computed in one line.
 
-## Theorems of Pappus and Guldinus
+It works backwards too. We know the volume of a sphere, and a sphere is a semicircle turned about its diameter. So $\tfrac{4}{3}\pi r^3 = 2\pi\bar{y} \cdot \tfrac{1}{2}\pi r^2$, which gives the $4r/(3\pi)$ of the table.
 
-A plane curve or area revolved about a coplanar axis that does not cross it generates a surface or a solid of revolution. If $\bar{y}$ is the distance from the axis to the centroid of the curve or area:
+## Why Centroids Matter Elsewhere
+
+The resultant of a [distributed load](../fundamentals/force_systems.md) goes through the centroid of its diagram. The force of still water on a flat plate is the pressure at the centroid of the plate times its area. But it does not *act* there. It acts deeper, because the pressure grows downwards, at the [centre of pressure](../../fluid_mechanics/fluid_statics/hydrostatics.md). And in a bent beam, the fibre that is neither stretched nor squeezed runs through the centroid of the cross-section.
+
+## The Second Moment: How Far Is It Spread?
+
+Lay a ruler flat between two books and it sags under its own weight. Put it on edge and it does not. Its area is the same. What differs is how far the material lies from the middle. The measure is
 
 ```math
-A_{\mathrm{surface}} = 2\pi\bar{y}\, L,
-\qquad V = 2\pi\bar{y}\, A
+I_x = \int y^2\,dA
 ```
 
-where $L$ is the length of the generating curve and $A$ the generating area. Each follows by integrating the area or volume swept by an element, $`2\pi y\,dL`$ or $`2\pi y\,dA`$, and recognising the first moment. For a partial revolution through an angle $\theta$, replace $2\pi$ by $\theta$.
+with $y$ measured from the axis of bending. For a rectangle of width $b$ and height $h$ about its middle, $I = bh^3/12$. The ruler, 30 mm × 1 mm, has 2.5 mm⁴ lying flat and 2250 mm⁴ on edge, 900 times as much.
 
-For a torus generated by a circle of radius $r$ whose centre is at distance $R > r$ from the axis:
-
-$$
-V = 2\pi R \cdot \pi r^2 = 2\pi^2 R r^2,
-\qquad A_{\mathrm{surface}} = 2\pi R \cdot 2\pi r = 4\pi^2 R r
-$$
-
-The theorems also work backwards: knowing the volume of a sphere, $\tfrac{4}{3}\pi r^3 = 2\pi\bar{y}(\pi r^2/2)$ gives the centroid of a semicircle, $\bar{y} = 4r/(3\pi)$. They are used to size tanks, pressure vessels, O-rings and turned parts.
-
-## Uses of the Centroid in Mechanics
-
-The resultant of a distributed load passes through the centroid of the load diagram, which is how distributed loads are replaced in [Rigid Body Equilibrium](./rigid_body_equilibrium.md). The resultant hydrostatic force on a plane submerged surface is the pressure at its centroid times its area, $F = \rho g h_c A$, where $h_c$ is the depth of the centroid; it acts below the centroid, at the centre of pressure (see [Hydrostatics](../../fluid_mechanics/fluid_statics/hydrostatics.md)). The center of mass of a vehicle sets its axle loads, its tipping threshold and its handling.
-
-## Second Moments of Area
-
-The first moment of an area locates its centroid; the second moment measures how far the area is spread from an axis:
+For a shape made of parts we need the second moment of each part about the centroid of the whole, not about its own. Write $y = d + y'$, where $y'$ is measured from the centre of the part. Then
 
 ```math
-I_x = \int y^2\, dA,
-\qquad I_y = \int x^2\, dA,
-\qquad J_O = \int r^2\, dA = I_x + I_y
+\int (d + y')^2\,dA = d^2A + 2d\int y'\,dA + \int y'^2\,dA = I_c + Ad^2
 ```
 
-The units are m⁴ (or mm⁴). The second moment about any axis parallel to a centroidal axis follows from the parallel-axis theorem,
+because $`\int y'\,dA = 0`$ about the part's own centroid. This is the **parallel-axis theorem**. For the T-section,
 
-$$
-I = I_c + A d^2
-$$
+- the flange is 20 mm above the centroid: $120 \times 20^3/12 + 2400 \times 20^2 = 1.040 \times 10^6$ mm⁴;
+- the web is 30 mm below it: $20 \times 80^3/12 + 1600 \times 30^2 = 2.293 \times 10^6$ mm⁴.
 
-where $d$ is the distance between the axes; the centroidal axis gives the smallest value. For the T-section above, $I_x = 3.333 \times 10^6$ mm⁴ about the horizontal centroidal axis (Exercise 4). $I$ is the geometric stiffness of a beam in bending and of a column in buckling, and $J$ that of a circular shaft in torsion; their use is developed in [Beam Bending](../strength_materials/beam_bending.md), [Buckling](../strength_materials/buckling.md) and [Torsion](../strength_materials/torsion.md).
+Together $I = 3.33 \times 10^6$ mm⁴. Of this, 72% comes from the terms $Ad^2$. Leaving them out, the classic mistake, would understate the stiffness of the section by more than a factor of three. They are also the reason why I-beams carry their material at the top and bottom.
 
-## Common Mistakes
+The theorem works only from or to the centroid. To go from one axis to another when neither is central, go through the centroid.
 
-- Using the centroid of a whole rectangle instead of subtracting the hole as a negative part.
-- Measuring part centroids from different origins within one table.
-- Assuming the centroid of a semicircular arc (line) equals that of a semicircular area ($2r/\pi$ against $`4r/(3\pi)`$).
-- Applying Pappus's theorem with an axis that cuts through the generating area.
-- Using the parallel-axis theorem between two non-centroidal axes without passing through the centroid.
-
-## Key Takeaways
-
-- The center of mass is the mass-weighted mean position; under uniform gravity it is also the center of gravity, and for uniform density the centroid.
-- Centroids follow from first moments, by integration with a well-chosen element or by a composite-parts table with holes as negative areas.
-- Symmetry axes contain the centroid and save most of the work.
-- Pappus–Guldinus: surface $= 2\pi\bar{y}L$, volume $= 2\pi\bar{y}A$.
-- The second moment $I = I_c + Ad^2$ carries the centroid into bending, buckling and torsion.
+The use of $I$ is the subject of [Bending of Beams](../strength_materials/beam_bending.md) and [Column Buckling](../strength_materials/buckling.md). For [twisted](../strength_materials/torsion.md) round shafts the distance is measured from the axis of the shaft, and $`J = \int r^2\,dA = I_x + I_y`$ takes its place.
 
 ## Related Scripts
 
-- [Composite Centroid](../../../scripts/plots/statics_composite_centroid/): computes the centroids of a T-section and of a plate with a hole and a notch from a table of parts, checks them against the polygon formula for the exact boundary, and gives the centroidal second moment of the T-section.
+- [Composite Centroid](../../../scripts/plots/statics_composite_centroid/): computes the bus, the strips, the T-section and the plate, and checks the plate against its exact outline.
 
 ## Exercises
 
-**Exercise 1.** Starting from $`\bar{y} = \int y\,dA/A`$, derive the centroid height $\bar{y} = 4r/(3\pi)$ of a semicircle of radius $r$ whose diameter lies on the $x$-axis.
+**Exercise 1.** Derive the height of the centroid of a semicircle by integration in polar coordinates.
 
 <details>
 <summary>Answer</summary>
 
-Use polar coordinates, with $`dA = \rho\,d\rho\,d\theta`$ and $y = \rho\sin\theta$:
+With $`dA = \rho\,d\rho\,d\theta`$ and $y = \rho\sin\theta$:
 
 ```math
-Q_x = \int_0^{\pi}\int_0^{r} \rho\sin\theta\,\rho\,d\rho\,d\theta = \frac{r^3}{3}\left[-\cos\theta\right]_0^{\pi} = \frac{2r^3}{3}
-```
-
-```math
-\bar{y} = \frac{Q_x}{A} = \frac{2r^3/3}{\pi r^2/2} = \frac{4r}{3\pi} \approx 0.424\,r
+\int y\,dA = \int_0^r \rho^2\,d\rho \int_0^\pi \sin\theta\,d\theta = \frac{2r^3}{3}, \qquad \bar{y} = \frac{2r^3/3}{\pi r^2/2} = \frac{4r}{3\pi} = 0.424\,r
 ```
 
 </details>
 
-**Exercise 2.** A rectangular plate 200 mm wide ($x$) and 120 mm tall ($y$) has its lower-left corner at the origin. A circular hole of diameter 40 mm is centred at $(150, 60)$ mm. Find the centroid of the plate.
+**Exercise 2.** How many passengers may sit on the upper deck before the tipping slope of the bus falls below $35^\circ$?
 
 <details>
 <summary>Answer</summary>
 
-$`A_{\mathrm{rect}} = 24\,000`$ mm² at $(100, 60)$ and $A_{\mathrm{hole}} = \pi(20)^2 = 1256.6$ mm² at $(150, 60)$:
-
-```math
-\bar{x} = \frac{24\,000(100) - 1256.6(150)}{24\,000 - 1256.6} = 97.2 \text{ mm}, \qquad \bar{y} = 60 \text{ mm}
-```
-
-$\bar{y}$ follows from symmetry about $y = 60$ mm. The hole is right of centre, so the centroid moves left.
+$\bar{h}$ may be at most $1.05/\tan 35^\circ = 1.4996$ m. With $n$ passengers, $12 + 0.21n = 1.4996(10 + 0.07n)$, so $0.1050n = 2.996$ and $n = 28.5$. At most 28.
 
 </details>
 
-**Exercise 3.** Use the theorems of Pappus and Guldinus to derive (a) the volume of a right circular cone of base radius $r$ and height $h$ and (b) the surface area of a sphere of radius $r$.
+**Exercise 3.** Use Pappus to find the volume of a cone of base radius $r$ and height $h$, and the surface of a sphere.
 
 <details>
 <summary>Answer</summary>
 
-(a) Revolve a right triangle with legs $r$ and $h$ about the leg $h$. Its centroid is $r/3$ from the axis:
+A right triangle with area $rh/2$ turns about the leg $h$; its centroid is $r/3$ from it: $V = 2\pi(r/3)(rh/2) = \pi r^2h/3$.
 
-```math
-V = 2\pi\,\frac{r}{3}\cdot\frac{rh}{2} = \frac{\pi r^2 h}{3}
-```
-
-(b) Revolve a semicircular arc of length $\pi r$ about its diameter. The centroid of the arc is $2r/\pi$ from the axis:
-
-```math
-A = 2\pi\,\frac{2r}{\pi}\cdot\pi r = 4\pi r^2
-```
+A semicircular wire of length $\pi r$ has its centroid at $2r/\pi$: the surface is $2\pi(2r/\pi)(\pi r) = 4\pi r^2$.
 
 </details>
 
-**Exercise 4.** For the T-section of the worked example (centroid 70 mm above the bottom), compute the second moment of area $I_x$ about the horizontal centroidal axis, and the section moduli $S = I_x/c$ for the top and bottom fibres.
+**Exercise 4.** A tube with outer dimensions 60 mm × 100 mm has walls 5 mm thick. Find its second moment about the horizontal middle axis, and compare it with that of a solid square bar of the same area.
 
 <details>
 <summary>Answer</summary>
 
-With the parallel-axis theorem:
+Subtract the hole, 50 mm × 90 mm, whose centre is the same: $I = (60 \times 100^3 - 50 \times 90^3)/12 = 1.96 \times 10^6$ mm⁴. No $Ad^2$ is needed.
 
-- flange: $`120(20)^3/12 + 2400(90 - 70)^2 = 80\,000 + 960\,000 = 1\,040\,000`$ mm⁴;
-- web: $`20(80)^3/12 + 1600(70 - 40)^2 = 853\,333 + 1\,440\,000 = 2\,293\,333`$ mm⁴.
-
-```math
-I_x = 3.333 \times 10^6 \text{ mm}^4
-```
-
-The top fibre is 30 mm and the bottom fibre 70 mm from the centroid, so $S_{\mathrm{top}} = I_x/30 = 1.11 \times 10^5$ mm³ and $S_{\mathrm{bottom}} = I_x/70 = 4.76 \times 10^4$ mm³. The bottom of the web carries the largest bending stress.
+The area is $6000 - 4500 = 1500$ mm². A square bar with this area has $I = A^2/12 = 1.875 \times 10^5$ mm⁴. The tube is ten times stiffer for the same weight.
 
 </details>
 
-**Exercise 5.** A vertical rectangular gate 2 m wide and 3 m tall holds back water ($\rho = 1000$ kg/m³), with its top edge 1 m below the free surface. Find the resultant hydrostatic force and the depth of the centre of pressure.
+**Exercise 5.** A rectangular gate 2 m wide and 3 m tall has its top edge 1 m below the surface of a reservoir. Find the force of the water and the depth at which it acts, $h_c + I_c/(Ah_c)$ with $h_c$ the depth of the centroid.
 
 <details>
 <summary>Answer</summary>
 
-The centroid is at depth $h_c = 1 + 1.5 = 2.5$ m and $A = 6$ m²:
-
-```math
-F = \rho g h_c A = 1000 \times 9.81 \times 2.5 \times 6 = 147.2 \text{ kN}
-```
-
-```math
-I_c = \frac{bh^3}{12} = \frac{2 \times 3^3}{12} = 4.5 \text{ m}^4, \qquad
-h_{cp} = h_c + \frac{I_c}{A h_c} = 2.5 + \frac{4.5}{6 \times 2.5} = 2.8 \text{ m}
-```
-
-The resultant acts 0.3 m below the centroid, because pressure grows with depth.
+$h_c = 2.5$ m and $A = 6$ m², so $F = 9.81 \times 2.5 \times 6 = 147$ kN. With $I_c = 2 \times 3^3/12 = 4.5$ m⁴ the depth is $2.5 + 4.5/15 = 2.8$ m, 0.3 m below the centroid.
 
 </details>
 

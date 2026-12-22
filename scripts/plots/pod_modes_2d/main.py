@@ -18,6 +18,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from _common import create_parser, finish_figures  # noqa: E402
 from _numerics import compute_pod  # noqa: E402
+from _plotting import C, use_note_style  # noqa: E402
 
 T_START, T_END = 0.9, 1.1  # time window [s]
 N_SAMPLES = 1000  # number of snapshots m
@@ -55,29 +56,40 @@ def pod_contributions(snapshots):
 
 
 def plot_contributions(t, contributions, energy_fraction):
-    """Plot modes 1, 2 and their sum for u'_a (top) and u'_b (bottom)."""
+    """Measured fluctuation at each probe and its split into two contributions."""
     mode1, mode2 = contributions[0], contributions[1]
     combined = mode1 + mode2
-    fig, axes = plt.subplots(2, 1, figsize=(12, 8))
+    milliseconds = 1e3 * (t - t[0])
+    fig, axes = plt.subplots(
+        2, 1, figsize=(11, 6.4), sharex=True, sharey=True, layout="constrained"
+    )
+    titles = (
+        "Probe a: the two modes start in step",
+        "Probe b: the second mode has changed sign",
+    )
     for col, (ax, point) in enumerate(zip(axes, ("a", "b"))):
         ax.plot(
-            t,
-            mode1[:, col],
-            "r",
-            label=rf"$\tilde{{U}}^1$ ({100 * energy_fraction[0]:.0f}% TKE)",
+            milliseconds,
+            combined[:, col],
+            color=C.light,
+            lw=5,
+            label="sum = signal",
         )
-        ax.plot(
-            t,
-            mode2[:, col],
-            "b",
-            label=rf"$\tilde{{U}}^2$ ({100 * energy_fraction[1]:.0f}% TKE)",
-        )
-        ax.plot(t, combined[:, col], "k--", label=r"$U'=\tilde{U}^1+\tilde{U}^2$")
-        ax.set_xlabel("t (s)")
-        ax.set_ylabel(f"$u'_{point}$ (m/s)")
-        ax.legend(loc="upper right")
-    fig.suptitle("Contributions from modes 1 and 2 to $u'_a$ and $u'_b$")
-    fig.tight_layout()
+        for mode, color, share, name in (
+            (mode1, C.blue, energy_fraction[0], "mode 1"),
+            (mode2, C.orange, energy_fraction[1], "mode 2"),
+        ):
+            ax.plot(
+                milliseconds,
+                mode[:, col],
+                color=color,
+                lw=1.6,
+                label=f"{name}, {100 * share:.0f}%",
+            )
+        ax.set(title=titles[col], ylim=(-2.2, 2.2))
+        ax.set_ylabel(f"$u'_{point}$  [m/s]")
+    axes[0].legend(loc="upper right", ncols=3, bbox_to_anchor=(1.0, 1.2))
+    axes[1].set_xlabel("time  [ms]")
     return fig
 
 
@@ -85,6 +97,7 @@ def main(argv=None):
     parser = create_parser(__doc__)
     args = parser.parse_args(argv)
 
+    use_note_style()
     t, snapshots = generate_signals()
     contributions, modes, energy_fraction = pod_contributions(snapshots)
     for k in range(len(energy_fraction)):

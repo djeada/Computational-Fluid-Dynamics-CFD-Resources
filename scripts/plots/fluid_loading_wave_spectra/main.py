@@ -6,6 +6,8 @@ several peak-enhancement factors gamma, each normalised so that its zeroth
 moment equals H_s^2 / 16. It prints the spectral moments, the mean
 zero-crossing period and the normalising factor, and synthesises a seeded
 random-phase time series of the surface elevation from the JONSWAP spectrum.
+A second figure counts the waves of a dozen synthetic three-hour storms and
+compares their heights with the Rayleigh distribution.
 """
 
 import sys
@@ -17,6 +19,7 @@ import numpy as np
 # Allow execution with `python main.py` from any working directory.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from _common import create_parser, finish_figures  # noqa: E402
+from _plotting import C, use_note_style  # noqa: E402
 
 HS = 4.0  # significant wave height (m)
 TP = 9.0  # peak period (s)
@@ -27,6 +30,8 @@ N_OMEGA = 40000  # frequency points for the moments
 N_COMPONENTS = 400  # harmonic components in the synthesised record
 DURATION = 1200.0  # length of the synthesised record (s)
 SEED = 4
+STORM = 3 * 3600.0  # length of a storm in the wave-height statistics (s)
+N_STORMS = 12  # independent synthetic storms
 
 
 def pierson_moskowitz(omega, hs=HS, tp=TP):
@@ -63,57 +68,106 @@ def jonswap(omega, gamma, hs=HS, tp=TP):
     return s, a_gamma
 
 
-def random_sea(gamma, duration=DURATION, n_comp=N_COMPONENTS, seed=SEED, dt=0.25):
+def random_sea(
+    gamma, duration=DURATION, n_comp=N_COMPONENTS, seed=SEED, dt=0.25, hs=HS, tp=TP
+):
     """Surface elevation eta(t) = sum a_i cos(w_i t + phi_i), a_i = sqrt(2 S dw).
 
-    Uses equally spaced frequencies with seeded uniform random phases.
+    Each of n_comp equal bins contributes one frequency drawn at random inside
+    it, with a random phase. Frequencies on an equally spaced grid would make
+    the record repeat after 2 pi / dw.
     """
     rng = np.random.default_rng(seed)
-    omega = np.linspace(0.2, 3.0, n_comp)
-    d_omega = omega[1] - omega[0]
-    s, _ = jonswap(omega, gamma)
+    wp = 2.0 * np.pi / tp
+    edges = np.linspace(0.3 * wp, 4.3 * wp, n_comp + 1)
+    d_omega = edges[1] - edges[0]
+    omega = edges[:-1] + d_omega * rng.uniform(0.0, 1.0, n_comp)
+    s, _ = jonswap(omega, gamma, hs, tp)
     amp = np.sqrt(2.0 * s * d_omega)
     phase = rng.uniform(0.0, 2.0 * np.pi, n_comp)
     t = np.arange(0.0, duration, dt)
-    eta = (amp[:, None] * np.cos(omega[:, None] * t[None, :] + phase[:, None])).sum(0)
+    eta = np.zeros_like(t)
+    for a, w, p in zip(amp, omega, phase):
+        eta += a * np.cos(w * t + p)
     return t, eta
 
 
+def wave_heights(eta):
+    """Crest-to-trough heights between successive upward zero crossings (m)."""
+    up = np.flatnonzero((eta[:-1] < 0) & (eta[1:] >= 0)) + 1
+    crest = np.maximum.reduceat(eta, up)[:-1]
+    trough = np.minimum.reduceat(eta, up)[:-1]
+    return crest - trough
+
+
+def rayleigh_exceedance(height, hs=HS):
+    """Share of waves higher than ``height`` in a narrow-band sea."""
+    return np.exp(-2.0 * (np.asarray(height) / hs) ** 2)
+
+
+def largest_wave(n_waves, hs=HS):
+    """Most probable height of the largest of n_waves Rayleigh waves (m)."""
+    return hs * np.sqrt(0.5 * np.log(n_waves))
+
+
+def storm_heights(gamma=3.3, n_storms=N_STORMS):
+    """Wave heights of independent synthetic storms, one array per storm."""
+    return [
+        wave_heights(random_sea(gamma, STORM, 500, seed=100 + i, dt=0.5)[1])
+        for i in range(n_storms)
+    ]
+
+
 def make_figure(omega, spectra, t, eta, hs_sample):
-    fig, axes = plt.subplots(1, 2, figsize=(13, 4.8), width_ratios=(1, 1.3))
+    """Spectra of equal significant height, and five minutes of a synthetic sea."""
+    fig, axes = plt.subplots(1, 2, figsize=(13.5, 4.8), width_ratios=(1, 1.3))
     ax = axes[0]
-    colors = ("tab:blue", "tab:orange", "tab:green")
-    for (gamma, s), c in zip(spectra.items(), colors):
-        label = "Pierson-Moskowitz ($\\gamma$ = 1)" if gamma == 1 else None
-        label = label or f"JONSWAP $\\gamma$ = {gamma:g}"
-        ax.plot(omega, s, color=c, lw=2, label=label)
-    ax.axvline(2 * np.pi / TP, color="0.4", ls="--", lw=1)
-    ax.text(2 * np.pi / TP + 0.03, 0.2, "$\\omega_p = 2\\pi/T_p$", fontsize=10)
-    ax.set_xlim(0, 2.0)
-    ax.set_xlabel("Angular frequency $\\omega$ (rad/s)", fontsize=11)
-    ax.set_ylabel("$S(\\omega)$ (m$^2$ s/rad)", fontsize=11)
-    ax.set_title(
-        f"(a) Spectra with equal $H_s$ = {HS:g} m, $T_p$ = {TP:g} s", fontsize=12
-    )
-    ax.legend(fontsize=10)
-    ax.grid(True, ls="--", lw=0.5, alpha=0.6)
+    for (gamma, s), color in zip(spectra.items(), (C.blue, C.orange, C.aqua)):
+        label = f"$\\gamma$ = {gamma:g}" + (", fully grown" if gamma == 1 else "")
+        ax.plot(omega, s, color=color, label=label)
+    ax.set(xlim=(0, 2), ylim=(0, 7), xlabel="angular frequency [rad/s]")
+    ax.set(ylabel="$S$ [m$^2$ s]", title="Three seas with waves of 4 m")
+    ax.legend()
 
     ax = axes[1]
     window = t <= 300.0
-    ax.plot(t[window], eta[window], color="tab:blue", lw=1)
-    ax.axhline(HS / 2, color="tab:red", ls="--", lw=1, label="$\\pm H_s/2$")
-    ax.axhline(-HS / 2, color="tab:red", ls="--", lw=1)
-    ax.set_xlim(0, 300)
-    ax.set_ylim(-3.6, 3.6)
-    ax.set_xlabel("Time $t$ (s)", fontsize=11)
-    ax.set_ylabel("Surface elevation $\\eta$ (m)", fontsize=11)
-    ax.set_title(
-        f"(b) JONSWAP $\\gamma$ = 3.3 sea, first 300 s (record $4\\sigma_\\eta$ = "
-        f"{hs_sample:.2f} m)",
-        fontsize=12,
-    )
-    ax.legend(fontsize=10, loc="upper right", ncol=1)
-    ax.grid(True, ls="--", lw=0.5, alpha=0.6)
+    ax.plot(t[window], eta[window], color=C.blue, lw=1.2)
+    ax.axhline(HS / 2, color=C.gray, ls="--", lw=1.3)
+    ax.axhline(-HS / 2, color=C.gray, ls="--", lw=1.3)
+    ax.text(298, HS / 2 + 0.12, "$H_s/2$", color=C.gray, ha="right")
+    ax.set(xlim=(0, 300), ylim=(-3.6, 3.6), xlabel="time [s]")
+    ax.set(ylabel="surface elevation [m]")
+    ax.set_title("Five minutes of the sea with $\\gamma$ = 3.3 (synthetic)")
+    fig.tight_layout()
+    return fig
+
+
+def make_height_figure(storms):
+    """Distribution of the wave heights, and the largest wave of each storm."""
+    fig, axes = plt.subplots(1, 2, figsize=(13, 4.8))
+    ax = axes[0]
+    heights = np.sort(np.concatenate(storms))[::-1]
+    share = np.arange(1, heights.size + 1) / heights.size
+    h = np.linspace(0, 9, 200)
+    ax.semilogy(h, rayleigh_exceedance(h), color=C.orange, label="Rayleigh")
+    ax.semilogy(heights, share, ".", ms=4, color=C.blue, label="counted waves")
+    ax.axvline(HS, color=C.gray, ls="--", lw=1.3)
+    ax.text(HS + 0.1, 3e-4, "$H_s$", color=C.gray)
+    ax.set(xlim=(0, 9), ylim=(5e-5, 1.3), xlabel="wave height [m]")
+    ax.set(ylabel="share of waves that are higher")
+    ax.set_title("One wave in nine exceeds $H_s$")
+    ax.legend(loc="lower left")
+
+    ax = axes[1]
+    largest = [s.max() for s in storms]
+    expected = largest_wave(np.mean([s.size for s in storms]))
+    ax.bar(np.arange(1, len(storms) + 1), largest, color=C.blue, width=0.65)
+    ax.axhline(expected, color=C.orange)
+    ax.text(0.4, 8.6, f"Rayleigh, most probable: {expected:.1f} m")
+    ax.axhline(HS, color=C.gray, ls="--", lw=1.3)
+    ax.set(xlim=(0.3, len(storms) + 0.7), ylim=(0, 10), xlabel="synthetic storm")
+    ax.set(ylabel="largest wave [m]", title="The largest wave of three hours")
+    ax.grid(axis="x", visible=False)
     fig.tight_layout()
     return fig
 
@@ -138,9 +192,26 @@ def main(argv=None):
     hs_sample = 4.0 * eta.std()
     print(f"synthesised {DURATION:.0f} s record: 4 std(eta) = {hs_sample:.3f} m")
 
-    fig = make_figure(omega, spectra, t, eta, hs_sample)
+    storms = storm_heights()
+    counts = np.array([h.size for h in storms])
+    largest = np.array([h.max() for h in storms])
+    everything = np.concatenate(storms)
+    print(
+        f"{N_STORMS} storms of 3 h: {counts.mean():.0f} waves each, "
+        f"{100 * np.mean(everything > HS):.1f}% above H_s (Rayleigh "
+        f"{100 * rayleigh_exceedance(HS):.1f}%), largest {largest.min():.1f} to "
+        f"{largest.max():.1f} m, mean {largest.mean():.2f} m "
+        f"(Rayleigh {largest_wave(counts.mean()):.2f} m)"
+    )
+
+    use_note_style()
     finish_figures(
-        {"fluid_loading_wave_spectra.png": fig},
+        {
+            "fluid_loading_wave_spectra.png": make_figure(
+                omega, spectra, t, eta, hs_sample
+            ),
+            "wave_heights.png": make_height_figure(storms),
+        },
         output=args.output,
         show=not args.no_show,
     )

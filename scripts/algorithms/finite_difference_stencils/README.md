@@ -5,10 +5,14 @@ This script computes finite-difference weights for any set of stencil offsets by
 ## Overview
 
 - Solves the Vandermonde system for the weights of the $m$-th derivative on arbitrary offsets and finds the order and leading coefficient of the truncation error from the first moment that does not vanish.
-- Implements Fornberg's (1988) recursion, which gives the same weights for non-integer offsets and is numerically stabler for wide stencils.
+- Implements Fornberg's (1988) recursion, which gives the same weights for non-integer offsets and is less sensitive to rounding for wide stencils.
 - Evaluates the forward (1st order) and central (2nd, 4th and 6th order) first derivatives of $f(x) = e^{\sin x}$ at $x = 1$ for $h$ from 1 down to $10^{-14}$.
 - Applies the tridiagonal sixth-order compact scheme of Lele (1992) on periodic grids of 8 to 2048 points, solving the cyclic system with `scipy.linalg.solve_circulant`.
-- Plots the real part of the modified wavenumber of the central and compact schemes, and the real and imaginary parts for three one-sided (upwind) stencils.
+- Plots the real part of the modified wavenumber of the central and compact schemes, and the imaginary part for three one-sided (upwind) stencils.
+- Draws the forward, backward and central differences of $\sin x$ as chords.
+- Solves $-\phi'' = \pi^2\sin\pi x$ on the full domain and on half of it, where the symmetry condition is imposed with a ghost node or with a two-point difference, and measures the order of both.
+- Marches the explicit heat equation for a steel rod just below and just above its stability limit.
+- Carries wave packets with 8 and 3 points per wavelength over 160 cells with three central schemes.
 - Prints the number of points per wavelength each central scheme needs for a phase-speed error below 1% and 0.1%.
 
 ## Mathematical Background
@@ -56,28 +60,47 @@ Central stencils have a real $k_{\mathrm{eff}}$: they disperse but do not damp. 
 - `truncation_error(offsets, weights, derivative)` returns the order and the leading coefficient.
 - `apply_stencil` evaluates a stencil on a callable, `periodic_derivative` on periodic samples with `np.roll`, and `compact_derivative` solves the cyclic tridiagonal compact system.
 - `modified_wavenumber(offsets, theta)` and `compact_modified_wavenumber(theta)` give $k_{\mathrm{eff}}\Delta x$; `points_per_wavelength(fn, tolerance)` finds the resolution needed for a phase-speed error tolerance.
-- `pointwise_errors()` and `compact_errors()` run the two error studies; `make_figure` draws the three panels.
+- `pointwise_errors()` and `compact_errors()` run the two error studies.
+- `solve_poisson(n, right)` solves the boundary-value problem; `right` is `"full"`, `"ghost"` or `"two-point"`. `heat_ftcs(phi, r, steps)` takes explicit heat steps.
+- `advect(u, distance, keff_function)` multiplies each Fourier mode by the factor its modified wavenumber implies, so time integration adds no error.
+- One `plot_...` function draws each figure.
 - Constants `X0`, `H_VALUES`, `N_COMPACT`, `STENCILS`, `ONE_SIDED`, `COMPACT_ALPHA`, `COMPACT_A`, `COMPACT_B` and `PHASE_TOLERANCES` set the experiment.
 
 ## Usage
 
 ```bash
-python main.py                          # print the weight table and show the figure
-python main.py --no-show --output .     # save finite_difference_stencils.png in the current directory
+python main.py                          # print the weight table and show the figures
+python main.py --no-show --output .     # save the six figures in the current directory
 ```
 
 | Flag | Meaning |
 | --- | --- |
 | `--no-show` | Do not open a plot window |
-| `--output DIR` | Create `DIR` and save the figure as a PNG |
+| `--output DIR` | Create `DIR` and save the figures as PNGs |
 
 ## Output
 
 The script prints the weights as fractions, for example $[1/12, -2/3, 0, 2/3, -1/12]$ with error $`-\tfrac{1}{30}h^4 f^{(5)}`$ for the fourth-order central first derivative, $[1/2, -2, 3/2]$ with error $`-\tfrac{1}{3}h^2 f'''`$ for the second-order backward difference, and $[-1/12, 4/3, -5/2, 4/3, -1/12]$ with error $`-\tfrac{1}{90}h^4 f^{(6)}`$ for the fourth-order second derivative. The smallest pointwise errors are $9.5 \times 10^{-9}$ at $h = 10^{-8}$ (forward), $1.1 \times 10^{-11}$ at $h = 3.2 \times 10^{-6}$ (central, 2nd order), $3.2 \times 10^{-13}$ at $h = 3.2 \times 10^{-4}$ (4th order) and $2.5 \times 10^{-14}$ at $h = 5.6 \times 10^{-3}$ (6th order). The compact scheme converges at order 6.0 down to $4.4 \times 10^{-13}$ at $N = 512$. For a phase-speed error below 1% the central schemes of order 2, 4 and 6 need 25.6, 8.3 and 5.7 points per wavelength and the compact scheme 4.0; for 0.1% they need 81, 15, 8.6 and 5.7.
 
-![Finite-difference stencils: error against h and modified wavenumbers](finite_difference_stencils.png)
+![Modified wavenumbers: dispersion of central schemes and damping of upwind schemes](finite_difference_stencils.png)
 
-Panel (a) shows each error falling with the slope of its order until it meets the rising round-off line; the higher the order, the larger the optimal $h$ and the smaller the attainable error. Panel (b) shows that all central schemes follow the exact line $k_{\mathrm{eff}} = k$ for well-resolved waves and fall to zero at the grid cut-off $k\Delta x = \pi$, the compact scheme staying accurate furthest. Panel (c) shows that the one-sided schemes add a negative imaginary part, numerical damping that grows with $k\Delta x$.
+The central schemes follow the exact line for long waves and fall to zero at $k\Delta x = \pi$, the compact scheme staying accurate furthest. One-sided schemes have a negative imaginary part, which damps short waves.
+
+![Three difference quotients as chords](finite_difference_secants.png)
+
+![Truncation error and round-off](finite_difference_round_off.png)
+
+Each error falls with the slope of its order until it meets the rising round-off line. The higher the order, the larger the best $h$ and the smaller the attainable error.
+
+![Boundary-value problem with two treatments of the slope condition](finite_difference_boundary_value.png)
+
+With $N = 4$, 8, 16 and 32 the largest error is 0.0530, 0.0130, 0.00322 and 0.00080 with the ghost node, and 0.564, 0.295, 0.151 and 0.0763 with the two-point slope: second and first order.
+
+![Heat conduction on both sides of the stability limit](finite_difference_heat_limit.png)
+
+![Wave packets after 160 cells](finite_difference_wave_packets.png)
+
+The gray outline marks where each packet should be, the dotted line where it started. With 3 points per wavelength the explicit schemes carry the packet upstream.
 
 ## Related Notes
 

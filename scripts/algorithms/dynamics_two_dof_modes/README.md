@@ -52,14 +52,14 @@ so the primary mass stands still at $\omega = \sqrt{k_2/m_2}$, the antiresonance
 ## Usage
 
 ```bash
-python main.py                          # print the modal results and show the figure
-python main.py --no-show --output .     # save dynamics_two_dof_modes.png
+python main.py                          # print the results and show the figures
+python main.py --no-show --output .     # save the figures in the current directory
 ```
 
 | Flag | Meaning |
 | --- | --- |
 | `--no-show` | Do not open a plot window |
-| `--output DIR` | Create `DIR` and save the figure as a PNG |
+| `--output DIR` | Create `DIR` and save the figures as PNGs |
 
 ## Output
 
@@ -67,7 +67,7 @@ With the absorber tuned to the primary frequency ($k_2 = 7895.7$ N/m) the natura
 
 ![Two-DOF mode shapes and tuned mass damper response](dynamics_two_dof_modes.png)
 
-Panel (a) shows the in-phase and out-of-phase modes; in both the light absorber moves much more than the primary mass. Panel (b) shows the single resonance of the primary mass being replaced by two resonances on either side of an antiresonance at 2.00 Hz, and the damped absorber flattening both. Panel (c) shows the absorber stroke, which sets the space and spring travel the device needs.
+The left panel shows the in-phase and out-of-phase modes; in both the light absorber moves much more than the primary mass. The middle panel shows the single resonance being replaced by two on either side of an antiresonance at 2.00 Hz, and the damped absorber flattening both. The right panel shows the absorber stroke, which sets the space the device needs.
 
 ## Related Notes
 

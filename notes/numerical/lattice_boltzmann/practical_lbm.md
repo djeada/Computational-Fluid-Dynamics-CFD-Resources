@@ -1,95 +1,74 @@
 # The Lattice Boltzmann Method in Practice
 
-A lattice Boltzmann code works in lattice units, where the node spacing, the time step and the reference density are all 1. Setting up a simulation therefore means translating a physical problem into three numbers: the resolution $N$, the lattice velocity $U_{\mathrm{lb}}$ and the relaxation time $\tau$. This note gives the conversion with a worked example, explains how $\tau$ and the Mach number control stability and accuracy, lists a complete and validated NumPy implementation of a lid-driven cavity, and discusses memory, throughput and parallel performance. The algorithm itself is described in [The Lattice Boltzmann Algorithm](lattice_boltzmann_algorithm.md).
+Air flows past a cylinder one centimetre thick at 15 centimetres per second. The lattice Boltzmann program knows no centimetres and no seconds. It wants the number of nodes, a velocity in nodes per step, and a relaxation time. How are these chosen, how wrong will the answer be, and how long will it take?
 
-## Problem Statement
+The key is that a flow like this depends on one number only, the Reynolds number. A lattice flow with the same Reynolds number is the same flow in other units. Matching one number leaves two free choices, and they decide about accuracy, stability and cost. This note makes the choices for the cylinder, and then puts the method to the test with a flow that can be compared with a benchmark. The method itself is described in [The Lattice Boltzmann Algorithm](lattice_boltzmann_algorithm.md).
 
-Given a physical flow with length scale $L$ \[m\], velocity scale $U$ \[m/s\], kinematic viscosity $\nu$ \[m²/s\], density $\rho$ \[kg/m³\] and a simulated physical time $T$ \[s\], choose
+## From Metres to Lattice Units
 
-- the lattice spacing $\Delta x = L/N$,
-- the time step $\Delta t$, equivalently the lattice velocity $U_{\mathrm{lb}} = U\Delta t/\Delta x$,
-- the relaxation time $\tau$,
-
-so that the Reynolds number $\mathrm{Re} = UL/\nu$ is matched exactly and the error budget is respected: discretisation error $O(\Delta x^2)$, compressibility error $O(\mathrm{Ma}^2)$ with $\mathrm{Ma} = U_{\mathrm{lb}}/c_s$, and a stability margin $\tau - 1/2$ that is not too small. The run then costs $N^D \times T/\Delta t$ node updates in $D$ dimensions, and that number, divided by the throughput of the code, decides whether the simulation is affordable.
-
-## Lattice Units and Unit Conversion
-
-All lattice quantities are dimensionless numbers. Physical values follow from three conversion factors: $C_x = \Delta x$ for length, $C_t = \Delta t$ for time and $C_\rho = \rho/\rho_{\mathrm{lb}}$ for density, usually with $\rho_{\mathrm{lb}} = 1$. Every other factor is a combination of these:
+On the lattice the node spacing, the time step and the reference density are all 1. A physical quantity is divided by its conversion factor to get the lattice value. The three basic factors are the spacing $\Delta x$ in metres, the time step $\Delta t$ in seconds and the density $\rho$ in $\text{kg/m}^3$. All others are built from them:
 
 | Quantity | Conversion factor | Lattice value |
 | --- | --- | --- |
 | Velocity | $C_u = \Delta x/\Delta t$ | $U_{\mathrm{lb}} = U/C_u$ |
 | Kinematic viscosity | $C_\nu = \Delta x^2/\Delta t$ | $\nu_{\mathrm{lb}} = \nu/C_\nu = (\tau - 1/2)/3$ |
-| Pressure | $C_p = C_\rho C_u^2$ | $p_{\mathrm{lb}} - p_{0,\mathrm{lb}} = (\rho_{\mathrm{lb}} - 1)/3$ |
-| Force | $C_F = C_\rho C_u^2 \Delta x^{D-1}$ | sum of the momentum exchanged at the wall per step |
-| Speed of sound | $C_u$ | $c_s = 1/\sqrt{3}$ |
+| Pressure | $C_p = \rho C_u^2$ | $p_{\mathrm{lb}} - p_{0,\mathrm{lb}} = (\rho_{\mathrm{lb}} - 1)/3$ |
+| Force (in $D$ dimensions) | $C_F = \rho C_u^2 \Delta x^{D-1}$ | momentum given to the wall per step |
 
-The lattice speed of sound is a numerical parameter, not the physical one: the Mach number of the simulation is $\mathrm{Ma} = U_{\mathrm{lb}}\sqrt{3}$, chosen for accuracy, and it has nothing to do with the real Mach number of a liquid or low-speed gas flow. Since $\mathrm{Re} = UL/\nu = U_{\mathrm{lb}}N/\nu_{\mathrm{lb}}$, the parameters are set as follows:
+The Reynolds number has no units, so $\mathrm{Re} = UL/\nu = U_{\mathrm{lb}}N/\nu_{\mathrm{lb}}$, with $N$ nodes along the length $L$. With $\nu_{\mathrm{lb}} = (\tau - \frac12)/3$ this becomes the working formula of the method:
 
-1. Choose the resolution $N$ of the reference length $L$, from the smallest feature or boundary layer that must be resolved.
-2. Choose $U_{\mathrm{lb}}$ for the Mach number, typically $0.01 \le U_{\mathrm{lb}} \le 0.1$.
-3. Compute $\nu_{\mathrm{lb}} = U_{\mathrm{lb}}N/\mathrm{Re}$ and $\tau = 3\nu_{\mathrm{lb}} + 1/2$. If $\tau$ is too close to 1/2, increase $N$ or $U_{\mathrm{lb}}$; if it is much larger than 1, decrease $U_{\mathrm{lb}}$ or $N$.
-4. Convert: $\Delta x = L/N$, then $\Delta t = U_{\mathrm{lb}}\Delta x/U$. Check that $`\nu\,\Delta t/\Delta x^2 = \nu_{\mathrm{lb}}`$.
-5. The number of time steps is $T/\Delta t$.
+```math
+\tau - \frac{1}{2} = \frac{3\,U_{\mathrm{lb}}\,N}{\mathrm{Re}}
+```
 
-### Worked Example
+**Worked example.** For the cylinder, $D = 10\ \text{mm}$, $U = 0.15\ \text{m/s}$ and $\nu = 1.5\times10^{-5}\ \text{m}^2/\text{s}$, so $\mathrm{Re} = 100$. The wake is laminar and sheds vortices.
 
-Air ($\nu = 1.5 \times 10^{-5}$ m²/s, $\rho = 1.2$ kg/m³) flows at $U = 0.15$ m/s past a cylinder of diameter $D = 10$ mm, so $\mathrm{Re} = 100$, a laminar periodic wake.
+1. *Resolution.* Put $N = 40$ nodes across the diameter, $\Delta x = 0.25\ \text{mm}$.
+2. *Lattice velocity.* Choose $U_{\mathrm{lb}} = 0.05$. The Mach number is $0.05\sqrt3 = 0.087$, and $\mathrm{Ma}^2 = 0.0075$ suggests a compressibility error below one percent.
+3. *Relaxation time.* $\tau = 0.5 + 3\cdot0.05\cdot40/100 = 0.56$.
+4. *Time step.* $`\Delta t = U_{\mathrm{lb}}\,\Delta x/U = 0.05\times2.5\times10^{-4}/0.15 = 8.33\times10^{-5}\ \text{s}`$. As a check, $`\nu\,\Delta t/\Delta x^2 = 0.02`$, and $(0.56 - 0.5)/3 = 0.02$ too.
+5. *Length of the run.* One second takes 12,000 steps. Vortices are shed with the frequency $`\mathrm{St}\,U/D`$, where the Strouhal number is $\mathrm{St} \approx 0.164$ at this Reynolds number (Williamson, 1996). That is $2.46\ \text{Hz}$, or 4900 steps for one period.
 
-1. Resolve the diameter with $N = 40$ nodes: $\Delta x = 0.25$ mm.
-2. Take $U_{\mathrm{lb}} = 0.05$, so $\mathrm{Ma} = 0.087$ and the compressibility error is about $`\mathrm{Ma}^2 \approx 0.75\%`$.
-3. $\nu_{\mathrm{lb}} = 0.05 \times 40/100 = 0.02$ and $\tau = 0.56$, a comfortable BGK value.
-4. $\Delta t = 0.05 \times 2.5 \times 10^{-4}/0.15 = 8.33 \times 10^{-5}$ s. Check: $1.5 \times 10^{-5} \times 8.33 \times 10^{-5}/(2.5 \times 10^{-4})^2 = 0.02$.
-5. One physical second takes 12 000 steps. The shedding frequency at $\mathrm{Re} = 100$ ($\mathrm{St} \approx 0.164$) is $`f = \mathrm{St}\,U/D = 2.46`$ Hz, so one shedding period is about 4900 steps.
+A domain of $30D \times 10D$ has $1200 \times 400 = 480{,}000$ nodes. Ten periods need $2.4\times10^{10}$ node updates. A pressure difference of $10^{-3}$ in lattice units means $10^{-3}\times1.2\times3^2 = 0.011\ \text{Pa}$, since $C_u = 3\ \text{m/s}$.
 
-A domain of $30D \times 10D$ has $1200 \times 400 = 4.8 \times 10^5$ nodes. With two D2Q9 arrays in double precision that is 69 MB. The pressure conversion is $C_p = 1.2 \times 3^2 = 10.8$ Pa per lattice unit, so a lattice pressure difference of $10^{-3}$ corresponds to 0.0108 Pa.
+Real sound travels at $343\ \text{m/s}$, the lattice's at $3/\sqrt3 = 1.7\ \text{m/s}$. The flow does not notice as long as it is much slower than either. If $\Delta t$ had to follow real sound, the run would take 200 times as many steps.
 
-### Parameters of the Cylinder Script
+## The Two Free Choices
 
-The [cylinder flow simulation](../../../scripts/simulations/lattice_boltzmann_cylinder_flow/) is set up the same way, entirely in lattice units. Its $1040 \times 360$ lattice holds a cylinder of radius 30 nodes centred at $(260, 180)$. The inflow velocity $U_{\mathrm{lb}} = 0.06$ ($\mathrm{Ma} = 0.10$) and $\mathrm{Re} = 350$ based on the radius (700 based on the diameter) give $\nu_{\mathrm{lb}} = 0.06 \times 30/350 = 0.00514$ and $\tau = 0.515$, close to the BGK stability limit. The inlet imposes the uniform velocity, with a $10^{-4}$ sinusoidal perturbation that breaks the symmetry, by bouncing back the non-equilibrium part of the unknown populations. The outlet copies the incoming populations from the neighbouring column, the top and bottom are periodic, and the cylinder is a staircase with full-way bounce-back. The wake starts to oscillate after about 15 000 steps and sheds a von Kármán street from about 20 000 steps; the default 30 000 steps correspond to $tU/D = 30$. At $\mathrm{Re}_D = 700$ a real cylinder wake is three-dimensional, so the run shows 2D vortex dynamics rather than a prediction for a real cylinder.
+![Relaxation time forced by the Reynolds number for three lattice sizes](../../../scripts/algorithms/lattice_boltzmann_limits/lbm_parameter_chart.png)
 
-![Speed and vorticity behind the cylinder after 30 000 lattice Boltzmann steps](../../../scripts/simulations/lattice_boltzmann_cylinder_flow/lattice_boltzmann_cylinder_flow.png)
+The chart draws the working formula for $U_{\mathrm{lb}} = 0.1$. A higher Reynolds number moves the run down towards $\tau = \frac12$, where [the BGK collision blows up](lattice_boltzmann_algorithm.md#when-the-collision-blows-up). There are three ways to climb back: more nodes, a larger lattice velocity, or another collision rule that tolerates small $\tau$.
 
-The vorticity panel shows the shear layers separating from the cylinder and rolling up into alternating clockwise (blue) and counter-clockwise (red) vortices. Further downstream the street becomes irregular, partly because of the periodic top and bottom boundaries.
+Take the cylinder at $\mathrm{Re} = 1000$ on the same 40 nodes with $U_{\mathrm{lb}} = 0.05$: $\tau = 0.506$. Even doubling the velocity gives only $0.512$. The honest remedy is more nodes. The boundary layers have become thinner by about $\sqrt{10}$, so they are needed anyway.
 
-### Acoustic and Diffusive Scaling
+The [cylinder script](../../../scripts/simulations/lattice_boltzmann_cylinder_flow/) lives near this border. It has $U_{\mathrm{lb}} = 0.06$ and 60 nodes across the diameter at $\mathrm{Re} = 700$, which gives $\tau = 0.515$. A real wake at this Reynolds number is three-dimensional, so the two-dimensional run shows vortex dynamics and does not predict a drag.
 
-Refining the lattice at fixed Re can follow two rules:
+### How Fast May the Lattice Flow?
 
-|  | Acoustic scaling | Diffusive scaling |
+A larger $U_{\mathrm{lb}}$ helps stability and saves time steps, but the lattice fluid is compressible. Decaying vortices, for which the exact solution is known, show what happens.
+
+![Velocity error of decaying vortices against the lattice velocity on two lattices](../../../scripts/algorithms/lattice_boltzmann_limits/lbm_mach_error.png)
+
+At low velocity the error is flat. It belongs to the grid, and doubling the nodes divides it by four: $6.2\times10^{-3}$ on $32\times32$ nodes, $1.5\times10^{-3}$ on $64\times64$. Beyond $U_{\mathrm{lb}} \approx 0.1$ both curves rise with the square of the velocity and run together. At $0.32$ the error is above 3% on either lattice. No refinement helps, because this error comes from solving slightly different equations, those of a compressible fluid. The finer the lattice, the earlier it takes over.
+
+### Refining a Lattice
+
+This leads to two ways of refining at a fixed Reynolds number. Suppose the spacing is halved.
+
+|  | Fixed velocity $U_{\mathrm{lb}}$ | Fixed relaxation time $\tau$ |
 | --- | --- | --- |
-| Held fixed | $U_{\mathrm{lb}}$ (Mach number) | $\tau$ (so $\nu_{\mathrm{lb}}$) |
-| Time step | $\Delta t \propto \Delta x$ | $\Delta t \propto \Delta x^2$ |
-| $\tau$ as $N$ grows | $\tau \to 1/2$ ($\nu_{\mathrm{lb}} \propto N$ grows) | constant |
-| Compressibility error | constant, $O(\mathrm{Ma}^2)$ | falls as $\Delta x^2$ ($\mathrm{Ma} \propto 1/N$) |
-| Cost of halving $\Delta x$ in 2D | $4 \times 2 = 8$ times | $4 \times 4 = 16$ times |
+| Usual name | acoustic scaling | diffusive scaling |
+| Time step | halved | divided by 4 |
+| Other parameter | $\tau - \frac12$ doubles | $U_{\mathrm{lb}}$ is halved |
+| Grid error | falls | falls by 4 |
+| Compressibility error | stays | falls by 4 |
+| Cost in two dimensions | 8 times | 16 times |
 
-Acoustic scaling is cheaper but converges only to the weakly compressible solution at the chosen Ma. Diffusive scaling converges to the incompressible solution at second order, which is what a grid-convergence study of an incompressible flow should use.
+For the worked example with 80 nodes, the first way gives $\tau = 0.62$ and 24,000 steps per second, the second keeps $\tau = 0.56$ and needs 48,000 steps at $U_{\mathrm{lb}} = 0.025$. A convergence study towards incompressible flow must use the second. With the first, the error stops falling when it meets the Mach plateau.
 
-## Choosing the Relaxation Time
+## A Complete Program
 
-$\tau$ controls both stability and accuracy, and the two pull in opposite directions:
-
-- Close to $\tau = 1/2$ the BGK collision becomes unstable. Plain BGK is usually run with $\tau$ no lower than about 0.51 to 0.55, depending on resolution and velocity; MRT or TRT collisions allow smaller values.
-- For large $\tau$ the error terms grow. The half-way bounce-back slip in Poiseuille flow grows as $(\tau - 1/2)^2$: at $\tau = 2$ on a channel 8 nodes wide the profile error is 24%, against 2% at $\tau = 0.6$ (the [Poiseuille validation](../../../scripts/algorithms/lbm_poiseuille_validation/)). In the [Taylor–Green test](../../../scripts/algorithms/lbm_taylor_green_decay/) the viscosity error on a $32 \times 32$ lattice is 0.3% at $\tau = 1$ and 2.9% at $\tau = 2$.
-- $\tau = 1$ relaxes every population to equilibrium in one step and simplifies the collision. $\tau = 1/2 + \sqrt{3/16} \approx 0.933$ makes the bounce-back wall location exact for Poiseuille flow.
-
-A range of about $0.52 \lesssim \tau \lesssim 1$ covers most BGK simulations. When Re and resolution push $\tau$ below that, the remedies are more nodes, a higher $U_{\mathrm{lb}}$ (at the price of Mach error), or a more robust collision operator.
-
-## Compressibility Error
-
-LBM solves the weakly compressible equations with $p = c_s^2\rho$. In a steady flow the pressure variation scales as $\rho U^2$, so the density variation is
-
-$$
-\frac{\delta\rho}{\rho} = \frac{\delta p}{\rho c_s^2} \sim
-\frac{U^2}{c_s^2} = \mathrm{Ma}^2
-$$
-
-and the velocity field differs from the incompressible one by a relative amount of order $\mathrm{Ma}^2$. Unsteady flows also carry acoustic waves at speed $c_s$, launched by impulsive starts and reflected by boundaries; they are a numerical artefact when the target is incompressible flow. On the standard lattices the viscous stress has a further error of order $\mathrm{Ma}^3$. With $U_{\mathrm{lb}} = 0.1$ ($\mathrm{Ma} = 0.17$) the $\mathrm{Ma}^2$ estimate is about 3%, and with $U_{\mathrm{lb}} = 0.05$ about 0.75%, but these are upper estimates: in the cavity below, halving the lid speed from 0.1 to 0.05 changes the minimum centreline velocity by less than $10^{-4}$, so the remaining discrepancy there is discretisation error.
-
-## A Compact NumPy Implementation
-
-The program below solves the lid-driven cavity at $\mathrm{Re} = 100$ with D2Q9, BGK collision and half-way bounce-back on all four walls, with the moving-wall correction on the lid. The fluid occupies $N \times N$ nodes surrounded by one layer of solid nodes; each wall lies halfway between the solid layer and the first fluid layer, so the cavity side is exactly $N$ lattice units. Streaming uses `np.roll`, and the populations that arrive from a solid node are replaced by the bounced-back ones.
+This program solves the lid-driven cavity, a square box of fluid whose top wall slides to the right, at $\mathrm{Re} = 100$. The $N\times N$ fluid nodes are surrounded by one layer of solid nodes, and the walls lie halfway between, so the cavity is exactly $N$ lattice units wide.
 
 ```python
 import numpy as np
@@ -111,7 +90,7 @@ def equilibrium(rho, ux, uy):
 solid = np.ones((N + 2, N + 2), dtype=bool)
 solid[1:-1, 1:-1] = False
 lid = np.zeros_like(solid)
-lid[:, -1] = True            # the top layer moves with velocity (U, 0)
+lid[1:-1, -1] = True         # the top layer moves with velocity (U, 0), its corners do not
 from_solid = [np.roll(solid, c[i], axis=(0, 1)) for i in range(9)]
 from_lid = [np.roll(lid, c[i], axis=(0, 1)) for i in range(9)]
 
@@ -127,63 +106,65 @@ for step in range(20000):
         # population that left this node towards the wall, reversed.
         f[i][from_solid[i]] = f_post[opp[i]][from_solid[i]]
         f[i][from_lid[i]] += 6 * w[i] * c[i, 0] * U               # moving lid, rho_w = 1
+    f[:, solid] = w[:, None]                                     # solid nodes stay at rest
 
 u_centre = ux[N // 2 : N // 2 + 2, 1:-1].mean(axis=0) / U        # u/U on x = N/2
 y = (np.arange(N) + 0.5) / N
 print(f"min u/U = {u_centre.min():.4f} at y/N = {y[u_centre.argmin()]:.3f}")
 ```
 
-The masks `from_solid[i]` mark the nodes whose upstream neighbour in direction $i$ is solid. At those nodes the streamed value is meaningless and is replaced by $f_{\bar\imath}^\star$ of the same node, which is half-way bounce-back. The lid term is $`-2w_{\bar\imath}\rho_w\,\mathbf{c}_{\bar\imath} \cdot \mathbf{u}_w/c_s^2 = 6w_i\,c_{ix}U`$ with $\rho_w = 1$. Values at the solid nodes are never used by the fluid.
+`np.roll` shifts a whole array by one node, which is the streaming step. The masks `from_solid[i]` mark the nodes whose upstream neighbour in direction $i$ is solid. The value that arrives there is meaningless and is replaced by the population that left the node towards the wall, reversed. The line with `from_lid` adds the momentum of the moving lid.
 
-The program runs 20 000 steps in about 10 s on a laptop and prints `min u/U = -0.2079 at y/N = 0.461`; the solution is steady after about 15 000 steps. The benchmark of Ghia, Ghia and Shin (1982) gives $-0.2109$ at $y = 0.453$. The 1.4% difference is a resolution effect: the same code with $N = 128$ and $U = 0.05$ gives $-0.2110$.
+It runs for about ten seconds and prints `min u/U = -0.2139 at y/N = 0.461`. This is the strongest backflow on the vertical centreline. Is it right?
 
-## Performance
+### Testing the Answer
 
-### Memory
+The table of Ghia, Ghia and Shin (1982) has been the standard comparison for this flow for four decades. Its strongest backflow is $-0.2109$ at $y = 0.453$, 1.4% weaker than ours. It would be easy to blame the lattice. The way to find out is to refine it:
 
-Each node stores $Q$ populations, and the simplest codes keep two copies (before and after streaming):
+| Nodes per side | $U_{\mathrm{lb}}$ | Smallest $u/U$ |
+| --: | --: | --: |
+| 16 | 0.208 | $-0.2153$ |
+| 24 | 0.139 | $-0.2145$ |
+| 32 | 0.104 | $-0.2142$ |
+| 48 | 0.069 | $-0.2141$ |
+| 64 | 0.052 | $-0.2140$ |
 
-| Lattice | Bytes per node, one copy (double) | Two copies (double) | Two copies (single) |
-| --- | --- | --- | --- |
-| D2Q9 | 72 | 144 | 72 |
-| D3Q19 | 152 | 304 | 152 |
-| D3Q27 | 216 | 432 | 216 |
+These runs of the [limits script](../../../scripts/algorithms/lattice_boltzmann_limits/) keep $\tau = 0.6$ and read the minimum from a parabola through the three lowest points. They settle at $-0.2140$, and not at the tabulated value.
 
-A $512^3$ D3Q19 lattice with two double-precision copies needs about 41 GB. In-place streaming patterns (AA pattern, swap) halve this, and single precision halves it again; single precision is usually adequate if the populations are stored as deviations from the rest equilibrium $w_i\rho_0$.
+![Centreline velocity in the cavity against the benchmark, and the error of the smallest velocity for two treatments of the corners](../../../scripts/algorithms/lattice_boltzmann_limits/lbm_cavity.png)
 
-### Throughput
+On the scale of the left panel the difference from the table can hardly be seen. For most purposes the benchmark is good enough. But the table was computed on a finite grid too, with its own error. When a refined calculation settles 1.4% away from a benchmark, it pays to suspect both. A separate finite-difference calculation of the same flow, extrapolated from 64 and 128 cells, gave $-0.2141$.
 
-LBM performance is quoted in MLUPS, millions of lattice-node updates per second. A fused collide-and-stream update reads and writes every population once, $2 \times 8Q$ bytes per node in double precision, and does only a few hundred floating-point operations. The method is therefore limited by memory bandwidth, and an upper bound is
+### The Corner That Costs an Order
 
-$$
-\mathrm{MLUPS} \approx \frac{B}{2 \times 8 Q \times 10^6}
-$$
+The right panel holds a trap. The upper curve comes from the same program with one small change, in which the lid also drags the diagonal links that end in its two corners. In the listing this would be `lid[:, -1] = True`. Those links end where the moving lid meets a fixed wall, so both choices look defensible. Only two links out of hundreds are affected.
 
-for a memory bandwidth $B$ in bytes per second. For D3Q19 this gives about 330 MLUPS at 100 GB/s (a multi-core CPU node) and about 3300 MLUPS at 1 TB/s (a data-centre GPU); well-optimised codes reach a large fraction of this bound. The NumPy cavity above achieves about 9 MLUPS, and the cylinder script about 5 MLUPS on its $1040 \times 360$ lattice, because NumPy makes many passes over memory per step.
+The result is 2.8% wrong at $N = 64$: $-0.2080$ instead of $-0.2140$. Worse, the error falls only like $1/N$, not $1/N^2$. The corner links inject momentum that a real corner does not provide, and a corner is always one node large, however fine the lattice. There is also a nasty accident. At 128 nodes the careless version gives $-0.2110$, in beautiful agreement with the table. Two errors happen to match.
 
-### Parallelism
+There is a general lesson here. Agreement with one number on one grid proves little. The *rate* at which the error falls is a far more sensitive test, as [the note on verification](../cfd/verification_and_validation.md) explains.
 
-The collision needs no neighbour data, and streaming only touches nearest neighbours. A domain split across processes or GPU thread blocks therefore exchanges a single layer of halo populations per step, and only the populations that point across the cut. There is no global linear system, so no global communication except for diagnostics. This is why LBM scales to very large machines and maps well onto GPUs. The weaknesses are the fixed uniform lattice (local refinement needs nested grids with rescaled populations) and the large number of steps that low Mach numbers and fine lattices require.
+## What It Costs
 
-## Is LBM Meshless?
+Each node stores 9 numbers in D2Q9 or 19 in D3Q19, usually in two copies, one before and one after streaming. With 8 bytes per number that makes 144 and 304 bytes per node. The cylinder of the worked example needs $480{,}000\times144 = 69\ \text{MB}$. A cube of $512^3$ nodes needs $41\ \text{GB}$. Updating in place halves this, and single precision halves it again.
 
-No. LBM needs no mesh generation in the usual sense: the geometry is a voxel mask on a Cartesian lattice, with no connectivity tables, cell-quality checks or body-fitted layers. That convenience is why it is sometimes called meshless. But the lattice is a mesh, with a fixed spacing that sets the resolution and the accuracy. The populations live at fixed nodes, and streaming relies on every $\mathbf{c}_i\Delta t$ being a lattice vector. Meshless methods in the proper sense, such as smoothed-particle hydrodynamics, use moving particles without any fixed connectivity.
+Speed is quoted in **MLUPS**, million lattice-node updates per second. The arithmetic of a node is modest, and moving the numbers between processor and memory takes most of the time. Each update reads and writes $Q$ numbers. A memory bandwidth of $B$ bytes per second therefore allows at most
 
-## Key Takeaways
+```math
+\frac{B}{2 \times 8\,Q}\ \text{updates per second}
+```
 
-- Fix $N$ and $U_{\mathrm{lb}}$ first; Re then fixes $\nu_{\mathrm{lb}} = U_{\mathrm{lb}}N/\mathrm{Re}$ and $\tau = 3\nu_{\mathrm{lb}} + 1/2$, and $\Delta t = U_{\mathrm{lb}}\Delta x/U$ follows.
-- The lattice Mach number $U_{\mathrm{lb}}\sqrt{3}$ is an accuracy parameter, typically 0.02 to 0.17; the compressibility error scales as its square.
-- Stability needs $\tau$ comfortably above 1/2; accuracy degrades as $\tau$ grows. BGK works best for roughly $0.52 \lesssim \tau \lesssim 1$.
-- Diffusive scaling ($\tau$ fixed, $\Delta t \propto \Delta x^2$) converges to the incompressible solution at second order; acoustic scaling is cheaper but keeps the Mach error.
-- LBM is memory-bandwidth bound: $8Q$ bytes per population array per node, and throughput is roughly bandwidth divided by $16Q$ bytes. Its locality makes it parallelise very well.
-- A short NumPy code with half-way bounce-back reproduces the lid-driven cavity benchmark to 1.4% at $N = 64$.
+For D3Q19 this is 330 MLUPS on a processor with $100\ \text{GB/s}$ and 3300 MLUPS on a graphics card with $1\ \text{TB/s}$. Good programs come close (Wittmann et al., 2013). The NumPy listing above reaches about 9 MLUPS, because it runs through memory many times per step. At that rate the ten shedding periods of the worked example would take 44 minutes, and a compiled D2Q9 code at 300 MLUPS needs a little over one minute.
+
+When the domain is divided among many processors, each needs only one layer of its neighbours' populations per step, and nothing global. This is why the method runs well on very large machines. The steps themselves cannot be avoided, though. The number of steps for one flow-through is $N/U_{\mathrm{lb}}$, and it grows with every refinement.
+
+It is sometimes said that the method needs no mesh. It needs no mesh *generation*: a shape is just a list of solid nodes, which can come straight from a scanner. But the lattice is a mesh, and its spacing decides what can be resolved. Methods without any fixed neighbours, such as smoothed-particle hydrodynamics, are a different family.
 
 ## Related Scripts
 
-- [Lattice Boltzmann Cylinder Flow Simulation](../../../scripts/simulations/lattice_boltzmann_cylinder_flow/): simulates 2D flow past a circular cylinder with the lattice Boltzmann method (D2Q9 lattice, BGK collision operator) and animates the velocity magnitude and the vorticity with Matplotlib.
-- [LBM Poiseuille Validation](../../../scripts/algorithms/lbm_poiseuille_validation/): validates a D2Q9 BGK lattice Boltzmann solver against the exact solution for body-force-driven channel flow with half-way bounce-back walls.
-- [LBM Taylor–Green Decay](../../../scripts/algorithms/lbm_taylor_green_decay/): measures the viscosity of the D2Q9 BGK lattice Boltzmann scheme from the decay of a Taylor–Green vortex and compares it with $\nu = c_s^2(\tau - 1/2)$.
-- [Lid-Driven Cavity Flow Simulation](../../../scripts/simulations/lid_driven_cavity/): solves the 2D incompressible Navier-Stokes equations for flow in a square cavity driven by a moving lid at a Reynolds number of 100 and animates the velocity field.
+- [Where Lattice Boltzmann Runs Fail](../../../scripts/algorithms/lattice_boltzmann_limits/): computes the cavity, the Mach-number error and the parameter chart of this note.
+- [LBM Poiseuille Validation](../../../scripts/algorithms/lbm_poiseuille_validation/) and [LBM Taylor–Green Decay](../../../scripts/algorithms/lbm_taylor_green_decay/): show how the error depends on $\tau$.
+- [Lattice Boltzmann Cylinder Flow Simulation](../../../scripts/simulations/lattice_boltzmann_cylinder_flow/): the larger run discussed above.
+- [Lid-Driven Cavity Flow Simulation](../../../scripts/simulations/lid_driven_cavity/): solves the same cavity with a finite-difference method.
 
 ## Exercises
 
@@ -207,29 +188,21 @@ For water, $\nu_{\mathrm{lb}} = 10^{-6} \times 10^{-4}/10^{-6} = 10^{-4}$, so $\
 
 </details>
 
-**Exercise 3.** A cylinder at $\mathrm{Re} = 100$ is resolved with $N = 40$ nodes per diameter and $U_{\mathrm{lb}} = 0.05$. Compute $\nu_{\mathrm{lb}}$, $\tau$ and Ma. Repeat for $\mathrm{Re} = 1000$ with the same $N$ and $U_{\mathrm{lb}}$, and say what you would change.
+**Exercise 3.** Water ($\nu = 10^{-6}\ \text{m}^2/\text{s}$) flows with $0.02\ \text{m/s}$ through a channel $5\ \text{mm}$ wide. You want $\tau = 0.8$ and $U_{\mathrm{lb}} \le 0.05$. How many nodes across the channel are allowed at most? Find $\Delta x$, $\Delta t$ and the number of steps for ten seconds.
 
 <details>
 <summary>Answer</summary>
 
-$\nu_{\mathrm{lb}} = 0.05 \times 40/100 = 0.02$, $\tau = 0.56$ and $\mathrm{Ma} = 0.05\sqrt{3} \approx 0.087$, with a compressibility error of order $\mathrm{Ma}^2 \approx 0.0075$.
-
-For $\mathrm{Re} = 1000$, $\nu_{\mathrm{lb}} = 0.002$ and $\tau = 0.506$, too close to 1/2 for plain BGK. Raising $U_{\mathrm{lb}}$ is limited by the Mach number (even $U_{\mathrm{lb}} = 0.1$ only gives $\tau = 0.512$). The practical remedies are more nodes across the cylinder, which the thinner boundary layers at higher Re need anyway, or an MRT, TRT or regularised collision.
+$`\mathrm{Re} = 0.02\times0.005/10^{-6} = 100`$. The working formula gives $`U_{\mathrm{lb}}N = \mathrm{Re}(\tau - \frac12)/3 = 10`$. This fixes only the product, so $`U_{\mathrm{lb}} \le 0.05`$ demands *at least* $N = 200$ nodes, not at most. With 200 nodes, $\Delta x = 25$ µm and $`\Delta t = 0.05\times2.5\times10^{-5}/0.02 = 6.25\times10^{-5}`$ s, so ten seconds take 160,000 steps. A smaller $\tau$ would be cheaper: with $\tau = 0.56$ the product is 2, and 40 nodes suffice.
 
 </details>
 
-**Exercise 4.** Refine the worked example from $N = 40$ to $N = 80$ (a) with acoustic scaling and (b) with diffusive scaling. Give $U_{\mathrm{lb}}$, $\tau$, $\Delta t$ and the number of steps per physical second in each case.
+**Exercise 4.** Two cavity runs at fixed $\tau$ give $-0.2145$ with 24 nodes and $-0.2141$ with 48. Assume an error proportional to $1/N^2$ and estimate the value on an infinitely fine lattice and the remaining error at 48 nodes. The careless treatment of the corners gave $-0.1991$ and $-0.2060$ on the same lattices. Extrapolate these with an error proportional to $1/N$.
 
 <details>
 <summary>Answer</summary>
 
-The lattice spacing is 10 mm / 80 = 0.125 mm in both cases.
-
-(a) With acoustic scaling $U_{\mathrm{lb}} = 0.05$ is kept, so $\nu_{\mathrm{lb}} = 0.05 \times 80/100 = 0.04$ and $\tau = 0.62$. $\Delta t = 0.05 \times 1.25 \times 10^{-4}/0.15 = 4.17 \times 10^{-5}$ s, which is 24 000 steps per second. Ma is still 0.087.
-
-(b) With diffusive scaling $\tau = 0.56$ is kept, so $\nu_{\mathrm{lb}} = 0.02$ and $U_{\mathrm{lb}} = 100 \times 0.02/80 = 0.025$. $\Delta t = 0.025 \times 1.25 \times 10^{-4}/0.15 = 2.08 \times 10^{-5}$ s, which is 48 000 steps per second. Ma halves to 0.043 and the compressibility error falls by a factor of 4, matching the $\Delta x^2$ discretisation error.
-
-With four times as many nodes in 2D, case (a) costs 8 times and case (b) 16 times as much as the original run.
+Halving the spacing divides a second-order error by 4, so the limit is $`-0.2141 + (-0.2141 + 0.2145)/3 = -0.2140`$ and the remaining error at 48 nodes is about $10^{-4}$. A first-order error is only halved, so the limit is $`-0.2060 + (-0.2060 + 0.1991) = -0.2129`$. Within half a percent both sets point to the same answer. The corners do not lead to a wrong limit, they make the way there long: at the rate $1/N$ an error of $10^{-4}$ would need several thousand nodes per side.
 
 </details>
 

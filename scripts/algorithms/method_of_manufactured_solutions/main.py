@@ -16,11 +16,14 @@ from pathlib import Path
 import matplotlib.pyplot as plt
 import numpy as np
 import scipy.sparse as sp
+from matplotlib.ticker import NullFormatter
 from scipy.sparse.linalg import spsolve
 
 # Allow execution with `python main.py` from any working directory.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from _common import create_parser, finish_figures  # noqa: E402
+from _plotting import BLUES, use_note_style  # noqa: E402
+from _plotting import C as COLOR
 
 # Manufactured solution phi_m = exp(A x) sin(pi y + B) + C cos(K pi x)
 # (dimensionless; the unit square has side length 1).
@@ -143,76 +146,62 @@ def convergence_study(n_sequence=N_SEQUENCE):
     return n, results
 
 
-def make_figure(n_seq, results):
-    fig, axes = plt.subplots(2, 2, figsize=(12.5, 10.5))
-    xf = np.linspace(0.0, 1.0, 201)
-    xx, yy = np.meshgrid(xf, xf, indexing="ij")
-
-    ax = axes[0, 0]
-    cs = ax.contourf(xx, yy, manufactured(xx, yy), levels=21, cmap="viridis")
-    fig.colorbar(cs, ax=ax, label=r"$\phi_m$ [-]")
-    ax.set_title(
-        "(a) Manufactured solution\n"
-        r"$\phi_m = e^{x/2}\sin(\pi y + 0.4) + \frac{1}{4}\cos(1.25\pi x)$",
-        fontsize=11,
-    )
-    ax.annotate(
-        r"Neumann $\partial\phi/\partial x = g$",
-        xy=(1.0, 0.5),
-        xytext=(0.52, 0.5),
-        fontsize=10,
-        color="white",
-        arrowprops={"arrowstyle": "->", "color": "white"},
-        va="center",
-    )
-    ax.text(0.03, 0.5, "Dirichlet", rotation=90, color="white", va="center")
-
-    for ax, order, label in (
-        (axes[0, 1], 2, "ghost-node Neumann (correct)"),
-        (axes[1, 0], 1, "one-sided Neumann (bug)"),
+def plot_error_maps(n=N_FIELD):
+    """The chosen solution and where each solver departs from it."""
+    fig, axes = plt.subplots(1, 3, figsize=(14.5, 4.4), sharey=True)
+    fine = np.linspace(0.0, 1.0, 201)
+    xx, yy = np.meshgrid(fine, fine, indexing="ij")
+    mesh = axes[0].pcolormesh(xx, yy, manufactured(xx, yy), cmap=BLUES)
+    fig.colorbar(mesh, ax=axes[0], label=r"$\varphi_m$")
+    axes[0].set(title="The chosen solution", ylabel="y")
+    for ax, order, title in (
+        (axes[1], 2, "Error, ghost node"),
+        (axes[2], 1, "Error, one-sided difference"),
     ):
-        x, y, phi = solve_poisson(N_FIELD, order)
+        x, y, phi = solve_poisson(n, order)
         gx, gy = np.meshgrid(x, y, indexing="ij")
-        err = phi - manufactured(gx, gy)
-        vmax = np.max(np.abs(err))
-        pc = ax.pcolormesh(
-            gx, gy, err, cmap="RdBu_r", vmin=-vmax, vmax=vmax, shading="gouraud"
+        err = 1000 * (phi - manufactured(gx, gy))
+        size = np.max(np.abs(err))
+        mesh = ax.pcolormesh(
+            gx, gy, err, cmap="RdBu_r", vmin=-size, vmax=size, shading="gouraud"
         )
-        fig.colorbar(pc, ax=ax, label=r"$\phi_h - \phi_m$ [-]", format="%.1e")
-        panel = "(b)" if order == 2 else "(c)"
-        ax.set_title(
-            f"{panel} Error field, {label}, N = {N_FIELD}\nmax |error| = {vmax:.2e}",
-            fontsize=11,
-        )
+        fig.colorbar(mesh, ax=ax, label=r"error $\times\,10^3$")
+        ax.set(title=title)
+    for ax in axes:
+        ax.set(xlabel="x", aspect="equal")
+        ax.grid(False)
+    fig.tight_layout()
+    return fig
 
-    for ax in axes.flat[:3]:
-        ax.set_xlabel("x [-]")
-        ax.set_ylabel("y [-]")
-        ax.set_aspect("equal")
 
-    ax = axes[1, 1]
+def plot_orders(n_seq, results):
+    """The slope is the verdict: 2 for the correct code, 1 for the bug."""
+    fig, (left, right) = plt.subplots(1, 2, figsize=(11.5, 4.7))
     h = 1.0 / n_seq
-    styles = {
-        (2, "l2"): ("tab:blue", "o-", r"correct, $L_2$"),
-        (2, "linf"): ("tab:blue", "s--", r"correct, $L_\infty$"),
-        (1, "l2"): ("tab:orange", "o-", r"bug, $L_2$"),
-        (1, "linf"): ("tab:orange", "s--", r"bug, $L_\infty$"),
-    }
-    for (order, norm), (color, fmt, label) in styles.items():
-        e = results[order][norm]
-        p = observed_orders(e)[-1]
-        ax.loglog(h, e, fmt, color=color, label=f"{label}: p = {p:.2f}")
-    ref = results[2]["l2"][-1]
-    ax.loglog(h, ref * (h / h[-1]) ** 2 / 3, "k:", label="slope 2")
-    ref = results[1]["linf"][-1]
-    ax.loglog(h, 2.5 * ref * (h / h[-1]), "k-.", label="slope 1")
-    ax.set_xlabel("Grid spacing h [-]")
-    ax.set_ylabel(r"Error $\phi_h - \phi_m$ [-]")
-    ax.set_title(
-        "(d) Error against h, observed order p on the two finest grids", fontsize=11
+    cases = ((1, COLOR.red, "one-sided difference"), (2, COLOR.blue, "ghost node"))
+    for order, color, label in cases:
+        for norm, line, name in (("linf", "o-", "largest"), ("l2", "s--", "mean")):
+            e = results[order][norm]
+            left.loglog(h, e, line, color=color, ms=5, lw=1.6, label=f"{label}, {name}")
+        p = observed_orders(results[order]["l2"])
+        right.semilogx(n_seq[1:], p, "o-", color=color, label=label)
+        right.axhline(order, color=COLOR.gray, lw=1)
+    left.set(
+        xlabel="grid spacing h",
+        ylabel="error",
+        title="Both errors fall, only one falls fast enough",
+        ylim=(1e-7, 1),
     )
-    ax.grid(True, which="both", linestyle="--", linewidth=0.5, alpha=0.6)
-    ax.legend(fontsize=9, loc="lower right")
+    left.legend(fontsize=10, loc="lower right")
+    right.set_xticks(n_seq[1:], [str(n) for n in n_seq[1:]])
+    right.xaxis.set_minor_formatter(NullFormatter())
+    right.set(
+        xlabel="intervals per side N of the finer grid",
+        ylabel="observed order (mean error)",
+        title="The slope is the verdict",
+        ylim=(0.6, 2.4),
+    )
+    right.legend(fontsize=10, loc="center right")
     fig.tight_layout()
     return fig
 
@@ -220,6 +209,7 @@ def make_figure(n_seq, results):
 def main(argv=None):
     parser = create_parser(__doc__)
     args = parser.parse_args(argv)
+    use_note_style()
 
     n_seq, results = convergence_study()
     for order, name in ((2, "ghost-node Neumann"), (1, "one-sided Neumann (bug)")):
@@ -235,12 +225,11 @@ def main(argv=None):
                 line += f", p(L2) = {p_l2[k - 1]:.3f}, p(Linf) = {p_linf[k - 1]:.3f}"
             print(line)
 
-    fig = make_figure(n_seq, results)
-    finish_figures(
-        {"method_of_manufactured_solutions.png": fig},
-        output=args.output,
-        show=not args.no_show,
-    )
+    figures = {
+        "method_of_manufactured_solutions.png": plot_orders(n_seq, results),
+        "mms_error_maps.png": plot_error_maps(),
+    }
+    finish_figures(figures, output=args.output, show=not args.no_show)
 
 
 if __name__ == "__main__":

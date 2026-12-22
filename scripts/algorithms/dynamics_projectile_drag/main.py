@@ -20,6 +20,7 @@ from scipy.optimize import minimize_scalar
 # Allow execution with `python main.py` from any working directory.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from _common import create_parser, finish_figures  # noqa: E402
+from _plotting import C, use_note_style  # noqa: E402
 
 GRAVITY = 9.81  # g (m/s^2)
 AIR_DENSITY = 1.2  # rho (kg/m^3)
@@ -38,9 +39,9 @@ def drag_constant(rho=AIR_DENSITY, cd=DRAG_COEFFICIENT, d=DIAMETER, m=MASS):
 
 
 def terminal_speed(k=None, g=GRAVITY):
-    """Speed at which drag balances weight, sqrt(g / k) (m/s)."""
+    """Speed at which drag balances weight, sqrt(g / k) (m/s); infinite without drag."""
     k = drag_constant() if k is None else k
-    return np.sqrt(g / k)
+    return np.sqrt(g / k) if k > 0.0 else np.inf
 
 
 def rhs(_t, state, k, g=GRAVITY):
@@ -93,10 +94,10 @@ def vacuum_range(angle_deg, v0=LAUNCH_SPEED, g=GRAVITY):
 
 
 def optimum_angle(k=None):
-    """Launch angle (deg) that maximizes the range with drag."""
+    """Launch angle (deg) that maximizes the range with drag, never above 45."""
     result = minimize_scalar(
         lambda a: -flight_range(a, k),
-        bounds=(20.0, 50.0),
+        bounds=(1.0, 46.0),
         method="bounded",
         options={"xatol": 1e-4},
     )
@@ -106,6 +107,8 @@ def optimum_angle(k=None):
 def fall_speed(t, k=None, g=GRAVITY):
     """Closed-form speed of a body dropped from rest with quadratic drag."""
     vt = terminal_speed(k, g)
+    if np.isinf(vt):
+        return g * np.asarray(t, dtype=float)
     return vt * np.tanh(g * np.asarray(t) / vt)
 
 
@@ -117,71 +120,74 @@ def energy_budget(states, m=MASS, g=GRAVITY):
 
 
 def make_figure():
-    """Draw trajectories, range against angle and the energy budget."""
-    colors = plt.get_cmap("tab10").colors
-    fig, (ax_path, ax_range, ax_energy) = plt.subplots(1, 3, figsize=(13.5, 4.8))
-
-    for i, angle in enumerate(ANGLES_DEG):
+    """Draw trajectories and the range against the launch angle."""
+    fig, (ax_path, ax_range) = plt.subplots(
+        1, 2, figsize=(11.5, 4.6), gridspec_kw={"width_ratios": [1.25, 1.0]}
+    )
+    for angle, color in zip(ANGLES_DEG, (C.blue, C.orange, C.aqua)):
         _, s, _ = fly(angle)
         _, s0, _ = fly(angle, k=0.0)
-        ax_path.plot(s[0], s[1], color=colors[i], label=f"{angle:g}°, drag")
-        ax_path.plot(s0[0], s0[1], color=colors[i], linestyle="--", linewidth=1.0)
-    ax_path.plot([], [], "k--", linewidth=1.0, label="no drag")
+        ax_path.plot(s[0], s[1], color=color, label=f"{angle:g}°")
+        ax_path.plot(s0[0], s0[1], color=color, linestyle=":", linewidth=1.5)
+    ax_path.plot([], [], ":", color=C.gray, linewidth=1.5, label="no air")
     ax_path.set(
         xlabel="$x$ (m)",
         ylabel="$y$ (m)",
-        title=f"(a) Trajectories, $v_0$ = {LAUNCH_SPEED:g} m/s",
+        title="Air shortens the flight and steepens the fall",
         xlim=(0.0, 170.0),
-        ylim=(0.0, 65.0),
+        ylim=(0.0, 72.0),
+        aspect="equal",
     )
-    ax_path.legend(fontsize=9, loc="upper right")
+    ax_path.legend(fontsize=10, loc="upper right", ncol=2)
 
     angles = np.linspace(5.0, 85.0, 33)
-    ranges = [flight_range(a) for a in angles]
     best_angle, best_range = optimum_angle()
-    ax_range.plot(angles, ranges, color=colors[3], label="with drag")
     ax_range.plot(
-        angles, vacuum_range(angles), color="0.4", linestyle="--", label="no drag"
+        angles, vacuum_range(angles), color=C.gray, linestyle=":", label="no air"
     )
-    ax_range.plot(best_angle, best_range, "o", color=colors[3])
-    ax_range.annotate(
-        f"optimum {best_angle:.1f}°, {best_range:.1f} m",
-        xy=(best_angle, best_range),
-        xytext=(27.0, 40.0),
-        fontsize=10,
-        arrowprops={"arrowstyle": "->"},
+    ax_range.plot(angles, [flight_range(a) for a in angles], label="with drag")
+    ax_range.plot(best_angle, best_range, "o", color=C.blue, ms=8)
+    ax_range.text(
+        best_angle,
+        best_range - 13.0,
+        f"{best_angle:.1f}°\n{best_range:.1f} m",
+        color=C.blue,
+        ha="center",
+        va="top",
     )
     ax_range.set(
-        xlabel="launch angle (deg)",
+        xlabel="launch angle (degrees)",
         ylabel="range (m)",
-        title="(b) Range on level ground",
+        title="The best angle is below 45°",
         xlim=(0.0, 90.0),
         ylim=(0.0, 175.0),
+        xticks=np.arange(0, 91, 15),
     )
-    ax_range.legend(fontsize=9, loc="upper right")
+    ax_range.legend(fontsize=10, loc="upper right")
+    fig.tight_layout()
+    return fig
 
+
+def plot_energy_budget():
+    """Kinetic and potential energy and the work done against drag."""
     t, s, _ = fly(ENERGY_ANGLE_DEG)
     kinetic, potential, work = energy_budget(s)
-    ax_energy.plot(t, kinetic, color=colors[0], label="kinetic $T$")
-    ax_energy.plot(t, potential, color=colors[1], label="potential $V$")
-    ax_energy.plot(t, work, color=colors[2], label=r"drag work $W_{\mathrm{drag}}$")
-    ax_energy.plot(
-        t,
-        kinetic + potential + work,
-        color="k",
-        linestyle="--",
-        label=r"$T + V + W_{\mathrm{drag}}$",
-    )
-    ax_energy.set(
-        xlabel="time $t$ (s)",
+    fig, ax = plt.subplots(figsize=(8.5, 4.6))
+    ax.plot(t, kinetic, color=C.blue)
+    ax.plot(t, potential, color=C.aqua)
+    ax.plot(t, work, color=C.red)
+    ax.plot(t, kinetic + potential + work, "--", color=C.ink, linewidth=1.5)
+    ax.text(0.45, 85.0, "kinetic", color=C.blue)
+    ax.text(2.25, 34.5, "potential", color=C.aqua, ha="center")
+    ax.text(3.6, 64.0, "taken by the air", color=C.red, ha="center")
+    ax.text(2.45, 119.0, "sum of the three", color=C.ink, ha="center")
+    ax.set(
+        xlabel="time (s)",
         ylabel="energy (J)",
-        title=f"(c) Energy budget, {ENERGY_ANGLE_DEG:g}° launch",
+        title=f"The air takes {work[-1] / kinetic[0]:.0%} of the launch energy",
         xlim=(0.0, t[-1]),
-        ylim=(-5.0, 165.0),
+        ylim=(0.0, 135.0),
     )
-    ax_energy.legend(fontsize=9, loc="upper center", ncol=2)
-    for ax in (ax_path, ax_range, ax_energy):
-        ax.grid(True, linewidth=0.5, alpha=0.5)
     fig.tight_layout()
     return fig
 
@@ -189,6 +195,7 @@ def make_figure():
 def main(argv=None):
     parser = create_parser(__doc__)
     args = parser.parse_args(argv)
+    use_note_style()
 
     k = drag_constant()
     print(f"k = {k:.5f} 1/m, terminal speed = {terminal_speed():.2f} m/s")
@@ -210,7 +217,10 @@ def main(argv=None):
     )
 
     finish_figures(
-        {"dynamics_projectile_drag.png": make_figure()},
+        {
+            "dynamics_projectile_drag.png": make_figure(),
+            "energy_budget.png": plot_energy_budget(),
+        },
         output=args.output,
         show=not args.no_show,
     )

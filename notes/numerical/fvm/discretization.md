@@ -1,194 +1,162 @@
 # Finite Volume Discretization on General Meshes
 
-[The Finite Volume Method](intro.md) introduced the integral balance, the conservation property and the 1D convection–diffusion equation on a uniform grid. Industrial meshes are 2D or 3D, unstructured, and made of cells of mixed shape (hexahedra, tetrahedra, prisms, polyhedra) whose faces are neither aligned with the coordinate axes nor perpendicular to the lines joining cell centres. This note describes how each term of the transport equation is discretized on such a mesh: the geometric quantities a code stores, gradient reconstruction, the diffusion flux with non-orthogonal correction, skewness correction, source linearization, the unsteady term, assembly into a sparse matrix and the treatment of boundary faces. The convective face value is the subject of [Convection Schemes](convection_schemes.md), and the coupling of pressure and velocity is in [Pressure–Velocity Coupling](pressure_velocity_coupling.md).
+On a line, two neighbouring cells meet at a point and the difference of their values, divided by their distance, is the gradient there. On a mesh around a car, none of this is quite true any more. The cells are tetrahedra, prisms and polyhedra. The line from one cell centre to the next crosses the common face at an angle and misses its middle.
 
-## Problem Statement
+The balance of [The Finite Volume Method](intro.md) does not mind. It only wants the flux through every face. The question of this note is how to get a good flux from two cell values that sit in the wrong places. The answer is always the same: do the simple thing along the line between the centres, and add a correction built from the gradient in the cells. We will see that leaving out the correction does not merely make the result less accurate. It makes the computation converge to the wrong answer.
 
-Discretize the generic transport equation
+## What the Mesh Must Tell the Solver
+
+The flux balance contains only a few geometric quantities. For every face these are the **area vector** $\mathbf{S}_f$, which points along the normal and is as long as the face is large, and the face centroid $\mathbf{x}_f$. For every cell they are the volume $V_P$ and the centroid $\mathbf{x}_P$. The volume follows from the faces: the divergence of the position vector $\mathbf{x}$ is $3$, so the divergence theorem gives
 
 $$
-\frac{\partial (\rho\phi)}{\partial t} +
-\nabla\cdot(\rho\mathbf{u}\phi) = \nabla\cdot(\Gamma\nabla\phi) + S_\phi
+V_P = \frac13\sum_f \mathbf{x}_f\cdot\mathbf{S}_f
 $$
 
-on a mesh of $N$ polyhedral cells with arbitrary connectivity. The unknowns are the values $\phi_P$ at the cell centroids, interpreted as cell averages to second order. The mass flux through every face is given (in a flow solver it comes from the pressure–velocity coupling), and every boundary face carries a boundary condition. The aim is a linear system $\mathbf{A}\boldsymbol\phi = \mathbf{b}$, one row per cell, whose solution is second-order accurate on smooth meshes and remains consistent, bounded and solvable by iterative methods when the mesh is non-orthogonal, skewed or stretched.
+with $\frac12$ in place of $\frac13$ in two dimensions. The same theorem applied to a constant gives $\sum_f\mathbf{S}_f = 0$ for any closed cell. Mesh checkers test this, because a cell that violates it produces a flux out of a uniform field.
 
-The difficulties are geometric. On a general mesh the vector $\mathbf{d}$ from the owner centroid to the neighbour centroid is not parallel to the face normal (non-orthogonality), and it does not pass through the face centroid (skewness). A two-point difference $(\phi_N - \phi_P)/|\mathbf{d}|$ is then not the normal gradient at the face, and linear interpolation along $\mathbf{d}$ does not give the value at the face centroid. Corrections for both need gradients at the cell centres, which must themselves be reconstructed from cell values.
+A face between two cells is stored once. One of the cells is called its *owner* $P$, the other its *neighbour* $N$, and $\mathbf{S}_f$ points from $P$ to $N$. The vector between the centroids is $\mathbf{d} = \mathbf{x}_N - \mathbf{x}_P$.
 
-## Cell and Face Geometry
+![Notation in one dimension, and two polygonal cells with the vectors used for the diffusion flux](../../../scripts/plots/control_volume_stencil/control_volume_stencil.png)
 
-For a cell $P$ with faces $f$, a code precomputes:
+Look at the lower part. Two things are wrong with this pair of cells, and they have names. The dashed vector $\mathbf{d}$ is not perpendicular to the face; it makes an angle of $23^\circ$ with $`\mathbf{S}_f`$. This is **non-orthogonality**. And $`\mathbf{d}`$ crosses the face at $`\mathbf{x}_{f'}`$, not at the centroid $\mathbf{x}_f$. The offset $`\mathbf{m} = \mathbf{x}_f - \mathbf{x}_{f'}`$ is **skewness**.
 
-- the face area vector $`\mathbf{S}_f = \int_f\mathbf{n}\,dS`$, whose magnitude is the face area and whose direction is the unit normal of a plane face. For a polygonal face it is computed by splitting the face into triangles about an approximate centre and summing $`\tfrac{1}{2}(\mathbf{x}_j - \mathbf{x}_c)\times(\mathbf{x}_{j+1} - \mathbf{x}_c)`$;
-- the face centroid $\mathbf{x}_f$, the area-weighted mean of the triangle centroids;
-- the cell volume, from the divergence theorem applied to $\nabla\cdot\mathbf{x} = 3$,
+With one value per face, the balance of a cell for the transport equation of a scalar $\phi$ reads
 
-```math
-V_P = \frac{1}{3}\sum_f \mathbf{x}_f\cdot\mathbf{S}_f
-```
+$$
+\frac{\partial(\rho\phi)_P}{\partial t}V_P + \sum_f
+F_f\phi_f = \sum_f\Gamma_f(\nabla\phi)_f\cdot\mathbf{S}_f + S_PV_P,
+\qquad F_f = (\rho\mathbf{u})_f\cdot\mathbf{S}_f
+$$
 
-- the cell centroid $\mathbf{x}_P$, the volume-weighted mean of the centroids of the pyramids formed by each face and an approximate cell centre.
+where $F_f$ is the mass flow rate through the face, $\Gamma$ the diffusion coefficient and $S$ a source. The sections below take these terms one after the other. The choice of $\phi_f$ in the convection term has a note of its own, [Convection Schemes](convection_schemes.md).
 
-For a closed cell the face area vectors sum to zero, $\sum_f\mathbf{S}_f = \mathbf{0}$. This geometric identity means a uniform field produces zero net flux and zero gradient, and codes check it as part of mesh validation.
+## Diffusion Through a Slanted Face
 
-Each interior face is stored once, with an owner cell and a neighbour cell. By convention $\mathbf{S}_f$ points from the owner $P$ to the neighbour $N$, and $\mathbf{d}_f = \mathbf{x}_N - \mathbf{x}_P$. A flux computed on the face is added to the owner's balance and subtracted from the neighbour's, which makes the scheme conservative by construction.
+The diffusive flux needs the derivative of $\phi$ along the normal of the face. The two cell values give the derivative along $\mathbf{d}$. On an orthogonal mesh these are the same thing, and the flux is $|\mathbf{S}_f|(\phi_N - \phi_P)/|\mathbf{d}|$.
 
-![Control-volume notation in 1D and on unstructured 2D cells](../../../scripts/plots/control_volume_stencil/control_volume_stencil.png)
-
-Panel (b) shows two cells that share a face. The non-orthogonality angle $\theta$ between $\mathbf{d}$ and $`\mathbf{S}_f`$ is 23° here, and $`\mathbf{d}`$ crosses the face at $`\mathbf{x}_{f'}`$, a distance $|\mathbf{m}|$ from the face centroid $\mathbf{x}_f$. The vectors $\boldsymbol\Delta$ and $\mathbf{k}$ are the decomposition used for the diffusion flux below.
-
-With midpoint integration on each face, the balance of cell $P$ is
+If they differ, split the area vector into a part along $\mathbf{d}$ and a remainder, $\mathbf{S}_f = \boldsymbol\Delta + \mathbf{k}$. For the first part the cell values suffice. For the second we need the gradient:
 
 ```math
-\frac{\partial (\rho\phi)_P}{\partial t}V_P + \sum_f F_f\,\phi_f = \sum_f \Gamma_f\,(\nabla\phi)_f\cdot\mathbf{S}_f + \bar S_P V_P,
-\qquad
-F_f = (\rho\mathbf{u})_f\cdot\mathbf{S}_f
+(\nabla\phi)_f\cdot\mathbf{S}_f \approx |\boldsymbol\Delta|\,
+\frac{\phi_N - \phi_P}{|\mathbf{d}|} + \mathbf{k}\cdot(\nabla\phi)_f
 ```
 
-where $F_f$ is the mass flux leaving $P$ through $f$. For an axis-aligned rectangle with faces $w$, $e$, $s$, $n$ the face area vectors are $(-\Delta y, 0)$, $(\Delta y, 0)$, $(0, -\Delta x)$ and $(0, \Delta x)$ per unit depth, and the incompressible continuity equation $\sum_f\mathbf{u}_f\cdot\mathbf{S}_f = 0$ becomes $(u_e - u_w)\Delta y + (v_n - v_s)\Delta x = 0$.
+The first term couples only the two cells and goes into the matrix. The second involves the neighbours of the neighbours through the gradient. It is computed from the previous iterate and moved to the right-hand side.
 
-## Face Interpolation
+The length of $\boldsymbol\Delta$ is free, since $\mathbf{k}$ makes up for whatever is chosen. Jasak (1996) compared three choices. Let $\theta$ be the angle between $\mathbf{d}$ and $\mathbf{S}_f$:
 
-The value at the face is interpolated linearly along $\mathbf{d}$,
+| Approach | $\lvert\boldsymbol\Delta\rvert$ | Property |
+| --- | --- | --- |
+| minimum correction | $\lvert\mathbf{S}_f\rvert\cos\theta$ | $\mathbf{k}$ is as short as possible |
+| orthogonal correction | $\lvert\mathbf{S}_f\rvert$ | same matrix as on an orthogonal mesh |
+| over-relaxed | $\lvert\mathbf{S}_f\rvert/\cos\theta$ | $\mathbf{k}$ is perpendicular to $\mathbf{S}_f$ |
+
+**Example.** A face has $\mathbf{S}_f = (0.1, 0)\ \text{m}^2$ and the centres are $\mathbf{d} = (0.2, 0.05)\ \text{m}$ apart, an angle of $14^\circ$. The temperature rises linearly with the gradient $\mathbf{g} = (4, 8)\ \text{K/m}$. The exact answer is $\mathbf{g}\cdot\mathbf{S}_f = 0.4\ \text{K m}$. The cell values differ by $\mathbf{g}\cdot\mathbf{d} = 1.2\ \text{K}$.
+
+| Approach | $\boldsymbol\Delta$ | $\mathbf{k}$ | along $\mathbf{d}$ | correction | sum |
+| --- | --- | --- | --: | --: | --: |
+| minimum | $(0.0941, 0.0235)$ | $(0.0059, -0.0235)$ | $0.565$ | $-0.165$ | $0.400$ |
+| orthogonal | $(0.0970, 0.0243)$ | $(0.0030, -0.0243)$ | $0.582$ | $-0.182$ | $0.400$ |
+| over-relaxed | $(0.1000, 0.0250)$ | $(0, -0.0250)$ | $0.600$ | $-0.200$ | $0.400$ |
+
+All three are exact once the correction is included. Without it they overestimate the flux by 41% to 50%, at an angle of only $14^\circ$. The two-point difference mistakes the strong variation along the face for a variation across it.
+
+### What Happens Without the Correction
+
+One might hope that such an error disappears when the mesh is refined. It cannot, because refining a mesh of slanted cells makes smaller slanted cells with the same angle. The test below solves $-\nabla^2\phi = f$ with a known smooth solution of height $1$ on a sheared square.
+
+![A mesh sheared by 45 degrees, the error with and without correction, and the number of corrector iterations against the angle](../../../scripts/plots/control_volume_stencil/control_volume_sheared_mesh.png)
+
+In the middle panel the error without correction is $0.32$ on $8 \times 8$ cells and $0.34$ on $64 \times 64$. The scheme converges, but to the solution of a different equation. With the correction the error falls from $0.029$ to $0.0006$, by nearly four with each halving of $h$.
+
+The right panel shows the price. The correction uses an old gradient, so the system is solved repeatedly until nothing changes. On this mesh of $16 \times 16$ cells the minimum-correction split stops converging just above $30^\circ$ and the orthogonal one just above $40^\circ$; the red crosses mark the last angle that worked. The over-relaxed split converges at every angle shown. It moves the largest part of the flux into the matrix, where it is treated implicitly. This is why it is the usual default.
+
+The uniform shear of this test is a mild case. On real meshes with angles beyond about $70^\circ$ the corrections often destabilise the solution, and codes offer to limit them. A limited correction buys stability with exactly the error of the red curve. It is better to repair the mesh; see [Mesh Quality](../../../practice/mesh_generation/mesh_quality.md).
+
+## The Gradient in a Cell
+
+The corrections need $\nabla\phi$ in each cell, and so do second-order convection schemes. There are two common ways to get it.
+
+**Green–Gauss.** The divergence theorem turns the mean gradient into a sum over the faces:
+
+```math
+(\nabla\phi)_P \approx \frac{1}{V_P}\sum_f\phi_f\,\mathbf{S}_f
+```
+
+It is exact for a linear field if the face values are exact at the centroids. Interpolated values are not, as soon as the mesh is skewed. The gradient then has an error that does not vanish with refinement.
+
+**Least squares.** Ask for the vector $\mathbf{g}$ that best explains the differences to all neighbours, the minimum of $\sum_N w_N(\phi_N - \phi_P - \mathbf{g}\cdot\mathbf{d}_N)^2$. Setting the derivative to zero gives a small system for each cell:
+
+```math
+\left(\sum_N w_N\,\mathbf{d}_N\mathbf{d}_N^T\right)\mathbf{g} = \sum_N
+w_N\,\mathbf{d}_N(\phi_N - \phi_P)
+```
+
+The matrix depends only on the mesh and is inverted once. Try it on a triangular cell whose neighbours lie at $\mathbf{d} = (1, 0)$, $(0, 2)$ and $(-1, -1)$, with $\phi_N - \phi_P = 4$, $16$ and $-12$. With equal weights,
+
+```math
+\begin{pmatrix} 2 & 1 \\ 1 & 5 \end{pmatrix}\mathbf{g} = \begin{pmatrix} 4 + 12 \\ 32 + 12 \end{pmatrix} = \begin{pmatrix} 16 \\ 44 \end{pmatrix}
+\quad\Longrightarrow\quad \mathbf{g} = \begin{pmatrix} 4 \\ 8 \end{pmatrix}
+```
+
+The three differences were taken from a linear field with this gradient, and the method recovers it on this irregular arrangement. That is its strength. Its weakness is the boundary layer. In flat cells on a curved wall, the distant neighbours along the wall dominate the fit unless they are given small weights, commonly $w_N = 1/|\mathbf{d}_N|^2$, and even then the gradient can be badly wrong (Mavriplis 2003).
+
+## The Value at a Face
+
+Linear interpolation between the two centres gives
 
 ```math
 \phi_{f'} = w_f\,\phi_P + (1 - w_f)\,\phi_N,
 \qquad
-w_f = \frac{(\mathbf{x}_N - \mathbf{x}_f)\cdot\mathbf{S}_f}{\mathbf{d}_f\cdot\mathbf{S}_f}
+w_f = \frac{(\mathbf{x}_N - \mathbf{x}_f)\cdot\mathbf{S}_f}{\mathbf{d}\cdot\mathbf{S}_f}
 ```
 
-The weight is the fraction of the distance between the centroids, measured along the face normal, that lies on the neighbour side of the face; it is $1/2$ on a uniform grid. The result is second order at $\mathbf{x}_{f'}$, the point where $\mathbf{d}$ meets the face, not at the face centroid. The same weights interpolate the diffusion coefficient when it varies smoothly. When $\Gamma$ jumps across the face, as at the interface between two materials, the flux through the two half-distances behaves like two resistances in series and the correct face value is the harmonic mean
-
-```math
-\Gamma_f = \frac{|\mathbf{x}_f - \mathbf{x}_P| + |\mathbf{x}_N - \mathbf{x}_f|}{|\mathbf{x}_f - \mathbf{x}_P|/\Gamma_P + |\mathbf{x}_N - \mathbf{x}_f|/\Gamma_N}
-```
-
-(Patankar 1980). The arithmetic mean overestimates the flux, and in the limit of an insulating cell it gives a finite conductance instead of zero.
-
-## Gradient Reconstruction
-
-Cell-centre gradients are needed for the non-orthogonal and skewness corrections, for second-order convection schemes on unstructured meshes, and for derived quantities such as the strain rate. Two methods are standard.
-
-### Green–Gauss
-
-The divergence theorem applied to $\nabla\phi$ gives $`\int_V\nabla\phi\,dV = \oint\phi\,\mathbf{n}\,dS`$, so
-
-```math
-(\nabla\phi)_P \approx \frac{1}{V_P}\sum_f \phi_f\,\mathbf{S}_f
-```
-
-If $\phi$ is linear and $\phi_f$ is its exact value at each face centroid, the formula is exact, because $`\sum_f(\mathbf{a}\cdot\mathbf{x}_f)\mathbf{S}_f = \mathbf{a}V_P`$ for a closed polyhedron. In practice $`\phi_f`$ is interpolated. With the linear interpolation above it is evaluated at $`\mathbf{x}_{f'}`$, so on a skewed mesh the gradient of a linear field is no longer exact and the error does not vanish with refinement unless the skewness does. A few fixed-point iterations of the skewness correction below restore consistency. A node-based variant interpolates vertex values from the surrounding cells and integrates them over each face; it is more accurate on tetrahedral meshes at the cost of a wider stencil.
-
-### Least Squares
-
-The least-squares gradient fits a linear function through the neighbour values. It minimizes
-
-```math
-\sum_{N\in\mathcal{N}(P)} w_N\left(\phi_N - \phi_P - \mathbf{g}\cdot\mathbf{d}_N\right)^2
-```
-
-over $\mathbf{g}$, with $\mathbf{d}_N = \mathbf{x}_N - \mathbf{x}_P$ and weights $w_N$, commonly $1/|\mathbf{d}_N|^2$. Setting the derivative to zero gives a $3\times3$ system per cell,
-
-```math
-\mathbf{G}_P\,(\nabla\phi)_P = \sum_N w_N\,\mathbf{d}_N\,(\phi_N - \phi_P),
-\qquad
-\mathbf{G}_P = \sum_N w_N\,\mathbf{d}_N\mathbf{d}_N^{T}
-```
-
-$\mathbf{G}_P$ depends only on the geometry and is inverted once. The method is exact for linear fields on any mesh, needs no face values, and is first-order accurate for general smooth fields, the same as Green–Gauss. Its weakness is on highly stretched cells next to curved walls, where the close wall-normal neighbours and the distant tangential neighbours enter the fit with very different leverage and the unweighted gradient can be badly wrong; the weighting has to be chosen with care there (Mavriplis 2003).
-
-For convection schemes the reconstructed gradient is usually limited so that the extrapolated face values stay within the range of the neighbouring cell values (Barth and Jespersen 1989), which is the multidimensional analogue of the TVD limiters in [Convection Schemes](convection_schemes.md).
-
-## Diffusion Flux on Non-Orthogonal Meshes
-
-The diffusive flux through face $f$ is $\Gamma_f(\nabla\phi)_f\cdot\mathbf{S}_f$. On an orthogonal mesh $\mathbf{S}_f$ is parallel to $\mathbf{d}$ and the two-point difference is the normal gradient:
-
-```math
-(\nabla\phi)_f\cdot\mathbf{S}_f = |\mathbf{S}_f|\, \frac{\phi_N - \phi_P}{|\mathbf{d}|}
-```
-
-This involves only $\phi_P$ and $\phi_N$, so it goes into the matrix with a positive coefficient and preserves diagonal dominance.
-
-On a non-orthogonal mesh the two-point difference only measures the gradient along $\mathbf{d}$. Split the face area vector into a part along $\mathbf{d}$ and a remainder,
+The nearer cell gets the larger weight. The result belongs to the point $\mathbf{x}_{f'}$, where $\mathbf{d}$ crosses the face. The midpoint rule wants the value at the centroid. The **skewness correction** walks the remaining distance with the gradient:
 
 $$
-\mathbf{S}_f = \boldsymbol\Delta + \mathbf{k},
-\qquad \boldsymbol\Delta \parallel \mathbf{d}
+\phi_f = \phi_{f'} + \mathbf{m}\cdot(\nabla\phi)_{f'}
 $$
 
-and treat the first part implicitly and the second explicitly:
+A diffusion coefficient that jumps at the face needs another kind of average. Let steel ($50\ \text{W/(m K)}$) touch insulation ($0.04$), with the face halfway between the centres. The arithmetic mean says $25$, and the insulation has lost its effect. But heat has to pass through both halves one after the other, like a current through two resistors in series. The resistances add, which gives the harmonic mean
 
-```math
-(\nabla\phi)_f\cdot\mathbf{S}_f \approx \underbrace{|\boldsymbol\Delta|\,\frac{\phi_N - \phi_P}{|\mathbf{d}|}}_{\text{implicit, orthogonal part}} + \underbrace{\mathbf{k}\cdot(\nabla\phi)_f}_{\text{explicit non-orthogonal correction}}
-```
+$$
+\Gamma_f = \frac{2}{1/50 + 1/0.04} = 0.080\ \text{W/(m K)}
+$$
 
-where $(\nabla\phi)_f = w_f(\nabla\phi)_P + (1 - w_f)(\nabla\phi)_N$ is interpolated from the reconstructed cell gradients of the previous iteration. Jasak (1996) compared three choices of $\boldsymbol\Delta$, with $\theta$ the angle between $\mathbf{d}$ and $\mathbf{S}_f$:
-
-| Approach | $\boldsymbol\Delta$ | $\lvert\boldsymbol\Delta\rvert$ | Behaviour as $\theta$ grows |
-| --- | --- | --- | --- |
-| minimum correction | $`\dfrac{\mathbf{d}\cdot\mathbf{S}_f}{\mathbf{d}\cdot\mathbf{d}}\,\mathbf{d}`$ | $\lvert\mathbf{S}_f\rvert\cos\theta$ | implicit part shrinks; $\mathbf{k}$ is perpendicular to $\mathbf{d}$ and as small as possible |
-| orthogonal correction | $`\dfrac{\lvert\mathbf{S}_f\rvert}{\lvert\mathbf{d}\rvert}\,\mathbf{d}`$ | $\lvert\mathbf{S}_f\rvert$ | implicit part independent of $\theta$ |
-| over-relaxed | $`\dfrac{\mathbf{S}_f\cdot\mathbf{S}_f}{\mathbf{d}\cdot\mathbf{S}_f}\,\mathbf{d}`$ | $\lvert\mathbf{S}_f\rvert/\cos\theta$ | implicit part grows; $\mathbf{k}$ is perpendicular to $\mathbf{S}_f$ |
-
-All three are exact for a linear field if the gradient is exact, because $\boldsymbol\Delta\cdot\nabla\phi = |\boldsymbol\Delta|(\phi_N - \phi_P)/|\mathbf{d}|$ for any $\boldsymbol\Delta$ parallel to $\mathbf{d}$. They differ in how much of the flux is implicit. Jasak found the over-relaxed approach the most robust: the explicit part is the smallest relative to the implicit one, the matrix gains diagonal weight as the mesh distorts, and the iterations converge best. It is the default in several finite volume codes.
-
-Because the correction is explicit, a steady solution satisfies the full non-orthogonal discretization only when the outer iterations have converged. In transient solvers each time step contains a fixed number of non-orthogonal corrector loops, which recompute the gradient and the correction and re-solve. Above a non-orthogonality of about 70° the explicit term can dominate the implicit one and destabilize the iterations. Codes then limit the correction to a fraction of the implicit part, trading accuracy for robustness; a mesh that needs this should be improved where possible ([Mesh Quality](../../../practice/mesh_generation/mesh_quality.md)).
-
-## Skewness Correction
-
-Linear interpolation along $\mathbf{d}$ gives the value at $\mathbf{x}_{f'}$, but the midpoint rule needs it at the face centroid $\mathbf{x}_f$. With $`\mathbf{m} = \mathbf{x}_f - \mathbf{x}_{f'}`$, a first-order Taylor correction is
-
-```math
-\phi_f = \phi_{f'} + \mathbf{m}\cdot(\nabla\phi)_{f'},
-\qquad
-(\nabla\phi)_{f'} = w_f(\nabla\phi)_P + (1 - w_f)(\nabla\phi)_N
-```
-
-Without it, the interpolation error is $`O(|\mathbf{m}|\,|\nabla\phi|)`$, which is first order when $|\mathbf{m}|$ scales with the cell size and does not vanish relative to the other errors under refinement. The correction matters most for the face values of convection and Green–Gauss gradients on tetrahedral and polyhedral meshes and around non-conformal interfaces. It is explicit, like the non-orthogonal correction, and is iterated with it.
+(Patankar 1980). For unequal distances each resistance is weighted with its distance to the face.
 
 ## Source Linearization
 
-A source term that depends on $\phi$ is linearized about the current iterate,
+Sources often depend on the unknown itself: a reaction consumes what is there, turbulent energy is destroyed in proportion to its amount. Suppose the balance of a cell, with its neighbours held fixed, is
+
+$$
+\phi - 1 = S(\phi),
+\qquad S = 3 - 2\phi^2
+$$
+
+The solution is $\phi = 1.1861$. An obvious iteration computes the source from the old value. Starting at $\phi = 1$ it gives $1 + 3 - 2 = 2$, then $1 + 3 - 8 = -4$, then $-28$. It explodes.
+
+Now replace the source by its tangent at the old value $\phi^*$,
 
 ```math
-\bar S_P V_P \approx \left(S_c + S_p\,\phi_P\right)V_P,
-\qquad
-S_p \le 0
+S \approx S_c + S_p\,\phi,
+\qquad S_p = \left(\frac{dS}{d\phi}\right)^*,
+\qquad S_c = S^* - S_p\,\phi^*
 ```
 
-The constant part $S_c V_P$ goes into $b_P$, and $-S_p V_P$ is added to $a_P$. A negative slope adds to the diagonal and strengthens diagonal dominance; a positive slope would subtract from it and can produce a singular or indefinite matrix and negative values of positive quantities. The rule from Patankar (1980) is a Newton linearization when the slope is negative,
+Here $S_p = -4\phi^*$ and $`S_c = 3 + 2\phi^{*2}`$. Moving the part with $`\phi`$ to the left gives $`(1 + 4\phi^*)\phi = 4 + 2\phi^{*2}`$, and from the same start the values are $1.2$, $1.18621$ and $1.18614$. Three steps are enough.
 
-```math
-S_p = \left(\frac{dS}{d\phi}\right)^{*},
-\qquad
-S_c = S^{*} - \left(\frac{dS}{d\phi}\right)^{*}\phi^{*}
-\qquad
-\text{if } \left(\frac{dS}{d\phi}\right)^{*} < 0
-```
+In the matrix, $-S_pV_P$ is added to the diagonal. If $S_p$ is negative the diagonal grows and the system becomes easier to solve. If the slope is positive, the same recipe would weaken it. The rule is therefore to linearize sinks and to leave growing sources on the right-hand side.
 
-and $`S_c = S^{*}`$, $`S_p = 0`$ (a fully explicit source) when the slope is positive, where the star denotes the previous iterate. Destruction terms of turbulence models, such as $`-\rho\varepsilon`$ in the $k$ equation written as $`-(\rho\varepsilon^{*}/k^{*})\,k`$, are treated this way to keep $`k`$ positive.
+## Time Terms and Under-Relaxation
 
-## Unsteady Term
+An implicit Euler step contributes $\rho V_P/\Delta t$ to the diagonal and the same amount times the old value to the right-hand side. Like a sink, it strengthens the diagonal, the more so the smaller $\Delta t$ is. This is why transient equations are easier for an iterative solver than steady ones. More accurate formulas are compared in [Time Integration](../cfd/time_integration.md).
 
-For a transient problem the time derivative is discretized at each cell. Fully implicit (backward) Euler gives
-
-```math
-\frac{(\rho\phi)_P^{n+1} - (\rho\phi)_P^{n}}{\Delta t}V_P \quad\Rightarrow\quad a_P \mathrel{+}= \frac{\rho_P V_P}{\Delta t}, \quad b_P \mathrel{+}= \frac{\rho_P V_P}{\Delta t}\phi_P^{n}
-```
-
-with the convection, diffusion and source terms all evaluated at $n + 1$. It is first order in time, unconditionally stable for linear problems, and bounded. The second-order backward differentiation formula (BDF2) replaces the bracket by $(3\phi^{n+1} - 4\phi^{n} + \phi^{n-1})/(2\Delta t)$ and adds $3\rho V/(2\Delta t)$ to $a_P$. Crank–Nicolson averages the spatial terms at $n$ and $n + 1$; it is second order but loses boundedness at large time steps. In every implicit scheme the time term adds to the diagonal, so a smaller $\Delta t$ makes the system easier to solve. Explicit schemes need no matrix but are limited by the Courant number $C = |u|\Delta t/\Delta x$ and the diffusion number $\Gamma\Delta t/(\rho\Delta x^2)$. The choice and accuracy of time-integration schemes are covered in [Time Integration](../cfd/time_integration.md).
-
-For steady problems solved iteratively, the same diagonal increase is applied as implicit under-relaxation with a factor $0 < \alpha \le 1$,
-
-```math
-\frac{a_P}{\alpha}\phi_P = \sum_{nb} a_{nb}\phi_{nb} + b_P + \frac{1 - \alpha}{\alpha}a_P\,\phi_P^{\mathrm{old}}
-```
-
-which leaves the converged solution unchanged and acts like a local pseudo-time step.
+Steady solvers borrow the trick. **Under-relaxation** with a factor $0 < \alpha \le 1$ divides the diagonal coefficient $a_P$ by $\alpha$ and adds $\frac{1 - \alpha}{\alpha}a_P\phi_P^{\text{old}}$ on the right. When the iteration has converged the two additions cancel, so the solution does not depend on $\alpha$. Along the way they act like a time step.
 
 ## Assembly into a Sparse Matrix
 
-Assembly loops over cells for volume terms and over faces for fluxes. With first-order upwind convection and the implicit part of diffusion, it reads:
+All pieces come together in two loops, one over cells and one over faces. With upwind convection and the implicit part of diffusion:
 
 ```text
 A = 0, b = 0
@@ -207,50 +175,28 @@ for each boundary face b with owner P:
     add the boundary-condition terms to A[P,P] and b[P]
 ```
 
-Each interior face contributes four matrix entries and one explicit flux, and the explicit flux is added to one cell and subtracted from the other, so the assembled equations conserve $\phi$ exactly. The matrix has one row per cell and $N + 2N_f$ non-zero entries for $N_f$ interior faces: 7 per row on a hexahedral mesh, 5 on a tetrahedral mesh. Many codes store it face by face, as a diagonal array and one lower and one upper coefficient per face, which uses the owner–neighbour lists directly.
+The explicit flux `c` is subtracted from one cell and added to the other, so corrections cannot spoil conservation. A row has one entry for the cell and one for each neighbour: 7 on hexahedra, 5 on tetrahedra. A million-cell hexahedral mesh has about seven million non-zero entries out of $10^{12}$.
 
-The matrix is symmetric when only diffusion is implicit, and it is then positive definite with Dirichlet boundaries, so conjugate gradients or algebraic multigrid apply. Convection makes it non-symmetric; with upwind coefficients it is still an M-matrix (positive diagonal, non-positive off-diagonals, diagonally dominant), which guarantees a bounded solution and convergence of Jacobi and Gauss–Seidel iterations. Higher-order convection schemes are applied by deferred correction to preserve these properties. Solver choices are in [Direct and Iterative Solvers](../cfd/direct_and_iterative_solvers.md).
+With diffusion alone the matrix is symmetric, and conjugate gradients or multigrid can be used. Convection makes it unsymmetric. The upwind form keeps the off-diagonal entries negative and the diagonal dominant, which guarantees a bounded solution. See [Direct and Iterative Solvers](../cfd/direct_and_iterative_solvers.md).
 
-## Boundary Faces
+### Boundary Faces
 
-A boundary face $b$ has only an owner $P$. With $\mathbf{d}_b = \mathbf{x}_b - \mathbf{x}_P$ the vector from the cell centroid to the face centroid, the common cases are:
+A boundary face has an owner but no neighbour. With $\mathbf{d}_b = \mathbf{x}_b - \mathbf{x}_P$, the distance from the centre to the face, the usual conditions become:
 
-| Condition | Diffusion flux | Convection flux $F_b\phi_b$ | Matrix contribution |
-| --- | --- | --- | --- |
-| fixed value $\phi_b$ (Dirichlet) | $`\Gamma_b\lvert\boldsymbol\Delta_b\rvert(\phi_b - \phi_P)/\lvert\mathbf{d}_b\rvert`$ plus the non-orthogonal correction | $\phi_b$ at an inflow, $\phi_P$ at an outflow | $a_P$ += $`\Gamma_b\lvert\boldsymbol\Delta_b\rvert/\lvert\mathbf{d}_b\rvert`$, $b_P$ += the same times $\phi_b$; inflow convection goes to $b_P$ |
-| fixed flux $q_b$ (Neumann) | $q_b\lvert\mathbf{S}_b\rvert$ | $\phi_b = \phi_P + q_b\lvert\mathbf{d}_b\rvert/\Gamma_b$ | explicit, into $b_P$ |
-| zero gradient (outflow) | 0 | $\phi_P$ | $F_b$ added to $a_P$ |
-| symmetry plane | 0 normal flux of scalars | 0 (no mass flux) | none for scalars; the normal velocity component is set to zero |
-
-The distance $|\mathbf{d}_b|$ is about half the cell size, which gives the factor 2 in the 1D boundary conductance of [The Finite Volume Method](intro.md). The physical choice of boundary conditions for flow problems (inlets, outlets, walls, far field) is discussed in [Boundary Conditions](../cfd/boundary_conditions.md).
-
-## Mesh Quality and Discretization Error
-
-| Mesh measure | Definition | Effect on the discretization |
+| Condition | Diffusive flux into the cell | Convected value |
 | --- | --- | --- |
-| non-orthogonality | angle $\theta$ between $\mathbf{d}$ and $\mathbf{S}_f$ | larger explicit diffusion correction; slower or unstable outer iterations above about 70° |
-| skewness | $\lvert\mathbf{m}\rvert$ relative to $\lvert\mathbf{d}\rvert$ | first-order interpolation error without correction |
-| aspect ratio | ratio of the largest to the smallest cell dimension | stiff, poorly conditioned matrices; least-squares gradients sensitive to weighting |
-| volume ratio of neighbours | $V_N/V_P$ | interpolation and gradient errors grow with abrupt size changes; keep below about 1.2–1.5 per layer in regions of interest |
+| fixed value $\phi_b$ | $`\Gamma_b\lvert\boldsymbol\Delta_b\rvert(\phi_b - \phi_P)/\lvert\mathbf{d}_b\rvert`$ plus correction | $\phi_b$ at an inflow, $\phi_P$ at an outflow |
+| fixed flux $q_b$ | $q_b\lvert\mathbf{S}_b\rvert$ | $\phi_P + q_b\lvert\mathbf{d}_b\rvert/\Gamma_b$ |
+| zero gradient (outflow) | $0$ | $\phi_P$ |
+| symmetry plane | $0$ | none, no mass crosses |
 
-The thresholds are rules of thumb; [Mesh Quality](../../../practice/mesh_generation/mesh_quality.md) gives the definitions used by meshing tools.
+[Boundary Conditions](../cfd/boundary_conditions.md) discusses which of them a flow problem needs.
 
-## Pitfalls
+## How Far This Can Be Trusted
 
-- Ignoring non-orthogonality. The two-point difference along $\mathbf{d}$ is then a different operator from the normal gradient and the error does not vanish under refinement of a uniformly distorted mesh.
-- Treating the non-orthogonal correction implicitly by adding $\mathbf{k}\cdot\nabla\phi$ contributions of distant cells to the matrix. This destroys the M-matrix property; keep it explicit and iterate.
-- Arithmetic averaging of a discontinuous diffusion coefficient across a material interface.
-- A positive source slope $S_p$ in the matrix, which can make the system singular and drive positive quantities negative.
-- Forgetting that the skewness and non-orthogonal corrections lag by one iteration, so a transient run with too few corrector loops is less accurate than its formal order.
+On a smooth mesh the scheme is second order. A mesh spoils this in three ways. Skewness that is not corrected leaves an error of first order in the face values. Sudden jumps in cell size prevent errors on opposite faces from cancelling; a growth of 20% per cell is a common limit. Very flat cells make the matrix ill-conditioned and gradients unreliable.
 
-## Key Takeaways
-
-- A finite volume code stores face area vectors, face and cell centroids, volumes, and owner–neighbour lists; every flux is computed once per face.
-- Green–Gauss and least-squares gradients are both exact for linear fields on suitable meshes; least squares needs no face values but is sensitive on stretched cells.
-- On non-orthogonal meshes the diffusion flux splits into an implicit part along $\mathbf{d}$ and an explicit correction $\mathbf{k}\cdot(\nabla\phi)_f$; the over-relaxed split is the most robust.
-- Skewness moves the interpolation point away from the face centroid and is corrected with the gradient.
-- Sources are linearized with $S_p \le 0$ and time terms add to the diagonal, both helping diagonal dominance.
-- Assembly by faces gives a sparse matrix with one row per cell and two off-diagonal entries per interior face.
+The corrections themselves need care. They lag one iteration behind, so a transient computation with a single corrector per time step is less accurate than its formal order on a slanted mesh. And they are not bounded: $\mathbf{k}\cdot\nabla\phi$ can push a concentration below zero even when every matrix coefficient has the right sign. For this reason gradients are often limited near steep fronts (Barth and Jespersen 1989).
 
 ## Related Scripts
 
@@ -267,86 +213,48 @@ The thresholds are rules of thumb; [Mesh Quality](../../../practice/mesh_generat
 
 ## Exercises
 
-**Exercise 1.** A rectangular cell has $\Delta x = 0.1$ m and $\Delta y = 0.05$ m. The face velocities are $u_w = 1.0$ m/s, $u_e = 1.2$ m/s and $v_s = 0.3$ m/s. Use the discrete continuity equation to find $v_n$ on the top face.
+**Exercise 1.** A triangular cell has the corners $(0,0)$, $(2,0)$ and $(0,1)$. Write down the three area vectors (unit depth), check that they add up to zero, and compute the area from $\frac12\sum\mathbf{x}_f\cdot\mathbf{S}_f$.
 
 <details>
 <summary>Answer</summary>
 
-$(u_e - u_w)\Delta y + (v_n - v_s)\Delta x = 0$, so
-
-```math
-v_n = v_s - (u_e - u_w)\frac{\Delta y}{\Delta x} = 0.3 - 0.2 \times 0.5 = 0.2 \text{ m/s}
-```
-
-The extra outflow through the right face ($0.2 \times 0.05 = 0.01$ m²/s per unit depth) is balanced by a reduced outflow through the top.
+The outward vectors are $(0, -2)$ for the bottom, $(1, 2)$ for the slanted side and $(-1, 0)$ for the left side. Their sum is zero. The face centres are $(1, 0)$, $(1, 0.5)$ and $(0, 0.5)$, and the products are $0$, $2$ and $0$. Half the sum is $1$, the area of the triangle.
 
 </details>
 
-**Exercise 2.** On a non-uniform 1D grid, cell centres lie at $x_P = 0$ and $x_N = 0.3$, the face is at $x_f = 0.1$, and $\phi_P = 2$, $\phi_N = 5$. Compute the linearly interpolated face value. What does first-order upwinding give if the flow goes from $P$ to $N$?
+**Exercise 2.** Cell centres lie at $x_P = 0$ and $x_N = 0.3$, the face at $x_f = 0.1$. With $\phi_P = 2$ and $\phi_N = 5$, find the interpolated face value. What is wrong with the simple average?
 
 <details>
 <summary>Answer</summary>
 
-The weight is $w_f = (x_N - x_f)/(x_N - x_P) = 2/3$, so
-
-```math
-\phi_f = w_f\phi_P + (1 - w_f)\phi_N = \frac{2}{3}(2) + \frac{1}{3}(5) = 3.0
-```
-
-The simple average $(\phi_P + \phi_N)/2 = 3.5$ would be wrong here, because the face is not midway. Upwinding takes the upstream value, $\phi_f = \phi_P = 2$.
+$w_f = (0.3 - 0.1)/0.3 = \frac23$, so $`\phi_f = \frac23 \times 2 + \frac13 \times 5 = 3`$. The average $3.5$ is the value at $x = 0.15$, not at the face.
 
 </details>
 
-**Exercise 3.** Steady 1D heat conduction, $\frac{d}{dx}\left(k\frac{dT}{dx}\right) = 0$, in a rod of length $L = 0.5$ m, with $k = 1000$ W/(m K), cross-section $A = 10^{-2}$ m², $T_A = 100$ °C at $x = 0$ and $T_B = 500$ °C at $x = L$. Use 5 equal cells with the boundary temperatures applied on the end faces. Assemble the finite volume equations, solve them, and check the heat flow through the rod.
+**Exercise 3.** Heat flows along a rod of length $0.5\ \text{m}$ with $k = 1000\ \text{W/(m K)}$ and cross-section $10^{-2}\ \text{m}^2$. The ends are at $100\ ^\circ\text{C}$ and $500\ ^\circ\text{C}$. Solve with five equal cells and check the heat flow.
 
 <details>
 <summary>Answer</summary>
 
-$\delta x = 0.1$ m and the neighbour coefficient is $a = kA/\delta x = 100$ W/K. A boundary face lies half a cell from the cell centre, so its coefficient is $2a = 200$ W/K.
-
-- Interior cells 2 to 4: $`200\,T_P = 100\,T_W + 100\,T_E`$.
-- Cell 1: $`300\,T_1 = 100\,T_2 + 200\,T_A`$.
-- Cell 5: $`300\,T_5 = 100\,T_4 + 200\,T_B`$.
-
-Solving gives $T = (140, 220, 300, 380, 460)$ °C, which matches the exact linear profile $T = 100 + 800x$ at the cell centres.
-
-Heat flow through the left face: $200 \times (140 - 100) = 8000$ W. Through the right face: $200 \times (500 - 460) = 8000$ W. Both equal $kA(T_B - T_A)/L = 8000$ W. Summing all cell equations cancels the interior face fluxes pairwise, which is the discrete form of global conservation.
+The coefficient between neighbours is $kA/\Delta x = 1000 \times 0.01/0.1 = 100\ \text{W/K}$, and $200\ \text{W/K}$ at the ends, where the distance is half a cell. The first cell obeys $`300T_1 = 100T_2 + 200 \times 100`$, the interior ones $`T_i = (T_{i-1} + T_{i+1})/2`$, the last $`300T_5 = 100T_4 + 200 \times 500`$. The solution is $T = 140, 220, 300, 380, 460\ ^\circ\text{C}$, which is the exact linear profile. The heat entering on the hot side is $200 \times (500 - 460) = 8000\ \text{W}$ and the heat leaving on the cold side is $200 \times (140 - 100) = 8000\ \text{W}$.
 
 </details>
 
-**Exercise 4.** A face has $\mathbf{S}_f = (0.1, 0)$ m² and the centroids are separated by $\mathbf{d} = (0.2, 0.05)$ m. The field is linear, $\phi = \phi_0 + \mathbf{g}\cdot\mathbf{x}$ with $\mathbf{g} = (4, 8)$ m⁻¹. (a) Find the non-orthogonality angle. (b) For the minimum-correction, orthogonal-correction and over-relaxed approaches compute $\boldsymbol\Delta$, $\mathbf{k}$, the implicit part $|\boldsymbol\Delta|(\phi_N - \phi_P)/|\mathbf{d}|$ and the correction $\mathbf{k}\cdot\mathbf{g}$, and compare their sum with the exact $\mathbf{g}\cdot\mathbf{S}_f$.
+**Exercise 4.** For the two cells in the figure, $\mathbf{S}_f = (3.2, -0.7)$ and $\mathbf{d} = (2.252, 0.435)$. Compute $\boldsymbol\Delta$ and $\mathbf{k}$ for the over-relaxed split and check that $\mathbf{k}$ is perpendicular to $\mathbf{S}_f$.
 
 <details>
 <summary>Answer</summary>
 
-(a) $\cos\theta = \mathbf{d}\cdot\mathbf{S}_f/(|\mathbf{d}||\mathbf{S}_f|) = 0.02/(0.2062 \times 0.1)$, so $\theta = 14.0^\circ$.
-
-(b) $\phi_N - \phi_P = \mathbf{g}\cdot\mathbf{d} = 1.2$ and the exact value is $\mathbf{g}\cdot\mathbf{S}_f = 0.4$.
-
-| Approach | $\boldsymbol\Delta$ | $\mathbf{k}$ | implicit part | correction | sum |
-| --- | --- | --- | --- | --- | --- |
-| minimum correction | (0.0941, 0.0235) | (0.0059, −0.0235) | 0.565 | −0.165 | 0.400 |
-| orthogonal correction | (0.0970, 0.0243) | (0.0030, −0.0243) | 0.582 | −0.182 | 0.400 |
-| over-relaxed | (0.1000, 0.0250) | (0, −0.0250) | 0.600 | −0.200 | 0.400 |
-
-All three are exact for a linear field with an exact gradient. Without the correction the flux would be 41% to 50% too large. The over-relaxed split puts the largest share into the implicit part, and its $\mathbf{k}$ is perpendicular to $\mathbf{S}_f$.
+$\mathbf{S}_f\cdot\mathbf{S}_f = 10.73$ and $\mathbf{d}\cdot\mathbf{S}_f = 6.90$, so $`\boldsymbol\Delta = 1.555\,\mathbf{d} = (3.50, 0.68)`$ and $\mathbf{k} = (-0.30, -1.38)$. The product $`\mathbf{k}\cdot\mathbf{S}_f = -0.96 + 0.96 = 0`$. The matrix coefficient is $1/\cos 23.3^\circ = 1.09$ times what it would be for the same face on an orthogonal mesh with the same distance between centres.
 
 </details>
 
-**Exercise 5.** A cell has the source $S(\phi) = 3 - 2\phi^2$ (per unit volume) and the previous iterate is $`\phi^{*} = 2`$. Linearize the source, state what is added to $`a_P`$ and $`b_P`$ for a cell of volume $`V_P`$, and explain why the alternative $`S_c = S^{*}`$, $S_p = 0$ is worse here.
+**Exercise 5.** Turbulent kinetic energy is destroyed at the rate $\rho\varepsilon$. Codes write the sink as $`-(\rho\varepsilon^*/k^*)\,k`$ instead of $`-\rho\varepsilon^*`$. Show that both are the same at convergence, and explain why only the first keeps $k$ positive.
 
 <details>
 <summary>Answer</summary>
 
-$`S^{*} = 3 - 8 = -5`$ and $`(dS/d\phi)^{*} = -4\phi^{*} = -8 < 0`$, so
-
-```math
-S_p = -8, \qquad S_c = S^{*} - (dS/d\phi)^{*}\phi^{*} = -5 + 16 = 11
-```
-
-Check: $`S_c + S_p\phi^{*} = 11 - 16 = -5 = S^{*}`$. The matrix gets $a_P$ += $8V_P$ and $b_P$ += $11V_P$.
-
-The explicit alternative puts $-5V_P$ into $b_P$ and nothing into $a_P$. It gives the same converged solution, but it ignores how strongly the source falls as $\phi$ rises, so the iterations converge more slowly and can overshoot. The Newton linearization adds to the diagonal and makes the matrix more diagonally dominant.
+At convergence $`k = k^*`$, so the first form reduces to $`-\rho\varepsilon^*`$. In the first form the sink is proportional to the new $k$ and goes to the diagonal with a positive sign. All coefficients and the remaining right-hand side stay positive, so $k$ is positive. In the second form a fixed amount is subtracted from the right-hand side. If it exceeds what the neighbours and the production supply, the equation has a negative solution.
 
 </details>
 

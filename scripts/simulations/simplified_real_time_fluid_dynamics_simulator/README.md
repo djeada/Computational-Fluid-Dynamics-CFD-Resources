@@ -39,10 +39,10 @@ In `diffuse` this becomes the Jacobi update
 ```math
 x_{i,j} \leftarrow
 \frac{x^0_{i,j} + a\,(x_{i-1,j}+x_{i+1,j}+x_{i,j-1}+x_{i,j+1})}{1+4a},
-\qquad a = \Delta t\,\nu\, N_x N_y
+\qquad a = \frac{\Delta t\,\nu}{\Delta x^2} = \Delta t\,\nu\, N_x^2
 ```
 
-with $N_x, N_y$ the interior grid sizes (Stam's $`a = \Delta t\,\nu N^2`$ for a square grid of spacing $1/N$). The exact backward-Euler step is unconditionally stable. The system is diagonally dominant, so the fixed 20 Jacobi iterations converge towards it without ever amplifying the solution.
+with $N_x$ the number of interior cells across the width. The cells are square with side $`\Delta x = 1/N_x`$, so the box has unit width and height $N_y/N_x$, and both directions use the same $a$ (Stam's $`a = \Delta t\,\nu N^2`$ on a square grid). The exact backward-Euler step is unconditionally stable. The system is diagonally dominant, so the fixed 20 Jacobi iterations converge towards it without ever amplifying the solution.
 
 ### Semi-Lagrangian Advection
 
@@ -67,7 +67,7 @@ $$
 \mathbf{u} = \mathbf{u}^* - \nabla q
 $$
 
-Here $`q = \Delta t\,p/\rho`$ absorbs the time step and density.
+Here $`q = \Delta t\,p/\rho`$ absorbs the time step and density. The corrected velocity does not depend on $h$: $q$ is proportional to $h$ and its gradient divides by $h$ again.
 
 ### Boundary Conditions (`set_bnd`)
 

@@ -1,24 +1,39 @@
 # The Lattice Boltzmann Algorithm
 
-This note turns the lattice Boltzmann equation into a working solver. It gives the collide-and-stream algorithm as numbered steps and pseudocode, the moments that define the macroscopic fields, the standard boundary conditions (periodic, full-way and half-way bounce-back, moving walls, Zou–He velocity and pressure boundaries, outflow), the Guo forcing scheme for body forces, the stability limits of the BGK collision, and the multiple- and two-relaxation-time collision operators that relax them. The derivation of the equation is in [From Boltzmann to Lattice Boltzmann](from_boltzmann_to_lattice_boltzmann.md); unit conversion, parameter choice and a complete implementation are in [The Lattice Boltzmann Method in Practice](practical_lbm.md).
+The lattice Boltzmann equation fits on one line, and a program for it fits on one page. Most of the thinking goes into the edges of the domain. At a wall some populations should arrive from a place where there is no fluid. What values should they have? And when the viscosity is made small, the collision that worked so well suddenly fills the flow with noise. What can be done?
 
-## Problem Statement
+This note first carries out complete steps by hand. It then treats walls, inlets and forces, always with a check against an exact solution or a conservation law, and ends with the collision rules that go beyond the simplest one. The equation itself was derived in [the previous note](from_boltzmann_to_lattice_boltzmann.md). Lattice units are used throughout: the node spacing and the time step are 1, and $c_s^2 = 1/3$.
 
-Given a uniform lattice of spacing $\Delta x$ covering the domain, a time step $\Delta t$, a velocity set (D2Q9 or D3Q19), a relaxation time $\tau$, a body force density $\mathbf{F}$, initial fields $\rho_0(\mathbf{x})$ and $\mathbf{u}_0(\mathbf{x})$, and boundary conditions (walls, possibly moving; prescribed inflow velocity or pressure; outflow; periodic directions), advance the populations $f_i(\mathbf{x}, t)$ by
+## One Step by Hand
 
-```math
-f_i(\mathbf{x} + \mathbf{c}_i\Delta t, t + \Delta t) = f_i(\mathbf{x}, t) -
-\frac{\Delta t}{\tau}\left[f_i(\mathbf{x}, t) - f_i^{\mathrm{eq}}(\mathbf{x},
-t)\right] + \left(1 - \frac{\Delta t}{2\tau}\right)\Delta t\, F_i(\mathbf{x}, t)
-```
+Take the smallest lattice there is, with three velocities in one dimension: at rest, to the right, to the left. Five nodes form a ring, so that node 5 is the left neighbour of node 1. The fluid is at rest with density 1, except for the middle node, which has density 1.2. Set $\tau = 1$. Then the collision simply replaces the populations by their equilibrium,
 
-until a final time is reached or, for steady problems, until $\lVert\mathbf{u}^{n+k} - \mathbf{u}^n\rVert/\lVert\mathbf{u}^n\rVert$ over $k$ steps falls below a tolerance (for example $10^{-8}$ over 100 steps). The outputs are $\rho$, $\mathbf{u}$, the pressure $p = c_s^2\rho$ and, if needed, the stress.
+$$
+f_0^{\mathrm{eq}} = \tfrac23\rho\left(1 - \tfrac32u^2\right),
+\qquad f_{\pm}^{\mathrm{eq}} = \tfrac16\rho\left(1 \pm 3u + 3u^2\right)
+$$
 
-Two things make this harder than the equation suggests. Boundary conditions are specified for $\mathbf{u}$ or $p$, but the solver needs values for the populations that stream in from outside the fluid, and there are more of those than macroscopic conditions. The BGK collision also has a narrow stability margin when $\tau$ approaches $\Delta t/2$, which is exactly where high Reynolds numbers push it.
+At the start $u = 0$, so the middle node holds $0.8$ at rest and $0.2$ in each direction, and all others hold $0.6667$ and $0.1667$ twice.
 
-## Equilibrium, Moments and Viscosity
+**Stream.** The rest populations stay. Each right-mover goes one node to the right, each left-mover one to the left:
 
-All formulas below are in lattice units, $\Delta x = \Delta t = 1$ and $c_s^2 = 1/3$. The D2Q9 velocities are numbered counter-clockwise: $`\mathbf{c}_0 = (0, 0)`$; $`\mathbf{c}_{1,2,3,4} = (1,0), (0,1), (-1,0), (0,-1)`$; $`\mathbf{c}_{5,6,7,8} = (1,1), (-1,1), (-1,-1), (1,-1)`$, with weights $`4/9`$, $`1/9`$ and $`1/36`$. The opposite of direction $`i`$ is $`\bar\imath`$, with $`\mathbf{c}_{\bar\imath} = -\mathbf{c}_i`$: $\bar\imath = (0, 3, 4, 1, 2, 7, 8, 5, 6)$. The equilibrium is
+| Node | 1 | 2 | 3 | 4 | 5 |
+| --- | --: | --: | --: | --: | --: |
+| at rest | 0.6667 | 0.6667 | 0.8000 | 0.6667 | 0.6667 |
+| moving right | 0.1667 | 0.1667 | 0.1667 | **0.2000** | 0.1667 |
+| moving left | 0.1667 | **0.2000** | 0.1667 | 0.1667 | 0.1667 |
+| density | 1.0000 | 1.0333 | 1.1333 | 1.0333 | 1.0000 |
+| velocity | 0 | $-0.0323$ | 0 | 0.0323 | 0 |
+
+The bump spreads, and the fluid beside it flows away from it. No one computed a pressure gradient. The densities still add up to $5.2$ and the momenta to zero.
+
+**Collide and stream again.** At node 4 the new equilibrium, for $\rho = 1.0333$ and $u = 0.0323$, is $0.6878$ at rest, $0.1894$ to the right and $0.1561$ to the left. After the second streaming the densities are $1.0228$, $1.0434$, $1.0677$, $1.0434$, $1.0228$. Their sum is again $5.2$.
+
+That is the entire algorithm. In two dimensions there are nine populations instead of three.
+
+## The Algorithm
+
+The D2Q9 velocities are numbered counter-clockwise: $`\mathbf{c}_0 = (0, 0)`$; $`\mathbf{c}_{1,2,3,4} = (1,0), (0,1), (-1,0), (0,-1)`$; $`\mathbf{c}_{5,6,7,8} = (1,1), (-1,1), (-1,-1), (1,-1)`$. Their weights are $4/9$, $1/9$ and $1/36$. The direction opposite to $i$ is written $\bar\imath$. The equilibrium is
 
 ```math
 f_i^{\mathrm{eq}}(\rho, \mathbf{u}) = w_i\rho\left[1 + 3\,\mathbf{c}_i \cdot
@@ -26,113 +41,80 @@ f_i^{\mathrm{eq}}(\rho, \mathbf{u}) = w_i\rho\left[1 + 3\,\mathbf{c}_i \cdot
 \frac{3}{2}|\mathbf{u}|^2\right]
 ```
 
-The macroscopic fields are moments of the populations:
-
-$$
-\rho = \sum_i f_i,
-\qquad \rho\mathbf{u} = \sum_i \mathbf{c}_i f_i + \frac{\Delta t}{2}\mathbf{F},
-\qquad p = c_s^2\rho
-$$
-
-The viscous stress needs no velocity gradients. It is proportional to the non-equilibrium part of the second moment:
-
-$$
-\boldsymbol{\sigma}' = -\left(1 - \frac{\Delta t}{2\tau}\right) \sum_i
-\mathbf{c}_i\mathbf{c}_i \left(f_i - f_i^{\mathrm{eq}}\right)
-$$
-
-which makes wall shear stress and strain rate available locally at every node. The kinematic viscosity is $\nu = c_s^2(\tau - \Delta t/2)$, so in lattice units $\tau = 3\nu + 1/2$.
-
-## The Collide–Stream Algorithm
-
-One time step consists of a local collision at every node and a streaming step that copies each post-collision population to the neighbour it points at. Boundary conditions supply the populations that streaming leaves undefined.
-
-1. Initialise $f_i(\mathbf{x}, 0) = f_i^{\mathrm{eq}}(\rho_0, \mathbf{u}_0)$. This starts the flow with zero viscous stress; for a smooth start, add the Chapman–Enskog non-equilibrium part $`-\tau w_i \rho\, (\mathbf{c}_i\mathbf{c}_i - c_s^2\mathbf{I}) : \nabla\mathbf{u}_0 / c_s^2`$.
-2. Compute the moments $\rho$ and $\mathbf{u}$ at every fluid node, including the half-force term.
-3. Compute $f_i^{\mathrm{eq}}(\rho, \mathbf{u})$ and the forcing term $F_i$.
-4. Collide: $`f_i^\star = f_i - \frac{\Delta t}{\tau}(f_i - f_i^{\mathrm{eq}}) + (1 - \frac{\Delta t}{2\tau})\Delta t\, F_i`$.
-5. Stream: $f_i(\mathbf{x} + \mathbf{c}_i\Delta t, t + \Delta t) = f_i^\star(\mathbf{x}, t)$.
-6. Apply boundary conditions: set every population that streamed in from a solid node or from outside the domain.
-7. Check convergence or write output, and return to step 2.
-
 ```text
-f = equilibrium(rho0, u0)                         # Q values per node
-for n in 0, 1, 2, ...:
+f = equilibrium(rho0, u0)                           # nine numbers per node
+repeat:
     rho = sum_i f[i]
-    u   = (sum_i c[i] * f[i] + 0.5 * F) / rho
-    feq = equilibrium(rho, u)
-    S   = guo_source(u, F)
-    fpost = f - (f - feq) / tau + (1 - 0.5 / tau) * S      # local, no neighbours
-    for i in 0..Q-1:
-        f[i](x + c[i]) = fpost[i](x)                       # pure data movement
-    for each population i entering fluid node x from a solid node:
-        f[i](x) = fpost[opposite(i)](x) + moving_wall_term  # bounce-back
-    apply inlet and outlet conditions (Zou-He, extrapolation)
+    u   = (sum_i c[i] * f[i] + F / 2) / rho         # F is the body force, if any
+    f*  = f - (f - equilibrium(rho, u)) / tau + (1 - 1 / (2 tau)) * source(u, F)
+    for each direction i:
+        f[i](x + c[i]) = f*[i](x)                   # stream
+    for each population i that arrives at x from outside the fluid:
+        f[i](x) = value from a boundary rule
 ```
 
-The collision is local and does all the arithmetic. Streaming moves data and is exact. Practical codes differ in details:
-
-- Push streaming writes post-collision values to neighbours; pull streaming reads pre-collision values from neighbours and collides afterwards. Which is faster depends on the hardware and the memory layout.
-- Two population arrays (old and new) are the simplest. In-place patterns such as the AA pattern or the swap algorithm halve the memory.
-- Codes fuse collision and streaming into one loop, so each population is read and written once per step.
-
-The cylinder script in the [practical note](practical_lbm.md) applies its inlet and outlet conditions before the collision instead of after streaming; both orders are consistent as long as each population that enters the fluid is defined exactly once per step.
-
-## Boundary Conditions
-
-After streaming, every population that should have come from a solid node or from outside the domain is unknown. At a straight wall in D2Q9 these are three populations per node, while the no-slip condition gives only two equations. Each boundary scheme is a rule for filling in the unknown populations.
-
-### Periodic Boundaries
-
-Populations leaving through one side re-enter through the opposite side. With array storage this is a cyclic shift, which `np.roll` implements. Periodic boundaries are exact and are used for homogeneous directions, such as the streamwise direction of a fully developed channel.
-
-### Bounce-Back Walls
-
-Bounce-back reverses every population that hits a wall. A molecule that bounces back along its incoming direction has zero mean tangential velocity at the wall, which produces no-slip.
-
-In **half-way bounce-back** the wall lies halfway between the last fluid node $\mathbf{x}_b$ and the first solid node. A population $f_i^\star(\mathbf{x}_b, t)$ that would stream into the wall travels half a link, reflects, and arrives back at $\mathbf{x}_b$ after one time step in the opposite direction:
+The viscosity is set through $\tau = 3\nu + \frac12$. The pressure is $p = \rho/3$. The viscous stress can be read off at each node as well, without differentiating the velocity:
 
 $$
-f_{\bar\imath}(\mathbf{x}_b, t + \Delta t) = f_i^\star(\mathbf{x}_b, t)
+\boldsymbol{\sigma}' = -\left(1 - \frac{1}{2\tau}\right) \sum_i \mathbf{c}_i\mathbf{c}_i
+\left(f_i - f_i^{\mathrm{eq}}\right)
 $$
 
-Panel (e) of the [lattice figure](from_boltzmann_to_lattice_boltzmann.md#velocity-sets) shows this for the south and south-east populations. Half-way bounce-back conserves mass exactly, needs no information except the solid mask, and is second-order accurate for walls aligned with the lattice. With BGK collisions the wall is not exactly at the mid-link: its effective position depends on $\tau$, which appears as a slip velocity. For plane Poiseuille flow driven by a body force $g$ the computed profile is the exact parabola plus a uniform slip
+This is [the four-lobed distortion](boltzmann_equation.md#how-shear-becomes-stress) of the kinetic theory. The departure from equilibrium *is* the stress. Starting a run with $f = f^{\mathrm{eq}}$ therefore means starting without friction, which causes a short transient.
+
+## Walls
+
+After streaming, a node beside a wall is missing the populations that would have come out of the wall. In D2Q9 there are three of them per node at a straight wall. The no-slip condition supplies only two equations, $u_x = u_y = 0$, so a rule is needed.
+
+### Bounce-Back
+
+The simplest rule is to send each population back where it came from. A population that leaves node $\mathbf{x}_b$ towards the wall travels half a link, turns round, and is back after one step:
+
+$$
+f_{\bar\imath}(\mathbf{x}_b, t + 1) = f_i^\star(\mathbf{x}_b, t)
+$$
+
+where the star marks the value after the collision. The wall lies halfway between the last fluid node and the first solid one, which gives the scheme its name, *half-way bounce-back*.
+
+**Example.** Below a node lies a wall. The three populations that head for it are $f_4^\star = 0.10$, straight down, $f_7^\star = 0.02$, down and left, and $f_8^\star = 0.03$, down and right. They return as $f_2 = 0.10$, $f_5 = 0.02$ and $f_6 = 0.03$. No mass is lost. Before the reflection the three carried the horizontal momentum $0.03 - 0.02 = 0.01$, afterwards $-0.01$. The wall has received the difference, $0.02$: that is the friction force. Vertically they carried $-0.15$ and then $+0.15$, so the wall received $0.30$ downwards. For a fluid of density $0.9$ this is just the pressure $\rho/3$. Adding such differences over all links that cut a body gives the drag and lift on it.
+
+Is the wall really halfway? A channel driven by a constant force $g$ per volume answers this. The exact solution is a parabola, and the populations can be worked out in closed form (He et al., 1997). For $\rho = 1$ the computed profile is the exact parabola plus a constant slip velocity
 
 ```math
 u_s = \frac{g}{\nu}\, \frac{16\Lambda - 3}{24},
 \qquad \Lambda = \left(\tau - \frac{1}{2}\right)^2
 ```
 
-in lattice units. The slip vanishes at $\tau = 1/2 + \sqrt{3/16} \approx 0.933$. Relative to the centreline velocity $g H^2/(8\nu)$ it decreases as $1/H^2$, so the method stays second order for every $\tau$.
+![Velocity profiles, grid convergence and wall slip in a channel with bounce-back walls](../../../scripts/algorithms/lbm_poiseuille_validation/lbm_poiseuille_validation.png)
 
-![Poiseuille flow validation of D2Q9 BGK with half-way bounce-back](../../../scripts/algorithms/lbm_poiseuille_validation/lbm_poiseuille_validation.png)
+The left panel shows what this means on a channel only 8 nodes wide. At $\tau = 0.6$ and $\tau = 1$ the points lie on the parabola, with errors of 2.0% and 0.7%. At $\tau = 2$ the whole profile is lifted, and the error is 24%. The wall has moved outwards. The right panel shows the slip on the theoretical curve. It vanishes at $\tau = \frac12 + \sqrt{3/16} = 0.933$, where the error of the run drops to rounding level.
 
-Panel (a) shows that at $\tau = 2$ the whole profile on a channel only 8 nodes wide is shifted upwards by the wall slip, while at $\tau = 0.6$ and $\tau = 1$ it is close to exact. Panel (b) shows the relative $L_2$ error falling with slope $-2$ for every $\tau$ (observed orders 2.000), and panel (c) shows the measured slip on the curve $(16\Lambda - 3)/24$, with the zero at $\tau \approx 0.933$.
+The slip is a fixed number of lattice units, while the centreline velocity $gH^2/(8\nu)$ grows with the channel width $H$. Their ratio falls as $1/H^2$. The scheme is second-order accurate for every $\tau$, as the middle panel shows, but the size of the error depends strongly on it.
 
-In **full-way bounce-back** the populations stream into the solid node, are reversed there instead of colliding, and stream back on the next step. The wall is again approximately halfway, but each population spends an extra time step in the solid, which makes the scheme less accurate for unsteady flows. Its advantage is simplicity: the solid nodes only need a reversal, with no direction-dependent logic at the fluid nodes. The cylinder script uses it.
-
-On curved walls both variants follow a staircase of lattice links, which is only first-order accurate in the wall position. Interpolated bounce-back (Bouzidi, Firdaouss and Lallemand, 2001) uses the actual distance $q\Delta x$ from the fluid node to the wall along each link and restores second order.
+This holds for walls along the lattice. A curved wall becomes a staircase, and the error of its position is of the order of the spacing. *Interpolated* bounce-back uses the true distance to the wall along each link and restores second order (Bouzidi, Firdaouss and Lallemand, 2001). The cylinder script takes yet another shortcut, *full-way* bounce-back. The populations enter the solid node, are reversed there, and come out one step later. This needs no list of links, but the delay costs accuracy in unsteady flow.
 
 ### Moving Walls
 
-A wall moving with velocity $\mathbf{u}_w$ adds momentum to the reflected population:
+Seen from a wall that moves with velocity $\mathbf{u}_w$, a molecule must bounce back with reversed velocity. Seen from the lattice, it then gains momentum:
 
-$$
-f_{\bar\imath}(\mathbf{x}_b, t + \Delta t) = f_i^\star(\mathbf{x}_b, t) - 2 w_i \rho_w
-\frac{\mathbf{c}_i \cdot \mathbf{u}_w}{c_s^2}
-$$
+```math
+f_{\bar\imath}(\mathbf{x}_b, t + 1) = f_i^\star(\mathbf{x}_b, t) - 6 w_i \rho_w
+\,\mathbf{c}_i \cdot \mathbf{u}_w
+```
 
-where $\rho_w$ is the density at the wall, usually taken as the density of $\mathbf{x}_b$ or as the reference density. The lid of a driven cavity is the standard example; the [practical note](practical_lbm.md#a-compact-numpy-implementation) implements it.
+with the density $\rho_w$ at the wall. For a lid moving to the right with speed $0.1$ over a fluid of density 1, the population that hits it going up and right returns smaller by $6\cdot\frac{1}{36}\cdot0.1 = 0.0167$, and the one going up and left returns larger by the same amount. The fluid gains rightward momentum.
 
-### Zou–He Velocity and Pressure Boundaries
+One detail deserves care: the corner between a moving lid and a fixed side wall. A diagonal link there touches both. [The practical note](practical_lbm.md#the-corner-that-costs-an-order) shows that giving it to the wrong wall spoils the accuracy of the whole cavity.
 
-Zou and He (1997) impose a velocity or density at a straight inlet or outlet by assuming that the non-equilibrium part of each unknown population equals that of its opposite, normal to the boundary. For a left boundary ($x = 0$) in D2Q9, the unknown populations after streaming are $f_1$, $f_5$ and $f_8$. Mass conservation and the prescribed normal velocity $u_x$ give the density from the known populations,
+## Inlets and Outlets
+
+At an inlet the velocity is given, and again three populations are missing. At a left boundary they are $f_1$, $f_5$ and $f_8$, the ones that move right. Zou and He (1997) found the density first. The sum of all populations is $\rho$, and the right-movers minus the left-movers is $\rho u_x$. Subtract the two equations, and the unknowns drop out:
 
 $$
 \rho = \frac{f_0 + f_2 + f_4 + 2\left(f_3 + f_6 + f_7\right)}{1 - u_x}
 $$
 
-and the unknowns are
+Assume also that the part of $f_1$ out of equilibrium equals that of its opposite, $f_3$. The equilibrium parts differ by $6w_1\rho u_x$, hence
 
 $$
 f_1 = f_3 + \frac{2}{3}\rho u_x,
@@ -142,82 +124,83 @@ f_1 = f_3 + \frac{2}{3}\rho u_x,
 \frac{1}{2}\rho u_y
 $$
 
-The resulting populations have exactly the prescribed velocity $(u_x, u_y)$. For a pressure boundary the density $\rho_{\mathrm{in}} = p_{\mathrm{in}}/c_s^2$ is given instead, the normal velocity follows from the same mass balance, $u_x = 1 - [f_0 + f_2 + f_4 + 2(f_3 + f_6 + f_7)]/\rho_{\mathrm{in}}$, usually with $u_y = 0$, and the three formulas above complete the populations. Other boundaries follow by rotating the indices. The cylinder script uses the simpler rule $f_i = f_i^{\mathrm{eq}} + (f_{\bar\imath} - f_{\bar\imath}^{\mathrm{eq}})$ for all three unknowns, which bounces back the non-equilibrium part along every link but omits the transverse correction $\pm\frac{1}{2}(f_2 - f_4)$ of Zou and He.
+where the last two follow from the two components of the momentum.
 
-### Outflow
+**Example.** Known are $f_0 = 0.40$, $f_2 = f_4 = 0.10$, $f_3 = 0.08$ and $f_6 = f_7 = 0.02$, and the inlet velocity is $(0.1, 0)$. Then $\rho = (0.60 + 0.24)/0.9 = 0.9333$, $f_1 = 0.08 + 0.0622 = 0.1422$ and $f_5 = f_8 = 0.02 + 0.0156 = 0.0356$. Check: the right-movers sum to $0.2133$ and the left-movers to $0.12$. The difference, $0.0933$, is $0.1 \times 0.9333$.
 
-A common outflow condition copies the unknown populations from the neighbouring interior column, a zero-gradient extrapolation. It is simple and works if vortices leave the domain smoothly, but it reflects pressure waves. A Zou–He pressure condition fixes the outlet pressure and is the usual choice for internal flows driven by a pressure difference.
+For a given pressure, $\rho$ is known and the first formula yields $u_x$ instead. At an outlet the simplest rule copies the missing populations from the neighbouring column. It lets vortices leave but reflects part of the sound waves. All the standard inlet and outlet rules do, and since a lattice fluid is compressible, the reflections travel through the whole domain. Periodic boundaries avoid the question: what leaves on one side enters on the other.
 
 ## Body Forces
 
-A body force density $\mathbf{F}$, such as gravity or a mean pressure gradient in a periodic channel, enters through the source term of Guo, Zheng and Shi (2002):
+Gravity, or a mean pressure gradient in a periodic channel, enters through the source term
 
 ```math
-F_i = w_i\left[\frac{\mathbf{c}_i - \mathbf{u}}{c_s^2} +
-\frac{(\mathbf{c}_i \cdot \mathbf{u})\,\mathbf{c}_i}{c_s^4}\right] \cdot \mathbf{F}
+F_i = w_i\left[3(\mathbf{c}_i - \mathbf{u}) + 9(\mathbf{c}_i \cdot \mathbf{u})\,\mathbf{c}_i\right] \cdot \mathbf{F}
 ```
 
-with the factor $1 - \Delta t/(2\tau)$ in the collision and the velocity $\rho\mathbf{u} = \sum_i \mathbf{c}_i f_i + \mathbf{F}\Delta t/2$, used both as output and in $f_i^{\mathrm{eq}}$. The source has zero mass, momentum $\mathbf{F}$, and the second moment $\mathbf{u}\mathbf{F} + \mathbf{F}\mathbf{u}$ needed for a Galilean-invariant stress. Simpler schemes that add $`w_i\,\mathbf{c}_i \cdot \mathbf{F}/c_s^2`$ to the collision without the half-force velocity introduce errors of order $\Delta t$ in the stress. A periodic channel with a uniform $\mathbf{F}$ replaces a pressure-driven channel exactly, because a uniform pressure gradient and a uniform body force enter the momentum equation in the same way. The Poiseuille validation above uses this set-up.
+multiplied by $1 - 1/(2\tau)$, and through the half step of force in the velocity, $\rho\mathbf{u} = \sum_i\mathbf{c}_if_i + \frac12\mathbf{F}$ (Guo, Zheng and Shi, 2002). Both corrections come from [the change of variables](from_boltzmann_to_lattice_boltzmann.md#what-half-a-time-step-does). Leaving them out introduces an error in the viscous stress wherever the velocity or the force varies.
 
-## Stability and Accuracy Limits
+## When the Collision Blows Up
 
-The viscosity $\nu = c_s^2(\tau - \Delta t/2)$ must be positive, so $\tau > \Delta t/2$. The BGK collision is linearly stable at rest for every $\tau > 1/2$, but at finite velocity the unstable range grows as $\tau$ approaches $1/2$ (Lallemand and Luo, 2000). In practice BGK runs at $\tau$ below about 0.51 need either a smooth, well-resolved flow or a more robust collision operator.
+Positive viscosity requires $\tau > \frac12$. How close may one go? Here a thin shear layer in a periodic box rolls up into two vortices. The Reynolds number is 30,000 on $128\times128$ nodes, and $\tau = 0.5005$.
 
-The Mach number $\mathrm{Ma} = |\mathbf{u}|/c_s$ must stay small: the equilibrium is truncated at $O(u^2)$, density variations grow as $\mathrm{Ma}^2$, and the error in the viscous stress grows as $\mathrm{Ma}^3$. Velocities $|\mathbf{u}| \lesssim 0.1$ in lattice units ($\mathrm{Ma} \lesssim 0.17$) are common; values approaching $c_s = 0.577$ are unstable.
+![A shear layer computed with the BGK collision and with a regularised collision, and the kinetic energy of both runs](../../../scripts/algorithms/lattice_boltzmann_limits/lbm_shear_layer.png)
 
-For a flow with Reynolds number $\mathrm{Re} = U L/\nu$ resolved by $N = L/\Delta x$ nodes, these two limits combine to
+With the simple collision, called BGK, noise appears between the vortices where the layer has been stretched thinner than the grid spacing. Its pattern alternates from node to node. The right panel shows the kinetic energy. A flow without forces can only lose energy, but here it begins to *gain* energy shortly before the run ends in overflow, at $tU/N = 0.65$. That makes the energy a good alarm in one's own runs.
+
+The cause is the factor $1 - 1/\tau$ by which a disturbance is multiplied at each collision. At $\tau = 0.5005$ it is $-0.998$. Disturbances change sign at every step and hardly fade. Those that carry the stress must behave like this, because the viscosity is small. But nine populations contain more than the density, the momentum and the three components of the stress. Three combinations are left over. They are often called *ghost modes*. They have no meaning for the flow, and BGK keeps them ringing just the same.
+
+The **regularised** collision (Latt and Chopard, 2006) throws them away. From the departure from equilibrium it computes only the stress,
 
 ```math
-\tau - \frac{1}{2} = \frac{3\,U_{\mathrm{lb}}\,N}{\mathrm{Re}}
+\Pi_{\alpha\beta} = \sum_i c_{i\alpha}c_{i\beta}\left(f_i - f_i^{\mathrm{eq}}\right)
 ```
 
-where $U_{\mathrm{lb}}$ is the velocity in lattice units. At fixed Mach number, higher Re pushes $\tau$ towards $1/2$ unless $N$ grows in proportion. Accuracy also degrades at large $\tau$: the bounce-back slip grows as $(\tau - 1/2)^2$, and the viscosity error of the Taylor–Green test grows as $((\tau - 1/2)/N)^2$. Values $0.5 < \tau \lesssim 1$ are the usual working range.
+and rebuilds the departure from that alone:
 
-## Beyond BGK: MRT and TRT
+```math
+f_i^\star = f_i^{\mathrm{eq}} + \left(1 - \frac1\tau\right)\frac{9}{2}\,w_i\sum_{\alpha,\beta}\left(c_{i\alpha}c_{i\beta} - \tfrac13\delta_{\alpha\beta}\right)\Pi_{\alpha\beta}
+```
 
-The BGK operator relaxes all moments of $f_i$ at the same rate $1/\tau$. Only the shear-stress moments determine the viscosity; the others, including the energy, heat-flux-like and higher "ghost" moments, can relax at different rates to improve stability and accuracy.
+In the figure it gets through the same flow without trouble, and the energy falls steadily from $0.476$ to $0.464$. The viscosity is unchanged. Smooth does not mean accurate, though. The layer is still thinner than the grid, and only more nodes can resolve it.
 
-The multiple-relaxation-time (MRT) operator transforms the populations to $Q$ moments $\mathbf{m} = \mathbf{M}\mathbf{f}$ with an invertible matrix $\mathbf{M}$, relaxes each moment with its own rate, and transforms back:
+### Two and More Relaxation Times
+
+The *multiple-relaxation-time* (MRT) collision goes further and gives each combination of populations its own rate. It converts the nine populations to nine moments, relaxes each one, and converts back:
 
 $$
 \mathbf{f}^\star = \mathbf{f} -
 \mathbf{M}^{-1}\mathbf{S}\left(\mathbf{m} - \mathbf{m}^{\mathrm{eq}}\right),
-\qquad \mathbf{S} = \mathrm{diag}(s_0, \ldots, s_{Q-1})
+\qquad \mathbf{m} = \mathbf{M}\mathbf{f}
 $$
 
-The rate of the shear moments sets $\nu = c_s^2(1/s_\nu - 1/2)$, the rate of the energy moment sets the bulk viscosity, and the remaining rates are free. The D2Q9 moment basis and its stability analysis are given by Lallemand and Luo (2000), and the D3Q15 and D3Q19 versions by d'Humières et al. (2002). MRT tolerates $\tau$ closer to 1/2 than BGK and costs somewhat more per step because of the two moment transformations.
+The rates on the diagonal of $\mathbf{S}$ that belong to the shear stress fix the viscosity. The others are free and can be tuned for stability (Lallemand and Luo, 2000; d'Humières et al., 2002).
 
-The two-relaxation-time (TRT) operator (Ginzburg, Verhaeghe and d'Humières, 2008) is the simplest useful case. It splits each population into a symmetric and an antisymmetric part with respect to its opposite direction,
-
-$$
-f_i^{+} = \frac{f_i + f_{\bar\imath}}{2},
-\qquad f_i^{-} = \frac{f_i - f_{\bar\imath}}{2}
-$$
-
-and relaxes them with $\tau^+$ and $\tau^-$. The symmetric rate sets the viscosity, $\nu = c_s^2(\tau^+ - 1/2)$. Steady solutions depend on the second rate only through the "magic" parameter
+Two rates are enough for the wall. The *two-relaxation-time* (TRT) collision (Ginzburg, Verhaeghe and d'Humières, 2008) splits the populations into a part that is even under reversal of the velocity and an odd part, $f_i^\pm = \frac12(f_i \pm f_{\bar\imath})$. The even part relaxes with $\tau^+$ and sets the viscosity. The odd part relaxes with $\tau^-$. In the slip formula above, $\Lambda$ becomes
 
 $$
 \Lambda = \left(\tau^+ -\frac{1}{2}\right)\left(\tau^- -\frac{1}{2}\right)
 $$
 
-BGK is the special case $\tau^+ = \tau^-$, with $\Lambda = (\tau - 1/2)^2$, the parameter of the slip formula above. TRT can choose $\Lambda = 3/16$ to put bounce-back walls exactly halfway in Poiseuille flow at any viscosity, or $\Lambda = 1/4$ for the best stability. TRT costs almost the same as BGK.
+and can be set to $3/16$ at any viscosity. In the channel with $\tau^+ = 2$ this requires $\tau^- = 0.5 + 0.1875/1.5 = 0.625$. The red crosses in the channel figure are the result. The 24% error has dropped to $2\times10^{-11}$.
 
-Other robust operators include regularised BGK, which removes the non-hydrodynamic part of $f_i^{\mathrm{neq}}$ before colliding (Latt and Chopard, 2006), and cumulant and entropic collisions; Krüger et al. (2017) compare them.
+The value $\Lambda = 1/4$ is often recommended for stability. That is a statement about small disturbances of a uniform flow. It does not promise that an under-resolved shear layer will survive.
 
-## Key Takeaways
+## Working Limits
 
-- One step is a local BGK collision, an exact streaming step, and boundary rules for the populations that enter the fluid. $\rho$, $\mathbf{u}$ and the stress are moments at each node.
-- Half-way bounce-back puts no-slip walls at mid-link, conserves mass and is second order on aligned walls. With BGK its wall position depends on $\tau$: the Poiseuille slip $(g/\nu)(16\Lambda - 3)/24$ vanishes at $\tau \approx 0.933$.
-- Moving walls add $`-2w_i\rho_w\,\mathbf{c}_i \cdot \mathbf{u}_w/c_s^2`$ to the reflected population. Zou–He boundaries impose velocity or pressure by bouncing back the non-equilibrium part.
-- Guo forcing needs both the factor $1 - \Delta t/(2\tau)$ and the half-force term in the velocity.
-- BGK requires $\tau > 1/2$ and $\mathrm{Ma} \ll 1$, and loses stability as $\tau \to 1/2$. MRT and TRT keep the viscosity of BGK while tuning the other relaxation rates for stability and wall accuracy.
+- $\tau$ from about $0.52$ to $1$ suits BGK. Below that it depends on how well the flow is resolved; above it the wall error grows.
+- Lattice velocities up to about $0.1$, that is $\mathrm{Ma} \le 0.17$, keep the compressibility error to a few percent or less.
+- Mass must be conserved to rounding error in a closed box, and energy must not grow without forcing. Both are cheap to monitor.
+
+What these limits cost for a given Reynolds number is the subject of [the next note](practical_lbm.md).
 
 ## Related Scripts
 
-- [LBM Poiseuille Validation](../../../scripts/algorithms/lbm_poiseuille_validation/): validates a D2Q9 BGK lattice Boltzmann solver against the exact solution for body-force-driven channel flow with half-way bounce-back walls.
-- [Lattice Velocity Sets](../../../scripts/plots/lattice_velocity_sets/): draws the D2Q9 and D3Q19 velocity sets with their indices and weights, the streaming step on a small lattice, and half-way bounce-back at a wall.
+- [LBM Poiseuille Validation](../../../scripts/algorithms/lbm_poiseuille_validation/): measures the profile, the convergence and the wall slip of a channel, with one and with two relaxation times.
+- [Where Lattice Boltzmann Runs Fail](../../../scripts/algorithms/lattice_boltzmann_limits/): computes the shear layer with both collisions, and the cavity and vortex tests of the next note.
+- [Lattice Velocity Sets](../../../scripts/plots/lattice_velocity_sets/): draws the streaming step and the reflection at a wall.
+- [Lattice Boltzmann Cylinder Flow Simulation](../../../scripts/simulations/lattice_boltzmann_cylinder_flow/): uses full-way bounce-back, a velocity inlet and a copying outlet.
 - [LBM Taylor–Green Decay](../../../scripts/algorithms/lbm_taylor_green_decay/): measures the viscosity of the D2Q9 BGK lattice Boltzmann scheme from the decay of a Taylor–Green vortex and compares it with $\nu = c_s^2(\tau - 1/2)$.
-- [Lattice Boltzmann Cylinder Flow Simulation](../../../scripts/simulations/lattice_boltzmann_cylinder_flow/): simulates 2D flow past a circular cylinder with the lattice Boltzmann method (D2Q9 lattice, BGK collision operator) and animates the velocity magnitude and the vorticity with Matplotlib.
 
 ## Exercises
 
@@ -243,34 +226,16 @@ The bracket is $`1 + 3(\mathbf{c}_i \cdot \mathbf{u}) + 4.5(\mathbf{c}_i \cdot \
 
 </details>
 
-**Exercise 2.** Compute $f_1^\star$ for $f_1 = 0.12$ and $f_1^{\mathrm{eq}} = 0.11$ with $\tau = 1$ and with $\tau = 0.8$ (no force). What does $\tau < 1$ do, and what viscosity corresponds to each case?
+**Exercise 2.** Close the ring of the hand example into a box: node 1 and node 5 now have walls on their outer sides, with half-way bounce-back. Put the density $1.2$ at node 1 and $1$ elsewhere, with $u = 0$ and $\tau = 1$. Find the populations and the density at nodes 1 and 2 after one step. Is mass conserved?
 
 <details>
 <summary>Answer</summary>
 
-- With $\tau = 1$, $f_1^\star = 0.12 - (0.12 - 0.11) = 0.11 = f_1^{\mathrm{eq}}$. The population relaxes fully to equilibrium in one step, and $\nu = (1 - 0.5)/3 \approx 0.167$.
-- With $\tau = 0.8$, $f_1^\star = 0.12 - 1.25 \times 0.01 = 0.1075$. The population overshoots past equilibrium (over-relaxation, $1 < 1/\tau < 2$), and $\nu = 0.3/3 = 0.1$.
-
-Smaller $\tau$ gives lower viscosity. As $\tau \to 1/2$ the relaxation factor $1/\tau \to 2$, the populations oscillate about equilibrium with almost no damping, $\nu \to 0$ and BGK becomes unstable.
+Before streaming node 1 holds $0.8$ at rest and $0.2$ in each direction. Its left-mover hits the wall and returns as the right-mover of node 1, $0.2$. The left-mover of node 2, $0.1667$, arrives. So node 1 has $0.8$, $0.2$ and $0.1667$, with density $1.1667$ and momentum $0.0333$. Node 2 has $0.6667$ at rest, receives $0.2$ from node 1 and $0.1667$ from node 3, and has density $1.0333$. The other nodes keep density 1. The total is $1.1667 + 1.0333 + 3 = 5.2$, as before.
 
 </details>
 
-**Exercise 3.** Derive the Zou–He density formula for a left velocity inlet. Write $\rho = \sum_i f_i$ and $\rho u_x = \sum_i c_{ix} f_i$, separate the known populations ($f_0, f_2, f_3, f_4, f_6, f_7$) from the unknown ones ($f_1, f_5, f_8$), and eliminate the unknowns.
-
-<details>
-<summary>Answer</summary>
-
-The unknowns all have $c_{ix} = +1$, the known $f_3, f_6, f_7$ have $c_{ix} = -1$, and $f_0, f_2, f_4$ have $c_{ix} = 0$. Then
-
-```math
-\rho = (f_0 + f_2 + f_4) + (f_3 + f_6 + f_7) + (f_1 + f_5 + f_8), \qquad \rho u_x = (f_1 + f_5 + f_8) - (f_3 + f_6 + f_7)
-```
-
-Eliminating $f_1 + f_5 + f_8$ from the first equation with the second gives $\rho = f_0 + f_2 + f_4 + 2(f_3 + f_6 + f_7) + \rho u_x$, so $\rho(1 - u_x) = f_0 + f_2 + f_4 + 2(f_3 + f_6 + f_7)$. The individual unknowns then follow from the $y$-momentum and the bounce-back of the non-equilibrium part normal to the boundary, $f_1 - f_1^{\mathrm{eq}} = f_3 - f_3^{\mathrm{eq}}$.
-
-</details>
-
-**Exercise 4.** Show that the Guo source term satisfies $\sum_i F_i = 0$ and $\sum_i \mathbf{c}_i F_i = \mathbf{F}$ for any $\mathbf{u}$, using only the lattice moment conditions $\sum_i w_i = 1$, $`\sum_i w_i \mathbf{c}_i = 0`$, $`\sum_i w_i \mathbf{c}_i\mathbf{c}_i = c_s^2\mathbf{I}`$ and $`\sum_i w_i c_{i\alpha}c_{i\beta}c_{i\gamma} = 0`$.
+**Exercise 3.** Show that the Guo source term satisfies $\sum_i F_i = 0$ and $\sum_i \mathbf{c}_i F_i = \mathbf{F}$ for any $\mathbf{u}$, using only the lattice moment conditions $\sum_i w_i = 1$, $`\sum_i w_i \mathbf{c}_i = 0`$, $`\sum_i w_i \mathbf{c}_i\mathbf{c}_i = c_s^2\mathbf{I}`$ and $`\sum_i w_i c_{i\alpha}c_{i\beta}c_{i\gamma} = 0`$.
 
 <details>
 <summary>Answer</summary>
@@ -283,7 +248,7 @@ First moment, component $\alpha$: $\sum_i w_i c_{i\alpha}(c_{i\beta} - u_\beta)F
 
 </details>
 
-**Exercise 5.** A body-force-driven channel of width $H = 50$ lattice units uses half-way bounce-back walls, $\tau = 0.8$ and $g = 10^{-5}$. Solving $`\nu\, d^2u/dy^2 = -g`$ with walls at $y = 0$ and $y = H$ gives $`u(y) = g\,y(H - y)/(2\nu)`$. Compute $u_{\max}$, the Mach number based on it, the Reynolds number based on the mean velocity and $H$, and the bounce-back slip relative to $u_{\max}$.
+**Exercise 4.** A body-force-driven channel of width $H = 50$ lattice units uses half-way bounce-back walls, $\tau = 0.8$ and $g = 10^{-5}$. Solving $`\nu\, d^2u/dy^2 = -g`$ with walls at $y = 0$ and $y = H$ gives $`u(y) = g\,y(H - y)/(2\nu)`$. Compute $u_{\max}$, the Mach number based on it, the Reynolds number based on the mean velocity and $H$, and the bounce-back slip relative to $u_{\max}$.
 
 <details>
 <summary>Answer</summary>
@@ -291,6 +256,15 @@ First moment, component $\alpha$: $\sum_i w_i c_{i\alpha}(c_{i\beta} - u_\beta)F
 $\nu = (0.8 - 0.5)/3 = 0.1$. At $y = H/2$, $u_{\max} = gH^2/(8\nu) = 10^{-5} \times 2500/0.8 = 0.03125$, so $\mathrm{Ma} = 0.03125\sqrt{3} \approx 0.054$. The mean of a parabola is $\bar{u} = \frac{2}{3}u_{\max} \approx 0.02083$, so $\mathrm{Re} = \bar{u}H/\nu \approx 10.4$.
 
 With $\Lambda = 0.3^2 = 0.09$, the slip is $u_s = (g/\nu)(16 \times 0.09 - 3)/24 = 10^{-4} \times (-0.065) = -6.5 \times 10^{-6}$, or $-2.1 \times 10^{-4}$ of $u_{\max}$. The fluid nodes are at $y_j = j + 1/2$, so the comparison must measure $y$ from the mid-link wall, not from the first fluid node.
+
+</details>
+
+**Exercise 5.** A flow needs $\nu = 0.001$ in lattice units. Give $\tau$ and the factor by which BGK multiplies the ghost modes in each collision. After how many steps has such a mode fallen to 1% of its size? Which $\tau^-$ would a TRT collision use to place a wall exactly halfway?
+
+<details>
+<summary>Answer</summary>
+
+$\tau = 0.503$ and $1 - 1/\tau = -0.98807$. The size falls as $0.98807^n$, so $n = \ln 0.01/\ln 0.98807 = 384$ steps. The regularised collision removes the mode in one step. For the wall, $`\tau^- = \frac12 + \frac{3/16}{0.003} = 63`$. Such a large value relaxes the odd modes very slowly, which is why exact walls and stability pull in different directions at low viscosity.
 
 </details>
 

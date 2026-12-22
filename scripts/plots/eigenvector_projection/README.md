@@ -1,6 +1,6 @@
 # Eigenvector Projection of Velocity Fluctuations
 
-This script finds the principal directions of correlated 2D velocity fluctuations from the eigenvectors of their covariance matrix and projects the data onto them. It uses the same synthetic two-probe signals as [longitudinal_velocity_fluctuations_and_projections](../longitudinal_velocity_fluctuations_and_projections/README.md): a large-scale motion shared by probes a and b plus a local motion at each probe. It solves the $2 \times 2$ eigenvalue problem and produces two figures, the data cloud with the eigenvectors drawn as arrows, and the data projected onto each eigenvector. This is the two-point Proper Orthogonal Decomposition (POD).
+This script finds the principal directions of correlated 2D velocity fluctuations from the eigenvectors of their covariance matrix, projects the data onto them, and shows how a calibration error turns them. It uses the same synthetic two-probe signals as [longitudinal_velocity_fluctuations_and_projections](../longitudinal_velocity_fluctuations_and_projections/README.md): a large-scale motion shared by probes a and b plus a local motion at each probe. It solves the $2 \times 2$ eigenvalue problem and produces three figures: the data cloud with the eigenvectors drawn as arrows, the data projected onto each eigenvector, and the variance along every direction with and without a gain error at probe b. This is the two-point Proper Orthogonal Decomposition (POD).
 
 ## Overview
 
@@ -9,7 +9,8 @@ This script finds the principal directions of correlated 2D velocity fluctuation
 - Solves the symmetric eigenvalue problem with `numpy.linalg.eigh`, sorts the modes by decreasing eigenvalue and fixes the sign so that the first component of each eigenvector is positive.
 - Prints the covariance matrix, the eigenvalues with their energy fractions, the eigenvectors and their angles to the $u'_a$ axis.
 - Figure 1: the data cloud with each eigenvector drawn as an arrow of length $2\sqrt{\lambda_k}$.
-- Figure 2: each sample projected onto $\boldsymbol{\phi}_1$ (red) and $\boldsymbol{\phi}_2$ (green), drawn as points in the same plane.
+- Figure 2: each sample projected onto $\boldsymbol{\phi}_1$ (blue) and $\boldsymbol{\phi}_2$ (orange), drawn as points in the same plane.
+- Figure 3: the variance $\boldsymbol{\phi}^T\mathbf{C}\boldsymbol{\phi}$ against the angle of $\boldsymbol{\phi}$, for the data as measured and with probe b reading three times too high.
 
 ## Mathematical Background
 
@@ -48,20 +49,21 @@ The variance of the coefficients equals the eigenvalue, $`\frac{1}{M-1}\sum_j a_
 - `ar1_process(n, dt, tau, variance, rng)` and `generate_fluctuations(n, dt, seed)` reproduce the data of the companion script (same constants and `SEED = 0`).
 - `principal_directions(data)` returns the covariance matrix, the eigenvalues in descending order, and the sign-fixed eigenvectors as columns.
 - `draw_eigenvectors(ax, eigenvalues, eigenvectors)` draws the arrows with `quiver`, scaled by $2\sqrt{\lambda_k}$, so each arrow reaches two standard deviations along its axis.
-- `plot_raw_data_with_eigenvectors(...)` and `plot_projections_on_eigenvectors(...)` build the two figures on equal-aspect axes, so orthogonal directions look orthogonal.
-- `main(argv=None)` prints the decomposition and shows or saves both figures.
+- `plot_raw_data_with_eigenvectors(...)` and `plot_projections_on_eigenvectors(...)` build the first two figures on equal-aspect axes, so orthogonal directions look orthogonal.
+- `variance_along(cov, angle)` evaluates $\boldsymbol{\phi}^T\mathbf{C}\boldsymbol{\phi}$ for an array of angles; `plot_variance_with_angle(data, gain)` draws the third figure with `GAIN_ERROR = 3`.
+- `main(argv=None)` prints the decomposition and shows or saves the figures.
 
 ## Usage
 
 ```bash
-python main.py                          # open both figure windows
-python main.py --no-show --output out   # save both PNGs into out/
+python main.py                          # open the figure windows
+python main.py --no-show --output out   # save the PNGs into out/
 ```
 
 | Flag | Meaning |
 | --- | --- |
 | `--no-show` | Do not open plot windows |
-| `--output DIR` | Create `DIR` and save `eigenvector_projection_raw.png` and `eigenvector_projection_projections.png` |
+| `--output DIR` | Create `DIR` and save `eigenvector_projection_raw.png`, `eigenvector_projection_projections.png` and `eigenvector_projection_variance.png` |
 
 ## Output
 
@@ -73,13 +75,17 @@ With the default seed the script prints
 
 The first mode makes an angle of $45.6^\circ$ with the $`u'_a`$ axis: it is slightly tilted toward $`u'_b`$ because $`c_{22} > c_{11}`$ in this sample.
 
-The first figure shows the tilted elliptical cloud, with the red arrow along its major axis and the shorter green arrow along its minor axis.
+The first figure shows the tilted elliptical cloud, with the longer arrow along its major axis and the shorter one along its minor axis.
 
 ![Raw data with eigenvectors](eigenvector_projection_raw.png)
 
-The second figure shows the projections lying on two perpendicular lines through the origin. The red points along $\boldsymbol{\phi}_1$ spread much further (variance 8.13 m²/s²) than the green points along $\boldsymbol{\phi}_2$ (variance 2.14 m²/s²).
+The second figure shows the projections lying on two perpendicular lines through the origin. The blue points along $\boldsymbol{\phi}_1$ spread much further (variance 8.13 m²/s²) than the orange points along $\boldsymbol{\phi}_2$ (variance 2.14 m²/s²).
 
 ![Projections on eigenvectors](eigenvector_projection_projections.png)
+
+In the third figure the maximum and minimum of each curve are the two eigenvalues, 90 degrees apart. If probe b reads three times too high, the first mode turns from 45.6 to 78.4 degrees and appears to hold 93.8% of the variance, although the flow has not changed.
+
+![Variance against direction](eigenvector_projection_variance.png)
 
 ## Related Notes
 

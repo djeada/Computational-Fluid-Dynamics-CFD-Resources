@@ -1,14 +1,15 @@
 # Eulerian and Lagrangian Flow Descriptions
 
-This script contrasts the Eulerian and Lagrangian descriptions of fluid motion using the time-dependent Double Gyre flow. The Eulerian panel is a quiver plot of the velocity field at $t = 0$, sampled at fixed points of a grid. The Lagrangian panel follows 20 particles advected forward in time with a fourth-order Runge–Kutta scheme and draws their paths through the oscillating gyres.
+This script contrasts the Eulerian and Lagrangian descriptions of fluid motion using the time-dependent Double Gyre flow. Four further figures show a fixed and a drifting thermometer, the difference between streamlines, pathlines and streaklines, the deformation of a small square of fluid, and the meaning of vorticity.
 
 ## Overview
 
-- Evaluates the analytical Double Gyre velocity field, whose amplitude `A`, perturbation `epsilon`, and frequency `omega` are function arguments
-- Draws the Eulerian velocity field at $t = 0$ as a quiver plot on a 20 × 15 grid
-- Releases 20 particles at seeded random positions in $[0, 2] \times [0, 1]$ and integrates their paths with RK4 ($\Delta t = 0.01$, 500 steps by default, so $0 \le t \le 5$)
-- Draws each particle path in its own line colour and marks the starting points with black dots
-- Places both panels side by side on equal-aspect axes
+- Draws the Double Gyre velocity at $t = 0$ on a 20 × 15 grid, beside the paths of 20 particles released at seeded random positions and integrated with RK4 ($\Delta t = 0.01$, 500 steps by default). Paths are blue for a start in the left half and orange for the right.
+- Reads one temperature field along the line of a fixed mast and along that of a balloon drifting at 2 m/s.
+- Draws the streamline, a pathline and the streakline through one source in a wind with an oscillating cross component, from closed formulas.
+- Deforms a square by pure strain, pure rotation and simple shear, using the matrix exponential of the velocity gradient.
+- Carries a paddle around a rigidly rotating fluid and around a free vortex.
+- `--steps` changes the first figure only.
 
 ## Mathematical Background
 
@@ -62,35 +63,52 @@ $$
 \frac{\Delta t}{6}(\mathbf{k}_1 + 2\mathbf{k}_2 + 2\mathbf{k}_3 + \mathbf{k}_4)
 $$
 
+### Lines, Elements and Paddles
+
+In the wind $u = U$, $v = V\cos\omega t$, the particle released from the origin at time $s$ is at $x = U(t-s)$, $y = (V/\omega)(\sin\omega t - \sin\omega s)$. Varying $t$ gives a pathline, and varying $s$ the streakline.
+
+In a flow with a uniform velocity gradient $\mathbf{A}$, a point moves as $\mathbf{x}(t) = e^{\mathbf{A}t}\mathbf{x}(0)$.
+
+A small paddle turns at half the vorticity, which is $\Omega$ in a fluid that rotates rigidly at $\Omega$, and zero in a free vortex.
+
 ## Implementation
 
-- `double_gyre_velocity(x, y, t, A, epsilon, omega)` returns `(u, v)` at arbitrary points.
-- `rk4_step(x, y, t, dt, velocity_func)` advances all particles by one step at once.
-- `compute_eulerian_field(nx, ny, t)` samples the field on a grid over $[0, 2] \times [0, 1]$.
-- `compute_lagrangian_trajectories(num_particles, num_steps, dt, seed)` returns an array of shape `(num_particles, num_steps + 1, 2)`.
-- `make_figure(num_steps, dt)` draws both panels, and `main(argv=None)` handles the flags (`DT = 0.01`, `NUM_STEPS = 500`, `NUM_PARTICLES = 20`, `SEED = 42`).
+- `double_gyre_velocity(x, y, t, A, epsilon, omega)` returns `(u, v)`, and `rk4_step(x, y, t, dt, velocity_func)` advances all particles by one step.
+- `compute_eulerian_field(nx, ny, t)` samples the field, and `compute_lagrangian_trajectories(num_particles, num_steps, dt, seed)` returns an array of shape `(num_particles, num_steps + 1, 2)`.
+- `air_temperature(x, t)` is the field of the thermometer example.
+- `gusty_wind_lines(now, wind, gust, period)` returns the three lines.
+- `deform(points, gradient, time)` applies the matrix exponential, and `paddle_track(start, turn_rate, spin_rate, times)` the motion of a paddle.
+- `make_figure`, `plot_moving_probe`, `plot_lines`, `plot_fluid_element` and `plot_paddles` build the figures.
 
 ## Usage
 
 ```bash
 python main.py                                     # open the figure window (500 steps)
 python main.py --steps 1000                        # integrate to t = 10
-python main.py --no-show --output out --steps 10   # quick headless run; saves eulerian_lagrangian_flows.png
+python main.py --no-show --output out --steps 10   # quick headless run; saves the PNGs
 ```
 
 | Flag | Meaning |
 | --- | --- |
 | `--no-show` | Do not open a plot window |
-| `--output DIR` | Create `DIR` and save the figure as a PNG |
+| `--output DIR` | Create `DIR` and save the PNGs in it |
 | `--steps N` | Number of RK4 time steps (default 500) |
 
 ## Output
 
-The left panel shows the two counter-rotating gyres at $t = 0$: clockwise on the left, anticlockwise on the right. The right panel shows the 20 particle paths after 500 steps. Most particles circulate around one gyre centre, while those near the moving dividing line are carried from one gyre into the other.
+![Eulerian and Lagrangian views of the Double Gyre](eulerian_lagrangian_flows.png)
 
-![Eulerian and Lagrangian views of the Double Gyre](https://github.com/user-attachments/assets/5c8dbbd4-a00a-4f14-8d0e-058d84de7fe1)
+Five of the 20 paths visit both halves of the box. The dividing line between the gyres moves, so particles near it can be carried across.
+
+![A fixed and a drifting thermometer](moving_probe.png)
+
+![Streamline, pathline and streakline](streamlines_pathlines_streaklines.png)
+
+![A square under strain, rotation and shear](fluid_element.png)
+
+![Paddles in rigid rotation and in a free vortex](vorticity_paddles.png)
 
 ## Related Notes
 
-- [Understanding Eulerian and Lagrangian Flows](../../../notes/fluid_mechanics/flow_kinematics/eulerian_lagrangian_flows.md)
+- [Eulerian and Lagrangian Descriptions](../../../notes/fluid_mechanics/flow_kinematics/eulerian_lagrangian_flows.md)
 - [Flow Kinematics](../../../notes/fluid_mechanics/flow_kinematics/flow_kinematics.md)

@@ -1,73 +1,55 @@
-# Froude Number vs. Flow Velocity
+# Froude Number and Dynamic Similarity
 
-This script plots the length-based Froude number $Fr = U/\sqrt{gL}$ against speed for hulls of 5, 10, 15, and 20 m, with reference lines at hull speed and at the approximate start of planing. The Froude number compares inertia with gravity and controls wave-making resistance in naval architecture. The plot shows that a longer hull reaches a given Froude number, and hence hull speed, at a higher absolute speed.
+This script plots the length-based Froude number of ships against speed, the collapse of the drag of four spheres onto one curve, and the size at which each force begins to matter.
 
 ## Overview
 
-- Computes $Fr$ for speeds from 0 to 10 m/s and hull lengths $L = 5, 10, 15, 20$ m with $g = 9.81\ \text{m/s}^2$
-- Draws one line per hull length, each in its own colour, and marks the speed at which that hull reaches hull speed
-- Draws a dashed reference line at hull speed, $Fr = 1/\sqrt{2\pi} \approx 0.40$
-- Draws a dotted reference line at $Fr = 1$, a rough threshold for the planing regime
-- Labels the axes with units and adds a grid and legend
+- Computes $Fr = U/\sqrt{gL}$ for speeds from 0 to 10 m/s and hulls of 5, 10, 15 and 20 m, and marks the speed at which each reaches hull speed.
+- Draws reference lines at hull speed, $Fr = 1/\sqrt{2\pi} \approx 0.40$, and at $Fr = 1$, a rough threshold for planing.
+- Computes the drag of four spheres in air, water and glycerin from a standard fit to measurements, and plots it in physical and in dimensionless form.
+- Plots the Reynolds, Weber and Bond numbers and $Fr^2$ against size for water moving at 1 m/s, and marks where each equals one.
 
 ## Mathematical Background
 
-### Froude Number
+A ship moving at speed $U$ makes deep-water waves of length $\lambda = 2\pi U^2/g$. Setting $\lambda = L$ gives the hull speed $Fr = 1/\sqrt{2\pi}$, equivalent to the rule of thumb $V \approx 1.34\sqrt{L_{\text{ft}}}$ knots. For the plotted lengths it is 2.8, 4.0, 4.8 and 5.6 m/s. These length-based thresholds are indicative only. The change at $U/\sqrt{gh} = 1$ in open channels belongs to the Froude number based on depth, which is not plotted.
 
-$$
-Fr = \frac{U}{\sqrt{gL}}
-$$
+The drag coefficient of a smooth sphere depends on $Re = \rho VD/\mu$ only. The script uses the Schiller–Naumann fit,
 
-where $U$ is the speed (m/s), $g$ the gravitational acceleration (m/s²), and $L$ the hull waterline length (m).
+```math
+C_D = \frac{24}{Re}\left(1 + 0.15\, Re^{0.687}\right) \quad (Re < 1000),
+\qquad C_D = 0.44 \quad (1000 < Re < 2\times10^5)
+```
 
-### Hull Speed
-
-A ship moving at speed $U$ makes deep-water waves with phase speed $U$. Their wavelength follows from the dispersion relation:
-
-$$
-\lambda = \frac{2\pi U^2}{g}
-$$
-
-When the wavelength equals the hull length, the bow and stern waves reinforce each other and wave-making resistance rises steeply. Setting $\lambda = L$ gives
-
-$$
-Fr_{\text{hull}} = \frac{1}{\sqrt{2\pi}} \approx 0.40
-$$
-
-This is equivalent to the traditional rule of thumb $V_{\text{hull}} \approx 1.34\sqrt{L_{\text{ft}}}$ knots. The hull speeds for the plotted lengths are 2.8, 4.0, 4.8, and 5.6 m/s.
-
-### Speed Regimes (Approximate)
-
-- $Fr \lesssim 0.4$: displacement regime, with the hull supported by buoyancy
-- $0.4 \lesssim Fr \lesssim 1$: semi-planing regime
-- $Fr \gtrsim 1$: planing regime, with the hull supported largely by hydrodynamic lift
-
-These length-based thresholds are indicative only. The subcritical/supercritical split at $Fr = 1$ belongs to the depth-based Froude number $U/\sqrt{gh}$ of open-channel flow, and the script does not plot that.
+The force ratios are $Re = \rho VL/\mu$, $We = \rho V^2L/\sigma$, $Fr^2 = V^2/(gL)$ and $Bo = \rho gL^2/\sigma$.
 
 ## Implementation
 
 - `froude_number(velocity, g, length)` returns $U/\sqrt{gL}$ for scalars or arrays.
-- `plot_froude_number_vs_velocity(lengths, g, v_max)` evaluates 200 speeds in $[0, v_{\max}]$ and plots one line per length, with a marker at $U = Fr_{\text{hull}}\sqrt{gL}$. It also draws the reference lines at `FR_HULL_SPEED` and `FR_PLANING`.
-- Constants: `G = 9.81`, `HULL_LENGTHS = [5, 10, 15, 20]`, `V_MAX = 10`.
-- `main(argv=None)` handles the flags.
+- `sphere_drag_coefficient(re)` and `sphere_drag(speed, diameter, rho, mu)` evaluate the drag; `SPHERES` lists the four cases.
+- `force_ratios(length, speed)` returns the four ratios for water.
+- `plot_froude_number_vs_velocity`, `plot_similarity` and `plot_size_and_forces` build the figures.
 
 ## Usage
 
 ```bash
 python main.py                          # open the figure window
-python main.py --no-show --output out   # save froude_number.png into out/
+python main.py --no-show --output out   # save the PNGs into out/
 ```
 
 | Flag | Meaning |
 | --- | --- |
 | `--no-show` | Do not open a plot window |
-| `--output DIR` | Create `DIR` and save the figure as a PNG |
+| `--output DIR` | Create `DIR` and save the PNGs in it |
 
 ## Output
 
-Four straight lines through the origin, with slopes $1/\sqrt{gL}$ that decrease as the hull gets longer. The dots on the dashed $Fr \approx 0.40$ line show each hull's speed. Within the plotted range, only the 5 m hull passes $Fr = 1$ (at about 7 m/s), and the 10 m hull just reaches it at 9.9 m/s.
-
 ![Froude number vs. velocity](froude_number.png)
+
+![Drag of four spheres in physical and dimensionless form](dynamic_similarity.png)
+
+![Ratios of forces against size](size_and_forces.png)
+
+At 1 m/s in water, inertia equals viscosity at 1 µm, surface tension at 73 µm and gravity at 10 cm. Gravity equals surface tension at 2.7 mm.
 
 ## Related Notes
 

@@ -1,73 +1,63 @@
 # Turbulent Flow: Reynolds Decomposition
 
-This script splits a synthetic velocity signal into its time mean and fluctuation, following the Reynolds decomposition used in turbulence modelling. It plots the signal, the fluctuation and the squared fluctuation, and reports the mean, RMS fluctuation, one-component turbulent kinetic energy and turbulence intensity.
+This script splits a synthetic velocity signal into its time mean and fluctuation, following the Reynolds decomposition used in turbulence modelling. The signal has a prescribed mean, variance and integral time scale, so the script can also show how far a finite record misses the exact statistics.
 
 ## Overview
 
-- Generates $u(t) = U + A\sin(t) + \epsilon(t)$ on 1000 samples over $0 \le t \le 100$, with $U = 5$, $A = 1$ and Gaussian noise $\epsilon$ of standard deviation 0.2 from a seeded random generator.
-- Computes the time mean $\bar{u}$ and the fluctuation $u'(t) = u(t) - \bar{u}$.
-- Plots, in a 2 × 2 grid: (a) $u(t)$ with $\bar{u}$ as a dashed line, (b) $u'(t)$, and (c) $(u')^2$ with its mean $\overline{u'^2}$ as a dashed line.
-- Lists $\bar{u}$, $\overline{u'^2}$, $u_{rms}$, $k_u = \frac{1}{2}\overline{u'^2}$ and $Tu = u_{rms}/\bar{u}$ in the fourth panel.
+- Generates two correlated velocity components $u(t)$ and $v(t)$ with Gaussian values and an exponential autocorrelation, from a seeded random generator.
+- Plots the signal, the fluctuation, the squared fluctuation, and the pairs $(u', v')$ by quadrant.
+- Compares the error of the mean over 400 synthetic records with theory, and with the error one would claim by treating all samples as independent.
+- Compares the autocorrelation and the spectrum of a long record with the exact curves.
+
+The signal is not turbulence: its spectrum falls like $\omega^{-2}$ and has no inertial range.
 
 ## Mathematical Background
 
-### Reynolds Decomposition
-
-$$
-u(t) = \bar{u} + u'(t)
-$$
-
-### Time Mean
+The signal is $u = \overline{u} + u'$ with
 
 ```math
-\bar{u} = \frac{1}{T}\int_0^T u\, dt
+\overline{u'^2} = \sigma^2, \qquad
+\rho(s) = \frac{\overline{u'(t)\,u'(t+s)}}{\sigma^2} = e^{-\lvert s\rvert/\mathcal{T}}, \qquad
+E(\omega) = \frac{2\sigma^2\mathcal{T}/\pi}{1 + \omega^2\mathcal{T}^2}
 ```
 
-evaluated as the arithmetic mean of the samples. By definition $\overline{u'} = 0$.
+Sampled at intervals $\Delta t$, it obeys $`u'_{n+1} = a\,u'_n + \sigma\sqrt{1 - a^2}\,\xi_n`$ with $a = e^{-\Delta t/\mathcal{T}}$ and independent standard normal $\xi_n$. The mean of a record of length $T$ has the standard deviation
 
-### RMS Fluctuation and Turbulence Intensity
-
-$$
-u_{rms} = \sqrt{\overline{u'^2}},
-\qquad Tu = \frac{u_{rms}}{\bar{u}}
-$$
-
-### Turbulent Kinetic Energy
-
-The turbulent kinetic energy per unit mass is $k = \frac{1}{2}\left(\overline{u'^2} + \overline{v'^2} + \overline{w'^2}\right)$. With only one velocity component the script reports its contribution
-
-$$
-k_u = \frac{1}{2}\overline{u'^2}
-$$
-
-For the default signal the variance is close to $A^2/2 + 0.2^2 = 0.54$, so $u_{rms} \approx 0.73$ and $`Tu \approx 15\%`$.
+```math
+\sigma\sqrt{\frac{2\mathcal{T}}{T}\left(1 - \frac{1 - e^{-T/\mathcal{T}}}{T/\mathcal{T}}\right)} \approx \sigma\sqrt{\frac{2\mathcal{T}}{T}}
+```
 
 ## Implementation
 
-- Constants: `MEAN_VELOCITY`, `OSCILLATION_AMPLITUDE`, `NOISE_STD`, `DURATION`, `N_SAMPLES` and `SEED`.
-- `synthetic_signal(seed)` returns the time array and $u(t)$.
-- `reynolds_decomposition(velocity)` returns $\bar{u}$ and $u'$.
-- `turbulence_statistics(mean, fluctuation)` returns $\overline{u'^2}$, $u_{rms}$, $k_u$ and $Tu$.
-- `plot_decomposition(time, velocity)` draws panels (a)-(c) and the statistics panel and returns the figure.
-- `main(argv=None)` parses the flags, saves the figure if requested, and shows it.
+- Constants: `MEAN_VELOCITY` = 12 m/s, `U_RMS` = 0.9 m/s, `V_RMS` = 0.5 m/s, `CORRELATION` = -0.4, `TIME_SCALE` = 8 ms, `TIME_STEP` = 0.4 ms, `DURATION` = 0.4 s and `SEED`.
+- `correlated_noise(shape, rng)` applies the recursion with `scipy.signal.lfilter`, starting in the stationary state.
+- `synthetic_signal(seed, duration)` returns time, $u$ and $v$.
+- `reynolds_decomposition(velocity)` returns the mean and the fluctuation, and `turbulence_statistics(mean, fluctuation)` the variance, the rms, half the variance and the intensity.
+- `mean_error(duration)` evaluates the formula above, `autocorrelation(fluctuation, n_lags)` estimates $\rho$, and `exact_spectrum(omega)` gives $E$. The estimated spectrum uses `scipy.signal.welch`.
 
 ## Usage
 
 ```bash
-python main.py                      # open the figure in a window
-python main.py --no-show --output . # save turbulence_plots.png without opening a window
+python main.py                      # open the figures
+python main.py --no-show --output . # save the figures without opening a window
 ```
 
 | Flag | Description |
 | --- | --- |
 | `--no-show` | Do not open a plot window |
-| `--output DIR` | Create `DIR` and save the figure there as a PNG |
+| `--output DIR` | Create `DIR` and save the figures there as PNG files |
 
 ## Output
 
-Panel (a) shows the signal oscillating about its mean of about 5, panel (b) the same signal shifted to zero mean, and panel (c) the non-negative squared fluctuation, whose mean equals $2k_u$. The fourth panel lists the computed statistics. The synthetic signal is a noisy sine wave rather than real turbulence, so it has a single dominant frequency instead of a broad spectrum.
+![Signal, fluctuation, squared fluctuation and quadrants](turbulence_plots.png)
 
-![Reynolds decomposition of a velocity signal](turbulence_plots.png)
+The mean of this record is 12.23 m/s although the prescribed mean is 12 m/s. The expected error for a record of 50 integral time scales is 0.18 m/s.
+
+![Running means and the error of the mean](averaging_error.png)
+
+![Autocorrelation and spectrum](correlation_and_spectrum.png)
+
+The estimated spectrum rises above the exact curve near its right edge because fluctuations faster than half the sampling rate are folded back (aliasing).
 
 ## Related Notes
 

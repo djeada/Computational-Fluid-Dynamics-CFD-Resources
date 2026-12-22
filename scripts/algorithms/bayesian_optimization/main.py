@@ -20,6 +20,7 @@ from scipy.stats import norm
 # Allow execution with `python main.py` from any working directory.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from _common import create_parser, finish_figures  # noqa: E402
+from _plotting import C, use_note_style  # noqa: E402
 
 SEED = 1
 NUGGET = 1e-6  # noise variance added to the standardized kernel diagonal
@@ -230,27 +231,27 @@ def plot_results(history, conv_1d, conv_2d):
     for col, it in enumerate(SNAPSHOT_ITERATIONS):
         h = history[it]
         ax = axs[0, col]
-        ax.plot(xs, truth, "k--", lw=1.5, label="true objective")
-        ax.plot(xs, h["mean"], color="tab:blue", lw=2, label="GP mean")
+        ax.plot(xs, truth, "-", color=C.ink, lw=1.5, label="true objective")
+        ax.plot(xs, h["mean"], color=C.blue, lw=2, label="GP mean")
         ax.fill_between(
             xs,
             h["mean"] - 2 * h["std"],
             h["mean"] + 2 * h["std"],
-            color="tab:blue",
+            color=C.blue,
             alpha=0.2,
             label=r"mean $\pm 2\sigma$",
         )
-        ax.plot(h["x"][:, 0], h["y"], "o", color="tab:red", ms=7, label="samples")
-        ax.axvline(h["next"][0], color="tab:green", ls=":", lw=2, label="next sample")
+        ax.plot(h["x"][:, 0], h["y"], "o", color=C.ink, ms=7, label="samples")
+        ax.axvline(h["next"][0], color=C.red, ls=":", lw=2, label="next sample")
         ax.set_ylim(0.255, 0.36)
         ax.set_title(f"Iteration {it}: n = {h['y'].size} evaluations", fontsize=11)
         if col == 0:
             ax.set_ylabel(r"$C_D$-like objective $J(p)$")
             ax.legend(loc="upper left", fontsize=9)
         ax2 = axs[1, col]
-        ax2.plot(xs, h["ei"], color="tab:purple", lw=2)
-        ax2.fill_between(xs, 0, h["ei"], color="tab:purple", alpha=0.2)
-        ax2.axvline(h["next"][0], color="tab:green", ls=":", lw=2)
+        ax2.plot(xs, h["ei"], color=C.violet, lw=2)
+        ax2.fill_between(xs, 0, h["ei"], color=C.violet, alpha=0.2)
+        ax2.axvline(h["next"][0], color=C.red, ls=":", lw=2)
         ax2.set_xlabel("design parameter p")
         if col == 0:
             ax2.set_ylabel("EI(p)")
@@ -262,8 +263,8 @@ def plot_results(history, conv_1d, conv_2d):
     ):
         n = np.arange(1, bo.shape[1] + 1)
         for gaps, color, label in (
-            (bo, "tab:blue", "Bayesian optimization (EI)"),
-            (rs, "tab:orange", "random search"),
+            (bo, C.blue, "Bayesian optimization (EI)"),
+            (rs, C.orange, "random search"),
         ):
             gaps = np.maximum(gaps, 1e-8)
             q25, q50, q75 = np.percentile(gaps, [25, 50, 75], axis=0)
@@ -272,7 +273,6 @@ def plot_results(history, conv_1d, conv_2d):
         ax.set_xlabel("number of objective evaluations")
         ax.set_ylabel(r"best-so-far gap $J_{best} - J^*$")
         ax.set_title(f"{title}, {bo.shape[0]} seeds (band: quartiles)", fontsize=11)
-        ax.grid(True, which="both", alpha=0.3)
         ax.legend(fontsize=10, loc="lower left")
     return fig
 
@@ -284,6 +284,7 @@ def parse_args(argv=None):
 
 def main(argv=None):
     args = parse_args(argv)
+    use_note_style()
     rng = np.random.default_rng(SEED)
     x, y, history = bayesian_optimization(
         drag_like_1d, 1, N_INITIAL_1D, BUDGET_1D, rng, record=True

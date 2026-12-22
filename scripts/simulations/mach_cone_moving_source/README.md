@@ -96,7 +96,7 @@ In the sponge the damping rate rises quadratically from 0 at its inner edge to $
 - `MachConeView` shows the visible part of `p` with `imshow`, the source as a white dot, the two Mach lines of length `CONE_LENGTH`, the regime label and the Mach gauge. Nothing is recreated between frames.
 - Parameters are module constants: `WIDTH`, `HEIGHT`, `SPONGE_WIDTH`, `SPONGE_DAMPING`, `SOURCE_RADIUS`, `SOURCE_AMPLITUDE`, `MACH_MAX`, `ACCELERATION_TIME`, `END_TIME`, `CELLS_PER_WAVELENGTH`, `COURANT` and `PRESSURE_LIMIT`.
 
-The numerical tests in `tests/test_new_mach_cone_moving_source.py` check that a stationary impulsive source gives a circular front growing at $c$ (to 0.5%), that the discrete energy is conserved to $10^{-12}$ without source and sponge, that the sponge absorbs an outgoing pulse, that a steady supersonic source gives the wedge above with the right angle (within $0.4^\circ$ for $M = 1.5$, 2 and 3) and pressure (within 0.5%), and that the cone of the oscillating source at $M = 2$, measured from arrival times, has a half-angle within $1^\circ$ of $30^\circ$.
+The numerical tests in `tests/test_mach_cone_moving_source.py` check that a stationary impulsive source gives a circular front growing at $c$ (to 0.5%), that the discrete energy is conserved to $10^{-12}$ without source and sponge, that the sponge absorbs an outgoing pulse, that a steady supersonic source gives the wedge above with the right angle (within $0.4^\circ$ for $M = 1.5$, 2 and 3) and pressure (within 0.5%), and that the cone of the oscillating source at $M = 2$, measured from arrival times, has a half-angle within $1^\circ$ of $30^\circ$.
 
 ## Usage
 

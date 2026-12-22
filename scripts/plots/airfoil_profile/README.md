@@ -54,7 +54,7 @@ $$
 
 ## Implementation
 
-- `parse_naca4(code)` returns `(m, p, t)`.
+- `parse_naca4(code)` returns `(m, p, t)` and raises `ValueError` for a cambered code without a camber position, such as `4012`.
 - `camber_line(x, m, p, c)` returns $y_c$ and $dy_c/dx$, both zero for symmetric sections.
 - `thickness_distribution(x, t, c)` returns $y_t$; `max_thickness_location(t, c)` returns the station and value of the maximum thickness; `leading_edge_radius(t, c)` returns $r_{LE}$.
 - `naca4_geometry(code, c, n)` combines these into the camber line and the surface coordinates.
@@ -73,7 +73,7 @@ python main.py --no-show --output .     # save the figure as a PNG in the curren
 
 ![Annotated NACA 4412 airfoil profile and a comparison of four sections](airfoil_profile.png)
 
-The upper panel shows the 12%-thick NACA 4412: the mean camber line (dashed red) reaches 4% of the chord at 40% chord, the maximum thickness is at 30% chord, and the leading-edge circle has a radius of 1.59% of the chord. The lower panel shows that adding camber (0012, 2412, 4412) bends the section without changing its thickness, while 4421 has the camber of 4412 with 21% thickness and a much blunter nose.
+The upper panel shows the 12%-thick NACA 4412: the mean camber line (dashed) reaches 4% of the chord at 40% chord, the maximum thickness is at 30% chord, and the leading-edge circle has a radius of 1.59% of the chord. The lower panel shows that adding camber (0012, 2412, 4412) bends the section without changing its thickness, while 4421 has the camber of 4412 with 21% thickness and a much blunter nose.
 
 ## Related Notes
 

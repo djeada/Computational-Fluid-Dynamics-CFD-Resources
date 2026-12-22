@@ -4,7 +4,8 @@ The top row shows the discrete velocities of the two most common lattices with
 their indices and quadrature weights. The bottom row shows the nine populations
 of one D2Q9 node before and after streaming, and how half-way bounce-back sends
 populations that hit a wall back to the node they came from, with the wall
-halfway along the link.
+halfway along the link. A second figure compares the Maxwell-Boltzmann distribution
+with its second-order expansion and the three populations of D1Q3 that replace it.
 """
 
 import sys
@@ -18,6 +19,7 @@ from matplotlib.patches import FancyArrowPatch, Rectangle
 # Allow execution with `python main.py` from any working directory.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from _common import create_parser, finish_figures  # noqa: E402
+from _plotting import C, use_note_style  # noqa: E402
 
 # D2Q9, counter-clockwise ordering: rest, E, N, W, S, NE, NW, SW, SE.
 D2Q9_VELOCITIES = np.array(
@@ -31,7 +33,8 @@ WEIGHT_LABELS = {4 / 9: "4/9", 1 / 9: "1/9", 1 / 36: "1/36"}
 D3Q19_WEIGHT_REST, D3Q19_WEIGHT_FACE, D3Q19_WEIGHT_EDGE = 1 / 3, 1 / 18, 1 / 36
 
 ARROW_LENGTH = 0.32  # drawn length of a population arrow, as a fraction of a link
-COLORS = plt.cm.tab10.colors
+# One colour per direction, so that a population can be followed when it moves.
+COLORS = (C.ink, C.blue, C.aqua, C.orange, C.violet, C.red, C.gray, C.yellow, "#0e3d7e")
 
 
 def d3q19_velocities():
@@ -71,7 +74,7 @@ def draw_d2q9(ax):
     for x in (-1, 0, 1):
         ax.axvline(x, color="0.85", linewidth=1, zorder=0)
         ax.axhline(x, color="0.85", linewidth=1, zorder=0)
-    shell_color = {4 / 9: COLORS[3], 1 / 9: COLORS[0], 1 / 36: COLORS[2]}
+    shell_color = {4 / 9: C.ink, 1 / 9: C.blue, 1 / 36: C.orange}
     for i, (c, w) in enumerate(zip(D2Q9_VELOCITIES, D2Q9_WEIGHTS)):
         color = shell_color[w]
         if i == 0:
@@ -110,8 +113,8 @@ def draw_d3q19(ax):
             if np.sum(np.abs(a - b)) == 2:
                 ax.plot(*zip(a, b), color="0.85", linewidth=0.8)
     for w, color, label in (
-        (D3Q19_WEIGHT_FACE, COLORS[0], "6 faces, $w = 1/18$"),
-        (D3Q19_WEIGHT_EDGE, COLORS[2], "12 edges, $w = 1/36$"),
+        (D3Q19_WEIGHT_FACE, C.blue, "6 faces, $w = 1/18$"),
+        (D3Q19_WEIGHT_EDGE, C.orange, "12 edges, $w = 1/36$"),
     ):
         c = velocities[np.isclose(weights, w)]
         zeros = np.zeros(len(c))
@@ -119,7 +122,7 @@ def draw_d3q19(ax):
             zeros, zeros, zeros, c[:, 0], c[:, 1], c[:, 2],
             color=color, arrow_length_ratio=0.15, linewidth=1.8, label=label,
         )  # fmt: skip
-    ax.scatter([0], [0], [0], color=COLORS[3], s=60, label="rest, $w = 1/3$")
+    ax.scatter([0], [0], [0], color=C.ink, s=60, label="rest, $w = 1/3$")
     ax.set_xlabel("$c_x$", fontsize=11)
     ax.set_ylabel("$c_y$", fontsize=11)
     ax.set_zlabel("$c_z$", fontsize=11)
@@ -128,7 +131,7 @@ def draw_d3q19(ax):
     ax.set_zticks([-1, 0, 1])
     ax.view_init(elev=22, azim=-58)
     ax.set_box_aspect((1, 1, 1))
-    ax.legend(fontsize=10, loc="upper left", bbox_to_anchor=(0.9, 0.9), frameon=False)
+    ax.legend(fontsize=10, loc="upper left", bbox_to_anchor=(1.0, 0.95), frameon=False)
     ax.set_title("(b) D3Q19: no corner velocities", fontsize=12)
 
 
@@ -161,7 +164,7 @@ def draw_streaming(ax, after):
         ax.text(*(tail + 0.53 * unit), str(i), color=COLORS[i], fontsize=10,
                 ha="center", va="center")  # fmt: skip
     ax.plot(0, 0, "o", color="k", markersize=8, zorder=3)
-    ax.plot(0, 0, "o", color=COLORS[0], markersize=4, zorder=4)
+    ax.plot(0, 0, "o", color="white", markersize=3, zorder=4)
     if after:
         ax.set_title(r"(d) After streaming: $f_i$ at $\mathbf{x} + \mathbf{c}_i$",
                      fontsize=12)  # fmt: skip
@@ -219,6 +222,59 @@ def draw_bounce_back(ax):
     ax.set_title("(e) Half-way bounce-back at a wall", fontsize=12)
 
 
+def d1q3_equilibrium(u):
+    """Populations (rest, right, left) of D1Q3 for rho = 1 and velocity u."""
+    c = np.array([0.0, 1.0, -1.0])
+    w = np.array([2 / 3, 1 / 6, 1 / 6])
+    cu = np.multiply.outer(c, np.asarray(u, dtype=float))
+    w = w.reshape(3, *[1] * np.ndim(u))
+    return w * (1 + 3 * cu + 4.5 * cu**2 - 1.5 * np.asarray(u) ** 2)
+
+
+def maxwellian(xi, u):
+    """One-dimensional equilibrium in units of c_s, with unit density."""
+    return np.exp(-0.5 * (xi - u) ** 2) / np.sqrt(2 * np.pi)
+
+
+def hermite_equilibrium(xi, u):
+    """The same distribution expanded to second order in u."""
+    return maxwellian(xi, 0) * (1 + xi * u + 0.5 * (xi**2 - 1) * u**2)
+
+
+def plot_discrete_equilibrium():
+    """Expansion of the Maxwellian at two Mach numbers, and the D1Q3 populations."""
+    fig, axes = plt.subplots(1, 3, figsize=(14, 4.6))
+    xi = np.linspace(-3.6, 4.6, 400)
+    for ax, mach, title in (
+        (axes[0], 0.3, "Mach 0.3: a good fit"),
+        (axes[1], 1.5, "Mach 1.5: negative populations"),
+    ):
+        ax.plot(xi, maxwellian(xi, mach), color=C.blue, label="Maxwellian")
+        ax.plot(xi, hermite_equilibrium(xi, mach), "--", color=C.orange,
+                label="second-order expansion")  # fmt: skip
+        nodes = np.array([-np.sqrt(3), 0, np.sqrt(3)])
+        ax.plot(nodes, hermite_equilibrium(nodes, mach), "o", color=C.ink, ms=8,
+                label="the three velocities kept")  # fmt: skip
+        ax.axhline(0, color=C.gray, lw=0.8)
+        ax.set(xlabel=r"molecular velocity $\xi/c_s$", title=title, ylim=(-0.32, 0.75))
+    axes[0].set_ylabel(r"$f^{eq} c_s/\rho$")
+    axes[0].legend(loc="upper left", fontsize=10)
+    u = np.linspace(0, 1, 200)
+    names = ("at rest", "moving right", "moving left")
+    for f, color, name in zip(d1q3_equilibrium(u), (C.ink, C.blue, C.orange), names):
+        axes[2].plot(u * np.sqrt(3), f, color=color, label=name)
+    axes[2].axhline(0, color=C.gray, lw=0.8)
+    axes[2].axvspan(0, 0.3, color="#eef6ff", zorder=0)
+    axes[2].set(
+        xlabel="Mach number",
+        ylabel=r"population $f_i^{eq}/\rho$",
+        title="The rest population runs out",
+    )
+    axes[2].legend(loc="upper left", fontsize=10)
+    fig.tight_layout()
+    return fig
+
+
 def make_figure():
     """Velocity sets on top, streaming and bounce-back below."""
     fig = plt.figure(figsize=(13, 9.6))
@@ -235,6 +291,7 @@ def make_figure():
 def main(argv=None):
     parser = create_parser(__doc__)
     args = parser.parse_args(argv)
+    use_note_style()
 
     for name, velocities, weights in (
         ("D2Q9", D2Q9_VELOCITIES, D2Q9_WEIGHTS),
@@ -249,7 +306,10 @@ def main(argv=None):
         )
 
     finish_figures(
-        {"lattice_velocity_sets.png": make_figure()},
+        {
+            "lattice_velocity_sets.png": make_figure(),
+            "discrete_equilibrium.png": plot_discrete_equilibrium(),
+        },
         output=args.output,
         show=not args.no_show,
     )

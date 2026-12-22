@@ -7,8 +7,8 @@ This script solves steady, incompressible, frictionless flow through a convergin
 - Discretises the nozzle with $n$ pressure nodes at $`x_I = I\,\Delta x`$ and $n - 1$ velocity nodes halfway between them (a backward-staggered grid), for $n$ from 5 to 257.
 - Uses first-order upwind momentum fluxes, a stagnation-pressure inlet treated as in the textbook, and a fixed exit pressure.
 - Starts every run from the textbook's guess of a mass flow of 1 kg/s and a linear pressure distribution, and stops when the continuity residual $\sum|b|$ falls below $10^{-6}$ kg/s, when it exceeds $10^3$ kg/s (divergence), or after 2000 iterations.
-- Compares the velocity and pressure on 5, 9, 17 and 33 pressure nodes with Bernoulli's solution and fits the order of the mass-flow error on 5 to 257 nodes.
-- Plots residual histories for five relaxation settings on 33 nodes, the number of SIMPLE iterations on a 16 × 10 grid of $(\alpha_u, \alpha_p)$, and the iteration counts of SIMPLE with $\alpha_p = 1 - \alpha_u$ and of SIMPLEC with $\alpha_p = 1$.
+- Compares the pressure on 5, 9 and 33 pressure nodes with Bernoulli's solution and fits the order of the mass-flow error on 5 to 257 nodes.
+- Prints the iterations of five relaxation settings on 33 nodes, plots four of the residual histories, and maps the number of SIMPLE iterations on a 16 × 10 grid of $(\alpha_u, \alpha_p)$.
 
 ## Mathematical Background
 
@@ -72,24 +72,24 @@ Summing the discrete momentum equations over all velocity nodes telescopes the c
 - `area`, `exact_mass_flow` and `exact_pressure` give the geometry and Bernoulli's solution.
 - `solve_nozzle(n_nodes, alpha_u, alpha_p, variant, tol, max_iter)` sets up the grid and the initial guess and repeats `simple_iteration` until convergence or divergence. It returns a `Result` with the node positions, $p$, $u$, $\rho u A$ at each velocity node and the residual history.
 - `simple_iteration` assembles and solves the bidiagonal momentum system and the tridiagonal pressure-correction system with `scipy.linalg.solve_banded`, then applies the corrections.
-- `iteration_map` runs SIMPLE over `ALPHA_U_SCAN` × `ALPHA_P_SCAN`; `plot_results` draws the six panels.
+- `iteration_map` runs SIMPLE over `ALPHA_U_SCAN` × `ALPHA_P_SCAN`; `plot_solution` and `plot_relaxation` draw the figures.
 
 The tests in `tests/test_compressible_pv_numerics.py` check Bernoulli's mass flow, discrete continuity and the boundary conditions of the converged solution, first-order convergence of the mass flow and convergence of the pressure, independence of the fixed point from the relaxation factors and the variant, divergence for $\alpha_u = \alpha_p = 0.8$, and the agreement in iteration count between SIMPLEC and SIMPLE with $\alpha_p = 1 - \alpha_u$.
 
 ## Usage
 
 ```bash
-python main.py                      # show the figure
-python main.py --no-show --output . # save simple_1d_nozzle.png
+python main.py                      # show the figures
+python main.py --no-show --output . # save both figures
 ```
 
 The run takes about 3 s.
 
 ## Output
 
-![SIMPLE nozzle solution, grid convergence and relaxation study](simple_1d_nozzle.png)
+![Pressure on three grids and the error in the mass flow](simple_1d_nozzle.png)
 
-The top row shows the converged solution with $\alpha_u = 0.7$, $\alpha_p = 0.3$. On 5 pressure nodes the mass flow is 0.6125 kg/s, 37 % above Bernoulli's 0.4472 kg/s, and the velocities lie well above the exact curve; refining the grid brings them onto it. The error halves with every halving of $\Delta x$ (fitted slope 1.02), down to 0.53 % on 257 nodes:
+The figure shows the converged solution with $\alpha_u = 0.7$, $\alpha_p = 0.3$. On 5 pressure nodes the mass flow is 0.6125 kg/s, 37 % above Bernoulli's 0.4472 kg/s, and the pressure lies below the exact curve; refining the grid brings it onto the curve. The error halves with every halving of $\Delta x$ (fitted slope 1.02), down to 0.53 % on 257 nodes:
 
 | Pressure nodes | 5 | 9 | 17 | 33 | 65 | 129 | 257 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -97,7 +97,9 @@ The top row shows the converged solution with $\alpha_u = 0.7$, $\alpha_p = 0.3$
 | Error | +37.0 % | +17.7 % | +8.6 % | +4.3 % | +2.1 % | +1.1 % | +0.5 % |
 | Iterations | 50 | 54 | 58 | 68 | 85 | 141 | 254 |
 
-The bottom row is for 33 pressure nodes. SIMPLE with $\alpha_u = \alpha_p = 0.8$ diverges; $\alpha_u = 0.8$, $\alpha_p = 0.2$ needs 101 iterations, $0.7/0.3$ needs 68 and $0.5/0.5$ needs 83, while SIMPLEC with $\alpha_u = 0.7$ and no pressure relaxation needs 62. The iteration map (bottom middle) shows that SIMPLE converges for 122 of the 160 pairs tried. The fastest runs, 45 to 57 iterations, have $\alpha_u$ between 0.65 and 0.8 and $\alpha_u + \alpha_p$ between about 1.05 and 1.3. They lie close to the edge of the region where SIMPLE fails, which runs from $\alpha_u + \alpha_p \approx 1.55$ at $\alpha_u = 0.55$ down to 1.25 at $\alpha_u = 0.95$; the rule $\alpha_u + \alpha_p \approx 1$ stays on the safe side of that edge at a modest cost in iterations. For $\alpha_u \le 0.5$ every $\alpha_p$ up to 1 converges, but slowly. The last panel shows that SIMPLE with $\alpha_p = 1 - \alpha_u$ and SIMPLEC with $\alpha_p = 1$ need almost the same number of iterations for every $\alpha_u$, with a minimum near $\alpha_u = 0.65$: in this problem SIMPLEC's consistent correction does what the complementary pressure relaxation does in SIMPLE.
+![Residual histories and iteration counts](simple_relaxation.png)
+
+The second figure is for 33 pressure nodes. SIMPLE with $\alpha_u = \alpha_p = 0.8$ diverges; $\alpha_u = 0.8$, $\alpha_p = 0.2$ needs 101 iterations, $0.7/0.3$ needs 68 and $0.5/0.5$ needs 83, while SIMPLEC with $\alpha_u = 0.7$ and no pressure relaxation needs 62. The iteration map shows that SIMPLE converges for 122 of the 160 pairs tried. The fastest runs, 45 to 57 iterations, have $\alpha_u$ between 0.65 and 0.8 and $\alpha_u + \alpha_p$ between about 1.05 and 1.3. They lie close to the edge of the region where SIMPLE fails, which runs from $\alpha_u + \alpha_p \approx 1.55$ at $\alpha_u = 0.55$ down to 1.25 at $\alpha_u = 0.95$; the rule $\alpha_u + \alpha_p \approx 1$ stays on the safe side of that edge at a modest cost in iterations. For $\alpha_u \le 0.5$ every $\alpha_p$ up to 1 converges, but slowly. SIMPLE with $\alpha_p = 1 - \alpha_u$ and SIMPLEC with $\alpha_p = 1$ need almost the same number of iterations: in this problem SIMPLEC's consistent correction does what the complementary pressure relaxation does in SIMPLE.
 
 ## Related Notes
 

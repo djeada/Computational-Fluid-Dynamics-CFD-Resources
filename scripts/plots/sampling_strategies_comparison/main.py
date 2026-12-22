@@ -3,7 +3,9 @@
 Draws N = 32 points in the unit square with each of the three samplers from
 scipy.stats.qmc (plus numpy for the random design), plots them with their 1D
 marginal histograms, and plots the centred L2 discrepancy of each sampler
-against N on log-log axes, averaged over independent seeds.
+against N on log-log axes, averaged over independent seeds. A second figure
+compares four designs of nine points, a factorial, a random and an optimized Latin
+hypercube and a Halton set, together with their projections onto each axis.
 """
 
 import sys
@@ -16,6 +18,7 @@ from scipy.stats import qmc
 # Allow execution with `python main.py` from any working directory.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from _common import create_parser, finish_figures  # noqa: E402
+from _plotting import C, use_note_style  # noqa: E402
 
 SEED = 0
 DIMENSION = 2  # number of normalised design parameters
@@ -25,11 +28,14 @@ N_SEEDS = 20  # independent repetitions averaged in the discrepancy study
 N_HIST_BINS = (
     8  # bins of the marginal histograms (N_SCATTER / 8 = 4 points per bin if even)
 )
+# The nine-point example of the note: interval numbers 1 ... 9 of both coordinates.
+RANDOM_LHD = ((2, 9, 4, 1, 8, 3, 7, 5, 6), (5, 2, 1, 8, 4, 9, 6, 7, 3))
+BEST_LHD = ((1, 2, 3, 4, 5, 6, 7, 8, 9), (3, 6, 9, 2, 5, 8, 1, 4, 7))
 METHODS = ("Random", "Latin hypercube", "Scrambled Sobol")
 COLORS = {
-    "Random": "tab:gray",
-    "Latin hypercube": "tab:blue",
-    "Scrambled Sobol": "tab:orange",
+    "Random": C.gray,
+    "Latin hypercube": C.blue,
+    "Scrambled Sobol": C.orange,
 }
 
 
@@ -69,6 +75,46 @@ def min_pairwise_distance(samples):
 def centred_l2_discrepancy(samples):
     """Centred L2 discrepancy CD_2 (scipy's ``method="CD"`` returns its square)."""
     return np.sqrt(qmc.discrepancy(samples, method="CD"))
+
+
+def phi_p(samples, p=50):
+    """Morris-Mitchell criterion (sum over pairs of d_ij^-p)^(1/p)."""
+    dist = np.linalg.norm(samples[:, None, :] - samples[None, :, :], axis=-1)
+    pairs = dist[np.triu_indices(len(samples), k=1)]
+    smallest = pairs.min()
+    return np.sum((smallest / pairs) ** p) ** (1 / p) / smallest
+
+
+def nine_point_designs():
+    """Four designs of nine points in the unit square."""
+    levels = np.array([0.0, 0.5, 1.0])
+    return {
+        "Factorial, 3 x 3": np.array([(a, b) for a in levels for b in levels]),
+        "Random Latin hypercube": (np.array(RANDOM_LHD).T - 0.5) / 9,
+        "Best Latin hypercube": (np.array(BEST_LHD).T - 0.5) / 9,
+        "Halton": qmc.Halton(d=2, scramble=False).random(10)[1:],
+    }
+
+
+def plot_nine_points(designs):
+    """The designs with their projections, and the largest hole in each."""
+    fig, axes = plt.subplots(1, 4, figsize=(14, 4.3))
+    g = np.linspace(0, 1, 301)
+    grid = np.stack(np.meshgrid(g, g), axis=-1).reshape(-1, 2)
+    for ax, (name, x) in zip(axes, designs.items()):
+        color = C.blue if "Best" in name else C.orange
+        gap = np.linalg.norm(grid[:, None, :] - x[None, :, :], axis=-1).min(axis=1)
+        centre, radius = grid[np.argmax(gap)], gap.max()
+        ax.add_patch(plt.Circle(centre, radius, color=C.light, alpha=0.6, lw=0))
+        ax.plot(*x.T, "o", color=color, ms=8)
+        ax.plot(x[:, 0], np.full(len(x), -0.06), "|", color=color, ms=11, mew=2)
+        ax.plot(np.full(len(x), -0.06), x[:, 1], "_", color=color, ms=11, mew=2)
+        ax.set(xlim=(-0.12, 1.04), ylim=(-0.12, 1.04), aspect="equal", xticks=(0, 0.5, 1),
+               yticks=(0, 0.5, 1), xlabel="$x_1$", title=name)  # fmt: skip
+        ax.title.set_fontsize(12)
+    axes[0].set_ylabel("$x_2$")
+    fig.tight_layout()
+    return fig
 
 
 def discrepancy_study(log2_n_range=LOG2_N_RANGE, n_seeds=N_SEEDS):
@@ -112,9 +158,12 @@ def make_figure(designs, ns, disc):
         ax_top = fig.add_subplot(inner[0, 0], sharex=ax)
         ax_right = fig.add_subplot(inner[1, 1], sharey=ax)
         for edge in grid:
-            ax.axvline(edge, color="0.9", linewidth=0.6, zorder=0)
-            ax.axhline(edge, color="0.9", linewidth=0.6, zorder=0)
+            ax.axvline(edge, color=C.light, linewidth=0.6, zorder=0)
+            ax.axhline(edge, color=C.light, linewidth=0.6, zorder=0)
         ax.scatter(pts[:, 0], pts[:, 1], s=28, color=COLORS[method], zorder=2)
+        ax.grid(False)
+        ax_top.grid(False)
+        ax_right.grid(False)
         ax.set_xlim(0, 1)
         ax.set_ylim(0, 1)
         ax.set_xlabel("$p_1$ (normalised)", fontsize=11)
@@ -136,7 +185,7 @@ def make_figure(designs, ns, disc):
             orientation="horizontal",
         )
         for marg in (ax_top.axhline, ax_right.axvline):
-            marg(n / N_HIST_BINS, color="k", linestyle=":", linewidth=1)
+            marg(n / N_HIST_BINS, color=C.ink, linestyle=":", linewidth=1)
         ax_top.set_title(f"{method}, N = {n}", fontsize=12)
         ax_top.set_ylim(0, hist_max)
         ax_right.set_xlim(0, hist_max)
@@ -160,16 +209,12 @@ def make_figure(designs, ns, disc):
             label=f"{method} (fitted slope {slope:.2f})",
         )
     ref = disc["Random"][0] * (ns / ns[0]) ** -0.5
-    ax_d.loglog(ns, ref, "k:", linewidth=1, label="$N^{-1/2}$ reference")
+    ax_d.loglog(ns, ref, ":", color=C.gray, linewidth=1.2, label="$N^{-1/2}$ reference")
     ref1 = disc["Scrambled Sobol"][0] * (ns / ns[0]) ** -1.0
-    ax_d.loglog(ns, ref1, "k--", linewidth=1, label="$N^{-1}$ reference")
+    ax_d.loglog(ns, ref1, "--", color=C.gray, linewidth=1.2, label="$N^{-1}$ reference")
     ax_d.set_xlabel("Number of samples $N$", fontsize=11)
     ax_d.set_ylabel("Centred $L_2$ discrepancy", fontsize=11)
-    ax_d.set_title(
-        f"Discrepancy in 2D, mean over {N_SEEDS} seeds (lower is more uniform)",
-        fontsize=12,
-    )
-    ax_d.grid(True, which="both", linestyle="--", linewidth=0.5, alpha=0.6)
+    ax_d.set_title(f"Sobol points even out fastest (mean of {N_SEEDS} designs)")
     ax_d.legend(fontsize=10, loc="lower left")
     return fig
 
@@ -177,6 +222,7 @@ def make_figure(designs, ns, disc):
 def main(argv=None):
     parser = create_parser(__doc__)
     args = parser.parse_args(argv)
+    use_note_style()
 
     designs = {method: sample(method, N_SCATTER) for method in METHODS}
     ns, disc = discrepancy_study()
@@ -191,9 +237,20 @@ def main(argv=None):
     for method in METHODS:
         print(f"{method[:6]:6s}", " ".join(f"{v:8.5f}" for v in disc[method]))
 
+    small = nine_point_designs()
+    print("nine points              min distance   phi_50      CD^2")
+    for name, x in small.items():
+        print(
+            f"{name:24s} {min_pairwise_distance(x):8.4f} {phi_p(x):11.3f} "
+            f"{centred_l2_discrepancy(x) ** 2:12.2e}"
+        )
+
     fig = make_figure(designs, ns, disc)
     finish_figures(
-        {"sampling_strategies_comparison.png": fig},
+        {
+            "sampling_strategies_comparison.png": fig,
+            "nine_point_designs.png": plot_nine_points(small),
+        },
         output=args.output,
         show=not args.no_show,
     )

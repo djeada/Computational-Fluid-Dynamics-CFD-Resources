@@ -14,6 +14,7 @@ from matplotlib.lines import Line2D
 # Allow execution with `python main.py` from any working directory.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from _common import create_parser, finish_figures  # noqa: E402
+from _plotting import C, use_note_style  # noqa: E402
 
 K_B = 1.380649e-23  # Boltzmann constant, J/K
 M_N2 = 4.65e-26  # mass of one N2 molecule, kg (28.01 u)
@@ -38,50 +39,39 @@ def characteristic_speeds(T, m=M_N2):
 def plot_distributions(temperatures=TEMPERATURES, max_speed=MAX_SPEED):
     """Plot one distribution per temperature and return the figure."""
     velocities = np.linspace(0, max_speed, 500)
-    speed_styles = [
-        (":", "most probable $v_p$"),
-        ("--", r"mean $\bar{v}$"),
-        ("-.", "RMS $v_{rms}$"),
+    marks = [
+        ("o", "most probable $v_p$"),
+        ("s", r"mean $\bar{v}$"),
+        ("^", "RMS $v_{rms}$"),
     ]
-
-    fig = plt.figure(figsize=(12, 8))
+    fig, ax = plt.subplots(figsize=(9, 5))
     handles = []
     for T in temperatures:
-        (line,) = plt.plot(
-            velocities, maxwell_boltzmann_distribution(velocities, T), label=f"{T} K"
-        )
+        density = maxwell_boltzmann_distribution(velocities, T)
+        (line,) = ax.plot(velocities, 1e3 * density, label=f"{T} K")
         handles.append(line)
-        for speed, (style, _) in zip(characteristic_speeds(T), speed_styles):
-            plt.vlines(
-                speed,
-                0,
-                maxwell_boltzmann_distribution(speed, T),
-                colors=line.get_color(),
-                linestyles=style,
-            )
-
+        for speed, (marker, _) in zip(characteristic_speeds(T), marks):
+            height = 1e3 * maxwell_boltzmann_distribution(speed, T)
+            ax.plot(speed, height, marker, color=line.get_color(), ms=7)
     handles += [
-        Line2D([], [], color="black", linestyle=style, label=label)
-        for style, label in speed_styles
+        Line2D([], [], color=C.gray, marker=marker, ls="", label=label)
+        for marker, label in marks
     ]
-
-    plt.xlabel("Speed $v$ (m/s)", fontsize=14)
-    plt.ylabel("Probability density $f(v)$ (s/m)", fontsize=14)
-    plt.legend(handles=handles, fontsize=12)
-    plt.grid(True)
-    plt.title(
-        "Probability Distribution Function of N$_2$ Molecular Speeds", fontsize=16
+    ax.legend(handles=handles)
+    ax.set(
+        xlabel="speed v [m/s]",
+        ylabel="probability density f(v) [s/km]",
+        title="Hotter nitrogen: faster molecules, and a wider spread of speeds",
+        xlim=(0, max_speed),
+        ylim=(0, None),
     )
-    plt.xticks(fontsize=12)
-    plt.yticks(fontsize=12)
-    plt.xlim(0, max_speed)
-    plt.ylim(0, None)
     return fig
 
 
 def main(argv=None):
     parser = create_parser(__doc__)
     args = parser.parse_args(argv)
+    use_note_style()
 
     for T in TEMPERATURES:
         v_p, v_mean, v_rms = characteristic_speeds(T)

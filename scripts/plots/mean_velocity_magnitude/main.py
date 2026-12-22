@@ -15,6 +15,7 @@ import numpy as np
 # Allow execution with `python main.py` from any working directory.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from _common import create_parser, finish_figures  # noqa: E402
+from _plotting import C, use_note_style  # noqa: E402
 
 N_POINTS = 50  # number of sample points along the line [-]
 X_MAX = 6.0  # length of the sampling line [m]
@@ -33,30 +34,40 @@ def generate_data(n_points=N_POINTS, x_max=X_MAX, noise_std=NOISE_STD, seed=SEED
     return x, exp, cfd
 
 
-def plot_profiles(x, exp, cfd):
-    """Plot both profiles on one set of axes and return the figure."""
-    fig, ax = plt.subplots(figsize=(10, 6))
-    ax.plot(x, exp, "o-", label="Exp", color="black")
-    ax.plot(x, cfd, "-", label="CFD SRS", color="cyan")
-    ax.set_xlabel("rel. distance [m]")
-    ax.set_ylabel("$|U|/U_0$ [-]")
-    ax.set_title(
-        "Mean velocity magnitude, under-body centreline\n"
-        "L1 / Underbody Centerline @ z = -0.2376m"
+def plot_profiles(x, exp, cfd, noise_std=NOISE_STD):
+    """Plot both profiles and their difference; return the figure."""
+    fig, (top, bottom) = plt.subplots(
+        2, 1, figsize=(9, 6), sharex=True, height_ratios=[2.4, 1]
     )
-    ax.grid(True, linestyle="--", alpha=0.5)
-    ax.legend()
+    top.plot(x, exp, "o", color=C.blue, mfc="white", label='mock "experiment"')
+    top.plot(x, cfd, color=C.orange, label='mock "CFD"')
+    top.set(
+        ylabel=r"$|\overline{\mathbf{u}}|/U_0$",
+        title="Layout of a validation plot (both data sets are synthetic)",
+    )
+    top.legend()
+    difference = cfd - exp
+    bottom.axhspan(-2 * noise_std, 2 * noise_std, color=C.light, alpha=0.5, lw=0)
+    bottom.axhline(0, color=C.gray, lw=1)
+    bottom.plot(x, difference, "o", color=C.red, ms=5)
+    rms = np.sqrt(np.mean(difference**2))
+    bottom.set(
+        xlabel="distance along the line [m]",
+        ylabel="difference",
+        ylim=(-3.5 * noise_std, 3.5 * noise_std),
+        title=rf"Difference, rms {rms:.3f}; band: $\pm 2$ prescribed standard deviations",
+    )
     fig.tight_layout()
     return fig
 
 
 def main(argv=None):
-    parser = create_parser(__doc__)
-    args = parser.parse_args(argv)
+    args = create_parser(__doc__).parse_args(argv)
+    use_note_style()
 
     x, exp, cfd = generate_data()
     rms = np.sqrt(np.mean((cfd - exp) ** 2))
-    print(f"RMS difference between CFD and experiment: {rms:.4f}")
+    print(f"RMS difference between the two mock profiles: {rms:.4f}")
 
     fig = plot_profiles(x, exp, cfd)
 

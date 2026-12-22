@@ -1,11 +1,11 @@
 # Residual Monitoring During an Iterative Solve
 
-This script follows a Gauss–Seidel solve of the 2D Poisson equation sweep by sweep and records everything a CFD user might look at to decide whether the run has converged: the residual with two normalisations, the change between iterates, the true iterative error, and an integral quantity (the flux through a wall). Because the exact solution and the direct solution of the discrete system are both known, the figure shows how these measures relate to the error and to each other. It also reproduces two typical stalled residual histories and the solution profile at several stages of the iteration.
+This script follows a Gauss–Seidel solve of the 2D Poisson equation sweep by sweep and records everything a CFD user might look at to decide whether the run has converged: the residual with two normalisations, the change between iterates, the true iterative error, and an integral quantity (the flux through a wall). Because the exact solution and the direct solution of the discrete system are both known, the figures show how these measures relate to the error and to each other. It also reproduces two typical stalled residual histories and the solution profile at several stages of the iteration.
 
 ## Overview
 
 - Solves $`-(\phi_{xx} + \phi_{yy}) = 2\pi^2\sin(\pi x)\sin(\pi y)`$ on the unit square with $\phi = \sin(\pi x)$ on the top wall and $\phi = 0$ on the other three, on $31 \times 31$ interior points with the five-point stencil. The exact solution is $`\phi = \sin(\pi x)\left[\sin(\pi y) + \sinh(\pi y)/\sinh\pi\right]`$.
-- Starts from $\phi = 0$ in the interior and performs 2500 red-black Gauss–Seidel sweeps (`--steps`, at least 1000).
+- Starts from $\phi = 0$ in the interior and performs 2500 red-black Gauss–Seidel sweeps (`--steps`).
 - After every sweep records $`\Vert r^k\Vert/\Vert r^0\Vert`$, $`\Vert r^k\Vert/\Vert f\Vert`$ (normalised by the source term only; with the zero initial guess $\Vert r^0\Vert$ equals the norm of the full right-hand side $b$, boundary values included), $`\Vert\phi^k - \phi^{k-1}\Vert/\Vert\phi^k\Vert`$, $`\Vert\phi^k - \phi_h\Vert/\Vert\phi_h\Vert`$ with $\phi_h$ from a sparse direct solve of the same system, and the flux $`Q = \int_0^1 \partial\phi/\partial y\,dx`$ through the bottom wall.
 - Repeats the solve in single precision to show the round-off floor of the residual.
 - Solves a cell-centred pure-Neumann problem whose source has a nonzero mean, which has no solution, and the same problem with a zero-mean source.
@@ -41,16 +41,16 @@ Integrating $-\nabla^2\phi = f$ over a domain with $\partial\phi/\partial n = 0$
 ## Usage
 
 ```bash
-python main.py                                  # 2500 sweeps, print the summary and show the figure
-python main.py --no-show --output .             # save residual_monitoring.png without opening a window
-python main.py --no-show --output out --steps 10  # quick run (raised to 1000 sweeps for the profiles)
+python main.py                                  # 2500 sweeps, print the summary and show the figures
+python main.py --no-show --output .             # save the three figures without opening a window
+python main.py --no-show --output out --steps 10  # quick run; profiles beyond 10 sweeps are left out
 ```
 
 | Flag | Meaning |
 | --- | --- |
 | `--no-show` | Do not open a plot window |
-| `--output DIR` | Create `DIR` and save the figure as a PNG |
-| `--steps N` | Number of Gauss–Seidel sweeps (default 2500, at least 1000) |
+| `--output DIR` | Create `DIR` and save the figures as PNGs |
+| `--steps N` | Number of Gauss–Seidel sweeps (default 2500) |
 
 ## Output
 
@@ -65,9 +65,17 @@ The discretisation error of the converged solution is $7.55 \times 10^{-4}$, and
 
 The iterative error falls below the discretisation error after 739 sweeps and the flux settles within 0.1% after 736. The single-precision residual stops at $1.4 \times 10^{-5}$. The incompatible Neumann problem stalls at a relative residual of 0.137 (the mean of $f$ alone is 0.0995 of $\Vert f\Vert$) while the mean of $\phi$ grows by $2.4 \times 10^{-5}$ per sweep; the compatible one reaches $1.6 \times 10^{-6}$ in 1500 sweeps and is still falling.
 
-![Residual, error and flux histories, stalled residuals and solution profiles](residual_monitoring.png)
+![Residual, change per sweep, true error and wall flux against the sweep number](residual_monitoring.png)
 
-Panel (a) shows that after the first few sweeps every measure falls along the same line, but at different levels: a residual drop of three orders leaves an iterative error of 0.65%, 6.5 times the relative residual, and the change between iterates is two orders of magnitude below the error. Panel (b) shows the flux monitor settling at the same rate. Panel (c) shows the two stalls, and panel (d) shows that after 100 sweeps, when the residual has fallen to 5.5% of its initial value, the solution is still 36% away from the converged one.
+After the first sweeps every measure falls along a parallel line, but at different levels: a residual drop of three orders leaves an iterative error of 0.65%, and the change between iterates is two orders of magnitude below the error.
+
+![Profiles after 10, 100 and 1000 sweeps](residual_profiles.png)
+
+After 100 sweeps the residual has fallen to 5.5% of its initial value. The centre value is 0.70 instead of 1.20, 42% too low, and the root-mean-square error is 36%.
+
+![Two residual histories that stall](residual_stalls.png)
+
+The single-precision run stops at round-off, which is harmless. The incompatible Neumann problem stops because it has no solution.
 
 ## Related Notes
 

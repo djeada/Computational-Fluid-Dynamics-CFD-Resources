@@ -8,7 +8,7 @@ This script plots how the condition number of a kriging correlation matrix chang
 - Uses four correlation functions: linear, exponential, Gaussian and cubic spline.
 - Sweeps $\theta$ over 100 log-spaced values in $[10^{-2}, 10^{1}]$.
 - Computes the 2-norm condition number $\kappa(R)$ with `numpy.linalg.cond` for every function and every $\theta$.
-- Draws a $2 \times 2$ figure, one panel per function, with $\kappa$ against $\theta$ on log–log axes.
+- Draws $\kappa$ against $\theta$ for all four functions on one pair of log–log axes.
 
 ## Mathematical Background
 
@@ -61,7 +61,7 @@ R(h;\,\theta) = \begin{cases} 1 - \tfrac{3}{2}\xi^2 + \tfrac{3}{4}\xi^3, & \xi \
 - `linear`, `exponential`, `gaussian` and `cubic_spline` evaluate $R(h;\theta)$ element-wise on NumPy arrays. They are collected in the `CORRELATION_FUNCTIONS` dictionary.
 - `lag_matrix(n_points)` returns the lag matrix $H_{ij} = x_i - x_j$ for `N_POINTS = 10` equally spaced points.
 - `condition_numbers(lags, thetas)` evaluates each correlation function on $H$ for every $\theta$ and calls `numpy.linalg.cond`.
-- `plot_condition_numbers(thetas, cond_numbers)` draws the four log–log panels.
+- `plot_condition_numbers(thetas, cond_numbers)` draws the figure.
 - The sweep is set by `THETA_MIN`, `THETA_MAX` and `N_THETA`.
 
 ## Usage

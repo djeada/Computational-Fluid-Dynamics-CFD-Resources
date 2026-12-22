@@ -1,6 +1,6 @@
 # Adaptive Mesh Sizing
 
-This script learns a mesh-size field for a one-dimensional convection-diffusion boundary layer from optimally adapted training cases and uses it to mesh Peclet numbers it has not seen. The optimal density is obtained by equidistributing an interpolation-error indicator built from the exact second derivative; a ridge regression on two physically scaled features learns its logarithm; and linear finite-element solutions on uniform, optimally adapted and ML-predicted meshes are compared through their $L^2$ error as the number of elements grows.
+This script learns a mesh-size field for a one-dimensional convection-diffusion boundary layer from optimally adapted training cases and uses it to mesh Peclet numbers it has not seen. The optimal density is obtained by equidistributing an interpolation-error indicator built from the exact second derivative; a ridge regression on two physically scaled features learns its logarithm; and linear finite-element solutions on uniform, optimally adapted and predicted meshes are compared. The learned mesh is also compared with the classical loop of solving, estimating the curvature and remeshing.
 
 ## Overview
 
@@ -8,7 +8,9 @@ This script learns a mesh-size field for a one-dimensional convection-diffusion 
 - For the training cases $`\mathrm{Pe} \in \{10, 20, 50, 100, 200, 500, 1000\}`$ computes the optimal normalised mesh density $\hat\rho(x)$ and samples 300 points per case (2100 training samples).
 - Fits $\log_{10}\hat\rho$ with ridge regression on all monomials up to degree 4 in $s = \log_{10}\mathrm{Pe}$ and $`\xi = \log_{10}(1 + (1 - x)\,\mathrm{Pe})`$.
 - For the test cases $\mathrm{Pe} = 30$, 300 and 3000 (the last outside the training range) builds meshes with $N = 10$ to 320 elements by equidistribution and solves the Galerkin finite-element problem on each.
-- Prints the training error and the $L^2$ errors for $N = 20$, 80 and 320, and draws a four-panel figure.
+- Prints the training error and the $L^2$ errors for $N = 20$, 80 and 320, and draws the size fields and the errors.
+- Runs the classical adaptation loop for nine solutions with 40 elements at $\mathrm{Pe} = 300$ and 3000, from a uniform and from the learned mesh, and once with the curvature taken from an upwind solution.
+- Repeats the regression with the plain position $x$ in place of the scaled wall distance.
 
 ## Mathematical Background
 
@@ -63,6 +65,8 @@ The regression input uses the wall distance in layer units, $`(1 - x)\,\mathrm{P
 - `solve_fem(nodes, pe)` assembles the tridiagonal Galerkin system and solves it with `scipy.linalg.solve_banded`; `l2_error` integrates the error on the union of the fine grid and the mesh nodes.
 - `features`, `training_set`, `fit_ridge` and `predicted_density` implement the regression.
 - `error_curves(pe, coef)` returns the error of the three mesh types for every entry of `NODE_COUNTS`.
+- `remesh` performs one cycle of the classical loop, `adaptation_history` repeats it, and `loop_study` compares the starts; `solve_fem(..., upwind=True)` gives the solution without oscillations.
+- `input_study` compares the two choices of input.
 - `TRAIN_PECLET`, `TEST_PECLET`, `POLY_DEGREE`, `RIDGE` and `DENSITY_EXPONENT` set the experiment.
 
 ## Usage
@@ -74,11 +78,19 @@ python main.py --no-show --output .     # save the figure as a PNG in the curren
 
 ## Output
 
-![Learned mesh-size fields and error vs number of elements for uniform, adapted and ML-predicted meshes](adaptive_mesh_sizing.png)
+`mesh_uniform_and_adapted.png` shows why the mesh matters. With 20 equal elements at $\mathrm{Pe} = 300$ the solution oscillates, with 20 elements placed by curvature it is accurate. The errors are $1.7 \times 10^{-1}$ and $4.9 \times 10^{-4}$.
 
-The top-left panel compares the optimal size field (solid) with the prediction (dashed) for the three unseen Peclet numbers. The training RMSE is 0.062 decades. The largest deviation from the optimal density is 0.11 decades at $\mathrm{Pe} = 30$, 0.34 decades (a factor 2.2) at $\mathrm{Pe} = 300$ and 0.76 decades at $\mathrm{Pe} = 3000$, always in the transition between the layer value and the outer value; inside the layer the prediction is close in all three cases. The top-right panel shows why adaptation matters: with 20 uniform elements at $\mathrm{Pe} = 300$ the Galerkin solution oscillates between $-0.77$ and $0.58$ at the interior nodes, while 20 elements placed by the learned size field follow the layer.
+![Twenty equal and twenty adapted elements](mesh_uniform_and_adapted.png)
 
-The bottom panels give the $L^2$ error. At $\mathrm{Pe} = 300$, inside the training range, the learned meshes are within 30% of the optimal ones for $N \geq 14$ and better than them at $N = 10$ ($6.4 \times 10^{-4}$ against $4.9 \times 10^{-4}$ at $N = 20$), while uniform meshes need far more elements for the same error ($1.7 \times 10^{-1}$ at $N = 20$ and $2.4 \times 10^{-3}$ at $N = 320$). At $\mathrm{Pe} = 3000$, outside the training range, the learned meshes are still more than two orders of magnitude better than uniform meshes, but up to 8.6 times worse than the optimal ones at small $N$ ($5.4 \times 10^{-3}$ against $8.4 \times 10^{-4}$ at $N = 20$) and about 1.6 times worse for $N \geq 113$. Both adapted families converge at the optimal rate $N^{-2}$, independently of the Peclet number.
+`adaptive_mesh_sizing.png` compares the learned size fields (dashed) with the optimal ones. The training RMSE is 0.062 decades. At $\mathrm{Pe} = 300$, inside the training range, the learned meshes are within 30% of the optimal error for $N \geq 14$. At $\mathrm{Pe} = 3000$, outside it, they are up to 8.6 times worse than the optimal ones and still far better than uniform meshes.
+
+![Size fields, and errors against the number of elements inside and outside the training range](adaptive_mesh_sizing.png)
+
+`mesh_adaptation_loop.png` shows the error after each solution. At $\mathrm{Pe} = 300$ the classical loop needs three solutions to reach what the learned mesh gives at once. At $\mathrm{Pe} = 3000$ it fails, because it adapts to the oscillations, unless the curvature comes from the upwind solution.
+
+![Error after each solution of the adaptation loop](mesh_adaptation_loop.png)
+
+With the plain position as input, the training RMSE is 0.268 decades instead of 0.062, and the error at $\mathrm{Pe} = 3000$ with 40 elements is $2.0 \times 10^{-3}$ instead of $1.2 \times 10^{-4}$.
 
 ## Related Notes
 

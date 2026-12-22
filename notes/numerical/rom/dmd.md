@@ -1,148 +1,151 @@
 # Dynamic Mode Decomposition as a Reduced-Order Model
 
-Dynamic mode decomposition (DMD) fits a linear model to a sequence of snapshots and decomposes the data into spatial modes that each oscillate at one frequency and grow or decay at one rate. Seen from the reduced-order modeling side, it is a non-intrusive linear ROM in POD coordinates: the reduced operator is fitted to data instead of projected from the governing equations. This note treats DMD in that role, together with its use for modal analysis: how it relates to Galerkin projection, to the Koopman operator and to linear stability, how modes are ranked and selected, the optimized and controlled variants, what limits its predictions, the practical choices (rank, sampling interval, mean subtraction, noise) that decide whether its eigenvalues mean anything, and how it compares with POD and spectral POD (SPOD).
+A row of pressure sensors behind a cylinder records a wavy signal. How fast does it oscillate, does it grow or decay, and what will it do in the next second? A Fourier transform answers the first question for a steady oscillation, but it assumes that nothing grows or decays. [POD](../pod/pod_intro.md) finds the strongest patterns and says nothing about time. [POD-Galerkin projection](pod_galerkin_projection.md) predicts, but it needs the equations and the solver.
 
-The data-driven side, including the derivation of exact DMD, Koopman theory, extended DMD and a worked example with known eigenvalues, is in [Modeling Flow Dynamics](../../machine_learning/flow/flow_dynamics.md), and the implementation is the [DMD script](../../../scripts/algorithms/dynamic_mode_decomposition/). The projection-based alternative is [POD-Galerkin Projection](pod_galerkin_projection.md).
+Dynamic mode decomposition (DMD; Schmid 2010) asks for less and gets surprisingly far. It assumes that one linear rule carries each snapshot into the next, whatever the physics behind it, and finds the rule that fits the data best. The eigenvalues of the rule are the growth rates and frequencies, its eigenvectors are the patterns that belong to them. The same rule, applied again and again, is a forecast. This note treats DMD as such a fitted model: how to compute it, what it gets right for a real wake, and four ways in which it goes wrong. The connection to Koopman theory and further data-driven variants are in [Modeling Flow Dynamics](../../machine_learning/flow/flow_dynamics.md).
 
-## Problem Statement
+## Four Snapshots by Hand
 
-Given $m$ snapshots $\mathbf{x}_k = \mathbf{x}(t_0 + k\Delta t) \in \mathbb{R}^n$, $k = 0, \dots, m - 1$, sampled at a constant interval $\Delta t$ from a CFD run or an experiment (PIV fields, pressure probes), find $r \ll n$ modes $\boldsymbol{\phi}_j \in \mathbb{C}^n$, eigenvalues $\lambda_j \in \mathbb{C}$ and amplitudes $b_j \in \mathbb{C}$ such that
+Two sensors record four readings, 0.1 s apart:
 
 ```math
-\mathbf{x}_k \approx \sum_{j=1}^{r} b_j\lambda_j^k\boldsymbol{\phi}_j = \Phi\Lambda^k\mathbf{b},
-\qquad\text{equivalently}\qquad
-\mathbf{x}_{k+1} \approx A\mathbf{x}_k \text{ with } \mathrm{rank}(A) = r
+\mathbf{x}_0 = \begin{pmatrix} 8 \\ 0 \end{pmatrix}, \quad \mathbf{x}_1 = \begin{pmatrix} 0 \\ 4 \end{pmatrix}, \quad \mathbf{x}_2 = \begin{pmatrix} -2 \\ 0 \end{pmatrix}, \quad \mathbf{x}_3 = \begin{pmatrix} 0 \\ -1 \end{pmatrix}
 ```
 
-Each eigenvalue gives a continuous-time growth rate and frequency, $\omega_j = \ln(\lambda_j)/\Delta t = g_j + 2\pi\mathrm{i}f_j$. The decomposition is used in two ways: for modal analysis, where the eigenvalues and modes should be properties of the flow (shedding frequency, growth rate of an instability, shape of a global mode), and as a ROM, where $\Phi\Lambda^k\mathbf{b}$ is evaluated for $k \ge m$ to predict the flow. It is solved when the reconstruction error on the data is at the noise level and the eigenvalues of interest do not change when $r$, $\Delta t$ or the record length are varied. What makes it hard: a linear model cannot represent nonlinear features such as a stable limit cycle or a transient with a changing mean flow; noise in the snapshots biases the eigenvalues; the frequencies that can be identified are limited by the sampling interval; and DMD modes are not ranked by energy, so it is not obvious which of them matter.
+We look for a matrix $A$ with $\mathbf{x}_{k+1} = A\mathbf{x}_k$. Put the first three readings into a matrix $X$ and their successors into $X'$. The best fit of $X' = AX$ in the sense of least squares is $A = X'X^T(XX^T)^{-1}$:
 
-## Exact DMD in Brief
+```math
+X = \begin{pmatrix} 8 & 0 & -2 \\ 0 & 4 & 0 \end{pmatrix}, \quad X' = \begin{pmatrix} 0 & -2 & 0 \\ 4 & 0 & -1 \end{pmatrix}, \quad A = \begin{pmatrix} 0 & -8 \\ 34 & 0 \end{pmatrix}\begin{pmatrix} 1/68 & 0 \\ 0 & 1/16 \end{pmatrix} = \begin{pmatrix} 0 & -0.5 \\ 0.5 & 0 \end{pmatrix}
+```
 
-With the shifted data matrices $`X = [\mathbf{x}_0 \cdots \mathbf{x}_{m-2}]`$ and $`X' = [\mathbf{x}_1 \cdots \mathbf{x}_{m-1}]`$, DMD approximates the least-squares operator $A = X'X^+$ without forming it. The exact DMD algorithm (Tu et al. 2014) computes the rank-$`r`$ SVD $X \approx U_r\Sigma_rV_r^{\mathsf{H}}$, projects $A$ onto the POD modes $U_r$,
+The eigenvalues are $\lambda = \pm 0.5\mathrm{i}$. A complex number has a length and an angle, and both mean something. The length 0.5 says that the amplitude halves from one reading to the next. The angle of 90° says that each reading is a quarter of a period after the last. In general, with the sampling interval $\Delta t$,
 
-$$
-\tilde{A} = U_r^{\mathsf{H}}X'V_r\Sigma_r^{-1} \in \mathbb{C}^{r \times r}
-$$
+```math
+\omega = \frac{\ln\lambda}{\Delta t} = g + 2\pi\mathrm{i}f, \qquad g = \frac{\ln\lvert \lambda \rvert}{\Delta t}, \qquad f = \frac{\arg\lambda}{2\pi\,\Delta t}
+```
 
-solves $\tilde{A}W = W\Lambda$, and forms the modes $\Phi = X'V_r\Sigma_r^{-1}W$, which are eigenvectors of $X'X^+$. The cost is one thin SVD, $O(nm^2)$, plus an $r \times r$ eigenproblem. The original algorithm of Schmid (2010) uses the projected modes $U_rW$ instead, which agree with the exact ones when the columns of $X'$ lie in the range of $X$. The algorithm, its eigenvalue interpretation and a worked example are in [Modeling Flow Dynamics](../../machine_learning/flow/flow_dynamics.md).
+Here $g = \ln 0.5/0.1 = -6.9$ per second and $f = 1/0.4 = 2.5$ Hz. The next reading should be $A\mathbf{x}_3 = (0.5, 0)$.
 
-## DMD as a Linear ROM
+A flow field has millions of entries instead of two, and $A$ would have $10^{12}$ or more. But the snapshots only explore a small space, and we know good coordinates for it.
 
-Writing the snapshots in POD coordinates, $\tilde{\mathbf{x}}_k = U_r^{\mathsf{H}}\mathbf{x}_k$, the matrix $\tilde{A}$ is the least-squares solution of
+## The Algorithm
 
-$$
-\tilde{A} = \arg\min_{B \in \mathbb{C}^{r \times r}} \sum_{k=0}^{m-2} \lVert
-\tilde{\mathbf{x}}_{k+1} - B\tilde{\mathbf{x}}_k \rVert_2^2
-$$
+Let $`\mathbf{x}_0, \dots, \mathbf{x}_{m-1} \in \mathbb{R}^n`$ be snapshots at equal intervals, with $X$ holding the first $m - 1$ and $X'$ the last $m - 1$.
 
-so DMD is an $r$-dimensional linear ROM, $\tilde{\mathbf{x}}_{k+1} = \tilde{A}\tilde{\mathbf{x}}_k$, in the same coordinates a POD-Galerkin model would use. The difference is where the reduced operator comes from:
+1. Compute the SVD $X \approx U_r\Sigma_rV_r^{\mathsf{H}}$ and keep $r$ terms. The columns of $U_r$ are POD modes (without the mean removed).
+2. Write the rule in these coordinates, $\tilde{A} = U_r^{\mathsf{H}}X'V_r\Sigma_r^{-1}$, a matrix of size $r \times r$.
+3. Solve $\tilde{A}W = W\Lambda$ for the eigenvalues $\lambda_j$.
+4. Form the modes $\Phi = X'V_r\Sigma_r^{-1}W$.
+5. Fit amplitudes $\mathbf{b}$ to the first snapshot, $\Phi\mathbf{b} \approx \mathbf{x}_0$.
+
+The snapshots, and the forecast beyond them, are then
+
+```math
+\mathbf{x}_k \approx \sum_{j=1}^{r}b_j\,\lambda_j^k\,\boldsymbol{\phi}_j
+```
+
+This version is called exact DMD (Tu et al. 2014). Schmid's original uses the modes $U_rW$, which agree when the successors lie in the space of the snapshots.
+
+Step 2 shows what kind of model this is. In the coordinates $\tilde{\mathbf{x}} = U_r^{\mathsf{H}}\mathbf{x}$ the rule is $\tilde{\mathbf{x}}_{k+1} = \tilde{A}\tilde{\mathbf{x}}_k$, a reduced-order model with $r$ unknowns in the same coordinates a POD-Galerkin model would use. Galerkin projection computes its operator from the equations, DMD fits it to data. If the data really come from a linear system and fill the space, both give the same matrix.
 
 |  | POD-Galerkin | DMD |
 | --- | --- | --- |
-| Reduced operator | $U_r^TA_hU_r$ for a linear FOM $A_h$; constant, linear and quadratic terms for Navier–Stokes | best linear fit to the snapshot pairs |
-| Needs the solver | yes (intrusive) | no; works on experimental data |
-| Model form | the structure of the equations, including nonlinearity | linear, time-invariant |
-| Time step | any; the ROM is an ODE | fixed to the sampling interval $\Delta t$ |
-| Behaviour beyond the data | follows the projected physics, may drift | sum of exponentials, extrapolated |
+| Operator | projected from the equations | fitted to snapshot pairs |
+| Needs the solver | yes | no, measurements suffice |
+| Form | as nonlinear as the equations | linear |
+| Time step | free | fixed to $\Delta t$ |
 
-For data generated by a linear system $\mathbf{x}_{k+1} = A_h\mathbf{x}_k$ whose snapshots span an invariant subspace of $A_h$, DMD recovers the exact eigenvalues of $A_h$ on that subspace, and $\tilde{A}$ coincides with the Galerkin operator $U_r^{\mathsf{H}}A_hU_r$. Schmid's derivation makes the link to linear stability explicit: DMD is a Rayleigh–Ritz approximation of $A_h$ in the Krylov subspace spanned by the snapshots, as in the Arnoldi method, but built from data alone. Applied to small perturbations of a steady base flow, it gives approximations of the leading global stability modes.
+## A Wake Before and After It Saturates
 
-For nonlinear dynamics, Rowley et al. (2009) showed that DMD approximates the Koopman mode decomposition, the expansion of the state in eigenfunctions of the linear operator that advances observables along trajectories. On a limit cycle with fundamental frequency $f_0$, the Koopman eigenvalues are $e^{2\pi\mathrm{i}kf_0\Delta t}$, and DMD returns the Fourier modes of the shedding frequency and its harmonics. What the linear model cannot do is attract: a limit cycle is represented by neutral eigenvalues on the unit circle, a nearby initial state stays on a nearby cycle instead of converging, and any error in $\lvert\lambda_j\rvert$ grows or shrinks the predicted oscillation exponentially.
+The [cylinder wake](../../../scripts/algorithms/cylinder_wake_modes/) at $Re = 100$ offers two very different records: a disturbance that grows on the unstable steady flow, and the periodic shedding it turns into.
 
-### Prediction and Its Limits
+![DMD eigenvalues of the shedding cycle, and a DMD forecast of the growing disturbance](../../../scripts/algorithms/cylinder_wake_modes/wake_dmd.png)
 
-The DMD prediction $\hat{\mathbf{x}}_k = \Phi\Lambda^k\mathbf{b}$ for $k \ge m$ is an extrapolation of exponentials. An error $\delta g$ in a growth rate changes the predicted amplitude of that mode by the factor $`e^{\delta g\,t}`$ after a time $t$, and an error $\delta f$ in a frequency shifts its phase by $`2\pi\,\delta f\,t`$, so even small eigenvalue errors limit the useful horizon to a few times the record length. In the [DMD script](../../../scripts/algorithms/dynamic_mode_decomposition/), noise biases the growth rate of a decaying packet from $-0.150$ to $-0.205$ s $`^{-1}`$; 10 s beyond the record that is a factor $e^{-0.55} \approx 0.58$ in its amplitude, and the forecast error doubles from 6% to 12%. DMD forecasts are reliable for linear or nearly linear dynamics (small perturbations, forced linear response) and for periodic flows over a few periods, not for transients in which the mean flow changes, for intermittent events, or for chaotic or turbulent flows, whose continuous spectrum no finite set of exponentials represents.
+On the left are the eigenvalues from 98 snapshots of the periodic flow. All lie on the unit circle to four digits: nothing grows, nothing decays. The one at $\lambda = 1$ is the mean flow. The others have the frequencies 0.163, 0.327 and 0.490 $U/D$, the shedding frequency and its multiples. This is the general result for periodic data, and the reason why DMD works on a flow that is anything but linear: a periodic signal is a sum of harmonics, and each harmonic obeys a linear rule (Rowley et al. 2009).
 
-## Mode Amplitudes and Selection
+On the right DMD is fitted to the early growth, from 40 to 65 time units. It finds a growth rate of 0.121 $U/D$ and a frequency of 0.115 $U/D$. These are properties of the steady flow, the leading eigenvalue that a stability analysis would compute, obtained here from data alone. Up to 65 the forecast is excellent. Then the real amplitude levels off at 1.85, and the forecast does not. At time 100 it predicts 32, seventeen times too much.
 
-The amplitudes are usually fitted to the first snapshot, $\mathbf{b} = \Phi^+\mathbf{x}_0$, which makes them sensitive to the noise in that one snapshot. Jovanović, Schmid and Nichols (2014) instead choose $\mathbf{b}$ to minimize the reconstruction error over all snapshots,
+The failure is built in. A linear rule can grow, decay or oscillate. It cannot approach a limit cycle, since "stop when large enough" is not linear. The shedding frequency also differs from the one during growth by 40%, so neither fit is a model of the other stage. If the whole transition matters, use a nonlinear model such as the [three-mode model](pod_galerkin_projection.md#the-cylinder-wake).
+
+## A Test with Known Answers
+
+To see how accurate the eigenvalues are, the [DMD script](../../../scripts/algorithms/dynamic_mode_decomposition/) builds a signal from three wave packets with known rates, adds noise, and trains on the first 10 of 20 seconds.
+
+![DMD of a noisy synthetic wave field: data, forecast, spectrum and error](../../../scripts/algorithms/dynamic_mode_decomposition/dynamic_mode_decomposition.png)
+
+| Packet | True $\omega$ \[1/s\] | DMD |
+| --- | --- | --- |
+| steady | $0 + 2\mathrm{i}$ | $-0.0014 + 1.9992\mathrm{i}$ |
+| decaying | $-0.15 + 5\mathrm{i}$ | $-0.2046 + 5.0048\mathrm{i}$ |
+| growing | $0.05 + 8\mathrm{i}$ | $0.0403 + 7.9993\mathrm{i}$ |
+
+The frequencies are right to 0.1%. The growth rates are all too low, by 0.001 to 0.05. In the training window the error of the reconstruction is 5.6%. At the end of the forecast it is 12.2%.
+
+Which packet is responsible? The decaying one has the worst eigenvalue, but by then it carries only 2% of the signal and causes an error of 1.5%. The growing packet carries 69%, and its small deficit of 0.01 per second accounts for nearly all of the error, 11.9%. An error $\delta g$ in a growth rate multiplies the amplitude by $`e^{\delta g\,t}`$, here $e^{-0.0097 \times 10} = 0.91$ after ten seconds beyond the record. Judge a forecast by the modes that will be large at the end, not by the ones that are large now.
+
+## Noise, Slow Sampling and the Mean
+
+![Growth rate against noise level for three DMD variants, and reported frequency against sampling interval](../../../scripts/algorithms/dynamic_mode_decomposition/dmd_pitfalls.png)
+
+### Noise makes everything look damped
+
+The left panel repeats the test with more noise. The 8 rad/s packet grows at 0.05 per second. With a noise level of 0.05 exact DMD reports no growth at all, and with 0.1 it reports decay at 0.15. An unstable flow is diagnosed as stable.
+
+The cause is the fit. Least squares assumes that $X$ is known exactly and all errors are in $X'$. Noise in $X$ makes the inputs look larger than the signal, so the best rule looks weaker than it is. For a pure oscillation with signal variance $\sigma_s^2$ and noise variance $\sigma_n^2$ in each component,
 
 ```math
-\min_{\mathbf{b}} \left\lVert X - \Phi\,\mathrm{diag}(\mathbf{b})\,V_{\mathrm{and}} \right\rVert_F^2,
-\qquad
-V_{\mathrm{and}} = \begin{pmatrix} 1 & \lambda_1 & \cdots & \lambda_1^{m-2} \\ \vdots & & & \vdots \\ 1 & \lambda_r & \cdots & \lambda_r^{m-2} \end{pmatrix}
+\lvert \lambda \rvert \approx \frac{1}{1 + \sigma_n^2/\sigma_s^2}
 ```
 
-which is a convex quadratic problem in $\mathbf{b}$ with a closed-form solution. Unlike POD modes, DMD modes are not orthogonal and are not ordered by energy, so a large $\lvert b_j \rvert$ can belong to a strongly damped mode that disappears after a few snapshots, and two nearly parallel modes can have large amplitudes that cancel. Common rankings use $\lvert b_j \rvert\lVert\boldsymbol{\phi}_j\rVert$, the time-integrated contribution $`\sum_k \lvert b_j\lambda_j^k \rvert\lVert\boldsymbol{\phi}_j\rVert`$, or the distance of $\lambda_j$ from the unit circle.
-
-Sparsity-promoting DMD (Jovanović et al. 2014) makes the selection systematic by adding an $\ell_1$ penalty $\gamma\sum_j\lvert b_j \rvert$ to the amplitude problem. Increasing $\gamma$ drives more amplitudes to zero; for each $\gamma$ the surviving amplitudes are then refitted without the penalty, and the trade-off between the number of modes and the reconstruction error is read off a curve, as for any sparse regression.
-
-## Optimized DMD
-
-Exact DMD fits each pair $`(\mathbf{x}_k, \mathbf{x}_{k+1})`$ separately, so noise in $X$ enters as errors in the regressors. Optimized DMD (Askham and Kutz 2018) fits the whole trajectory at once,
+More snapshots do not help, because the bias does not average out. What helps is to treat both sides alike. Forward–backward DMD (Dawson et al. 2016) also fits the rule that leads from each snapshot to the *previous* one, $A_b$. It is damped by the same noise. Combining the two as $(AA_b^{-1})^{1/2}$ cancels the damping. Total-least-squares DMD (Hemati et al. 2017) first cleans $X$ and $X'$ together. In the figure both give the right growth rate up to a noise level of 0.15. Optimized DMD (Askham and Kutz 2018) fits the exponentials to the entire record at once,
 
 ```math
-\min_{\boldsymbol{\omega} \in \mathbb{C}^r,\ B \in \mathbb{C}^{r \times n}} \left\lVert X^T - \Psi(\boldsymbol{\omega})B \right\rVert_F,
-\qquad
-\Psi(\boldsymbol{\omega})_{kj} = e^{\omega_jt_k}
+\min_{\boldsymbol{\omega}, B}\left\lVert X^T - \Psi(\boldsymbol{\omega})B \right\rVert_F, \qquad \Psi_{kj} = e^{\omega_jt_k}
 ```
 
-with the continuous-time eigenvalues $\omega_j$ and the mode matrix $B$, the amplitudes absorbed into the modes. For fixed $\boldsymbol{\omega}$ the problem is linear in $B$, which variable projection eliminates, leaving a nonlinear least-squares problem in the $r$ eigenvalues only. Optimized DMD is much less biased by noise, accepts non-uniform sampling times, and can be started from the exact DMD eigenvalues; its cost is an iterative optimization, and it can converge to local minima.
+It is the least sensitive of all and accepts unequal intervals, at the cost of a nonlinear optimization that needs a good starting guess.
 
-## DMD with Control
+### Slow sampling gives a wrong frequency without warning
 
-For an actuated flow with inputs $`\boldsymbol{\upsilon}_k`$ (jet velocity, plasma actuator voltage), DMD with control (Proctor, Brunton and Kutz 2016) fits $`\mathbf{x}_{k+1} \approx A\mathbf{x}_k + B\boldsymbol{\upsilon}_k`$ by the least-squares solution $[A\ B] = X'[X;\ \Upsilon]^+$, computed in a truncated SVD as before. Without the input term, DMD would attribute the forced response to the unforced dynamics and return wrong eigenvalues. The fitted pair $(A, B)$, projected onto the POD modes of the output space, is a linear state-space ROM that can be used directly for controller design.
+An angle is only known up to full turns. If the pattern moves by more than half a period between snapshots, DMD takes the shorter way around and reports a lower frequency, just as a wheel in a film seems to turn backward. The right panel shows it for the 8 rad/s packet. Up to $\Delta t = \pi/8 = 0.39$ s the answer is exact. Beyond that the frequency drops, reaching zero at 0.79 s, where the pattern makes one full turn per snapshot and appears frozen.
 
-## Practical Choices
+The fastest motion *in the data* must be resolved, not the fastest of interest, since fast motions fold down onto slow ones. Very small intervals have their own problem. All eigenvalues crowd near 1, and $g = \ln\lvert \lambda \rvert/\Delta t$ becomes a tiny number divided by another. Ten to thirty snapshots per period of the fastest relevant motion is a good compromise.
 
-### Truncation Rank
+### Subtracting the mean can turn DMD into a Fourier transform
 
-The rank $r$ sets how many modes the model has. Too small, and dynamics are missing; too large, and DMD fits the noise with spurious, often strongly damped, eigenvalues. Look for a gap in the singular values of $X$ above the noise floor, use an optimal hard threshold for the singular values (for an $n \times n$ matrix with white noise of standard deviation $\sigma$, $`\tau = (4/\sqrt{3})\sqrt{n}\,\sigma`$; Gavish and Donoho, *IEEE Transactions on Information Theory*, 2014, give the formula for other aspect ratios and for unknown noise), and check that the eigenvalues of interest do not move as $r$ is increased by a few. A real oscillation needs a conjugate pair, so a single travelling wave needs $r = 2$ and a standing wave sampled at one point needs time-delay stacking (a Hankel matrix of shifted copies of the data) to supply the missing rank.
+In POD the mean is always removed. In DMD this can destroy the result. After subtraction the snapshots add up to zero, so the last one is minus the sum of the others. If the snapshots are otherwise independent, this relation *is* the fitted rule, and its eigenvalues are the roots of unity: $\lvert \lambda \rvert = 1$ and frequencies $k/(m\Delta t)$, whatever the flow did (Chen, Tu and Rowley 2012; Exercise 3).
 
-### Sampling Interval and Record Length
+The script's data show when this happens. Take 12 noisy snapshots, subtract their mean and keep all modes: eleven eigenvalues, all of length 1, at multiples of $1/(12\Delta t)$. The same happens with 200 snapshots if all 199 modes are kept. With 200 snapshots and the rank cut to 6, the three packets are found nearly as before. The truncation breaks the relation. So the danger is real for short records and full rank, and it is easily avoided altogether: leave the mean in, where it appears as a mode with $\lambda = 1$, or subtract a steady solution of the equations.
 
-The discrete eigenvalue determines the frequency only modulo the sampling frequency, because $\arg\lambda_j = 2\pi f_j\Delta t$ is defined modulo $2\pi$. Frequencies above the Nyquist limit $1/(2\Delta t)$ fold back into the resolved range (Exercise 2), so $\Delta t$ must resolve the highest frequency present in the data, not only the highest of interest, or the signal must be low-pass filtered first. Very small $\Delta t$ is not better: all eigenvalues crowd near $\lambda = 1$, and growth rates $\ln\lvert\lambda\rvert/\Delta t$ become the ratio of two small numbers. Ten to thirty samples per period of the highest relevant frequency is a common compromise. The record should cover several periods of the slowest oscillation of interest and, for transients, the whole transient.
+## How Many Modes, and Which
 
-### Mean Subtraction
+The rank $r$ is the main choice. With too few modes a motion is missing. With too many, DMD explains the noise by strongly damped modes that mean nothing. Look for a gap in the singular values. For white noise of known strength $\sigma$ in a square $n \times n$ matrix, the optimal cut is at $`\frac{4}{\sqrt{3}}\sqrt{n}\,\sigma`$ (Gavish and Donoho 2014, who also treat other shapes and unknown noise). Then change $r$ by a few and keep only eigenvalues that do not move. A real oscillation needs two modes, a conjugate pair. A single sensor records only one number per instant, so its history must be stacked, several delayed copies in one column, before DMD can see an oscillation.
 
-Subtracting the temporal mean, routine in POD, changes DMD fundamentally. Chen, Tu and Rowley (2012) showed that for mean-subtracted data the companion-matrix form of DMD returns eigenvalues on the unit circle at the discrete Fourier frequencies $k/(m\Delta t)$, so DMD reduces to a temporal discrete Fourier transform and loses all growth-rate information (Exercise 3). Apply DMD to the raw snapshots, in which the mean appears as a mode with $\lambda \approx 1$, or subtract a known steady base flow (a fixed point of the equations) rather than the sample mean. The time average of a finite record is not a property of the dynamics and should not be removed.
+DMD modes are not perpendicular and not sorted. A mode with a large amplitude $b_j$ may be gone after three snapshots, and two nearly parallel modes may have huge amplitudes that cancel. Rank them by their contribution over the record, for instance $`\sum_k\lvert b_j\lambda_j^k \rvert\,\lVert \boldsymbol{\phi}_j \rVert`$. Fitting $\mathbf{b}$ to all snapshots instead of the first makes the amplitudes less sensitive to noise. Adding a penalty $\gamma\sum_j\lvert b_j \rvert$ switches off the modes that contribute little (Jovanović, Schmid and Nichols 2014).
 
-### Noise Bias
+If the flow is forced by a known input $`\boldsymbol{\upsilon}_k`$, such as a jet, include it in the fit, $`\mathbf{x}_{k+1} \approx A\mathbf{x}_k + B\boldsymbol{\upsilon}_k`$ (Proctor, Brunton and Kutz 2016). Otherwise the response to the jet is mistaken for the flow's own dynamics.
 
-Least squares treats $X$ as exact and puts all error in $X'$. Noise in $X$ therefore biases the fitted operator towards zero, which pulls the eigenvalues inside the unit circle and makes neutral oscillations look damped. For a neutral rotation sampled with white noise of variance $\sigma_n^2$ per component and signal variance $\sigma_s^2$ per component, $\lvert\lambda\rvert \approx 1/(1 + \sigma_n^2/\sigma_s^2)$ (Exercise 4); Dawson, Hemati, Williams and Rowley (2016) derived the general first-order bias. Their remedies, and others, are:
+## DMD, POD and Spectral POD
 
-- forward–backward DMD, which also fits the time-reversed data, $X \approx A_bX'$, and combines the estimates as $(AA_b^{-1})^{1/2}$, so that the biases cancel to first order;
-- total-least-squares DMD (Hemati et al. 2017), which projects $X$ and $X'$ onto the leading $r$ right singular vectors of the stacked matrix $[X;\ X']$ before the exact DMD step, treating both matrices as noisy;
-- optimized DMD, which fits the whole trajectory.
-
-Recording more snapshots does not help, because the bias does not average out.
-
-## DMD, POD and SPOD
-
-POD, DMD and spectral POD answer different questions about the same data.
-
-|  | POD | DMD | SPOD |
+|  | POD | DMD | Spectral POD |
 | --- | --- | --- | --- |
-| Question | which spatial structures carry the most energy? | which structures evolve with one frequency and growth rate? | which structures carry the most energy at each frequency? |
-| Modes | orthonormal, real, ranked by energy | non-orthogonal, complex, no natural ranking | orthonormal at each frequency, ranked by energy at that frequency |
-| Time dependence of a mode | broadband coefficient $a_j(t)$ | $e^{\omega_jt}$ | $e^{2\pi\mathrm{i}ft}$ |
-| Data assumption | none | linear dynamics or a discrete Koopman spectrum | statistically stationary flow, many realizations or a long record |
-| Growth rates and transients | no | yes | no |
-| Robustness to noise | good; noise ends up in the trailing modes | biased eigenvalues | good; averaged over blocks |
+| Question | which patterns hold the energy? | which patterns have one frequency and one growth rate? | which patterns hold the energy at each frequency? |
+| Modes | perpendicular, sorted | neither | perpendicular and sorted at each frequency |
+| Growth rates | no | yes | no |
+| Suited to | compression, Galerkin bases | instabilities, periodic flow, short forecasts | stationary turbulence |
 
-Spectral POD, introduced by Lumley for turbulence and developed as a practical tool by Towne, Schmidt and Colonius (2018), is the eigendecomposition of the cross-spectral density tensor of a stationary flow. It is computed with Welch's method:
+A turbulent flow has no small set of exact frequencies. DMD applied to it returns eigenvalues that change from one record to the next. Spectral POD (SPOD; Towne, Schmidt and Colonius 2018) averages instead. Cut the record into $N_b$ overlapping blocks of $N_f$ snapshots, multiply each by a window, take its Fourier transform in time, and at each frequency perform a POD over the $N_b$ transforms. With $\hat{Q}_l$ holding these transforms as columns and $W$ the cell weights,
 
-1. Split the record into $N_b$ blocks of $N_f$ snapshots each, usually with 50% overlap, and apply a window (for example Hann) to each block.
-2. Take the temporal FFT of each block, giving at each frequency $f_l$ one Fourier realization $\hat{\mathbf{q}}_l^{(i)}$ per block.
-3. At each frequency, form $\hat{Q}_l = [\hat{\mathbf{q}}_l^{(1)} \cdots \hat{\mathbf{q}}_l^{(N_b)}]$ and solve the $N_b \times N_b$ eigenproblem $N_b^{-1}\hat{Q}_l^{\mathsf{H}}W\hat{Q}_l\Theta_l = \Theta_l\Lambda_l$ with the quadrature weights $W$.
-4. The SPOD modes are $`\Psi_l = N_b^{-1/2}\hat{Q}_l\Theta_l\Lambda_l^{-1/2}`$, and the eigenvalues $`\lambda_{l,1} \ge \lambda_{l,2} \ge \cdots`$ give the energy spectrum of each mode family.
+```math
+\frac{1}{N_b}\hat{Q}_l^{\mathsf{H}}W\hat{Q}_l\,\Theta_l = \Theta_l\Lambda_l, \qquad \Psi_l = \frac{1}{\sqrt{N_b}}\hat{Q}_l\Theta_l\Lambda_l^{-1/2}
+```
 
-Towne et al. (2018) showed that SPOD modes are optimally averaged DMD modes: DMD of one realization of a stationary turbulent flow returns modes that vary from one realization to the next, whereas SPOD averages over the blocks and converges as $N_b$ grows. A large gap between $\lambda_{l,1}$ and $\lambda_{l,2}$ at a frequency indicates a low-rank, coherent mechanism at that frequency, such as wavepackets in a jet. The block length sets the frequency resolution $1/(N_f\Delta t)$ and the number of blocks the statistical convergence, a trade-off fixed by the record length (Exercise 5).
-
-As a rule: use POD for compression and Galerkin bases, DMD for transients, stability problems, periodic flows and short-term linear prediction, and SPOD for the coherent structures of statistically stationary turbulence.
-
-## Key Takeaways
-
-- DMD is a linear ROM in POD coordinates whose operator $\tilde{A} = U_r^{\mathsf{H}}X'V_r\Sigma_r^{-1}$ is fitted to snapshot pairs; for linear data it coincides with the Galerkin operator and recovers exact eigenvalues.
-- Each mode has one frequency and growth rate; a linear model represents a limit cycle only by neutral eigenvalues and cannot attract, so predictions are limited by eigenvalue errors.
-- Amplitudes fitted to all snapshots, sparsity-promoting selection and optimized DMD make the decomposition less sensitive to noise and the choice of modes systematic.
-- Choose $r$ from the singular value spectrum, sample well above the Nyquist rate of everything in the data, do not subtract the sample mean, and correct the noise bias with forward–backward, total-least-squares or optimized DMD.
-- For statistically stationary turbulence, SPOD gives converged, energy-ranked modes at each frequency where DMD gives realization-dependent ones.
+This is the [method of snapshots](../pod/snapshot_pod.md) with Fourier coefficients in place of snapshots. A leading eigenvalue far above the second at some frequency points to one organized mechanism there, such as the wave packets of a jet. The price is a long record: longer blocks give finer frequencies, more blocks give better averages, and the product is limited by the data (Exercise 5).
 
 ## Related Scripts
 
-- [Dynamic Mode Decomposition (DMD)](../../../scripts/algorithms/dynamic_mode_decomposition/): applies exact dynamic mode decomposition to a noisy synthetic 1D wave field built from three wave packets whose frequencies and growth rates are known, and checks how well DMD recovers them.
-- [Proper Orthogonal Decomposition (POD)](../../../scripts/algorithms/pod/): performs Proper Orthogonal Decomposition on a synthetic spatio-temporal field by taking the singular value decomposition of the mean-subtracted snapshot matrix.
+- [Dynamic Mode Decomposition (DMD)](../../../scripts/algorithms/dynamic_mode_decomposition/): applies exact dynamic mode decomposition to a noisy synthetic 1D wave field built from three wave packets whose frequencies and growth rates are known, checks how well DMD recovers them, and shows how noise and slow sampling mislead it.
+- [Cylinder Wake Modes](../../../scripts/algorithms/cylinder_wake_modes/): computes vortex shedding behind a cylinder at $Re = 100$ from the Navier–Stokes equations and analyses it with POD, DMD and a three-mode mean-field model.
 - [POD-Galerkin Reduced-Order Model of the Burgers Equation](../../../scripts/algorithms/pod_galerkin_burgers/): builds a POD-Galerkin reduced-order model (ROM) of the 1D viscous Burgers equation from snapshots of a 2000-point finite-difference solution, precomputes the reduced constant, linear and quadratic operators offline, and compares ROMs of 1 to 30 modes with the full-order model (FOM) inside the training window, in a later time window and at a new viscosity.
 - [Kolmogorov n-Width of Diffusing and Translating Solutions](../../../scripts/plots/rom_n_width_decay/): compares how fast linear subspaces can approximate three parametrized solution families, a diffusing pulse, a translating pulse and a translating step, by plotting the singular values of their snapshot matrices and the worst-case error of projecting the samples onto the best $N$-dimensional subspace.
 
@@ -205,3 +208,4 @@ With an overlap of 128 snapshots, $N_b = \lfloor (10^4 - 256)/128 \rfloor + 1 = 
 - S. T. M. Dawson, M. S. Hemati, M. O. Williams and C. W. Rowley, "Characterizing and correcting for the effect of sensor noise in the dynamic mode decomposition", *Experiments in Fluids* 57(3), 42, 2016.
 - M. S. Hemati, C. W. Rowley, E. A. Deem and L. N. Cattafesta, "De-biasing the dynamic mode decomposition for applied Koopman spectral analysis of noisy datasets", *Theoretical and Computational Fluid Dynamics* 31(4), 349–368, 2017.
 - A. Towne, O. T. Schmidt and T. Colonius, "Spectral proper orthogonal decomposition and its relationship to dynamic mode decomposition and resolvent analysis", *Journal of Fluid Mechanics* 847, 821–867, 2018.
+- M. Gavish and D. L. Donoho, "The optimal hard threshold for singular values is $`4/\sqrt{3}`$", *IEEE Transactions on Information Theory* 60(8), 5040–5053, 2014.

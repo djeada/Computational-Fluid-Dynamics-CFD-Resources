@@ -1,85 +1,95 @@
-# Understanding Eulerian and Lagrangian Flows
+# Eulerian and Lagrangian Descriptions
 
-In fluid dynamics, the behavior of fluid flows can be analyzed from two different viewpoints, known as the Eulerian and Lagrangian approaches. Each perspective offers a unique way to describe and understand fluid motion. Appreciating both methods can lead to a more comprehensive understanding of how fluids behave, whether you are studying airflow over a wing, predicting ocean currents, or tracking individual particles through complex fluid environments.
+There are two ways to measure the temperature of the wind. You can fix a thermometer to a mast and read it as the air goes by. Or you can hang it from a balloon and let it drift. Both instruments work perfectly, and they will disagree: one may show the air cooling while the other shows it warming, at the same place and the same time.
 
-![eulerian_lagrangian_flows](https://github.com/user-attachments/assets/5c8dbbd4-a00a-4f14-8d0e-058d84de7fe1)
+The mast gives the **Eulerian** description, which records what happens at fixed points. The balloon gives the **Lagrangian** description, which follows individual parcels of fluid. The laws of mechanics are about parcels. Measurements and most computer codes are about points. This note shows how to translate from one to the other.
 
-## Eulerian Flow Description
+## Two Descriptions of One Flow
 
-The Eulerian approach centers on observing what happens at fixed points in space as the fluid flows past. Instead of following any single parcel of fluid, the Eulerian view focuses on how properties such as **velocity**, **pressure**, and **density** change over time at specific locations. If you imagine a grid of sensors placed throughout a wind tunnel, the Eulerian method is like reading the data from each sensor as air moves across it. This perspective helps reveal patterns and structures in the flow field, making it easier to identify features like vortices, regions of high pressure, or turbulent wakes.
+In the Eulerian description the velocity is a field, $\vec{v}(\vec{x}, t)$. You name a place and a time, and it tells you how fast the fluid that happens to be there is moving. Pressure, density and temperature are fields as well. The coordinates $\vec x$ are just labels of places, and they do not move.
 
-```
-   Eulerian Frame: Fixed Points in Space
-   ------------------------------------
-   
-   Imagine a set of fixed "observation points":
-   
-   (x1,y1)   (x2,y1)   (x3,y1)
-      *--------*--------*
-      |        |        |
-      |   Air  |  Air   |
-      |  flow  |  flow  |
-      *--------*--------*
-   (x1,y2)   (x2,y2)   (x3,y2)
-   
-   As the fluid moves through these points, 
-   velocity and pressure at each location 
-   are recorded over time.
-```
-
-Observing properties at fixed locations can be represented by field variables that depend on both space and time. For example, the velocity field $\vec{v}(x,y,z,t)$ tells you how fast and in what direction the fluid flows at a particular point and time. Similarly, the pressure field $p(x,y,z,t)$ shows how pressure varies across the region, while the density field $\rho(x,y,z,t)$ captures how dense the fluid is from point to point.
-
-Understanding how these fields evolve involves important equations. The **continuity equation** ensures mass is conserved in the flow, and it can be written as:
+In the Lagrangian description each parcel gets a name, usually the position $\vec{X}_0$ it had at the start, and its position $\vec{X}(t)$ is the unknown. The two are connected by a simple statement: a parcel moves with the velocity of the field at the place where it is,
 
 $$
-\frac{\partial \rho}{\partial t} + \nabla \cdot (\rho \vec{v}) = 0
+\frac{d\vec{X}}{dt} = \vec{v}\left(\vec{X}(t), t\right),
+\qquad \vec{X}(0) = \vec{X}_0
 $$
 
-Additionally, the **Navier-Stokes equations** govern the motion of fluids based on Newton’s laws, linking changes in velocity, pressure, and other factors within the fluid.
+If the field is known, solving this ordinary differential equation gives the path of every parcel.
 
-In practical terms, the Eulerian approach fits well with computational fluid dynamics (CFD) simulations, where a computational mesh or grid is set up and the flow variables are solved at each grid point. This method is often used for studying aerodynamics, predicting weather patterns, and modeling ocean currents. It is excellent for capturing large-scale flow structures and interactions between different regions in the flow field.
+![Double gyre flow: velocity arrows at fixed points on the left, paths of twenty particles on the right](../../../scripts/plots/eulerian_lagrangian_flows/eulerian_lagrangian_flows.png)
 
-## Lagrangian Flow Description
+Both panels show the same flow, two vortices side by side in a box, whose dividing line swings back and forth. The left panel is Eulerian: an orderly pattern of arrows, given by a short formula. The right panel is Lagrangian: the paths of twenty parcels over five periods, blue for those that began in the left half and orange for the right. The paths are tangled, and some cross from one side to the other. A simple velocity field can produce very complicated motion. The [simulation of the same flow](../../../scripts/simulations/double_gyre_chaotic_mixing/) shows how it stirs a dye.
 
-The Lagrangian approach tells a different story. Instead of focusing on fixed points in space, it follows individual fluid particles as they move along their paths. This viewpoint can feel more intuitive in some cases because it tracks the journey of a single “parcel” of fluid. Imagine placing a tiny tracer dye or a small floating marker in a river and watching it drift downstream. Over time, the position and properties of that particle reveal how it experiences the flow from its own perspective.
+## The Rate of Change Seen by a Parcel
 
-```
-   Lagrangian Frame: Following a Particle
-   -------------------------------------
-   
-   Consider a single fluid particle (●):
-   
-   Time t0:      Time t1:        Time t2:
-   
-     ●              |               |
-     Start          |               |
-                    ●-----> Flow    |
-                                    ●
-     
-   We track this particle's position 
-   and velocity as it moves with the fluid.
-```
-
-In the Lagrangian view, the position of a particle might be given as $\vec{X}(t)$, and its velocity as $\vec{V}(t) = \frac{d\vec{X}}{dt}$. Tracking properties like temperature or concentration along the particle’s path involves using the **material derivative**, which combines both time-dependent and spatial changes:
+Let $T(\vec x, t)$ be the temperature field. A parcel at $\vec{X}(t)$ reads $T(\vec{X}(t), t)$, and this changes for two reasons: the field changes with time, and the parcel moves to another place. The chain rule adds both:
 
 $$
-\frac{D}{Dt} = \frac{\partial}{\partial t} + \vec{v} \cdot \nabla
+\frac{d}{dt}T(\vec{X}(t), t) = \frac{\partial T}{\partial t} + \frac{dX}{dt}
+\frac{\partial T}{\partial x} + \frac{dY}{dt} \frac{\partial T}{\partial y} +
+\frac{dZ}{dt} \frac{\partial T}{\partial z}
 $$
 
-This derivative represents how a property changes as you move with the flow, rather than just looking at a fixed point in space.
+The derivatives of the position are the components of the velocity. The result is called the **material derivative** and has its own symbol:
 
-The Lagrangian method is useful when studying the behavior and fate of individual particles or parcels of fluid. It finds applications in analyzing pollutant dispersion, tracking aerosol droplets in air, understanding the distribution of plankton in ocean currents, and designing efficient spray systems. By focusing on particles, the Lagrangian perspective helps uncover the detailed journey of fluid elements as they travel, mix, and disperse.
+$$
+\frac{DT}{Dt} = \frac{\partial T}{\partial t} + \vec{v}\cdot\nabla T
+$$
 
-## Comparison of Eulerian and Lagrangian Approaches
+The first term, the *local* change, is what the mast records. The second, the *convective* change, is the speed times the slope of the field along the direction of motion. It is there even when the field is steady.
 
-Deciding whether to use an Eulerian or Lagrangian perspective depends on the problem at hand. The Eulerian method is typically favored for understanding the overall structure of a flow field, while the Lagrangian method is often best for following specific entities through a fluid.
+**Example.** Air drifts at $2\ \text{m/s}$ from a cold sea over warm land. In the 60 metres around the shore its temperature rises by $0.2\ \text{K/m}$ at the steepest point. Evening is coming, and everywhere the air cools by $0.02\ \text{K/s}$. A mast stands at the steepest point, and the balloon passes it. There
 
-| Feature | Eulerian Approach | Lagrangian Approach |
+$$
+\frac{\partial T}{\partial t} = -0.02\ \text{K/s},
+\qquad \frac{DT}{Dt} = -0.02 + 2 \times 0.2 = +0.38\ \text{K/s}
+$$
+
+![A temperature field over position and time crossed by a fixed mast and a drifting balloon, and the two readings](../../../scripts/plots/eulerian_lagrangian_flows/moving_probe.png)
+
+The left panel shows the whole field at once, with time along the horizontal axis. The mast is a horizontal line in it, and the balloon a slanted one. The right panel is what each of them reads along its line. At $t = 30\ \text{s}$ the balloon passes the mast, and for that instant both show $17.4$ °C. Even then one curve falls while the other climbs steeply. Neither is wrong. They answer different questions.
+
+## Acceleration in a Steady Flow
+
+Apply the material derivative to the velocity itself, and it gives the acceleration of a parcel, the quantity in Newton's law:
+
+$$
+\vec{a} = \frac{D\vec{v}}{Dt} = \frac{\partial\vec{v}}{\partial t} +
+(\vec{v}\cdot\nabla)\vec{v}
+$$
+
+The second term has a consequence that surprises most people at first. In a steady flow, where no instrument at a fixed point ever sees a change, the parcels can still accelerate violently.
+
+**Example.** Air enters a nozzle $0.2\ \text{m}$ long at $10\ \text{m/s}$ and leaves it at $30\ \text{m/s}$, and the speed rises evenly along the way. The gradient is $du/dx = 20/0.2 = 100\ \text{s}^{-1}$. Halfway through, where $u = 20\ \text{m/s}$, a parcel accelerates at
+
+$$
+a = u \frac{du}{dx} = 20 \times 100 = 2000\ \text{m/s}^2
+$$
+
+more than two hundred times the acceleration of gravity. Following the parcel confirms the result. From $dX/dt = 10 + 100X$ it follows that the speed grows as $10e^{100t}$. The parcel reaches $30\ \text{m/s}$ after $\ln 3/100 = 0.011\ \text{s}$. Its average acceleration is $20/0.011 = 1820\ \text{m/s}^2$, consistent with the value halfway.
+
+The force behind it is the drop in pressure along the nozzle: $\rho a = 1.2 \times 2000 = 2400\ \text{Pa/m}$. That is only a few hundred pascals over the whole length, because air is so light.
+
+The convective term multiplies the velocity by its own gradient. This makes the equations of motion nonlinear, and nearly every difficulty of fluid mechanics, turbulence included, can be traced to it.
+
+## Which One to Use
+
+Most fluid mechanics is written in the Eulerian form, for a practical reason. A parcel is soon stretched into a long, thin, folded ribbon, as the right panel of the first figure suggests, and keeping track of it becomes hopeless. A field on a fixed mesh stays manageable. The usual finite-volume codes work this way. The price is the convective term, which is hard to represent on a mesh without either smearing the solution or making it oscillate.
+
+The Lagrangian form is better when the question is about the parcels themselves. Where does the smoke from this chimney go? How long does a spray droplet stay in the engine? Where will the oil slick be on Friday? One computes the flow on a mesh and then moves a large number of particles through it with the equation $d\vec X/dt = \vec v$. A real droplet or a grain of sand is heavier than the fluid and does not follow it exactly, so such particles need an equation of motion of their own, with drag and weight.
+
+Some methods are Lagrangian throughout. In smoothed particle hydrodynamics the fluid *is* a set of moving particles, there is no convective term, and a splashing surface needs no special treatment. The [dam-break simulation](../../../scripts/simulations/sph_dam_break/) is an example.
+
+|  | Eulerian | Lagrangian |
 | --- | --- | --- |
-| Perspective | Observes fixed points in space | Follows individual fluid particles |
-| Focus | Flow field properties over time | Particle trajectories through space/time |
-| Equations | Continuity, Navier-Stokes | Material derivative, particle dynamics |
-| Applications | Flow field analysis, CFD simulations | Particle tracking, pollutant dispersion |
+| you watch | a fixed point | a moving parcel |
+| unknown | field $\vec{v}(\vec{x}, t)$ | path $\vec{X}(t; \vec{X}_0)$ |
+| rate of change | $\partial/\partial t$ | $D/Dt = \partial/\partial t + \vec{v}\cdot\nabla$ |
+| instrument | anemometer on a mast, pressure tap | balloon, drifting buoy, dye |
+| numerical method | finite volumes on a fixed mesh | particle tracking, smoothed particles |
+
+Whichever is used, small errors in the velocity matter much more for paths than for fields. In the double gyre, two parcels that start close together may end in different halves of the box. Long-range forecasts of individual paths are therefore unreliable, even where the forecast of the velocity field is good. It is safer to compute many paths and speak of probabilities.
 
 ## Related Scripts
 
@@ -93,60 +103,43 @@ Deciding whether to use an Eulerian or Lagrangian perspective depends on the pro
 
 ## Exercises
 
-**Exercise 1.** A thermometer is mounted on a fixed weather mast, and a second one rides on a drifting balloon. Which measures an Eulerian quantity and which a Lagrangian one? Which time derivative does each record: $\partial T/\partial t$ or $DT/Dt$?
+**Exercise 1.** Decide for each instrument whether it is Eulerian or Lagrangian: (a) a tide gauge on a pier, (b) a drifting ocean buoy, (c) a police radar at the roadside, (d) a GPS logger in a car.
 
 <details>
 <summary>Answer</summary>
 
-The mast thermometer stays at a fixed point, so it is Eulerian and records $\partial T/\partial t$. The balloon moves with the air, so it is Lagrangian and records the material derivative $DT/Dt = \partial T/\partial t + \vec{v} \cdot \nabla T$.
+(a) and (c) stay in place and record whatever passes: Eulerian. (b) and (d) move along: Lagrangian. The radar is worth a second thought. It may record exactly the same speed all day, a steady flow, while every driver brakes when approaching it.
 
 </details>
 
-**Exercise 2.** In a one-dimensional air stream, the temperature field is $T(x,t) = 20 + 0.5x - 0.1t$ (°C, with $x$ in m and $t$ in s). The air moves at $u = 2$ m/s. Find the rate of change of temperature seen by (a) a fixed probe and (b) a fluid particle.
+**Exercise 2.** The temperature in a stream of air is $T = 20 + 0.5x - 0.1t$ (in °C, m and s), and the air moves at $2\ \text{m/s}$. How quickly does the reading change (a) at a fixed point, (b) for a parcel, (c) for a bird flying *against* the wind so that it moves at $-1\ \text{m/s}$ over the ground?
 
 <details>
 <summary>Answer</summary>
 
-(a) $\partial T/\partial t = -0.1$ K/s.
-
-(b) The particle also sees the convective change:
-
-```math
-\frac{DT}{Dt} = \frac{\partial T}{\partial t} + u \frac{\partial T}{\partial x} = -0.1 +
-2 \times 0.5 = 0.9 \text{ K/s}
-```
-
-The fixed probe sees the air cooling, but a particle heats up, because it is carried into warmer regions faster than the field cools.
+(a) $-0.1$ K/s. (b) $-0.1 + 2 \times 0.5 = 0.9$ K/s. (c) The chain rule works for any observer, with the observer's own velocity: $-0.1 - 1 \times 0.5 = -0.6$ K/s. Only for an observer that drifts with the fluid is the result called the material derivative.
 
 </details>
 
-**Exercise 3.** The Eulerian velocity field $u = kx$, $v = -ky$ is a steady stagnation-point flow. (a) Integrate $d\vec{X}/dt = \vec{v}(\vec{X})$ to find the Lagrangian trajectory of a particle released at $(X_0, Y_0)$ at $t = 0$. (b) Show that $d^2\vec{X}/dt^2$ equals the Eulerian acceleration $(\vec{v} \cdot \nabla)\vec{v}$ evaluated at the particle position.
+**Exercise 3.** The field $u = kx$, $v = -ky$ describes a stream that hits a wall. Find the path of a parcel released at $(X_0, Y_0)$, and show that its acceleration agrees with $(\vec{v}\cdot\nabla)\vec{v}$.
 
 <details>
 <summary>Answer</summary>
 
-(a) $dX/dt = kX$ gives $X = X_0 e^{kt}$, and $dY/dt = -kY$ gives $Y = Y_0 e^{-kt}$. Eliminating $t$ gives $XY = X_0 Y_0$, so the particles move along hyperbolas.
+$dX/dt = kX$ gives $X = X_0e^{kt}$, and $dY/dt = -kY$ gives $Y = Y_0e^{-kt}$. Since $XY = X_0Y_0$, the paths are hyperbolas.
 
-(b) Lagrangian: $d^2X/dt^2 = k^2 X_0 e^{kt} = k^2 X$ and $d^2Y/dt^2 = k^2 Y$.
-
-Eulerian: the flow is steady, so $`\vec{a} = (u\,\partial u/\partial x + v\,\partial u/\partial y,\; u\,\partial v/\partial x + v\,\partial v/\partial y) = (kx \cdot k,\; -ky \cdot (-k)) = (k^2 x, k^2 y)`$.
-
-At $x = X$, $y = Y$ the two agree. A steady field can still accelerate particles, entirely through the convective term.
+Differentiating twice, the acceleration is $(k^2X, k^2Y)$. From the field, $`u\,\partial u/\partial x + v\,\partial u/\partial y = kx \cdot k = k^2x`$ and $`u\,\partial v/\partial x + v\,\partial v/\partial y = (-ky)(-k) = k^2y`$. The two agree at the position of the parcel.
 
 </details>
 
-**Exercise 4.** The one-dimensional unsteady field is $u(x,t) = x/(1+t)$. (a) Find the path $X(t)$ of the particle at $X_0$ when $t = 0$. (b) Compute that particle's velocity and acceleration. (c) Confirm the result with $`Du/Dt = \partial u/\partial t + u\,\partial u/\partial x`$.
+**Exercise 4.** For $u(x, t) = x/(1 + t)$, find the path of the parcel that is at $X_0$ when $t = 0$, and its acceleration. Compare with $Du/Dt$.
 
 <details>
 <summary>Answer</summary>
 
-(a) $dX/dt = X/(1+t)$ gives $\ln X = \ln(1+t) + C$, so $X = X_0(1+t)$.
+$dX/dt = X/(1+t)$ gives $X = X_0(1 + t)$. The parcel has the constant speed $X_0$ and no acceleration.
 
-(b) The velocity is $dX/dt = X_0$, a constant, so the acceleration is zero.
-
-(c) $\partial u/\partial t = -x/(1+t)^2$ and $`u\,\partial u/\partial x = \dfrac{x}{1+t}\cdot\dfrac{1}{1+t} = x/(1+t)^2`$. They add to $Du/Dt = 0$.
-
-At a fixed point the velocity decreases in time, but each particle keeps a constant speed: the local and convective accelerations cancel exactly.
+From the field, $\partial u/\partial t = -x/(1+t)^2$ and $`u\,\partial u/\partial x = x/(1+t)^2`$, which add up to zero. At every fixed point the speed falls, yet no parcel ever slows down. Slower parcels simply arrive after faster ones, as in a crowd of runners some time after the start.
 
 </details>
 

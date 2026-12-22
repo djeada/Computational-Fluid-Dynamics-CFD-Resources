@@ -22,6 +22,7 @@ from scipy.stats import qmc
 # Allow execution with `python main.py` from any working directory.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from _common import create_parser, finish_figures  # noqa: E402
+from _plotting import BLUES, C, use_note_style  # noqa: E402
 
 N_CENTRES = 50  # interpolation points in [0, 1]^2
 N_GRID = 60  # test grid is N_GRID x N_GRID
@@ -92,15 +93,16 @@ def make_data(seed=SEED):
 def make_figure(centres, gx, gy, epsilons, results):
     fig, axs = plt.subplots(1, 3, figsize=(14, 4.6))
     ax = axs[0]
-    cs = ax.contourf(gx, gy, franke(gx, gy), levels=20, cmap="viridis")
-    fig.colorbar(cs, ax=ax, label="$f(x, y)$ [-]")
-    ax.plot(*centres.T, "wo", mec="k", ms=6)
+    cs = ax.contourf(gx, gy, franke(gx, gy), levels=20, cmap=BLUES)
+    fig.colorbar(cs, ax=ax, label="$f(x, y)$")
+    ax.plot(*centres.T, "o", color=C.orange, mec="white", ms=6)
+    ax.grid(False)
     ax.set_aspect("equal")
-    ax.set_xlabel("$x$ [-]")
-    ax.set_ylabel("$y$ [-]")
-    ax.set_title(f"Franke function and {len(centres)} Halton points")
+    ax.set_xlabel("$x$")
+    ax.set_ylabel("$y$")
+    ax.set_title(f"Test function, {len(centres)} samples")
 
-    colours = {"Gaussian": "tab:blue", "multiquadric": "tab:orange"}
+    colours = {"Gaussian": C.blue, "multiquadric": C.orange}
     for name, (true_err, loocv_err, cond) in results.items():
         c = colours[name]
         axs[1].loglog(epsilons, true_err, "-", color=c, lw=2, label=f"{name}: true")
@@ -110,13 +112,12 @@ def make_figure(centres, gx, gy, epsilons, results):
         k = int(np.argmin(loocv_err))
         axs[1].plot(epsilons[k], loocv_err[k], "v", color=c, ms=9)
         axs[2].loglog(epsilons, cond, "-", color=c, lw=2, label=name)
-    axs[1].set_xlabel(r"shape parameter $\varepsilon$ [-]")
-    axs[1].set_ylabel("RMS error [-]")
-    axs[1].set_title(r"Error vs $\varepsilon$ ($\triangledown$: LOOCV minimum)")
-    axs[1].grid(True, which="both", alpha=0.3)
+    axs[1].set_xlabel(r"shape parameter $\varepsilon$")
+    axs[1].set_ylabel("RMS error")
+    axs[1].set_title(r"Cross-validation finds a good $\varepsilon$")
     axs[1].set_ylim(1e-4, 3e2)
     axs[1].legend(fontsize=10, loc="lower left")
-    axs[2].axhline(1.0 / np.finfo(float).eps, color="k", ls=":", lw=1)
+    axs[2].axhline(1.0 / np.finfo(float).eps, color=C.gray, ls=":", lw=1.2)
     axs[2].text(
         EPS_MAX,
         1.2 / np.finfo(float).eps,
@@ -125,10 +126,9 @@ def make_figure(centres, gx, gy, epsilons, results):
         va="bottom",
         fontsize=10,
     )
-    axs[2].set_xlabel(r"shape parameter $\varepsilon$ [-]")
-    axs[2].set_ylabel(r"$\mathrm{cond}_2(A)$ [-]")
-    axs[2].set_title("Condition number of the RBF matrix")
-    axs[2].grid(True, which="both", alpha=0.3)
+    axs[2].set_xlabel(r"shape parameter $\varepsilon$")
+    axs[2].set_ylabel(r"$\mathrm{cond}(A)$")
+    axs[2].set_title("Flat kernels ruin the matrix")
     axs[2].legend(fontsize=10)
     fig.tight_layout()
     return fig
@@ -141,6 +141,7 @@ def parse_args(argv=None):
 
 def main(argv=None):
     args = parse_args(argv)
+    use_note_style()
     centres, values, test_points, test_values, gx, gy = make_data()
     epsilons = np.logspace(np.log10(EPS_MIN), np.log10(EPS_MAX), N_EPS)
     results = {}

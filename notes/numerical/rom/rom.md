@@ -1,174 +1,151 @@
 # Reduced-Order Modeling
 
-A CFD solver with millions of unknowns is affordable for one design, but not for the thousands of evaluations that optimization, uncertainty quantification, parameter identification or real-time control require. A reduced-order model (ROM) replaces the high-fidelity model by a system with tens or hundreds of unknowns that reproduces its solutions over a range of parameters or times. This note gives the overview: what is reduced, the projection-based and data-driven families, the offline–online split that makes them fast, the limits set by the Kolmogorov $n$-width, hyper-reduction of nonlinear terms, error estimation and stability.
+One flow solution around a wing takes two hours. An optimizer that wants a thousand of them needs 83 days, and a controller that wants an answer every millisecond cannot use the solver at all. Yet when the thousand solutions are laid side by side, they look alike. The boundary layer grows a little thicker, the suction peak a little higher. The solver has millions of unknowns because it must be able to represent any flow. The solutions we ask for use very little of that freedom.
 
-The other notes in this folder develop the pieces. [Parametrized Variational Problems](parameterized_variational_problems.md) and [Truth Discretization](discretization_techniques.md) set up the problem, [Reduced Basis Approximation](reduced_basis_approximation.md) treats certified reduced bases for elliptic problems, [POD-Galerkin Projection](pod_galerkin_projection.md) applies projection to the Navier–Stokes equations, and [Dynamic Mode Decomposition](dmd.md) covers the data-driven linear alternative. The POD machinery itself is in [`notes/numerical/pod/`](../pod/pod_intro.md).
+A reduced-order model (ROM) exploits this. It computes a few solutions with the expensive model, takes them (or patterns extracted from them) as building blocks, and describes every new solution as a combination of these blocks. The unknowns are then the ten or fifty coefficients of the combination. Two questions remain, and they organize the whole subject: which blocks, and which equations for the coefficients?
 
-## Problem Statement
+## Three Unknowns Reduced to Two
 
-The high-fidelity or full-order model (FOM) is a discretized PDE that depends on a parameter vector $\mu \in \mathcal{P} \subset \mathbb{R}^p$ (Reynolds number, inflow angle, geometry, material properties). In the steady case it is a system of $N_h$ algebraic equations, in the unsteady case a system of $N_h$ ODEs:
-
-```math
-\mathbf{R}_h(\mathbf{u}_h(\mu);\mu) = \mathbf{0}
-\qquad \text{or} \qquad
-M\frac{d\mathbf{u}_h}{dt} = \mathbf{F}_h(\mathbf{u}_h, t; \mu), \quad \mathbf{u}_h(0) = \mathbf{u}_{h,0}(\mu)
-```
-
-with $\mathbf{u}_h \in \mathbb{R}^{N_h}$, a mass matrix $M$ and the discrete residual or right-hand side $\mathbf{R}_h$, $\mathbf{F}_h$. Often only an output $s(\mu) = \ell(\mathbf{u}_h(\mu))$ such as a drag coefficient or a mean temperature is needed. A ROM seeks an approximation in an $N$-dimensional trial subspace,
-
-$$
-\mathbf{u}_h(\mu) \approx \mathbf{u}_N(\mu) = \bar{\mathbf{u}} + V\mathbf{u}_r(\mu),
-\qquad V \in \mathbb{R}^{N_h \times N}, \quad N \ll N_h
-$$
-
-with a reference state $\bar{\mathbf{u}}$ (zero, a mean flow or a lifting function that carries inhomogeneous boundary conditions) and reduced coordinates $\mathbf{u}_r \in \mathbb{R}^N$ that solve a system of size $N$.
-
-The ROM is solved when, for every $\mu$ in $\mathcal{P}$ and every $t$ in the time window of interest, $`\lVert \mathbf{u}_h - \mathbf{u}_N \rVert \le \varepsilon\lVert \mathbf{u}_h \rVert`$ for a prescribed tolerance $\varepsilon$, ideally with a computable bound that certifies it, at an online cost that does not depend on $N_h$. What makes this hard:
-
-- The trial space must be found from a finite number of expensive FOM solutions (snapshots), and nothing guarantees that it represents parameters or times outside the sampled range.
-- The best achievable accuracy for a given $N$ is a property of the solution set, its Kolmogorov $n$-width, and for transport-dominated flows it decays slowly.
-- Nonlinear terms must be evaluated at the full-order dimension unless they are approximated as well (hyper-reduction).
-- Projection does not inherit the stability of the FOM: a truncated Galerkin model of a convection-dominated flow can drift or blow up.
-
-## Projection-Based ROMs
-
-### Trial and Test Spaces
-
-Substituting $\mathbf{u}_N = \bar{\mathbf{u}} + V\mathbf{u}_r$ into the FOM leaves a residual $\mathbf{R}_h(\bar{\mathbf{u}} + V\mathbf{u}_r;\mu) \ne \mathbf{0}$, $N_h$ equations for $N$ unknowns. A projection-based ROM closes the system by requiring the residual to be orthogonal to an $N$-dimensional test space spanned by the columns of $W \in \mathbb{R}^{N_h \times N}$:
-
-$$
-W^T\mathbf{R}_h(\bar{\mathbf{u}} + V\mathbf{u}_r;\mu) = \mathbf{0}
-$$
-
-The trial basis $V$ is usually built from snapshots by POD ([POD Introduction](../pod/pod_intro.md)) or by a greedy algorithm driven by an error estimator ([Reduced Basis Approximation](reduced_basis_approximation.md)). The choice of $W$ defines the method.
-
-### Galerkin Projection
-
-Galerkin projection takes $W = V$. For a linear steady problem $A(\mu)\mathbf{u}_h = \mathbf{f}(\mu)$ with $\bar{\mathbf{u}} = \mathbf{0}$, this gives
-
-$$
-A_N(\mu)\mathbf{u}_r = \mathbf{f}_N(\mu),
-\qquad A_N = V^TA(\mu)V \in \mathbb{R}^{N \times N}, \quad
-\mathbf{f}_N = V^T\mathbf{f}(\mu)
-$$
-
-For a symmetric positive definite $A$, the Galerkin solution minimizes the error in the energy norm $`\lVert \mathbf{v} \rVert_A = \sqrt{\mathbf{v}^TA\mathbf{v}}`$ over the trial space, which is the discrete form of Céa's lemma ([Truth Discretization](discretization_techniques.md)). For the unsteady system, Galerkin projection with orthonormal $V$ gives $d\mathbf{u}_r/dt = V^T\mathbf{F}_h(\bar{\mathbf{u}} + V\mathbf{u}_r)$, which for the incompressible Navier–Stokes equations is a quadratic ODE system ([POD-Galerkin Projection](pod_galerkin_projection.md)).
-
-### Petrov–Galerkin and Least-Squares Petrov–Galerkin
-
-For non-symmetric or nonlinear problems the Galerkin solution has no optimality property, and a different test space can be more accurate and more stable. Least-squares Petrov–Galerkin (LSPG; Carlberg, Bou-Mosleh and Farhat 2011) minimizes the norm of the fully discrete residual, at every Newton iteration or time step:
+Let the "expensive" model be the system $A\mathbf{u} = \mathbf{f}$ with
 
 ```math
-\mathbf{u}_r = \arg\min_{\mathbf{y} \in \mathbb{R}^N} \left\lVert \mathbf{R}_h(\bar{\mathbf{u}} + V\mathbf{y};\mu) \right\rVert_2^2
-\quad \Longrightarrow \quad
-W = J V, \quad J = \frac{\partial \mathbf{R}_h}{\partial \mathbf{u}}
+A = \begin{pmatrix} 4 & -1 & 0 \\ -1 & 4 & -1 \\ 0 & -1 & 4 \end{pmatrix}, \qquad \mathbf{f} = \begin{pmatrix} 1 \\ 2 \\ 2 \end{pmatrix}, \qquad \mathbf{u} = A^{-1}\mathbf{f} = \begin{pmatrix} 0.446 \\ 0.786 \\ 0.696 \end{pmatrix}
 ```
 
-The test basis $W = JV$ changes with the state. Carlberg, Barone and Antil (2017) showed that LSPG applied to the time-discrete equations is optimal in a discrete sense at every step and is often stable where Galerkin is not, at the cost of a test basis that must be rebuilt during the solve and of results that depend on the time step. LSPG is the usual choice for compressible flows with shocks; Galerkin is the usual choice when the operators can be precomputed, as for incompressible flow.
-
-## Data-Driven ROMs
-
-Data-driven ROMs fit the reduced dynamics to snapshots instead of projecting the FOM operators, so they need no access to the solver's source code (they are non-intrusive).
-
-- [Dynamic mode decomposition](dmd.md) (DMD) fits the best linear map between consecutive snapshots, $`\mathbf{x}_{k+1} \approx A\mathbf{x}_k`$, and represents the flow as a sum of modes with one frequency and growth rate each.
-- Operator inference (Peherstorfer and Willcox 2016) projects the snapshots onto a POD basis, $`\hat{\mathbf{u}}_k = V^T(\mathbf{u}_k - \bar{\mathbf{u}})`$, estimates their time derivatives, and fits a model with the polynomial structure that an intrusive projection would have, $`\dot{\hat{\mathbf{u}}} = \mathbf{c} + L\hat{\mathbf{u}} + H(\hat{\mathbf{u}} \otimes \hat{\mathbf{u}})`$, by regularized least squares. When the FOM is polynomial, the fitted operators approach the intrusive Galerkin operators as the time derivatives become exact and the data rich enough to make the least-squares problem well posed.
-- Neural networks can replace the linear trial space by a nonlinear manifold (autoencoder ROMs; Lee and Carlberg 2020), learn the reduced dynamics, or map parameters directly to POD coefficients. These are covered in [Modeling Flow Dynamics](../../machine_learning/flow/flow_dynamics.md) and [Neural-Network Surrogates for Aerodynamics](../../machine_learning/neural_networks/intro.md).
-
-Data-driven ROMs are easier to build but lose the link to the governing equations that gives projection-based ROMs their error estimators and their physical structure (conservation, symmetry), unless that structure is imposed during the fit.
-
-## Offline–Online Decomposition
-
-A ROM is fast only if no online step touches an object of size $N_h$. The computation is therefore split into two stages.
-
-| Stage | Work | Cost scales with |
-| --- | --- | --- |
-| Offline (once) | FOM solves at sampled parameters or times, POD or greedy basis construction, projection of the operators onto $V$, precomputation of error-estimator data | $N_h$, number of snapshots |
-| Online (per query) | assemble the reduced operators for the new $\mu$, solve the $N \times N$ system or integrate $N$ ODEs, evaluate outputs and error bounds | $N$, number of affine terms $Q$ |
-
-The split works directly when the parameter dependence is affine, $`A(\mu) = \sum_{q=1}^{Q}\theta_q(\mu)A_q`$: the reduced matrices $V^TA_qV$ are computed offline, and online $`A_N(\mu) = \sum_q\theta_q(\mu)V^TA_qV`$ costs $O(QN^2)$ ([Parametrized Variational Problems](parameterized_variational_problems.md)). Polynomial nonlinearities can be precomputed in the same way, a quadratic term giving an $N \times N \times N$ tensor. General nonlinear or non-affine terms need hyper-reduction.
-
-The offline cost is repaid only after enough queries. If one FOM solve costs $t_h$, the offline stage $t_{\mathrm{off}}$ and one online query $t_N$, the ROM is cheaper overall after $q > t_{\mathrm{off}}/(t_h - t_N)$ queries (Exercise 1).
-
-## Kolmogorov n-Width and the Limits of Linear Subspaces
-
-The best accuracy that any $N$-dimensional linear trial space can achieve uniformly over the solution manifold $`\mathcal{M} = \{\mathbf{u}_h(\mu) : \mu \in \mathcal{P}\}`$ is its Kolmogorov $n$-width
+Suppose all solutions seen so far were symmetric, with equal first and last entries. Two blocks describe every such vector, and we put them in the columns of a basis matrix:
 
 ```math
-d_N(\mathcal{M}) = \inf_{\dim V_N = N}\ \sup_{\mathbf{u} \in \mathcal{M}}\ \inf_{\mathbf{v} \in V_N} \lVert \mathbf{u} - \mathbf{v} \rVert
+V = \begin{pmatrix} 1/\sqrt{2} & 0 \\ 0 & 1 \\ 1/\sqrt{2} & 0 \end{pmatrix}, \qquad \mathbf{u} \approx \mathbf{u}_N = V\mathbf{u}_r
 ```
 
-No choice of basis, POD or greedy, can beat it. For elliptic and parabolic problems whose solutions depend analytically on $\mu$, $d_N$ decays exponentially, and a few tens of modes suffice. For transport, $d_N$ decays slowly: the family $u(x;\mu) = H(\mu - x)$ of translated unit steps has $L^2$ $n$-width of order $N^{-1/2}$, so halving the error requires four times as many modes.
+Inserting $V\mathbf{u}_r$ gives three equations for two unknowns, which in general cannot all hold. Galerkin's choice is to require that the leftover, the residual $\mathbf{f} - AV\mathbf{u}_r$, be perpendicular to the blocks. That is two equations, $V^T(\mathbf{f} - AV\mathbf{u}_r) = \mathbf{0}$, or
 
-![Singular values and worst-case projection errors for a diffusing pulse, a translating pulse and a translating step](../../../scripts/plots/rom_n_width_decay/rom_n_width_decay.png)
+```math
+A_N\mathbf{u}_r = \mathbf{f}_N, \qquad A_N = V^TAV = \begin{pmatrix} 4 & -\sqrt{2} \\ -\sqrt{2} & 4 \end{pmatrix}, \qquad \mathbf{f}_N = V^T\mathbf{f} = \begin{pmatrix} 3/\sqrt{2} \\ 2 \end{pmatrix}
+```
 
-The figure shows the three regimes. A pulse whose width changes with $\mu$ reaches a worst-case error of $10^{-12}$ with 20 modes; a pulse that travels twelve widths needs about as many modes as widths travelled before the error falls; a translating step follows the $N^{-1/2}$ line, with 5.7% error left at $N = 100$. Advection-dominated flows, moving shocks, contact discontinuities and travelling vortices all behave like the last two cases. The remedies replace the single linear space: local bases for different parts of parameter space or time, shifted or registered bases that transport the modes with the feature, adaptive bases updated online, and nonlinear manifolds built by autoencoders (Lee and Carlberg 2020).
+The solution is $\mathbf{u}_r = (0.808, 0.786)$, so $\mathbf{u}_N = (0.571, 0.786, 0.571)$.
 
-## Hyper-Reduction of Nonlinear Terms
+Look at what the small model did. The middle value is right. The two ends are both 0.571, the average of the true values 0.446 and 0.696, because the blocks cannot tell the ends apart. The error is 0.177, or 15% of the solution. With a symmetric load such as $(1, 2, 1)$ the reduced model is exact. So the quality of a reduced model is decided first by the blocks: it can be excellent for one input and miss something obvious for the next.
 
-For a general nonlinear term, Galerkin projection gives $V^T\mathbf{f}(\bar{\mathbf{u}} + V\mathbf{u}_r)$: to evaluate it, the full state is reconstructed, $\mathbf{f}$ is evaluated at all $N_h$ points and the result is projected, so the online cost is $O(N_hN)$ and the ROM saves little. Hyper-reduction approximates $\mathbf{f}$ from a few of its entries.
+## Which Equations for the Coefficients
 
-The empirical interpolation method (EIM; Barrault, Maday, Nguyen and Patera 2004) does this for parametrized functions in the continuous setting, and its discrete version, DEIM (Chaturantabut and Sorensen 2010), for vectors. Snapshots of the nonlinear term $\mathbf{f}$ give a POD basis $U \in \mathbb{R}^{N_h \times m}$, and $\mathbf{f}$ is approximated by the vector in its span that interpolates $\mathbf{f}$ at $m$ selected indices, collected as columns of the identity in $P \in \mathbb{R}^{N_h \times m}$:
+In general, the full-order model (FOM) is a discretized PDE that depends on parameters $\mu$, such as a Reynolds number, an angle of attack or a conductivity. It has $N_h$ unknowns and can be written as a residual that must vanish, or as a system of ODEs:
 
-$$
+```math
+\mathbf{R}_h(\mathbf{u}_h; \mu) = \mathbf{0} \qquad \text{or} \qquad \frac{d\mathbf{u}_h}{dt} = \mathbf{F}_h(\mathbf{u}_h, t; \mu)
+```
+
+The reduced solution is $\mathbf{u}_N = \bar{\mathbf{u}} + V\mathbf{u}_r$, with $N \ll N_h$ columns in $V$ and a fixed reference state $\bar{\mathbf{u}}$, often the mean flow. A projection-based ROM asks that the residual be perpendicular to $N$ test vectors, the columns of a matrix $W$:
+
+```math
+W^T\mathbf{R}_h(\bar{\mathbf{u}} + V\mathbf{u}_r; \mu) = \mathbf{0}
+```
+
+Galerkin projection takes $W = V$. If $A$ is symmetric and positive definite, this returns the best combination of the blocks when the error is measured in the energy norm $\sqrt{\mathbf{e}^TA\mathbf{e}}$. That is why the averages came out so sensibly above.
+
+Flow problems are usually neither symmetric nor linear, and the guarantee is lost. The least-squares Petrov–Galerkin method (LSPG; Carlberg, Bou-Mosleh and Farhat 2011) goes back to first principles and picks the coefficients that make the residual as small as possible at each time step:
+
+```math
+\mathbf{u}_r = \arg\min_{\mathbf{y}}\left\lVert \mathbf{R}_h(\bar{\mathbf{u}} + V\mathbf{y}; \mu) \right\rVert^2 \quad \Longrightarrow \quad W = JV, \qquad J = \frac{\partial \mathbf{R}_h}{\partial \mathbf{u}}
+```
+
+It is often stable where Galerkin is not, and it is the usual choice for compressible flow with shocks. In exchange the test vectors change during the solution, and the result depends on the time step (Carlberg, Barone and Antil 2017). For incompressible flow Galerkin remains common, since everything can be computed in advance ([POD-Galerkin Projection](pod_galerkin_projection.md)).
+
+The third route does not need the equations at all. Operator inference (Peherstorfer and Willcox 2016) assumes the form $`\dot{\mathbf{u}}_r = \mathbf{c} + L\mathbf{u}_r + H(\mathbf{u}_r \otimes \mathbf{u}_r)`$ that a projection would give and fits the coefficients to data. [Dynamic mode decomposition](dmd.md) fits a linear map from each snapshot to the next. Neural networks can do the same with more freedom ([Modeling Flow Dynamics](../../machine_learning/flow/flow_dynamics.md)). Such models need no access to the solver's source code. They give up the link to the equations, and with it most error estimates and conservation laws, unless these are built into the fit.
+
+## How the Cost Leaves the Mesh Behind
+
+A small system is not yet a fast one. Computing $V^TA(\mu)V$ for a new $\mu$ still means assembling a matrix of size $N_h$. The gain appears when all large objects are handled once, before any question is asked. Often the parameters enter as simple factors:
+
+```math
+A(\mu) = \sum_{q=1}^{Q}\theta_q(\mu)A_q \quad \Longrightarrow \quad A_N(\mu) = \sum_{q=1}^{Q}\theta_q(\mu)\,V^TA_qV
+```
+
+The small matrices $V^TA_qV$ do not depend on $\mu$. Computing them belongs to the offline stage, together with the expensive solutions and the basis. The online stage, repeated for each new $\mu$, adds $Q$ small matrices and solves an $N \times N$ system. The number $N_h$ no longer appears.
+
+How much is gained? In the [thermal block script](../../../scripts/algorithms/reduced_basis_thermal_block/) a finite element solve with 4160 unknowns takes about 5 ms. The reduced model with 25 unknowns takes 0.012 ms, and 0.03 ms with a guaranteed error bound: roughly 200 times faster, for one of the smallest meshes anybody would use. The offline stage has to be earned back first. With the two-hour wing solution and 50 snapshots, that happens after 51 queries (Exercise 1).
+
+## How Small Can the Basis Be?
+
+Everything so far assumed that a few blocks suffice. Do they? Take the set of all solutions as $\mu$ varies and ask for the best $N$ blocks anyone could choose. The largest error that remains is called the Kolmogorov $n$-width of the set:
+
+```math
+d_N = \inf_{\dim V_N = N}\ \sup_{\mu}\ \inf_{\mathbf{v} \in V_N}\lVert \mathbf{u}_h(\mu) - \mathbf{v} \rVert
+```
+
+It is a property of the solutions, not of a method. No clever algorithm gets below it with a fixed linear basis. Three families show how different it can be ([script](../../../scripts/plots/rom_n_width_decay/)).
+
+![Members of three solution families and their best approximation with three modes](../../../scripts/plots/rom_n_width_decay/solution_families.png)
+
+The first pulse only changes its width. Three modes reproduce it almost perfectly. The second pulse keeps its shape and moves. To a list of point values, a pulse at one place has nothing in common with the same pulse somewhere else, and three modes give half the height and false waves on both sides. The third is a step that moves, a simple stand-in for a shock.
+
+![Singular values and worst-case errors for the three families against the number of modes](../../../scripts/plots/rom_n_width_decay/rom_n_width_decay.png)
+
+With 5 modes the worst errors are 2% for the diffusing pulse, 79% for the moving pulse and 36% for the step. With 20 modes they are $10^{-12}$, 0.7% and 17%. With 100 modes the step is still wrong by 5.7%. Its error falls as $N^{-1/2}$, so half the error costs four times the modes (Exercise 4).
+
+This is the main dividing line of the field. Diffusion smooths, and its solutions compress. Transport moves things, and its solutions do not. A flow with a moving shock, a contact discontinuity or a gust front belongs to the second kind. The remedies change the rules instead of the basis: different bases for different parts of the parameter range, coordinates that move with the feature, bases that adapt during the run, or curved instead of flat approximation spaces found by an autoencoder (Lee and Carlberg 2020).
+
+A related limit appears as soon as a model leaves its data. The next figure is for a pulse that steepens into a front, governed by the [Burgers equation](pod_galerkin_projection.md#a-front-in-the-burgers-equation).
+
+![Error of a reduced Burgers model inside and outside its training data, and its cost](../../../scripts/algorithms/pod_galerkin_burgers/burgers_rom_error.png)
+
+Within the time covered by snapshots each extra mode pays off, down to an error of $6 \times 10^{-7}$ with 30 modes. For a slightly different viscosity the error stops near 1%. For later times it never falls below 30%, because the front has moved to a place where no snapshot had one. The three curves come from the same model. A test on the training data would only have shown the first.
+
+## Nonlinear Terms
+
+The offline–online split worked because $\mu$ entered as a factor. A general nonlinear term $\mathbf{f}(\mathbf{u})$ spoils it. To project $V^T\mathbf{f}(\bar{\mathbf{u}} + V\mathbf{u}_r)$ one must rebuild the full field, evaluate $\mathbf{f}$ in every cell and project, so the cost is that of the large model again.
+
+The way out is to notice that the nonlinear term also has a small basis. Collect snapshots of $\mathbf{f}$ itself, compute $m$ POD modes $U$, and determine their coefficients from only $m$ points of the mesh. With the matrix $P$ that selects these points,
+
+```math
 \mathbf{f} \approx U(P^TU)^{-1}P^T\mathbf{f}
-$$
-
-Only the $m$ entries $P^T\mathbf{f}$ are evaluated online, which requires the state at those points and at their stencil neighbours. The indices are chosen greedily:
-
-1. Take $p_1 = \arg\max_i \lvert (\mathbf{u}_1)_i \rvert$ for the first basis vector $\mathbf{u}_1$.
-2. For $l = 2, \dots, m$, interpolate $`\mathbf{u}_l`$ with the first $`l - 1`$ basis vectors at the indices found so far, form the residual $`\mathbf{r} = \mathbf{u}_l - U_{l-1}(P_{l-1}^TU_{l-1})^{-1}P_{l-1}^T\mathbf{u}_l`$, and take $p_l = \arg\max_i \lvert r_i \rvert$.
-
-With orthonormal $U$, the DEIM error is within a factor $`\lVert (P^TU)^{-1} \rVert_2`$ of the best approximation from the same space,
-
-```math
-\lVert \mathbf{f} - U(P^TU)^{-1}P^T\mathbf{f} \rVert_2 \le \lVert (P^TU)^{-1} \rVert_2\, \lVert (I - UU^T)\mathbf{f} \rVert_2
 ```
 
-and the greedy selection keeps that factor moderate. Reconstruction from a subset of entries by least squares rather than interpolation ($m$ larger than the number of modes) is gappy POD ([Gappy POD](../pod/gappy_pod.md)), which the GNAT method combines with LSPG. Quadrature-based alternatives such as empirical cubature select a weighted subset of elements or cells and preserve the structure of the projected operator. For the quadratic convective term of incompressible flow, hyper-reduction is not needed because the term can be precomputed exactly, but the $O(N^3)$ tensor limits $N$ to about a hundred.
+This is the discrete empirical interpolation method (DEIM; Chaturantabut and Sorensen 2010), a discrete form of the empirical interpolation method of Barrault et al. (2004). The approximation is exact at the chosen points, and between them the modes fill in. The points are found one at a time. The first is where the first mode is largest. Each further point is where the next mode is worst predicted by those already chosen.
 
-## Error Estimation
+The price of looking at so few points is a factor in the error:
 
-A ROM that cannot say how accurate it is has to be trusted on the basis of tests at other parameters. For linear coercive problems the residual gives a rigorous and cheap bound, $`\lVert \mathbf{u}_h - \mathbf{u}_N \rVert_X \le \lVert \mathbf{r}(\mu) \rVert_{X'}/\alpha_{\mathrm{LB}}(\mu)`$, where $\alpha_{\mathrm{LB}}$ is a lower bound for the coercivity constant, and both factors can be evaluated online at a cost independent of $N_h$ ([Reduced Basis Approximation](reduced_basis_approximation.md)). The same bound drives the greedy algorithm that builds the basis.
+```math
+\lVert \mathbf{f} - U(P^TU)^{-1}P^T\mathbf{f} \rVert \le \lVert (P^TU)^{-1} \rVert_2\;\lVert \mathbf{f} - UU^T\mathbf{f} \rVert
+```
 
-For time-dependent and nonlinear problems, residual-based bounds exist but grow exponentially in time through a Gronwall factor and are rarely sharp. Practical ROMs of unsteady flows rely instead on error indicators (the residual norm without a rigorous constant), on comparison with a few FOM runs at validation parameters, and on monitoring physical quantities such as kinetic energy for signs of drift.
+As an example take the functions $e^{-\mu x^2}$ on 200 points, for $\mu$ between 1 and 20. The best approximation with 4 modes has a worst error of 0.8%; DEIM, which looks at 4 of the 200 values, reaches 1.7%. With 8 modes the two are $5 \times 10^{-6}$ and $8 \times 10^{-6}$. The guaranteed factor is between 8 and 11 throughout, and the actual loss is about a factor of two at most.
 
-## Stability and Closure
+Using more points than modes and fitting by least squares is [gappy POD](../pod/gappy_pod.md). It is less sensitive to noise and is part of the GNAT method, which combines it with LSPG. The convective term of incompressible flow needs none of this. It is quadratic, and its products of modes can be computed in advance.
 
-A Galerkin ROM of the incompressible Navier–Stokes equations inherits energy conservation of the convective term (for suitable boundary conditions), but it loses the dissipation of the discarded modes. In a turbulent or transitional flow the small-scale modes that are truncated carry most of the viscous dissipation, so a ROM with few modes gains energy it should lose, drifts to wrong amplitudes and can blow up. The Burgers example in [POD-Galerkin Projection](pod_galerkin_projection.md) shows this on a small scale. Further sources of trouble are the missing pressure term for open flows, inconsistent treatment of boundary conditions, and non-orthogonality of the basis in the inner product that makes the convective term energy-conserving.
+## Can the Answer Be Trusted?
 
-Remedies fall into three groups:
+A reduced model always returns a smooth, plausible field. The wrong ones do not look wrong. For linear problems of diffusion type there is a remarkable remedy: the residual can be computed without knowing the true solution, and it gives a guaranteed bound on the error at small cost ([Reduced Basis Approximation](reduced_basis_approximation.md)). The same bound tells the offline stage where the next expensive solution is needed most.
 
-- Closure terms that model the effect of the discarded modes, most simply a modal eddy viscosity added to the reduced viscous operator and calibrated on the snapshots (Wang et al. 2012).
-- Stabilized projections: LSPG, Petrov–Galerkin with upwind-type test spaces, and supremizer enrichment of the velocity basis for the pressure ([POD-Galerkin Projection](pod_galerkin_projection.md)).
-- Structure-preserving constructions that make the reduced convective operator energy-conserving by design or constrain a calibrated model to be so.
+For unsteady nonlinear flows no useful guarantee exists. Bounds can be derived, but they grow exponentially in time and soon say nothing. In practice one compares with a few full solutions at parameters and times that were not used for training, and one watches quantities with a known budget, such as the kinetic energy.
 
-## Comparison of ROM Families
+Energy is worth watching for a second reason. Small scales in a flow drain energy from large ones. A truncated basis has no small scales, so a Galerkin model can keep energy it should lose, and its amplitudes grow too large. [POD-Galerkin Projection](pod_galerkin_projection.md#energy-with-nowhere-to-go) shows the effect with two modes and discusses the cures.
 
-| Family | Trial space | Reduced equations | Online cost | Error control | Typical use |
-| --- | --- | --- | --- | --- | --- |
-| Certified reduced basis (Galerkin) | greedy snapshots | Galerkin, affine operators precomputed | $O(QN^2 + N^3)$ | rigorous a posteriori bound | linear elliptic and parabolic parametrized problems |
-| POD-Galerkin | POD of snapshots | Galerkin, quadratic tensor for incompressible NS | $O(N^3)$ per step | indicators, validation runs | incompressible flow at moderate Reynolds number, control |
-| LSPG / GNAT | POD of snapshots | minimum discrete residual, hyper-reduced | $O(mN^2)$ per iteration | residual indicators | compressible flow, shocks, nonlinear solvers |
-| Galerkin + DEIM | POD of snapshots | Galerkin with interpolated nonlinear term | $O(mN + N^3)$ per step | DEIM factor times projection error | general nonlinear PDEs |
-| DMD | POD subspace of snapshot pairs | linear map fitted to data | $O(N)$ per step | none; validation only | modal analysis, short-term prediction of periodic flows |
-| Operator inference | POD of snapshots | polynomial model fitted to data | as POD-Galerkin | validation only | non-intrusive ROMs of polynomial PDEs |
-| Autoencoder / neural ROM | nonlinear manifold | learned or projected dynamics | network evaluation | validation only | transport-dominated problems with slow $n$-width decay |
+All these checks compare the reduced model with the full one. Neither knows whether the full model is right. If the mesh is too coarse, the ROM reproduces the coarse-mesh answer faithfully ([Truth Discretization](discretization_techniques.md)).
 
-## Key Takeaways
+## Choosing a Method
 
-- A ROM replaces $N_h$ unknowns by $N \ll N_h$ coordinates in a trial space built from snapshots; projection or a data fit supplies the equations for them.
-- Speed comes from the offline–online split, which works directly for affine and polynomial operators and needs hyper-reduction (DEIM, gappy POD, empirical cubature) otherwise.
-- The Kolmogorov $n$-width sets the best possible accuracy of any linear ROM; it decays exponentially for diffusion-dominated problems and only algebraically for transport and shocks.
-- For coercive linear problems the residual gives a rigorous error bound at online cost; for unsteady nonlinear flows only indicators and validation runs are available.
-- Truncated Galerkin models of flows lose the dissipation of the discarded modes and need closure or stabilization; LSPG trades cost for robustness.
+| Family | Basis from | Equations | Error control | Suited to |
+| --- | --- | --- | --- | --- |
+| [Certified reduced basis](reduced_basis_approximation.md) | solutions picked by an error bound | Galerkin | guaranteed bound | linear steady or diffusive problems with many queries |
+| [POD-Galerkin](pod_galerkin_projection.md) | POD of snapshots | Galerkin, quadratic for incompressible flow | tests on held-out runs | laminar and transitional incompressible flow, control |
+| LSPG, GNAT | POD of snapshots | minimum residual, few mesh points | residual size | compressible flow, stiff nonlinear solvers |
+| Galerkin with DEIM | POD of state and nonlinear term | Galerkin, few mesh points | DEIM factor times best error | general nonlinear PDEs |
+| [DMD](dmd.md) | POD of snapshots | fitted linear map | tests | periodic flows, growth of small disturbances, diagnosis |
+| Operator inference | POD of snapshots | fitted polynomial model | tests | polynomial PDEs without access to the code |
+| Autoencoder models | curved space learned from data | learned or projected | tests | moving fronts, slow $n$-width decay |
+
+Start from the singular values of a few snapshots. They cost nothing beyond data you already have and show which side of the dividing line you are on. If they fall by orders of magnitude within twenty modes, a linear basis will work, and the choice among the first six rows depends on whether you can access the solver and need a guarantee. If they do not, more snapshots will not help.
 
 ## Related Scripts
 
 - [Kolmogorov n-Width of Diffusing and Translating Solutions](../../../scripts/plots/rom_n_width_decay/): compares how fast linear subspaces can approximate three parametrized solution families, a diffusing pulse, a translating pulse and a translating step, by plotting the singular values of their snapshot matrices and the worst-case error of projecting the samples onto the best $N$-dimensional subspace.
 - [POD-Galerkin Reduced-Order Model of the Burgers Equation](../../../scripts/algorithms/pod_galerkin_burgers/): builds a POD-Galerkin reduced-order model (ROM) of the 1D viscous Burgers equation from snapshots of a 2000-point finite-difference solution, precomputes the reduced constant, linear and quadratic operators offline, and compares ROMs of 1 to 30 modes with the full-order model (FOM) inside the training window, in a later time window and at a new viscosity.
 - [Certified Reduced Basis Method for a Thermal Block](../../../scripts/algorithms/reduced_basis_thermal_block/): builds a certified reduced basis model of steady heat conduction in a 2D thermal block with three parametrized conductivities, using a weak greedy algorithm driven by the residual-based error bound $`\lVert r(\mu) \rVert_{X'}/\alpha_{\mathrm{LB}}(\mu)`$.
-- [Dynamic Mode Decomposition (DMD)](../../../scripts/algorithms/dynamic_mode_decomposition/): applies exact dynamic mode decomposition to a noisy synthetic 1D wave field built from three wave packets whose frequencies and growth rates are known, and checks how well DMD recovers them.
-- [Proper Orthogonal Decomposition (POD)](../../../scripts/algorithms/pod/): performs Proper Orthogonal Decomposition on a synthetic spatio-temporal field by taking the singular value decomposition of the mean-subtracted snapshot matrix.
+- [Dynamic Mode Decomposition (DMD)](../../../scripts/algorithms/dynamic_mode_decomposition/): applies exact dynamic mode decomposition to a noisy synthetic 1D wave field built from three wave packets whose frequencies and growth rates are known, checks how well DMD recovers them, and shows how noise and slow sampling mislead it.
+- [Cylinder Wake Modes](../../../scripts/algorithms/cylinder_wake_modes/): computes vortex shedding behind a cylinder at $Re = 100$ from the Navier–Stokes equations and analyses it with POD, DMD and a three-mode mean-field model.
+- [Gappy POD Reconstruction](../../../scripts/algorithms/gappy_pod_reconstruction/): reconstructs complete flow fields from incomplete data with gappy POD: a POD basis built from complete snapshots of a synthetic cylinder wake is fitted by least squares to held-out snapshots of which only 50% of the points, a few point sensors, or the part upstream of a hidden region are known.
 
 ## Exercises
 
@@ -190,28 +167,7 @@ $V$: $10^6 \times 20 \times 8 = 1.6 \times 10^8$ bytes (160 MB). $A_N$: $400 \ti
 
 </details>
 
-**Exercise 3.** Apply Galerkin projection to the system
-
-```math
-A = \begin{pmatrix} 4 & -1 & 0 \\ -1 & 4 & -1 \\ 0 & -1 & 4 \end{pmatrix}, \qquad \mathbf{f} = (1, 2, 1)^T
-```
-
-with the orthonormal basis $`V = [\,(1, 0, 1)^T/\sqrt{2},\ (0, 1, 0)^T\,]`$. Compute $A_N = V^TAV$ and $\mathbf{f}_N = V^T\mathbf{f}$, solve for $\mathbf{u}_r$, and compare $V\mathbf{u}_r$ with the truth $A^{-1}\mathbf{f}$.
-
-<details>
-<summary>Answer</summary>
-
-$A\mathbf{v}_1 = (4, -2, 4)^T/\sqrt{2}$ and $A\mathbf{v}_2 = (-1, 4, -1)^T$, so
-
-```math
-A_N = \begin{pmatrix} 4 & -\sqrt{2} \\ -\sqrt{2} & 4 \end{pmatrix}, \qquad \mathbf{f}_N = \begin{pmatrix} \sqrt{2} \\ 2 \end{pmatrix}
-```
-
-Solving gives $\mathbf{u}_r = (3\sqrt{2}/7, 5/7) \approx (0.6061, 0.7143)$, so $V\mathbf{u}_r = (3/7, 5/7, 3/7) \approx (0.4286, 0.7143, 0.4286)$. This equals $A^{-1}\mathbf{f}$: $4 \cdot 3/7 - 5/7 = 1$ and $-3/7 + 20/7 - 3/7 = 2$. The ROM is exact because the truth solution is symmetric and $V$ spans all symmetric vectors.
-
-</details>
-
-**Exercise 4.** A DEIM basis for a nonlinear term on four points has the (non-orthonormal) columns $\mathbf{u}_1 = (1, 3, 2, 1)^T$ and $\mathbf{u}_2 = (0, 1, -1, 3)^T$. Find the two DEIM indices, the DEIM approximation of $\mathbf{f} = (2, 4, 0, 5)^T$, its error, and compare with the error of the orthogonal projection of $\mathbf{f}$ onto the same span.
+**Exercise 3.** A DEIM basis for a nonlinear term on four points has the (non-orthonormal) columns $\mathbf{u}_1 = (1, 3, 2, 1)^T$ and $\mathbf{u}_2 = (0, 1, -1, 3)^T$. Find the two DEIM indices, the DEIM approximation of $\mathbf{f} = (2, 4, 0, 5)^T$, its error, and compare with the error of the orthogonal projection of $\mathbf{f}$ onto the same span.
 
 <details>
 <summary>Answer</summary>
@@ -222,12 +178,21 @@ Interpolation at indices 2 and 4 solves $3c_1 + c_2 = 4$, $c_1 + 3c_2 = 5$, so $
 
 </details>
 
-**Exercise 5.** Show that the family of unit steps $u(x;\mu) = H(\mu - x)$ on $(0, 1)$, $\mu \in [0, 1]$, cannot be approximated in $L^2$ by an $N$-dimensional space spanned by the $N$ steps at $\mu_k = k/N$ with error better than order $N^{-1/2}$, and explain what this means for a POD-Galerkin model of a moving shock.
+**Exercise 4.** Show that the family of unit steps $u(x;\mu) = H(\mu - x)$ on $(0, 1)$, $\mu \in [0, 1]$, cannot be approximated in $L^2$ by an $N$-dimensional space spanned by the $N$ steps at $\mu_k = k/N$ with error better than order $N^{-1/2}$, and explain what this means for a POD-Galerkin model of a moving shock.
 
 <details>
 <summary>Answer</summary>
 
-The span of the steps $H(\mu_k - x)$ is the space of functions that are constant on each interval $(\mu_{k-1}, \mu_k)$. For a step at $\mu$ inside such an interval, the best piecewise-constant approximation on that interval is the mean value $\theta = (\mu - \mu_{k-1})N$, and the squared $L^2$ error is $\theta(1 - \theta)/N$. The worst case, $\theta = 1/2$, gives an error of $1/(2\sqrt{N})$, which decays like $N^{-1/2}$. The general lower bound, valid for every $N$-dimensional subspace, has the same rate. A linear ROM of a flow with a moving shock therefore needs about four times as many modes for each halving of the error, and the truncated expansions oscillate (Gibbs-like) around the shock, which feeds the instabilities discussed above.
+The span of the steps $H(\mu_k - x)$ is the space of functions that are constant on each interval $(\mu_{k-1}, \mu_k)$. For a step at $\mu$ inside such an interval, the best piecewise-constant approximation on that interval is the mean value $\theta = (\mu - \mu_{k-1})N$, and the squared $L^2$ error is $\theta(1 - \theta)/N$. The worst case, $\theta = 1/2$, gives an error of $1/(2\sqrt{N})$, which decays like $N^{-1/2}$. The general lower bound, valid for every $N$-dimensional subspace, has the same rate. A linear ROM of a flow with a moving shock therefore needs about four times as many modes for each halving of the error. The truncated expansions also oscillate around the shock.
+
+</details>
+
+**Exercise 5.** In the three-unknown example, replace the second block by a better one: keep $\mathbf{v}_1 = (1, 0, 1)/\sqrt{2}$, $\mathbf{v}_2 = (0, 1, 0)$ and add $\mathbf{v}_3 = (1, 0, -1)/\sqrt{2}$. Without solving a $3 \times 3$ system, find the third coefficient and the solution.
+
+<details>
+<summary>Answer</summary>
+
+$`A\mathbf{v}_3 = (4, 0, -4)/\sqrt{2} = 4\mathbf{v}_3`$, which is perpendicular to the other two blocks. The third equation is therefore separate, $`4u_{r,3} = \mathbf{v}_3 \cdot \mathbf{f} = (1 - 2)/\sqrt{2}`$, so $`u_{r,3} = -0.177`$. It adds $`-0.177\,\mathbf{v}_3 = (-0.125, 0, 0.125)`$ to the earlier result: $(0.571 - 0.125, 0.786, 0.571 + 0.125) = (0.446, 0.786, 0.696)$, the exact solution. The size of the missing coefficient is exactly the error of the two-block model.
 
 </details>
 

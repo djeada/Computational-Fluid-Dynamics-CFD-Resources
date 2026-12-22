@@ -5,9 +5,12 @@ phi(L) = 0, the test problem of Versteeg and Malalasekera (2007, Examples 5.1
 to 5.4), on uniform cell-centred grids. The convective face value is taken
 from central differencing, first-order upwind, hybrid, power law or QUICK.
 The first four are assembled directly in Patankar's A(|Pe|) form; QUICK is
-applied by deferred correction around the upwind matrix. The figure compares
-coarse and fine solutions with the exponential exact solution and plots the
+applied by deferred correction around the upwind matrix. The figures compare
+coarse and fine solutions with the exponential exact solution and plot the
 error against the number of cells with the observed orders.
+
+A separate experiment moves a shock of Burgers' equation with a conservative
+and a non-conservative upwind scheme, to show what conservation is good for.
 """
 
 import sys
@@ -20,6 +23,7 @@ from scipy.linalg import solve_banded
 # Allow execution with `python main.py` from any working directory.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from _common import create_parser, finish_figures  # noqa: E402
+from _plotting import C, use_note_style  # noqa: E402
 
 LENGTH = 1.0  # domain length L (m)
 DENSITY = 1.0  # rho (kg/m^3)
@@ -37,11 +41,11 @@ DC_MAX_ITER = 500
 
 SCHEMES = ("central", "upwind", "hybrid", "power law", "QUICK")
 COLORS = {
-    "central": "tab:red",
-    "upwind": "tab:blue",
-    "hybrid": "tab:green",
-    "power law": "tab:purple",
-    "QUICK": "tab:orange",
+    "central": C.red,
+    "upwind": C.orange,
+    "hybrid": C.aqua,
+    "power law": C.gray,
+    "QUICK": C.violet,
 }
 MARKERS = {
     "central": "o",
@@ -50,6 +54,8 @@ MARKERS = {
     "power law": "v",
     "QUICK": "D",
 }
+
+BURGERS_LEFT, BURGERS_RIGHT = 1.2, 0.4  # speeds on both sides of the shock (m/s)
 
 
 def a_function(scheme, peclet):
@@ -71,9 +77,18 @@ def a_function(scheme, peclet):
 
 
 def exact_solution(x, velocity, gamma=DIFFUSIVITY, rho=DENSITY, length=LENGTH):
-    """phi(x) = phi_0 + (phi_L - phi_0)(exp(rho u x / Gamma) - 1)/(exp(Pe_L) - 1)."""
+    """phi(x) = phi_0 + (phi_L - phi_0)(exp(rho u x / Gamma) - 1)/(exp(Pe_L) - 1).
+
+    Written with decaying exponentials only, so that large Pe_L does not overflow.
+    """
     pe_l = rho * velocity * length / gamma
-    shape = np.expm1(pe_l * np.asarray(x) / length) / np.expm1(pe_l)
+    s = np.asarray(x) / length
+    if pe_l == 0:
+        shape = s
+    elif pe_l > 0:
+        shape = (np.exp(-pe_l * (1.0 - s)) - np.exp(-pe_l)) / -np.expm1(-pe_l)
+    else:
+        shape = np.expm1(pe_l * s) / np.expm1(pe_l)
     return PHI_LEFT + (PHI_RIGHT - PHI_LEFT) * shape
 
 
@@ -216,85 +231,154 @@ def observed_orders(n_values, errors):
     return np.log(errors[:-1] / errors[1:]) / np.log(n_values[1:] / n_values[:-1])
 
 
-def _solution_panel(ax, velocity, n, title):
+def burgers_shock(n, t_end, conservative=True, length=2.0, x_shock=0.5, courant=0.8):
+    """Upwind solution of u_t + (u^2/2)_x = 0 for a shock moving to the right.
+
+    The conservative form balances the fluxes u^2/2 of the two faces of a cell.
+    The other form discretizes u u_x, which is the same equation for smooth u.
+    """
+    dx = length / n
+    x = (np.arange(n) + 0.5) * dx
+    u = np.where(x < x_shock, BURGERS_LEFT, BURGERS_RIGHT)
+    steps = int(np.ceil(t_end * BURGERS_LEFT / (courant * dx)))
+    dt = t_end / steps
+    for _ in range(steps):
+        upstream = np.concatenate(([BURGERS_LEFT], u[:-1]))
+        if conservative:
+            u = u - dt / dx * (0.5 * u**2 - 0.5 * upstream**2)
+        else:
+            u = u - dt / dx * u * (u - upstream)
+    return x, u
+
+
+def shock_position(x, u):
+    """Point where u passes the mean of the two states."""
+    middle = 0.5 * (BURGERS_LEFT + BURGERS_RIGHT)
+    i = np.nonzero(u > middle)[0][-1]
+    return x[i] + (u[i] - middle) / (u[i] - u[i + 1]) * (x[i + 1] - x[i])
+
+
+def godunov_burgers_flux(left, right):
+    """Flux u^2/2 of the exact solution of Burgers' Riemann problem at the face."""
+    return np.maximum(0.5 * np.maximum(left, 0) ** 2, 0.5 * np.minimum(right, 0) ** 2)
+
+
+def roe_burgers_flux(left, right):
+    """Roe's flux without an entropy fix: every wave is one jump."""
+    speed = 0.5 * (left + right)
+    return 0.25 * (left**2 + right**2) - 0.5 * np.abs(speed) * (right - left)
+
+
+def burgers_fan(n, t_end, flux, courant=0.8):
+    """Solution of Burgers' equation on [-1, 1] m for a jump from -1 to 1 m/s at 0."""
+    dx = 2.0 / n
+    x = -1.0 + (np.arange(n) + 0.5) * dx
+    u = np.where(x < 0, -1.0, 1.0)
+    steps = int(np.ceil(t_end / (courant * dx)))
+    dt = t_end / steps
+    for _ in range(steps):
+        padded = np.concatenate(([-1.0], u, [1.0]))
+        u = u - dt / dx * np.diff(flux(padded[:-1], padded[1:]))
+    return x, u
+
+
+def _solution_panel(ax, velocity, n, schemes, title):
     xf = np.linspace(0.0, LENGTH, 400)
-    ax.plot(xf, exact_solution(xf, velocity), "k-", linewidth=2, label="exact")
-    for scheme in SCHEMES:
-        if scheme == "power law":
-            continue  # indistinguishable from hybrid on these grids
+    ax.plot(xf, exact_solution(xf, velocity), color=C.blue, label="exact")
+    for scheme in schemes:
         x, phi, _ = solve(n, velocity, scheme)
-        ax.plot(
-            x,
-            phi,
-            linestyle="--",
-            marker=MARKERS[scheme],
-            color=COLORS[scheme],
-            markersize=7,
-            linewidth=1.2,
-            label=scheme,
-        )
+        style = {"marker": MARKERS[scheme], "color": COLORS[scheme]}
+        ax.plot(x, phi, ms=6, lw=1.2, label=scheme, **style)
     pe_cell = DENSITY * velocity * (LENGTH / n) / DIFFUSIVITY
-    ax.set_title(
-        f"{title}\nu = {velocity} m/s, N = {n}, " + r"$Pe_\Delta$" + f" = {pe_cell:g}",
-        fontsize=12,
-    )
-    ax.set_xlabel("x [m]", fontsize=11)
-    ax.set_ylabel(r"$\phi$ [-]", fontsize=11)
-    ax.grid(True, linestyle="--", linewidth=0.5, alpha=0.6)
+    ax.set_title(f"{title}: {n} cells, " + rf"$Pe_\Delta = {pe_cell:g}$")
+    ax.set(xlabel="x [m]", ylabel=r"$\phi$ [-]")
+    ax.legend(loc="lower left", fontsize=11)
 
 
-def make_figure(study):
-    n_values, errors = study
-    fig, axes = plt.subplots(1, 3, figsize=(13.5, 5.2))
-    _solution_panel(axes[0], 2.5, 5, "(a) Coarse grid")
-    axes[0].legend(fontsize=9, loc="lower left")
-    _solution_panel(axes[1], 2.5, 20, "(b) Refined grid, outlet layer")
-    axes[1].set_xlim(0.5, 1.0)
-    axes[1].legend(fontsize=9, loc="lower left")
-
-    ax = axes[2]
-    for scheme in SCHEMES:
-        p = observed_orders(n_values, errors[scheme])[-1]
-        ax.loglog(
-            n_values,
-            errors[scheme],
-            marker=MARKERS[scheme],
-            color=COLORS[scheme],
-            label=f"{scheme} (p = {p:.2f})",
-        )
-    ref = errors["upwind"][-1]
-    ax.loglog(
-        n_values, ref * (n_values[-1] / n_values), "k:", linewidth=1, label="slope 1"
-    )
-    ref2 = errors["central"][-1]
-    ax.loglog(
-        n_values,
-        ref2 * (n_values[-1] / n_values) ** 2,
-        "k--",
-        linewidth=1,
-        label="slope 2",
-    )
-    ax.axvline(
-        DENSITY * VELOCITY_STUDY * LENGTH / (2 * DIFFUSIVITY),
-        color="gray",
-        linewidth=1,
-    )
-    ax.text(13.5, 3e-1, r"$Pe_\Delta = 2$", color="gray", fontsize=10, ha="left")
-    ax.set_xlabel("Number of cells N [-]", fontsize=11)
-    ax.set_ylabel(r"RMS error of $\phi$ at cell centres [-]", fontsize=11)
-    ax.set_title(
-        f"(c) Error against N, u = {VELOCITY_STUDY} m/s\n(p from the two finest grids)",
-        fontsize=12,
-    )
-    ax.grid(True, which="both", linestyle="--", linewidth=0.5, alpha=0.6)
-    ax.legend(fontsize=9, loc="lower left")
+def plot_solutions(schemes, velocity=2.5):
+    """The outlet layer on a coarse and on a finer grid."""
+    fig, axes = plt.subplots(1, 2, figsize=(11.5, 4.8))
+    _solution_panel(axes[0], velocity, 5, schemes, "Too coarse")
+    _solution_panel(axes[1], velocity, 20, schemes, "Refined")
     fig.tight_layout()
     return fig
 
 
+def plot_convergence(study):
+    """RMS error of the five schemes against the number of cells."""
+    n_values, errors = study
+    fig, ax = plt.subplots(figsize=(8, 5.4))
+    for scheme in SCHEMES:
+        if scheme == "power law":
+            continue  # close to hybrid
+        p = observed_orders(n_values, errors[scheme])[-1]
+        style = {"marker": MARKERS[scheme], "color": COLORS[scheme]}
+        label = f"{scheme} (order {p:.2f})"
+        ax.loglog(n_values, errors[scheme], ms=6, label=label, **style)
+    limit = DENSITY * VELOCITY_STUDY * LENGTH / (2 * DIFFUSIVITY)
+    ax.axvline(limit, color=C.gray, lw=1, ls="--")
+    ax.text(1.08 * limit, 0.6, r"$Pe_\Delta = 2$", color=C.gray)
+    ax.set(
+        xlabel="number of cells [-]",
+        ylabel=r"RMS error of $\phi$ [-]",
+        title="Upwinding pays with its order",
+    )
+    ax.legend(loc="lower left", fontsize=11)
+    return fig
+
+
+def plot_burgers(t_end=1.0):
+    """A shock moved by a conservative and by a non-conservative scheme."""
+    speed = 0.5 * (BURGERS_LEFT + BURGERS_RIGHT)
+    fig, ax = plt.subplots(figsize=(8.5, 4.6))
+    front = 0.5 + speed * t_end
+    ax.plot(
+        [0, front, front, 2],
+        [BURGERS_LEFT, BURGERS_LEFT, BURGERS_RIGHT, BURGERS_RIGHT],
+        color=C.blue,
+        label="exact",
+    )
+    for conservative, color, name in (
+        (True, C.orange, "flux balance"),
+        (False, C.red, "not a flux balance"),
+    ):
+        for n, style in ((100, ":"), (1600, "-")):
+            x, u = burgers_shock(n, t_end, conservative)
+            ax.plot(x, u, style, color=color, lw=1.8, label=f"{name}, {n} cells")
+    ax.axvline(0.5, color=C.gray, lw=1, ls="--")
+    ax.text(0.51, 1.25, "start", color=C.gray)
+    ax.set(
+        xlabel="x [m]",
+        ylabel="u [m/s]",
+        title="Refinement cannot repair a scheme that loses momentum",
+    )
+    ax.set(xlim=(0.4, 2.0), ylim=(0.3, 1.32))
+    ax.legend(loc="center right", fontsize=11)
+    return fig
+
+
+def plot_fan(t_end=0.6, n=40):
+    """An expansion computed with Godunov's flux and with Roe's flux, no entropy fix."""
+    fig, ax = plt.subplots(figsize=(8.5, 4.6))
+    x = np.linspace(-1.0, 1.0, 401)
+    ax.plot(x, np.clip(x / t_end, -1, 1), color=C.blue, label="exact: a fan")
+    for flux, color, name in (
+        (godunov_burgers_flux, C.orange, "Godunov flux"),
+        (roe_burgers_flux, C.red, "Roe flux without entropy fix"),
+    ):
+        cells, u = burgers_fan(n, t_end, flux)
+        ax.plot(cells, u, "o", color=color, ms=5, label=name)
+    ax.set(
+        title="A linearized solver can miss an expansion altogether",
+        xlabel="$x$ [m]", ylabel="$u$ [m/s]",
+    )  # fmt: skip
+    ax.legend(loc="upper left")
+    return fig
+
+
 def main(argv=None):
-    parser = create_parser(__doc__)
-    args = parser.parse_args(argv)
+    args = create_parser(__doc__).parse_args(argv)
+    use_note_style()
 
     for velocity, n in CASES:
         pe = DENSITY * velocity * (LENGTH / n) / DIFFUSIVITY
@@ -317,12 +401,23 @@ def main(argv=None):
             "observed p: " + " ".join(f"{p:5.2f}" for p in orders)
         )
 
-    fig = make_figure(study)
-    finish_figures(
-        {"fvm_convection_diffusion_1d.png": fig},
-        output=args.output,
-        show=not args.no_show,
-    )
+    for conservative in (True, False):
+        speeds = [
+            shock_position(*burgers_shock(n, 1.0, conservative)) - 0.5
+            for n in (100, 400, 1600)
+        ]
+        name = "conservative" if conservative else "non-conservative"
+        values = ", ".join(f"{v:.3f}" for v in speeds)
+        print(f"Burgers shock speed, {name}: {values} m/s (exact 0.8)")
+
+    figures = {
+        "fvm_convection_diffusion_1d.png": plot_solutions(("central", "upwind")),
+        "fvm_schemes_outlet_layer.png": plot_solutions(("upwind", "hybrid", "QUICK")),
+        "fvm_schemes_convergence.png": plot_convergence(study),
+        "fvm_conservation_burgers.png": plot_burgers(),
+        "fvm_expansion_burgers.png": plot_fan(),
+    }
+    finish_figures(figures, output=args.output, show=not args.no_show)
 
 
 if __name__ == "__main__":

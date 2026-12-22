@@ -1,6 +1,6 @@
 # Aircraft Design Constraint Diagram
 
-This script draws the constraint diagram of conceptual aircraft design, the thrust-to-weight ratio each performance requirement demands as a function of wing loading, and picks the design point with the lowest thrust inside the feasible region. The example is a light business jet with a 900 m takeoff ground run, a 12 m/s sea-level climb rate, a 210 m/s cruise at 11 km and a 48 m/s landing stall speed. A second panel plots the Breguet range equation against the lift-to-drag ratio for three ratios of initial to final weight.
+This script draws the constraint diagram of conceptual aircraft design, the thrust-to-weight ratio each performance requirement demands as a function of wing loading, and picks the design point with the lowest thrust inside the feasible region. The example is a light business jet with a 900 m takeoff ground run, a 12 m/s sea-level climb rate, a 210 m/s cruise at 11 km and a 48 m/s landing stall speed. A second panel plots the Breguet range equation, and a second figure closes the weight balance of a 150-seat airliner by iteration.
 
 ## Overview
 
@@ -9,6 +9,7 @@ This script draws the constraint diagram of conceptual aircraft design, the thru
 - Converts the landing stall speed into a maximum takeoff wing loading, a vertical line.
 - Shades the region above every thrust curve and left of the stall line and marks the lowest point of its lower boundary as the design point.
 - Plots the Breguet range for $L/D$ from 8 to 24 at $V = 230$ m/s with thrust-specific fuel consumption $c = 1.6 \times 10^{-5}$ kg/(N s) (0.57 lb/(lbf h)).
+- Finds the takeoff weight at which payload, fuel and empty weight add up, for a payload of 15 500 kg, and sweeps it over range and lift-to-drag ratio.
 
 ## Mathematical Background
 
@@ -55,24 +56,35 @@ R = \frac{V}{c\,g}\,\frac{L}{D}\,\ln\frac{W_i}{W_f}
 
 With $V$ in m/s, $c$ in kg/(N s) and $g$ in m/s², $V/(cg)$ is in metres.
 
+### Takeoff Weight
+
+With the payload $W_p$ given, the takeoff weight solves
+
+```math
+W_0 = \frac{W_p}{1 - W_f/W_0 - (W_e/W_0)(W_0)}
+```
+
+The fuel fraction is $`1.06\,(1 - W_{end}/W_0)`$, where $W_{end}/W_0$ is the product of the Breguet ratio and the factors 0.970, 0.985 and 0.995 for takeoff, climb and landing (Raymer). The empty fraction $`1.02\,W_0^{-0.06}`$, with $W_0$ in pounds, is Raymer's fit to existing jet transports. The right-hand side depends weakly on $W_0$, so inserting each result as the next guess converges quickly. If the two fractions add up to one, no weight solves the equation.
+
 ## Implementation
 
 - `level_flight_tw(ws, q, n)` is the steady-flight relation; `climb_constraint`, `cruise_constraint` and `takeoff_constraint` build the three thrust curves from it and from the named constants (`CD0`, `CLIMB_RATE`, `CRUISE_DENSITY`, `GROUND_RUN`, ...).
 - `stall_wing_loading()` returns the stall limit and `design_point()` the lowest feasible point of the constraint envelope.
 - `breguet_range(lift_to_drag, weight_ratio, speed, tsfc)` returns the range in metres.
-- `make_figure()` draws both panels.
+- `fuel_fraction(distance, lift_to_drag)`, `empty_fraction(w0, factor)` and `takeoff_weight(payload, fuel, empty_factor, guess)` close the weight balance. The last returns the weight and all guesses, and raises `ValueError` when no weight solves it.
+- `make_figure()` and `make_weight_figure()` draw the two figures.
 
 ## Usage
 
 ```bash
-python main.py                          # print the design point and show the figure
-python main.py --no-show --output .     # save aircraft_design_constraint_diagram.png
+python main.py                          # print the design point and show both figures
+python main.py --no-show --output .     # save both figures
 ```
 
 | Flag | Meaning |
 | --- | --- |
 | `--no-show` | Do not open a plot window |
-| `--output DIR` | Create `DIR` and save the figure as a PNG |
+| `--output DIR` | Create `DIR` and save the figures as PNG |
 
 ## Output
 
@@ -80,7 +92,11 @@ The stall line limits the takeoff wing loading to 3653 N/m². The design point l
 
 ![Constraint diagram and Breguet range](aircraft_design_constraint_diagram.png)
 
-In panel (a) the cruise curve falls with wing loading at first, because a small wing flies at a low $C_L$ where zero-lift drag dominates, while the takeoff line rises because a heavily loaded wing needs a higher lift-off speed. Any point in the shaded region meets all four requirements; the designer usually picks one near its lower corner, with margin. Panel (b) shows range proportional to $L/D$ and to $\ln(W_i/W_f)$.
+In the left panel the cruise curve falls with wing loading at first, because a small wing flies at a low $C_L$ where zero-lift drag dominates, while the takeoff line rises because a heavily loaded wing needs a higher lift-off speed. Any point in the shaded region meets all four requirements; the designer usually picks one near its lower corner, with margin. The right panel shows range proportional to $L/D$ and to $\ln(W_i/W_f)$.
+
+![Closing the weight balance, and takeoff weight against range](aircraft_takeoff_weight.png)
+
+For 5000 km the airliner has a fuel fraction of 0.236, an empty fraction of 0.503 and a takeoff weight of 59 297 kg. Each further kilogram of payload costs 3.4 kg. For 9000 km the weight is 100 t. At $L/D = 15$ there is no solution at 13 000 km.
 
 ## Related Notes
 

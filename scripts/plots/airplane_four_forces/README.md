@@ -50,7 +50,7 @@ The script prints $C_L = 0.676$, $C_D = 0.0513$, $L/D = 13.2$, $`W = 10\,791`$ N
 
 ![Free-body diagram of a climbing aircraft and its force polygon](airplane_four_forces.png)
 
-In panel (a) the lift is tilted back from the vertical by $\gamma$ and is 59 N smaller than the weight; the climb comes from the thrust exceeding the drag by $W\sin\gamma = 1128$ N. Panel (b) shows the same four vectors added head to tail, returning to the starting point.
+In the left panel the lift is tilted back from the vertical by $\gamma$ and is 59 N smaller than the weight; the climb comes from the thrust exceeding the drag by $W\sin\gamma = 1128$ N. The right panel shows the same four vectors added head to tail, returning to the starting point. The inset enlarges the corner where thrust and drag nearly cancel.
 
 ## Related Notes
 

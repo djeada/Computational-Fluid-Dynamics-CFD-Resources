@@ -1,218 +1,206 @@
 # Rigid Body Kinematics
 
-A rigid body keeps the distance between any two of its points fixed, so its motion is fixed by the motion of one point and its rotation. Different points of the body then have different velocities and accelerations, and the relations between them are what mechanism analysis, wheel and gear kinematics and the motion of machine parts rest on. This note covers translation, rotation about a fixed axis and general plane motion, the instantaneous centre of zero velocity, relative acceleration with the angular velocity $\omega$ and angular acceleration $\alpha$, and the motion of a point relative to a rotating frame, which introduces the Coriolis acceleration. The forces and moments that produce these motions are in [Rigid Body Kinetics](rigid_body_kinetics.md).
+Photograph a bicycle that rides past. In the picture the spokes near the ground are sharp and those at the top are a blur. Yet it is one wheel, turning at one rate. How can its lower part be slower than its upper part?
 
-## Problem Statement
+![Velocities of the points of a rolling wheel, and the paths of points on the rim, halfway out and at the centre](../../../scripts/plots/dynamics_rolling_and_falling/rolling_wheel.png)
 
-A rigid body, or a mechanism of rigid bodies connected by pins, sliders and rolling contacts, moves in a plane (or, for the rotating-frame results, in space). Given the geometry, the constraints and the motion of some input, such as a crank turning at a known $\omega$ and $\alpha$, a wheel rolling at a known centre speed, or a frame rotating at a known rate, find the angular velocity and angular acceleration of every body and the velocity and acceleration of any point, at a given instant or over a cycle. The bodies do not deform, joints have no clearance, and rolling is without slipping unless stated. The governing relations for two points $A$ and $B$ of the same body are
+The left panel has the answer. A rolling wheel does two things at the same time: it moves forward and it turns. At the top the two velocities add up, at the bottom they cancel. The point on the ground is, for an instant, at rest.
 
-$$
-\mathbf{v}_B = \mathbf{v}_A + \boldsymbol{\omega} \times \mathbf{r}_{B/A},
-\qquad \mathbf{a}_B = \mathbf{a}_A + \boldsymbol{\alpha} \times \mathbf{r}_{B/A} +
-\boldsymbol{\omega} \times (\boldsymbol{\omega} \times \mathbf{r}_{B/A})
-$$
+A body is **rigid** if the distances between its points do not change. This is a severe restriction, and it makes life easy. Its whole motion in a plane is described by the motion of one point and one angle. This note derives the relations between the points of a body, uses them to take apart the mechanism of a piston engine, and then asks how motion looks from a body that turns.
 
-and, for a point moving relative to a rotating frame, the same relations with the relative velocity and acceleration and the Coriolis term $2\boldsymbol{\Omega} \times \mathbf{v}_{\mathrm{rel}}$ added. Angles are in rad, $\omega$ in rad/s and $\alpha$ in rad/s².
+## Turning About an Axis
 
-## Types of Motion
-
-| Motion | Description | Kinematics |
-| --- | --- | --- |
-| translation | every line in the body keeps its direction; rectilinear or curvilinear | all points have the same $\mathbf{v}$ and $\mathbf{a}$ |
-| rotation about a fixed axis | points move on circles centred on the axis | $\mathbf{v} = \boldsymbol{\omega} \times \mathbf{r}$ |
-| general plane motion | translation plus rotation in one plane, e.g. a rolling wheel or a connecting rod | relative-motion equations or the instantaneous centre |
-| rotation about a fixed point | spinning top, gimbal, robot wrist | $\boldsymbol{\omega}$ changes direction; $\boldsymbol{\alpha} = \dot{\boldsymbol{\omega}}$ includes the turning of the axis |
-| general motion | aircraft, spacecraft, vehicle on a road | point of reference plus 3D rotation |
-
-## Rotation About a Fixed Axis
-
-The angular position $\theta$ of any line in the body perpendicular to the axis defines the rotation, with angular velocity $\omega = \dot{\theta}$ and angular acceleration $`\alpha = \dot{\omega} = \omega\,d\omega/d\theta`$. These are related exactly as $s$, $v$ and $a$ in rectilinear motion; for constant $\alpha$,
+All points of a body turn through the same angle $\theta$ in the same time. So the body as a whole has an **angular velocity** $\omega = \dot\theta$ and an **angular acceleration** $\alpha = \dot\omega$, positive counterclockwise. A point at distance $r$ from the axis moves on a circle, and from the [kinematics of particles](kinematics_particles.md#along-and-across-the-path)
 
 $$
-\omega = \omega_0 + \alpha t,
-\qquad \theta = \theta_0 + \omega_0t + \tfrac{1}{2}\alpha t^2,
-\qquad \omega^2 = \omega_0^2 + 2\alpha(\theta - \theta_0)
+v = \omega r,
+\qquad a_t = \alpha r,
+\qquad a_n = \omega^2r
 $$
 
-A point at position $\mathbf{r}$ from any point on the axis moves on a circle of radius $r$ (its distance from the axis) with
+where $a_n$ points to the axis. For constant $\alpha$, the formulas of straight motion hold with $\theta$, $\omega$, $\alpha$ in place of $s$, $v$, $a$.
 
-$$
-\mathbf{v} = \boldsymbol{\omega} \times \mathbf{r},
-\qquad \mathbf{a} = \boldsymbol{\alpha} \times \mathbf{r} + \boldsymbol{\omega} \times
-(\boldsymbol{\omega} \times \mathbf{r})
-$$
+**Example.** A grinding wheel of 0.5 m radius starts with $\alpha = 4$ rad/s². After 3 s it turns at 12 rad/s. A point of the rim moves at 6 m/s, gains speed at 2 m/s² and is pulled inwards at 72 m/s². In fast machines the inward part nearly always dominates, since it grows with the square of the speed. It is what bursts flywheels.
 
-so $v = \omega r$, $a_t = \alpha r$ and $a_n = \omega^2r$ toward the axis.
+## Two Points of One Body
 
-A disk of radius 0.5 m starts from rest with $\alpha = 4$ rad/s². After 3 s, $\omega = 12$ rad/s, so a rim point moves at $v = 6$ m/s with $a_t = 2$ m/s² and $a_n = 72$ m/s²; the total acceleration, 72.0 m/s², is almost entirely centripetal.
-
-## General Plane Motion
-
-### Relative Velocity
-
-For two points of the same body, $`\mathbf{r}_B = \mathbf{r}_A + \mathbf{r}_{B/A}`$, and $`\mathbf{r}_{B/A}`$ has constant length, so it can only rotate with the body: $`\dot{\mathbf{r}}_{B/A} = \boldsymbol{\omega} \times \mathbf{r}_{B/A}`$. Hence
+Let $A$ and $B$ be two points of a body in plane motion. The vector $`\mathbf{r}_{B/A}`$ from $A$ to $B$ has a fixed length. The only thing it can do is turn, with the body. Therefore
 
 $$
 \mathbf{v}_B = \mathbf{v}_A + \boldsymbol{\omega} \times \mathbf{r}_{B/A}
 $$
 
-The motion of $B$ seen from axes translating with $A$ is a rotation about $A$. In the plane, with $\boldsymbol{\omega} = \omega\mathbf{k}$ and $`\mathbf{r}_{B/A} = (x, y)`$, the components are $`v_{Bx} = v_{Ax} - \omega y`$ and $v_{By} = v_{Ay} + \omega x$. One vector equation gives two scalar equations, enough for two unknowns such as $\omega$ of a connecting rod and the speed of a slider.
+In components, if $`\mathbf{r}_{B/A} = (x, y)`$, the last term is $\omega(-y, x)$. It is always at right angles to the line from $A$ to $B$. Two points of a rigid body cannot have different velocities *along* their connecting line, or the body would stretch.
 
-### Instantaneous Centre of Zero Velocity
-
-At any instant of plane motion with $\omega \neq 0$ there is a point $C$, in the body or in its extension, with zero velocity. Every point then moves as if the body were rotating about $C$: $`v_P = \omega\,d_P`$, perpendicular to the line from $C$ to $P$, where $d_P$ is its distance from $C$. The centre is found from two known velocity directions:
-
-1. If the directions of $\mathbf{v}_A$ and $\mathbf{v}_B$ are known and not parallel, $C$ is where the perpendiculars to them through $A$ and $B$ intersect.
-2. If $\mathbf{v}_A$ and $\mathbf{v}_B$ are parallel and perpendicular to $AB$, $C$ lies on the line $AB$ at distances proportional to the speeds: between $A$ and $B$ for opposite senses, outside the segment for the same sense.
-3. If $\mathbf{v}_A$ and $\mathbf{v}_B$ are parallel and equal, $C$ is at infinity, $\omega = 0$ and the body translates at that instant.
-
-A wheel of radius $R$ rolling without slipping has its centre $C$ at the contact point. With centre speed $v_G$, $\omega = v_G/R$, and the top of the wheel, at $2R$ from $C$, moves at $2v_G$. For $R = 0.4$ m and $v_G = 2$ m/s, $\omega = 5$ rad/s and the top moves at 4 m/s.
-
-The instantaneous centre has zero velocity but not, in general, zero acceleration, and its position changes from instant to instant. It must not be used as a pivot for accelerations.
-
-### Relative Acceleration
-
-Differentiating the relative-velocity equation,
+Differentiate once more. The product rule gives one term for the change of $\boldsymbol{\omega}$ and one for the turning of $`\mathbf{r}_{B/A}`$:
 
 $$
-\mathbf{a}_B = \mathbf{a}_A + \boldsymbol{\alpha} \times \mathbf{r}_{B/A} +
-\boldsymbol{\omega} \times (\boldsymbol{\omega} \times \mathbf{r}_{B/A})
+\mathbf{a}_B = \mathbf{a}_A + \boldsymbol{\alpha} \times \mathbf{r}_{B/A} -
+\omega^2\mathbf{r}_{B/A}
 $$
 
-In plane motion the last term is $`-\omega^2\mathbf{r}_{B/A}`$: a normal component of magnitude $`\omega^2r_{B/A}`$ directed from $B$ toward $A$, while $`\boldsymbol{\alpha} \times \mathbf{r}_{B/A}`$ is the tangential component of magnitude $`\alpha r_{B/A}`$. Rolling without slipping on a flat surface gives $v_G = \omega R$ and $a_G = \alpha R$, and the contact point has acceleration $\omega^2R$ directed toward the centre (Exercise 4).
+The last term points from $B$ to $A$ and is there even when $\alpha = 0$. Forgetting it is the most common error in this subject.
 
-## Worked Example: Slider-Crank
+### The Point That Stands Still
 
-A crank $OA$ of length $r = 0.1$ m turns counterclockwise at a constant $\omega = 10$ rad/s and drives a connecting rod $AB$ of length $l = 0.3$ m whose end $B$ slides along the line through $O$. With $A$ at $r(\cos\theta, \sin\theta)$, the slider is at $x_B = r\cos\theta + \sqrt{l^2 - r^2\sin^2\theta}$, and the rod vector is $\mathbf{r}_{B/A} = (b_x, b_y)$ with $b_x = l\cos\phi$, $b_y = -r\sin\theta$.
+At any instant in which $\omega \ne 0$ there is one point, in the body or beside it, with zero velocity. It is the **instantaneous centre**. All other points move as if the body were turning about it, at right angles to the connecting line and with $v = \omega d$. To find it, draw the perpendiculars to the velocities of two points. They meet in the centre.
 
-1. Velocity of the crank pin: $\mathbf{v}_A = \omega\mathbf{k} \times \mathbf{r}_A = r\omega(-\sin\theta, \cos\theta)$.
-2. Relative velocity: $`v_B\mathbf{i} = \mathbf{v}_A + \omega_{AB}\mathbf{k} \times \mathbf{r}_{B/A}`$. The $`\mathbf{j}`$ component gives $`\omega_{AB} = -r\omega\cos\theta/b_x`$, and the $\mathbf{i}$ component gives $v_B = -r\omega\sin\theta - \omega_{AB}b_y$.
-3. Acceleration of the crank pin: $`\mathbf{a}_A = -\omega^2\mathbf{r}_A`$, since $`\alpha_{OA} = 0`$.
-4. Relative acceleration: $`a_B\mathbf{i} = \mathbf{a}_A + \alpha_{AB}\mathbf{k} \times \mathbf{r}_{B/A} - \omega_{AB}^2\mathbf{r}_{B/A}`$. The $`\mathbf{j}`$ component gives $`\alpha_{AB}`$, and the $\mathbf{i}$ component gives $a_B$.
+For the rolling wheel it is the point of contact. If the wheel of radius $R = 0.3$ m has the speed $v_G = 3$ m/s, then $\omega = v_G/R = 10$ rad/s. The top, at the distance $2R$, moves at 6 m/s, and the points level with the axle at $\sqrt2 \times 3 = 4.24$ m/s, obliquely.
 
-At $\theta = 90^\circ$, $b_x = \sqrt{0.09 - 0.01} = 0.283$ m and $\cos\theta = 0$, so $\omega_{AB} = 0$ and $v_B = -r\omega = -1$ m/s: the rod translates instantaneously and the piston moves at the crank-pin speed, toward $O$. At $\theta = 60^\circ$, $b_x = 0.2872$ m, $\omega_{AB} = -1.74$ rad/s (clockwise) and $v_B = -0.866 - 0.151 = -1.02$ m/s. At the dead centres $\theta = 0$ and $180^\circ$, $v_B = 0$ and $a_B = \mp r\omega^2(1 \pm r/l)$, which is $-13.3$ and $+6.67$ m/s².
+The word *instantaneous* is to be taken seriously. The rim point touches the ground, stops, and moves off again: the sharp tips in the right panel of the figure are these moments. It has no velocity but does have an acceleration, $\omega^2R = 30$ m/s² straight up. So never use the instantaneous centre as if it were a fixed axle when working out accelerations.
 
-![Slider-crank at 60 degrees with the instantaneous centre of the rod, and slider and rod kinematics over one revolution](../../../scripts/algorithms/dynamics_slider_crank_kinematics/dynamics_slider_crank_kinematics.png)
+## The Crank and the Piston
 
-Panel (a) locates the instantaneous centre of the rod at $60^\circ$, where the line $OA$ extended (perpendicular to $`\mathbf{v}_A`$) meets the vertical through $`B`$ (perpendicular to $`\mathbf{v}_B`$). Panel (b) shows the slider velocity and acceleration over a revolution from the relative-motion equations, with finite differences of $`x_B`$ as markers; the acceleration at the inner dead centre is twice that at the outer one for $`r/l = 1/3`$, which the two-term series $`a_B \approx -r\omega^2(\cos\theta + (r/l)\cos 2\theta)`$ captures. Panel (c) gives $`\omega_{AB}`$ and $`\alpha_{AB}`$, which are needed for the inertia forces of the rod.
+A crank $OA$ of $r = 0.1$ m turns at a constant $\omega = 10$ rad/s counterclockwise. A rod $AB$ of $l = 0.3$ m connects it to a piston $B$ that slides along a line through $O$. How fast is the piston when the crank stands at $\theta = 60^\circ$?
+
+**Positions.** $A = (0.0500, 0.0866)$ m. The rod reaches down to the line, so its horizontal extent is $\sqrt{0.3^2 - 0.0866^2} = 0.2872$ m, and $`\mathbf{r}_{B/A} = (0.2872, -0.0866)`$ m.
+
+**Velocities.** $A$ moves on a circle: $`\mathbf{v}_A = 10(-0.0866, 0.0500) = (-0.866, 0.500)`$ m/s. For $`B`$ we know only the direction. With the unknown $`\omega_{AB}`$ of the rod,
+
+```math
+\begin{aligned}
+  v_B &= -0.866 + 0.0866\,\omega_{AB} \\
+  0 &= 0.500 + 0.2872\,\omega_{AB}
+\end{aligned}
+```
+
+The second line gives $\omega_{AB} = -1.741$ rad/s, clockwise, and the first $v_B = -1.017$ m/s, towards the crank.
+
+![The mechanism at 60 degrees with the instantaneous centre of the rod, and the piston velocity over one turn](../../../scripts/algorithms/dynamics_slider_crank_kinematics/dynamics_slider_crank_kinematics.png)
+
+The picture confirms it. The perpendicular to $\mathbf{v}_A$ is the line of the crank, that to $\mathbf{v}_B$ is vertical, and they meet at a height of 0.584 m above the piston. Hence $v_B = 1.741 \times 0.584 = 1.017$ m/s.
+
+The right panel repeats this for the whole turn. The dots come from an independent route, differences of the exact position $x_B = r\cos\theta + \sqrt{l^2 - r^2\sin^2\theta}$. The dotted curve would be right for an infinitely long rod. The real rod is slanted, and this shifts the greatest speed, 1.055 m/s, to $73^\circ$, before the crank is upright. When it *is* upright, at $90^\circ$, both ends of the rod have the same velocity of 1 m/s and the rod does not turn at all.
+
+**Accelerations.** $`\mathbf{a}_A = -\omega^2\mathbf{r}_A = (-5.00, -8.66)`$ m/s². Again two components, with $\omega_{AB}^2 = 3.030$:
+
+```math
+\begin{aligned}
+  a_B &= -5.00 + 0.0866\,\alpha_{AB} - 3.030(0.2872) \\
+  0 &= -8.66 + 0.2872\,\alpha_{AB} + 3.030(0.0866)
+\end{aligned}
+```
+
+So $\alpha_{AB} = 29.2$ rad/s² and $a_B = -3.34$ m/s².
+
+![Piston acceleration with its approximations, and the angular velocity of the rod](../../../scripts/algorithms/dynamics_slider_crank_kinematics/slider_acceleration.png)
+
+Over the whole turn the acceleration is far from a sine curve. At the outer end of the stroke it is $-r\omega^2(1 + r/l) = -13.3$ m/s², at the inner end only $+r\omega^2(1 - r/l) = 6.7$ m/s². The dashed curve is the approximation that engine designers use,
+
+$$
+a_B \approx - r\omega^2\left(\cos\theta + \frac rl\cos2\theta\right)
+$$
+
+It follows from expanding the square root for a small $r/l$, and is hard to tell from the exact curve. The second term oscillates twice per turn. In a four-cylinder engine the first terms of the pistons cancel in pairs, and the second ones add up: this is the hum of such engines.
+
+At 10 rad/s these numbers are harmless. But they grow with $\omega^2$. In a car engine with $r = 45$ mm and $l = 144$ mm (typical sizes) at 3000 revolutions per minute, the piston is reversed with 5800 m/s², six hundred times $g$.
 
 ## Rotating Reference Frames
 
-Many problems are easier to describe from a rotating body: a collar sliding along a rotating arm, a fluid particle in a pump impeller, a pendulum on the rotating Earth. Let axes $xyz$ have origin at $A$ and rotate with angular velocity $\boldsymbol{\Omega}$ relative to fixed axes $XYZ$. Any vector $\mathbf{Q}$ expressed in the rotating axes changes both because its components change and because the axes turn:
+A puck slides without friction across a table, in a straight line. Now the table turns, but the puck does not notice. What does someone see who sits on the table?
+
+![Path of a puck seen from the ground and from a rotating table, with the Coriolis and centrifugal accelerations](../../../scripts/plots/dynamics_path_coordinates/rotating_frame.png)
+
+Both panels show the same motion, with dots at the same times. For the person on the table, the puck comes in, veers off to the right and leaves again. As no one touches it, that person has to invent accelerations to account for the curve. We now find them.
+
+Let axes turn with the angular velocity $\boldsymbol{\Omega}$, with their origin at $A$. A vector $\mathbf{Q}$ changes for two reasons. Its components in the turning axes change, and the axes themselves turn:
 
 $$
-\left(\frac{d\mathbf{Q}}{dt}\right)_{XYZ} = \left(\frac{d\mathbf{Q}}{dt}\right)_{xyz} +
+\frac{d\mathbf{Q}}{dt} = \left(\frac{d\mathbf{Q}}{dt}\right)_{\text{rel}} +
 \boldsymbol{\Omega} \times \mathbf{Q}
 $$
 
-Applying this to $`\mathbf{r}_B = \mathbf{r}_A + \mathbf{r}_{B/A}`$, and once more to the result, gives the velocity and acceleration of a point $B$ that moves relative to the rotating axes:
+Apply this to $\mathbf{r}$, the position of a particle $B$ relative to $A$:
 
 $$
-\mathbf{v}_B = \mathbf{v}_A + \boldsymbol{\Omega} \times \mathbf{r}_{B/A} +
-\mathbf{v}_{\mathrm{rel}}
+\mathbf{v}_B = \mathbf{v}_A + \boldsymbol{\Omega} \times \mathbf{r} +
+\mathbf{v}_{\text{rel}}
 $$
 
+and then to this velocity. The term $`\boldsymbol{\Omega} \times \mathbf{v}_{\text{rel}}`$ turns up twice, once because $\mathbf{v}_{\text{rel}}$ is turned round and once because $\mathbf{r}$ in $\boldsymbol{\Omega} \times \mathbf{r}$ changes:
+
 $$
-\mathbf{a}_B = \mathbf{a}_A + \dot{\boldsymbol{\Omega}} \times \mathbf{r}_{B/A} +
-\boldsymbol{\Omega} \times (\boldsymbol{\Omega} \times \mathbf{r}_{B/A}) +
-2\boldsymbol{\Omega} \times \mathbf{v}_{\mathrm{rel}} + \mathbf{a}_{\mathrm{rel}}
+\mathbf{a}_B = \mathbf{a}_A + \dot{\boldsymbol{\Omega}} \times \mathbf{r} +
+\boldsymbol{\Omega} \times (\boldsymbol{\Omega} \times \mathbf{r}) +
+2\boldsymbol{\Omega} \times \mathbf{v}_{\text{rel}} + \mathbf{a}_{\text{rel}}
 $$
 
-where $`\mathbf{v}_{\mathrm{rel}}`$ and $`\mathbf{a}_{\mathrm{rel}}`$ are measured by an observer moving with $xyz$. The first three acceleration terms are the acceleration of the point of the frame that $B$ occupies at that instant. The term $`2\boldsymbol{\Omega} \times \mathbf{v}_{\mathrm{rel}}`$ is the Coriolis acceleration; it is perpendicular to both $\boldsymbol{\Omega}$ and $`\mathbf{v}_{\mathrm{rel}}`$, and it vanishes only when the point is at rest in the rotating frame or moves parallel to $`\boldsymbol{\Omega}`$. When $B$ is fixed in the body, $`\mathbf{v}_{\mathrm{rel}} = \mathbf{a}_{\mathrm{rel}} = \mathbf{0}`$ and the rigid-body relations of the previous sections are recovered.
+The first three terms are the acceleration of the spot on the frame where the particle happens to be. The fourth is the **Coriolis acceleration**. For a collar that slides out at 0.5 m/s on an arm turning at 2 rad/s it is $2(2)(0.5) = 2$ m/s², the term $2\dot{r}\dot\theta$ of [polar coordinates](kinematics_particles.md#polar-and-cylindrical-coordinates). They are the same thing under two names. Take one or the other, not both.
 
-For the collar of [Kinematics of Particles](kinematics_particles.md#polar-and-cylindrical-coordinates) on an arm rotating at $\Omega = 2$ rad/s, with $r = 0.6$ m and $v_{\mathrm{rel}} = 0.5$ m/s outward along the arm, the rotating-frame terms are $\Omega^2r = 2.4$ m/s² toward the axis and $2\Omega v_{\mathrm{rel}} = 2.0$ m/s² perpendicular to the arm, the same as $a_r$ and $a_\theta$ from polar coordinates.
+For the puck $\mathbf{a}_B = 0$ and $\Omega$ is constant, so the person on the table sees
 
-On the Earth, $\Omega = 7.29\times10^{-5}$ rad/s about the polar axis. A train running north along a straight track at 30 m/s at latitude $45^\circ$ has $\mathbf{a}_{\mathrm{rel}} = \mathbf{0}$, but its absolute acceleration contains the horizontal Coriolis term $2\Omega v\sin 45^\circ = 3.1\times10^{-3}$ m/s², directed west. The rails must supply the corresponding force, about 0.3 kN per 100 t of train, through the flanges pressing on the east rail; seen from the ground, the train tends to drift to the right of its direction of travel. The same term deflects winds and ocean currents and is included as a body force in flow solvers that work in a rotating frame, together with the centrifugal term (see [Governing Equations for CFD](../../numerical/cfd/governing_equations.md)).
+$$
+\mathbf{a}_{\text{rel}} = -2\boldsymbol{\Omega} \times \mathbf{v}_{\text{rel}} +
+\Omega^2\mathbf{r}
+$$
 
-Panel (c) of the figure in [Kinematics of Particles](kinematics_particles.md#polar-and-cylindrical-coordinates) shows a puck moving in a straight line over a turntable that rotates counterclockwise at 0.6 rad/s. Seen from the turntable it curves to the right; with $\mathbf{a} = \mathbf{0}$, its relative acceleration is exactly $-2\boldsymbol{\Omega} \times \mathbf{v}_{\mathrm{rel}} + \Omega^2\mathbf{r}$.
+These are the violet and the orange arrows. The violet one stands at right angles to the path, always to the right on a table that turns counterclockwise. The orange one, the centrifugal acceleration, points away from the centre. Multiplied by the mass they are called inertial forces. No body exerts them. They are the price for describing the motion from a turning frame.
 
-## Common Mistakes
+### On the Earth
 
-1. Using one angular velocity for two bodies connected by a pin; each body has its own $\omega$ and $\alpha$.
-2. Using the instantaneous centre to compute accelerations.
-3. Dropping the normal term $-\omega^2\mathbf{r}_{B/A}$ when $\alpha = 0$.
-4. Omitting the Coriolis term when a point moves along a rotating link, or doubling it by also adding $2\dot{r}\dot{\theta}$ from polar coordinates.
-5. Writing $a_G = \alpha R$ for a wheel that slips, or for a wheel rolling on a curved surface without accounting for the path of its centre.
+The Earth turns counterclockwise, seen from above the north pole, at $\Omega = 7.29\times10^{-5}$ rad/s. At the latitude $\lambda$ the ground turns about the vertical with $\Omega\sin\lambda$. Something that moves horizontally at $v$ is therefore deflected to the right in the northern hemisphere, with $2\Omega v\sin\lambda$.
 
-## Key Takeaways
+For a train at 30 m/s at $45^\circ$ this is 0.0031 m/s², so a train of 100 t presses on its right-hand rail with 0.3 kN. That is nothing. But the deflection acts for as long as the motion lasts. Air that moves at 30 m/s for a whole day is turned round completely, which is why the wind circles around a low instead of filling it. In a bathtub other disturbances are far stronger, whatever one may have heard.
 
-- Two points of a rigid body differ in velocity by $`\boldsymbol{\omega} \times \mathbf{r}_{B/A}`$ and in acceleration by $`\boldsymbol{\alpha} \times \mathbf{r}_{B/A} - \omega^2\mathbf{r}_{B/A}`$ in plane motion.
-- The instantaneous centre gives velocities quickly, but it has its own acceleration and cannot be used for accelerations.
-- A rolling wheel's contact point is at rest and accelerates toward the centre at $\omega^2R$.
-- Relative to a rotating frame, accelerations gain the Coriolis term $2\boldsymbol{\Omega} \times \mathbf{v}_{\mathrm{rel}}$ and the centripetal term of the frame.
-- Mechanism kinematics reduces to one vector loop per closed chain, solved for the unknown angular rates and slider motions.
+Flow solvers use the same terms. The flow through a pump or a turbine is much easier to calculate in a frame that turns with the blades, with both accelerations added to the momentum equation ([Governing Equations for CFD](../../numerical/cfd/governing_equations.md)).
+
+## What Is Assumed
+
+No body is perfectly rigid. A connecting rod stretches a little, and bearings have clearance. For the speeds and accelerations of a mechanism this seldom matters. It does once the frequencies of the motion come near the natural frequencies of the parts, and then the question belongs to [Mechanical Vibrations](vibrations.md).
+
+In space, the same relations between two points hold with the cross products written out. What is new is that $\boldsymbol{\omega}$ may change its direction, so that $\boldsymbol{\alpha}$ need not point along it. A spinning top at constant speed has an angular acceleration, because its axis moves round.
 
 ## Related Scripts
 
 - [Slider-Crank Kinematics](../../../scripts/algorithms/dynamics_slider_crank_kinematics/): solves the velocity and acceleration of a slider-crank mechanism with the rigid-body relative-motion equations and checks the results against finite differences of the exact slider position.
-- [Path, Polar and Rotating-Frame Coordinates](../../../scripts/plots/dynamics_path_coordinates/): draws the acceleration of three moving particles resolved in the coordinate system that suits each of them: normal–tangential components along a projectile path, radial–transverse components for a bead on a rotating rod, and Coriolis and centrifugal terms for a puck seen from a rotating turntable.
+- [Path, Polar and Rotating-Frame Coordinates](../../../scripts/plots/dynamics_path_coordinates/): computes the puck on the turntable, along with the paths of other particles.
+- [Rolling and Falling Bodies](../../../scripts/plots/dynamics_rolling_and_falling/): draws the velocities and paths in a rolling wheel, among other rigid-body problems.
 - [Four-Bar Linkage Kinematics](../../../scripts/algorithms/mechanisms_four_bar_linkage/): solves the position, velocity and acceleration of a four-bar linkage over a full crank revolution by vector loop closure, using the Freudenstein equation for position and two linear 2 × 2 systems for the velocities and accelerations.
 
 ## Exercises
 
-**Exercise 1.** A flywheel turning at 1800 rpm decelerates uniformly to rest in 30 s. Find its angular acceleration and the number of revolutions it makes while stopping.
+**Exercise 1.** A flywheel at 1800 revolutions per minute runs down evenly to rest in 30 s. Find $\alpha$ and the number of turns.
 
 <details>
 <summary>Answer</summary>
 
-$\omega_0 = 1800 \times 2\pi/60 = 188.5$ rad/s, so $\alpha = -188.5/30 = -6.28$ rad/s².
-
-```math
-\theta = \frac{\omega_0 t}{2} = \frac{188.5 \times 30}{2} = 2827 \text{ rad} = 450 \text{ rev}
-```
+$\omega_0 = 188.5$ rad/s, so $\alpha = -6.28$ rad/s². The mean speed is half of $\omega_0$: $94.25 \times 30 = 2827$ rad, or 450 turns.
 
 </details>
 
-**Exercise 2.** A wheel of radius 0.3 m rolls without slipping to the right with centre speed 3 m/s. Use the instantaneous centre to find the velocity of the point on the front of the rim level with the centre.
+**Exercise 2.** A ladder of 5 m slides down a wall. When its foot is 3 m from the wall, the foot moves away at 0.6 m/s. Locate the instantaneous centre. How fast does the top come down?
 
 <details>
 <summary>Answer</summary>
 
-$\omega = v_G/R = 10$ rad/s clockwise, with the instantaneous centre at the contact point. The point is at $(R, R)$ relative to it, a distance $\sqrt{2}R = 0.424$ m away, so $v = \omega\sqrt{2}R = 4.24$ m/s.
-
-The velocity is perpendicular to the line from the contact point: $45^\circ$ below the horizontal, forward and down, with components $(3, -3)$ m/s.
+The foot moves horizontally and the top vertically. The perpendiculars meet at the point 3 m from the wall and 4 m up. The foot is 4 m from it, so $\omega = 0.6/4 = 0.15$ rad/s. The top is 3 m from it and comes down at 0.45 m/s.
 
 </details>
 
-**Exercise 3.** For the slider-crank of the worked example, find $v_B$ and $\omega_{AB}$ at $\theta = 0$, when $A$ lies on the line $OB$.
+**Exercise 3.** Find $v_B$ and $\omega_{AB}$ of the crank mechanism at $\theta = 0$. Where is the instantaneous centre of the rod?
 
 <details>
 <summary>Answer</summary>
 
-$\mathbf{v}_A$ is perpendicular to $OA$, vertical with magnitude 1 m/s, and $\mathbf{v}_B$ is horizontal. The perpendicular to $\mathbf{v}_A$ through $A$ is the line $OB$ itself, and the perpendicular to $\mathbf{v}_B$ through $B$ is vertical; they meet at $B$, which is therefore the instantaneous centre of the rod.
-
-Hence $v_B = 0$ (dead centre) and $|\omega_{AB}| = v_A/AB = 1/0.3 = 3.33$ rad/s, clockwise for a counterclockwise crank.
+$`\mathbf{v}_A = (0, 1)`$ m/s and $`\mathbf{r}_{B/A} = (0.3, 0)`$ m. The vertical component gives $`0 = 1 + 0.3\,\omega_{AB}`$, so $\omega_{AB} = -3.33$ rad/s, and the horizontal one $v_B = 0$. The piston is at its dead centre and is itself the instantaneous centre.
 
 </details>
 
-**Exercise 4.** A wheel of radius $R = 0.4$ m rolls without slipping. At an instant its centre has $v_G = 2$ m/s and $a_G = 1.2$ m/s², both to the right. Find the accelerations of the top point and of the contact point.
+**Exercise 4.** A wheel of radius 0.4 m rolls with $v_G = 2$ m/s and $a_G = 1.2$ m/s². Find the accelerations of its top and of the point of contact.
 
 <details>
 <summary>Answer</summary>
 
-$\omega = v_G/R = 5$ rad/s and $\alpha = a_G/R = 3$ rad/s², both clockwise. Using $`\mathbf{a}_P = \mathbf{a}_G + \boldsymbol{\alpha} \times \mathbf{r}_{P/G} - \omega^2\mathbf{r}_{P/G}`$:
-
-- top point, $\mathbf{r} = R\mathbf{j}$: $`\mathbf{a} = (1.2 + \alpha R)\mathbf{i} - \omega^2R\,\mathbf{j} = 2.4\mathbf{i} - 10\mathbf{j}`$ m/s², magnitude 10.3 m/s²;
-- contact point, $\mathbf{r} = -R\mathbf{j}$: $`\mathbf{a} = (1.2 - \alpha R)\mathbf{i} + \omega^2R\,\mathbf{j} = 10\mathbf{j}`$ m/s², toward the centre.
-
-The contact point has zero velocity but an acceleration of 10 m/s², which is why the instantaneous centre cannot be used for accelerations.
+$\omega = 5$ rad/s and $\alpha = 3$ rad/s², both clockwise when it rolls to the right. The top has $1.2 + 3(0.4) = 2.4$ m/s² forwards and $25(0.4) = 10$ m/s² down, together 10.3 m/s². The point of contact has $1.2 - 1.2 = 0$ along the ground and 10 m/s² upwards.
 
 </details>
 
-**Exercise 5.** For the slider-crank of the worked example, differentiate $x_B = r\cos\theta + \sqrt{l^2 - r^2\sin^2\theta}$ to obtain $v_B(\theta)$. Evaluate $v_B$ and $\omega_{AB}$ at $\theta = 60^\circ$ and check the formula at $\theta = 90^\circ$.
+**Exercise 5.** An airliner flies at 250 m/s at a latitude of $45^\circ$ north. How strong is the Coriolis acceleration? By what angle must it bank to fly straight over the ground?
 
 <details>
 <summary>Answer</summary>
 
-With $\dot{\theta} = \omega$:
-
-```math
-v_B = -r\omega\sin\theta - \frac{r^2\omega\sin\theta\cos\theta}{\sqrt{l^2 - r^2\sin^2\theta}}
-```
-
-At $\theta = 60^\circ$, $\sqrt{0.09 - 0.0075} = 0.2872$ m, so $v_B = -0.866 - 0.151 = -1.017$ m/s, that is 1.02 m/s toward $O$.
-
-The rod angle $\phi$ below the horizontal satisfies $l\sin\phi = r\sin\theta$, so $\dot{\phi} = r\omega\cos\theta/(l\cos\phi) = 0.1 \times 10 \times 0.5/0.2872 = 1.74$ rad/s, clockwise. At $\theta = 90^\circ$ the second term of $v_B$ vanishes, giving $v_B = -r\omega = -1$ m/s and $\omega_{AB} = 0$, as in the worked example.
+$2(7.29\times10^{-5})(250)(0.707) = 0.0258$ m/s² to the right. To balance it, the aircraft leans to the left by $\tan^{-1}(0.0258/9.81) = 0.15^\circ$.
 
 </details>
 

@@ -75,4 +75,4 @@ The angle of attack is measured between the free stream and the chord line, not 
 ## Related Notes
 
 - [Airfoil Design](../../../notes/applied_mechanics/transportation/airplanes/airfoil_design.md)
-- [How Airplanes Work](../../../notes/applied_mechanics/transportation/airplanes/how_airplanes_work.md)
+- [How Airplanes Fly](../../../notes/applied_mechanics/transportation/airplanes/how_airplanes_work.md)

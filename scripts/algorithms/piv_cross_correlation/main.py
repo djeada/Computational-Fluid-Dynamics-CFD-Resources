@@ -4,7 +4,9 @@ Renders a synthetic pair of particle images whose particles move with a known
 Lamb-Oseen vortex, decorrelates a few interrogation windows to create spurious
 vectors, estimates the displacement field with two-pass FFT cross-correlation
 and a three-point Gaussian peak fit, then flags and replaces outliers with the
-normalized median test.
+normalized median test. Two further figures measure the bias of the peak fit for
+particle images of different size, and the damping of displacement waves that are
+short compared with the window.
 """
 
 import sys
@@ -19,6 +21,7 @@ from scipy.special import erf
 # Allow execution with `python main.py` from any working directory.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from _common import create_parser, finish_figures  # noqa: E402
+from _plotting import BLUES, C, use_note_style  # noqa: E402
 
 SEED = 3
 IMAGE_SIZE = 320  # image width and height [px]
@@ -34,6 +37,12 @@ PREDICTOR_SMOOTHING = 0.6  # Gaussian filter width on the predictor [grid spacin
 N_DECORRELATED = 5  # windows whose second-frame content is replaced
 MEDIAN_EPS = 0.1  # normalized median test noise level [px]
 MEDIAN_THRESHOLD = 2.0  # normalized median test threshold [-]
+
+LOCKING_DIAMETERS = (1.0, 1.8, 2.8)  # particle image diameters compared [px]
+SHIFTS = np.linspace(0.0, 1.0, 21)  # imposed uniform displacements [px]
+WAVE_AMPLITUDE = 1.0  # amplitude of the imposed displacement wave [px]
+WAVELENGTHS = np.array([20, 24, 32, 40, 48, 64, 80, 107, 160, 320.0])  # [px]
+STUDY_NOISE = 0.01  # camera noise in the two studies [peak intensity]
 
 # max over x of (1 - exp(-x^2)) / x, reached at x = 1.1209
 _LAMB_OSEEN_PEAK = 0.63817
@@ -68,7 +77,14 @@ def lamb_oseen_displacement(x, y, center, core_radius, max_displacement):
     return -u_theta * ry / r_safe, u_theta * rx / r_safe
 
 
-def make_image_pair(displacement, rng, size=IMAGE_SIZE, density=PARTICLE_DENSITY):
+def make_image_pair(
+    displacement,
+    rng,
+    size=IMAGE_SIZE,
+    density=PARTICLE_DENSITY,
+    diameter=PARTICLE_DIAMETER,
+    noise=NOISE_STD,
+):
     """Seed particles and render both frames.
 
     A particle seeded at x_m is drawn at x_m - d(x_m)/2 in frame 1 and at
@@ -81,14 +97,10 @@ def make_image_pair(displacement, rng, size=IMAGE_SIZE, density=PARTICLE_DENSITY
     ym = rng.uniform(-margin, size + margin, n)
     intensity = rng.uniform(0.6, 1.0, n)
     dx, dy = displacement(xm, ym)
-    frame1 = render_particles(
-        xm - dx / 2, ym - dy / 2, intensity, size, PARTICLE_DIAMETER
-    )
-    frame2 = render_particles(
-        xm + dx / 2, ym + dy / 2, intensity, size, PARTICLE_DIAMETER
-    )
-    frame1 += NOISE_STD * rng.standard_normal(frame1.shape)
-    frame2 += NOISE_STD * rng.standard_normal(frame2.shape)
+    frame1 = render_particles(xm - dx / 2, ym - dy / 2, intensity, size, diameter)
+    frame2 = render_particles(xm + dx / 2, ym + dy / 2, intensity, size, diameter)
+    frame1 += noise * rng.standard_normal(frame1.shape)
+    frame2 += noise * rng.standard_normal(frame2.shape)
     return frame1, frame2
 
 
@@ -130,12 +142,21 @@ def gaussian_subpixel(minus, centre, plus):
     return 0.0 if denom == 0 else 0.5 * (lm - lp) / denom
 
 
-def correlation_peak(corr):
-    """Sub-pixel displacement (dx, dy) of the highest correlation peak."""
+def correlation_peak(corr, correct_overlap=False):
+    """Sub-pixel displacement (dx, dy) of the highest correlation peak.
+
+    After a shift s only the fraction (1 - |s_x|/W)(1 - |s_y|/W) of the two windows
+    still overlaps, which pulls the fitted peak towards zero. With
+    ``correct_overlap`` the map is divided by that fraction before the fit.
+    """
     n_rows, n_cols = corr.shape
     i, j = np.unravel_index(np.argmax(corr), corr.shape)
     i = int(np.clip(i, 1, n_rows - 2))
     j = int(np.clip(j, 1, n_cols - 2))
+    if correct_overlap:
+        rows = 1 - np.abs(np.arange(n_rows) - n_rows // 2) / n_rows
+        cols = 1 - np.abs(np.arange(n_cols) - n_cols // 2) / n_cols
+        corr = corr / np.outer(rows, cols)
     di = gaussian_subpixel(corr[i - 1, j], corr[i, j], corr[i + 1, j])
     dj = gaussian_subpixel(corr[i, j - 1], corr[i, j], corr[i, j + 1])
     return j + dj - n_cols // 2, i + di - n_rows // 2
@@ -151,7 +172,7 @@ def window_centres(size=IMAGE_SIZE, window=WINDOW, step=STEP):
     return window_starts(size, window, step) + (window - 1) / 2
 
 
-def correlate_grid(frame1, frame2, window=WINDOW, step=STEP):
+def correlate_grid(frame1, frame2, window=WINDOW, step=STEP, correct_overlap=False):
     """Displacement of the correlation peak in every window of a grid."""
     starts = window_starts(frame1.shape[0], window, step)
     dx = np.zeros((starts.size, starts.size))
@@ -160,7 +181,9 @@ def correlate_grid(frame1, frame2, window=WINDOW, step=STEP):
         for c, x0 in enumerate(starts):
             w1 = frame1[y0 : y0 + window, x0 : x0 + window]
             w2 = frame2[y0 : y0 + window, x0 : x0 + window]
-            dx[r, c], dy[r, c] = correlation_peak(cross_correlation(w1, w2))
+            dx[r, c], dy[r, c] = correlation_peak(
+                cross_correlation(w1, w2), correct_overlap
+            )
     return dx, dy
 
 
@@ -299,155 +322,195 @@ def make_case(seed=SEED):
     return frame1, frame2, true, bad_nodes, (gx, gy)
 
 
+def peak_locking_study(
+    diameters=LOCKING_DIAMETERS, shifts=SHIFTS, seed=SEED, correct_overlap=True
+):
+    """Median measured minus imposed shift [px] for each particle image diameter."""
+    bias = {}
+    for diameter in diameters:
+        rng = np.random.default_rng(seed)
+        errors = []
+        for shift in shifts:
+            pair = make_image_pair(
+                lambda x, y, d=shift: (np.full_like(x, d), np.zeros_like(x)),
+                rng,
+                diameter=diameter,
+                noise=STUDY_NOISE,
+            )
+            dx, _ = correlate_grid(*pair, correct_overlap=correct_overlap)
+            errors.append(np.median(dx) - shift)
+        bias[diameter] = np.array(errors)
+    return bias
+
+
+def resolution_study(windows=(16, 32), wavelengths=WAVELENGTHS, seed=SEED):
+    """Measured / imposed amplitude of a wave d_x = A sin(2 pi y / Lambda).
+
+    One plain pass. The amplitude is the least-squares fit of the imposed sine
+    to the vectors, so a negative value means that the sign is reversed.
+    """
+    gain = {}
+    for window in windows:
+        ratios = []
+        for wavelength in wavelengths:
+            rng = np.random.default_rng(seed)
+
+            def wave(x, y, length=wavelength):
+                dx = WAVE_AMPLITUDE * np.sin(2 * np.pi * y / length)
+                return dx, np.zeros_like(x)
+
+            pair = make_image_pair(wave, rng, density=0.05, noise=STUDY_NOISE)
+            dx, _ = correlate_grid(*pair, window, 4, correct_overlap=True)
+            y = window_centres(window=window, step=4)
+            basis = np.sin(2 * np.pi * y / wavelength)
+            profile = np.median(dx, axis=1)
+            ratios.append(basis @ profile / (basis @ basis) / WAVE_AMPLITUDE)
+        gain[window] = np.array(ratios)
+    return gain
+
+
+def window_gain(window, wavelength):
+    """Response of a top-hat average of width W to a wave: sinc(W / Lambda)."""
+    return np.sinc(window / wavelength)
+
+
 def make_figure(frame1, frame2, true, result, grid, bad_nodes):
     gx, gy = grid
-    fig, axs = plt.subplots(2, 3, figsize=(14, 9.5), layout="constrained")
+    fig = plt.figure(figsize=(13.5, 10.5), layout="constrained")
+    gs = fig.add_gridspec(2, 6, height_ratios=[1, 1.35])
     starts = window_starts()
-    # Window used for panels (a)-(c): inside the vortex core, where gradients are large.
+    # Window used in the top row: inside the vortex core, where gradients are large.
     r0, c0 = 8, 11
     y0, x0 = starts[r0], starts[c0]
     t_dx, t_dy = true[0][r0, c0], true[1][r0, c0]
 
-    ax = axs[0, 0]
+    ax = fig.add_subplot(gs[0, :2])
     pad = 16
     sl = (slice(y0 - pad, y0 + WINDOW + pad), slice(x0 - pad, x0 + WINDOW + pad))
     a = np.clip(frame1[sl] / 0.9, 0, 1)
     b = np.clip(frame2[sl] / 0.9, 0, 1)
-    ext = (
-        x0 - pad - 0.5,
-        x0 + WINDOW + pad - 0.5,
-        y0 - pad - 0.5,
-        y0 + WINDOW + pad - 0.5,
-    )
+    ext = (x0 - pad - 0.5, x0 + WINDOW + pad - 0.5)
+    ext += (y0 - pad - 0.5, y0 + WINDOW + pad - 0.5)
     ax.imshow(np.dstack([a, b, a]), origin="lower", extent=ext, interpolation="nearest")
-    ax.add_patch(
-        Rectangle(
-            (x0 - 0.5, y0 - 0.5),
-            WINDOW,
-            WINDOW,
-            fill=False,
-            ec="white",
-            lw=1.5,
-            ls="--",
-        )
-    )
-    ax.set_title("(a) Frame 1 (magenta) and frame 2 (green)")
-    ax.set_xlabel("x [px]")
-    ax.set_ylabel("y [px]")
+    corner = (x0 - 0.5, y0 - 0.5)
+    ax.add_patch(Rectangle(corner, WINDOW, WINDOW, fill=False, ec="w", lw=1.5, ls="--"))
+    ax.set(title="The two frames, overlaid", xlabel="$x$ [px]", ylabel="$y$ [px]")
+    ax.grid(False)
 
     half = WINDOW // 2
     extent = (-half - 0.5, half - 0.5, -half - 0.5, half - 0.5)
+    last = result["predictor_at"](r0, c0)
     maps = [
-        ("(b) Pass 1 correlation", frame1, frame2, (0.0, 0.0)),
-        (
-            "(c) Last pass, deformed windows",
-            *result["warped"],
-            result["predictor_at"](r0, c0),
-        ),
+        ("First pass", frame1, frame2, (0.0, 0.0)),
+        ("Last pass", *result["warped"], last),
     ]
-    for ax, (title, im1, im2, offset) in zip(axs[0, 1:], maps):
-        corr = cross_correlation(
-            im1[y0 : y0 + WINDOW, x0 : x0 + WINDOW],
-            im2[y0 : y0 + WINDOW, x0 : x0 + WINDOW],
-        )
+    corr_axes = []
+    for k, (title, im1, im2, offset) in enumerate(maps):
+        ax = fig.add_subplot(gs[0, 2 + 2 * k : 4 + 2 * k])
+        window = (slice(y0, y0 + WINDOW), slice(x0, x0 + WINDOW))
+        corr = cross_correlation(im1[window], im2[window])
         im = ax.imshow(
-            corr, origin="lower", cmap="viridis", extent=extent, vmin=-0.2, vmax=1
+            corr, origin="lower", cmap=BLUES, extent=extent, vmin=-0.2, vmax=1
         )
-        sx, sy = correlation_peak(corr)
-        ax.plot(sx, sy, "+", color="white", ms=16, mew=2, label="sub-pixel peak")
+        ax.plot(*correlation_peak(corr), "+", color="w", ms=16, mew=2, label="fit")
         ax.plot(
             t_dx - offset[0],
             t_dy - offset[1],
             "x",
-            color="tab:red",
-            ms=10,
+            color=C.red,
+            ms=9,
             mew=2,
-            label="true (minus predictor)",
+            label="true",
         )
-        ax.set_xlim(-10, 10)
-        ax.set_ylim(-10, 10)
-        ax.set_title(f"{title}\npeak R = {corr.max():.2f}")
-        ax.set_xlabel("$s_x$ [px]")
-        ax.set_ylabel("$s_y$ [px]")
-        ax.legend(loc="lower left", fontsize=10)
-    fig.colorbar(im, ax=axs[0, 1:], label="normalized correlation $R$", shrink=0.9)
+        ax.set(xlim=(-10, 10), ylim=(-10, 10), xlabel="shift $s_x$ [px]")
+        ax.set_title(f"{title}: peak {corr.max():.2f}")
+        ax.grid(False)
+        ax.legend(
+            loc="lower left",
+            labelcolor="w",
+            facecolor="#1757ac",
+            framealpha=1,
+            frameon=True,
+        )
+        corr_axes.append(ax)
+    corr_axes[0].set_ylabel("shift $s_y$ [px]")
+    fig.colorbar(im, ax=corr_axes, label="correlation $R$", shrink=0.9)
 
-    ax = axs[1, 0]
+    ax = fig.add_subplot(gs[1, :3])
     raw_dx, raw_dy = result["raw"]
     flagged = result["flagged"]
-    kw = dict(angles="xy", scale_units="xy", scale=1 / 3.0, width=0.004)
-    ax.quiver(gx, gy, *true, color="0.65", label="true", **kw)
-    ok = ~flagged
-    ax.quiver(
-        gx[ok],
-        gy[ok],
-        raw_dx[ok],
-        raw_dy[ok],
-        color="tab:blue",
-        label="PIV, last pass",
-        **kw,
+    kw = {"angles": "xy", "scale_units": "xy", "scale": 1 / 3.0, "width": 0.004}
+    for mask, colour in ((~flagged, C.blue), (flagged, C.red)):
+        ax.quiver(
+            gx[mask], gy[mask], raw_dx[mask], raw_dy[mask], color=colour, zorder=3, **kw
+        )
+    nodes = np.array(bad_nodes)
+    ax.scatter(
+        gx[nodes[:, 0], nodes[:, 1]],
+        gy[nodes[:, 0], nodes[:, 1]],
+        s=170,
+        marker="s",
+        facecolors="none",
+        edgecolors=C.yellow,
+        linewidths=2,
     )
-    ax.quiver(
-        gx[flagged],
-        gy[flagged],
-        raw_dx[flagged],
-        raw_dy[flagged],
-        color="tab:red",
-        label="flagged by median test",
-        **kw,
-    )
-    for r, c in bad_nodes:
-        ax.plot(gx[r, c], gy[r, c], "s", mfc="none", mec="tab:orange", ms=13, mew=1.5)
-    ax.plot(
-        [], [], "s", mfc="none", mec="tab:orange", ms=10, label="decorrelated window"
-    )
-    ax.set_xlim(0, IMAGE_SIZE)
-    ax.set_ylim(0, IMAGE_SIZE)
-    ax.set_aspect("equal")
-    ax.set_title("(d) Displacement (arrows x3)")
-    ax.set_xlabel("x [px]")
-    ax.set_ylabel("y [px]")
-    ax.legend(
-        loc="upper left",
-        fontsize=9,
-        framealpha=0.9,
-        bbox_to_anchor=(0.0, -0.13),
-        ncol=2,
+    ax.set(xlim=(0, IMAGE_SIZE), ylim=(0, IMAGE_SIZE), aspect="equal")
+    ax.set(
+        title="The median test flags the red vectors",
+        xlabel="$x$ [px], arrows three times enlarged",
+        ylabel="$y$ [px]",
     )
 
-    ax = axs[1, 1]
+    ax = fig.add_subplot(gs[1, 3:])
     passes = np.arange(1, len(result["passes"]) + 1)
     med = [median_error(p, true) for p in result["passes"]]
     ok_rms = [rms_error(p, true, ~normalized_median_test(*p)) for p in result["passes"]]
-    ax.semilogy(passes, med, "o-", color="tab:blue", label="median error, all vectors")
-    ax.semilogy(
-        passes, ok_rms, "s--", color="tab:green", label="RMS error, unflagged vectors"
+    all_rms = [rms_error(p, true) for p in result["passes"]]
+    ax.semilogy(passes, all_rms, "o-", color=C.red, label="RMS, all vectors")
+    ax.semilogy(passes, ok_rms, "o-", color=C.orange, label="RMS, unflagged vectors")
+    ax.semilogy(passes, med, "o-", color=C.blue, label="median, all vectors")
+    ax.set(
+        xticks=passes,
+        xlabel="pass (windows deformed from pass 2 on)",
+        ylabel="error [px]",
+        title="Deformation helps; validation is still needed",
+        ylim=(0.01, 8),
     )
-    ax.set_xticks(passes)
-    ax.set_xlabel("pass (1 = plain correlation, then window deformation)")
-    ax.set_ylabel("error [px]")
-    ax.set_title("(e) Convergence of multi-pass interrogation")
-    ax.legend(fontsize=10)
-    ax.grid(True, which="both", alpha=0.3)
+    ax.legend(loc="upper right", bbox_to_anchor=(1.0, 0.7))
+    return fig
 
-    ax = axs[1, 2]
-    err_raw = vector_error(result["raw"], true).ravel()
-    err_fin = vector_error(result["final"], true).ravel()
-    bins = np.logspace(-3, 1.5, 37)
-    ax.hist(err_raw, bins=bins, color="tab:red", alpha=0.5, label="last pass, raw")
-    ax.hist(
-        err_fin,
-        bins=bins,
-        histtype="step",
-        color="tab:blue",
-        lw=2,
-        label="after median test\nand replacement",
+
+def plot_bias_and_resolution(bias, uncorrected, gain):
+    fig, axs = plt.subplots(1, 2, figsize=(13, 4.8), layout="constrained")
+    ax = axs[0]
+    for (diameter, error), colour in zip(bias.items(), (C.red, C.orange, C.blue)):
+        ax.plot(SHIFTS, error, "o-", ms=4, color=colour, label=f"{diameter:.1f} px")
+    ax.plot(SHIFTS, uncorrected, "--", color=C.gray, label="2.8 px, overlap ignored")
+    ax.axhline(0, color=C.gray, lw=1)
+    ax.set(
+        ylim=(-0.06, 0.09),
+        xlabel="true shift [px]",
+        ylabel="measured minus true shift [px]",
+        title="Small particle images lock to whole pixels",
     )
-    ax.set_xscale("log")
-    ax.set_xlabel(r"vector error $|\mathbf{s} - \mathbf{s}_{true}|$ [px]")
-    ax.set_ylabel("number of vectors")
-    ax.set_title("(f) Error distribution")
-    ax.legend(loc="upper left", fontsize=10)
+    ax.legend(title="image diameter", loc="upper left", ncol=2)
+
+    ax = axs[1]
+    fine = np.linspace(18, 320, 600)
+    for (window, ratio), colour in zip(gain.items(), (C.blue, C.orange)):
+        ax.plot(fine, window_gain(window, fine), color=colour, label=f"{window} px")
+        ax.plot(WAVELENGTHS, ratio, "o", color=colour)
+    ax.axhline(0, color=C.gray, lw=1)
+    ax.set(
+        xscale="log",
+        xlabel=r"wavelength of the displacement wave $\Lambda$ [px]",
+        ylabel="measured / true amplitude",
+        title="A window averages short waves away",
+        ylim=(-0.35, 1.1),
+    )
+    ax.set_xticks([20, 32, 64, 128, 256], ["20", "32", "64", "128", "256"])
+    ax.minorticks_off()
+    ax.legend(title="window size (line: sinc)", loc="lower right")
     return fig
 
 
@@ -493,10 +556,30 @@ def main(argv=None):
     frame1, frame2, true, bad_nodes, grid = make_case()
     result = run_piv(frame1, frame2)
     summarize(true, result)
-    fig = make_figure(frame1, frame2, true, result, grid, bad_nodes)
-    finish_figures(
-        {"piv_cross_correlation.png": fig}, output=args.output, show=not args.no_show
-    )
+    bias, gain = peak_locking_study(), resolution_study()
+    uncorrected = peak_locking_study((2.8,), correct_overlap=False)[2.8]
+    print(f"2.8 px, overlap ignored: largest bias {np.abs(uncorrected).max():.3f} px")
+    for diameter, error in bias.items():
+        print(
+            f"particle image {diameter:.1f} px: largest bias {np.abs(error).max():.3f} px"
+        )
+    for window, ratio in gain.items():
+        print(f"window {window} px, measured / true amplitude and sinc(W/Lambda):")
+        for wavelength, value in zip(WAVELENGTHS, ratio):
+            print(
+                f"  Lambda {wavelength:5.0f} px: {value:6.3f} "
+                f"{window_gain(window, wavelength):6.3f}"
+            )
+    use_note_style()
+    figures = {
+        "piv_cross_correlation.png": make_figure(
+            frame1, frame2, true, result, grid, bad_nodes
+        ),
+        "piv_bias_and_resolution.png": plot_bias_and_resolution(
+            bias, uncorrected, gain
+        ),
+    }
+    finish_figures(figures, output=args.output, show=not args.no_show)
 
 
 if __name__ == "__main__":

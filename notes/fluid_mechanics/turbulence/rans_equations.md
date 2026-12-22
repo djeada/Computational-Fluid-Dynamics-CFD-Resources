@@ -1,424 +1,254 @@
 # RANS Equations
 
-The Reynolds-averaged Navier–Stokes (RANS) equations govern the *mean* flow of a turbulent fluid. They are what almost every industrial CFD simulation of turbulent flow actually solves. They look like the Navier–Stokes equations with one extra term, the Reynolds stress. That term turns a closed set of equations into an open one. This page derives the RANS equations, shows why they cannot be closed exactly, derives the transport equations for the Reynolds stresses and the turbulent kinetic energy, and introduces the two ideas that underpin most practical models: the Boussinesq eddy-viscosity hypothesis and the law of the wall.
+Almost every industrial simulation of turbulent flow solves for the mean velocity only. The equations it uses, the Reynolds-averaged Navier–Stokes (RANS) equations, look like the original ones with a single extra term. That term contains everything the eddies do to the mean flow, and the equations do not say what it is.
 
-The decomposition $u_i = U_i + u_i'$ and the averaging rules used below are set out in [Reynolds Decomposition](./reynolds_decomposition.md).
+This note derives the equations and shows why they cannot be closed by more mathematics. It then follows the energy from the mean flow into the turbulence, and applies the result to the one case every CFD user meets: the mean flow near a wall.
 
-## Starting Point
+## Averaging the Momentum Equation
 
-For an incompressible Newtonian fluid with constant $\rho$ and $\nu$, and body forces absorbed into the pressure, the [continuity](../governing_equations/continuity.md) and [Navier–Stokes](../governing_equations/navier_stokes.md) equations in index notation are
-
-$$
-\frac{\partial u_i}{\partial x_i} = 0
-$$
+Take a fluid of constant density $\rho$ and viscosity $\nu$. With $u_i = U_i + u_i'$ and $p = P + p'$ as in [Reynolds Decomposition](./reynolds_decomposition.md), start from the [continuity](../governing_equations/continuity.md) and [Navier–Stokes](../governing_equations/navier_stokes.md) equations, summed over repeated indices:
 
 $$
-\frac{\partial u_i}{\partial t} +
+\frac{\partial u_i}{\partial x_i} = 0,
+\qquad \frac{\partial u_i}{\partial t} +
 \frac{\partial (u_i u_j)}{\partial x_j} = -\frac{1}{\rho}
 \frac{\partial p}{\partial x_i} + \nu \frac{\partial^2 u_i}{\partial x_j \partial x_j}
 $$
 
-The convective term has been written in conservative form using continuity. This makes the averaging of the nonlinear term transparent.
-
-## Deriving the RANS Equations
-
-Substitute $u_i = U_i + u_i'$ and $p = P + p'$, then average each term.
-
-| Term | Instantaneous | Averaged |
-| --- | --- | --- |
-| Unsteady | $\partial u_i/\partial t$ | $\partial U_i/\partial t$ |
-| Convective | $\partial (u_i u_j)/\partial x_j$ | $`\partial (U_i U_j)/\partial x_j + \partial\,\overline{u_i'u_j'}/\partial x_j`$ |
-| Pressure | $`-(1/\rho)\,\partial p/\partial x_i`$ | $`-(1/\rho)\,\partial P/\partial x_i`$ |
-| Viscous | $`\nu\,\partial^2 u_i/\partial x_j\partial x_j`$ | $`\nu\,\partial^2 U_i/\partial x_j\partial x_j`$ |
-
-Every linear term keeps its form. Only the convective term produces something new, because $\overline{u_i u_j} = U_iU_j + \overline{u_i'u_j'}$. Averaging continuity gives $\partial U_i/\partial x_i = 0$, which lets us write $`\partial (U_iU_j)/\partial x_j = U_j\,\partial U_i/\partial x_j`$. The result is the **RANS momentum equation**:
-
-$$
-\frac{\partial U_i}{\partial t} + U_j
-\frac{\partial U_i}{\partial x_j} = -\frac{1}{\rho} \frac{\partial P}{\partial x_i} +
-\frac{\partial}{\partial x_j}\left[\nu\left(\frac{\partial U_i}{\partial x_j} +
-\frac{\partial U_j}{\partial x_i}\right) - \overline{u_i'u_j'}\right]
-$$
-
-The term $`\nu\,\partial U_j/\partial x_i`$ contributes nothing (its divergence vanishes by continuity). It is included so that the bracket is a proper symmetric stress. Multiplying by $\rho$:
+Continuity was used to pull $u_j$ inside the derivative, so that the only nonlinear term is a product. Now average. Linear terms keep their form, with means in place of instantaneous values. The product gives $\overline{u_iu_j} = U_iU_j + \overline{u_i'u_j'}$. Moving the second part to the right-hand side yields
 
 ```math
-\rho
-\frac{\overline{D} U_i}{\overline{D} t} = \frac{\partial}{\partial x_j}\left[-P\,\delta_{ij} + 2\mu\,\overline{S}_{ij} - \rho\,\overline{u_i'u_j'}\right],
+\frac{\partial U_i}{\partial x_i} = 0,
+\qquad
+\frac{\partial U_i}{\partial t} + U_j
+\frac{\partial U_i}{\partial x_j} = -\frac{1}{\rho} \frac{\partial P}{\partial x_i} +
+\frac{\partial}{\partial x_j}\left[2\nu\,\overline{S}_{ij} - \overline{u_i'u_j'}\right],
 \qquad
 \overline{S}_{ij} = \frac{1}{2}\left(\frac{\partial U_i}{\partial x_j} +
 \frac{\partial U_j}{\partial x_i}\right)
 ```
 
-Here $`\overline{D}/\overline{D}t = \partial/\partial t + U_k\,\partial/\partial x_k`$ is the rate of change following the *mean* flow, not a fluid particle. The mean momentum is acted on by the mean pressure, the mean viscous stress and the **Reynolds stress** $`-\rho\,\overline{u_i'u_j'}`$. For compressible flow the same steps are carried out with Favre averaging (see [Reynolds Decomposition](./reynolds_decomposition.md)).
+These are the **RANS equations**. The mean momentum changes because of the mean pressure, the viscous stress $`2\mu\,\overline{S}_{ij}`$ and the Reynolds stress $`-\rho\,\overline{u_i'u_j'}`$. In compressible flow the same steps are done with density-weighted averages.
 
-## The Closure Problem
+## Why They Do Not Close
 
-Count equations and unknowns:
+There are four equations, three for momentum and one for continuity. There are ten unknowns: three velocities, the pressure and six independent stresses.
 
-- **Equations:** 4 (three mean momentum components plus mean continuity).
-- **Unknowns:** 10 (three $U_i$, one $P$, and six independent Reynolds stresses).
+Could one derive equations for the stresses? One can. Subtract the RANS equation from the Navier–Stokes equation to get an equation for $u_i'$, multiply by $u_j'$, add the same with $i$ and $j$ exchanged, and average:
 
-The system is not closed. The natural response is to derive transport equations for $\overline{u_i'u_j'}$ themselves. Those equations contain new unknowns: triple correlations $\overline{u_i'u_j'u_k'}$, pressure–velocity correlations, and velocity-gradient correlations. Equations for the triple correlations bring in fourth-order moments, and so on without end.
-
-This **closure problem** is a direct consequence of the quadratic nonlinearity of the Navier–Stokes equations. Every moment equation couples to the next higher moment. At some level the hierarchy must be truncated with a **model**: a physically motivated approximation relating the unknown correlations to known quantities. The models themselves are the subject of [Turbulence Modeling](./modeling.md).
-
-## Equation for the Fluctuations
-
-Subtracting the RANS equation from the instantaneous Navier–Stokes equation gives an exact equation for the velocity fluctuation. The steps use $`\partial (U_i u_k')/\partial x_k = u_k'\,\partial U_i/\partial x_k`$ and $`\partial (u_i'U_k)/\partial x_k = U_k\,\partial u_i'/\partial x_k`$, both of which follow from continuity. The result is
-
-$$
-\frac{\partial u_i'}{\partial t} + U_k \frac{\partial u_i'}{\partial x_k} = -u_k'
-\frac{\partial U_i}{\partial x_k} -
-\frac{\partial}{\partial x_k}\left(u_i'u_k' - \overline{u_i'u_k'}\right) -
-\frac{1}{\rho} \frac{\partial p'}{\partial x_i} + \nu
-\frac{\partial^2 u_i'}{\partial x_k\partial x_k}
-$$
-
-The first term on the right, $`-u_k'\,\partial U_i/\partial x_k`$, is the interaction of fluctuations with mean gradients. It is how the mean flow feeds the turbulence.
-
-## Reynolds Stress Transport Equation
-
-Multiply the fluctuation equation for $u_i'$ by $u_j'$, add the same with $i$ and $j$ exchanged, and average. After rearranging:
-
-$$
+```math
 \frac{\partial \overline{u_i'u_j'}}{\partial t} + U_k
 \frac{\partial \overline{u_i'u_j'}}{\partial x_k} = P_{ij} + R_{ij} - \varepsilon_{ij} -
 \frac{\partial T_{kij}}{\partial x_k}
-$$
-
-The terms on the right are:
-
-$$
-P_{ij} = -\overline{u_i'u_k'} \frac{\partial U_j}{\partial x_k} - \overline{u_j'u_k'}
-\frac{\partial U_i}{\partial x_k}
-$$
-
-```math
-R_{ij} = \overline{\frac{p'}{\rho}\left(\frac{\partial u_i'}{\partial x_j} + \frac{\partial u_j'}{\partial x_i}\right)},
-\qquad
-\varepsilon_{ij} = 2\nu\,\overline{\frac{\partial u_i'}{\partial x_k}\frac{\partial u_j'}{\partial x_k}}
 ```
 
-```math
-T_{kij} = \overline{u_i'u_j'u_k'} +
-\frac{1}{\rho}\left(\overline{p'u_i'}\,\delta_{jk} +
-\overline{p'u_j'}\,\delta_{ik}\right) - \nu
-\frac{\partial \overline{u_i'u_j'}}{\partial x_k}
-```
-
-| Term | Name | Physical role | Closed? |
+| Term | Expression | Role | Known? |
 | --- | --- | --- | --- |
-| $P_{ij}$ | Production | Energy extracted from the mean flow by the mean velocity gradients | Yes, if the stresses are known |
-| $R_{ij}$ | Pressure–strain | Redistributes energy among components; trace-free | No |
-| $\varepsilon_{ij}$ | Dissipation tensor | Viscous destruction at small scales | No |
-| $\overline{u_i'u_j'u_k'}$ | Turbulent transport | Spatial transport by the fluctuations themselves | No |
-| $\overline{p'u_i'}/\rho$ | Pressure transport | Spatial transport by pressure fluctuations | No (often neglected or lumped with turbulent transport) |
-| $`\nu\,\partial \overline{u_i'u_j'}/\partial x_k`$ | Viscous diffusion | Molecular transport; important only near walls | Yes |
+| Production | $`P_{ij} = -\overline{u_i'u_k'}\,\partial U_j/\partial x_k - \overline{u_j'u_k'}\,\partial U_i/\partial x_k`$ | mean gradients feed the fluctuations | yes, given the stresses |
+| Pressure–strain | $`R_{ij} = \overline{(p'/\rho)(\partial u_i'/\partial x_j + \partial u_j'/\partial x_i)}`$ | shares energy among the components | no |
+| Dissipation | $`\varepsilon_{ij} = 2\nu\,\overline{(\partial u_i'/\partial x_k)(\partial u_j'/\partial x_k)}`$ | viscous destruction | no |
+| Transport | $`T_{kij} = \overline{u_i'u_j'u_k'} + (\overline{p'u_i'}\delta_{jk} + \overline{p'u_j'}\delta_{ik})/\rho - \nu\,\partial\overline{u_i'u_j'}/\partial x_k`$ | moves stress from place to place | only the viscous part |
 
-The pressure–strain term deserves special attention. Its trace is $`R_{ii} = 2\,\overline{(p'/\rho)\,\partial u_i'/\partial x_i} = 0`$ by continuity. It therefore changes no energy in total; it only moves energy between components.
+The averaged product of two fluctuations now depends on averaged products of three. An equation for those contains products of four, and so on for ever. This is the **closure problem**. It is a consequence of the quadratic term in the momentum equation, and no amount of algebra removes it. Somewhere the chain must be cut with an assumption, and that assumption is a turbulence model.
 
-In a simple shear flow $U(y)$ the production tensor has only two nonzero components: $`P_{11} = -2\,\overline{u'v'}\,dU/dy`$ and $`P_{12} = -\overline{v'^2}\,dU/dy`$. The mean shear feeds only $\overline{u'^2}$. That $\overline{v'^2}$ and $\overline{w'^2}$ are nonzero is entirely due to pressure–strain redistribution, which tends to restore isotropy.
+The equation is still worth reading. In a simple shear flow $U(y)$ the only normal stress with a production term is $\overline{u'^2}$, with $`P_{11} = -2\,\overline{u'v'}\,dU/dy`$. The other two components receive nothing from the mean flow. They get their energy from $\overline{u'^2}$ through the pressure–strain term, whose trace is zero by continuity: it takes from one component exactly what it gives to the others. This is why the streamwise fluctuation is the strongest near a wall.
 
-**Reynolds stress models** (RSM) close the terms marked "No" in the table and solve all six equations (see [Turbulence Modeling](./modeling.md)).
+## The Energy Budget
 
-## Turbulent Kinetic Energy Equation
+Half the trace of the stress equation is an equation for the turbulent kinetic energy $k$:
 
-Taking half the trace of the Reynolds stress equation gives the transport equation for $k = \frac{1}{2}\overline{u_i'u_i'}$:
-
-$$
+```math
 \frac{\partial k}{\partial t} + U_j \frac{\partial k}{\partial x_j} = \mathcal{P} -
 \varepsilon -
 \frac{\partial}{\partial x_j}\left(\frac{1}{2}\overline{u_i'u_i'u_j'} +
-\frac{1}{\rho}\overline{p'u_j'} - \nu \frac{\partial k}{\partial x_j}\right)
-$$
-
-with
-
-```math
-\mathcal{P} = -\overline{u_i'u_j'} \frac{\partial U_i}{\partial x_j},
+\frac{1}{\rho}\overline{p'u_j'} - \nu \frac{\partial k}{\partial x_j}\right),
 \qquad
-\varepsilon = \nu\,\overline{\frac{\partial u_i'}{\partial x_j}\frac{\partial u_i'}{\partial x_j}}
+\mathcal{P} = -\overline{u_i'u_j'} \frac{\partial U_i}{\partial x_j}
 ```
 
-The terms have clear physical meanings.
+The **production** $\mathcal{P}$ appears with the opposite sign in the equation for the energy of the mean flow, $\frac12U_iU_i$. It creates nothing; it transfers. The **dissipation** $`\varepsilon = \nu\,\overline{(\partial u_i'/\partial x_j)(\partial u_i'/\partial x_j)}`$ is the outflow at the bottom of the [cascade](./energy_cascade.md). (Strictly this is the pseudo-dissipation. It differs from the true rate by a term that is usually small.) The last bracket only moves energy around.
 
-- **Production** $\mathcal{P}$ is the rate at which the mean flow does work against the Reynolds stresses. The same term appears with the opposite sign in the equation for the mean kinetic energy $\frac{1}{2}U_iU_i$, so it is a *transfer*, not a creation. It is usually positive: energy flows from the mean flow into turbulence.
-- **Dissipation** $\varepsilon$ is the rate at which viscosity converts turbulent kinetic energy into internal energy at the smallest scales (see [Energy Cascade](./energy_cascade.md)). Strictly, the expression above is the "pseudo-dissipation". It differs from the true dissipation $`2\nu\,\overline{s_{ij}'s_{ij}'}`$ by a term that is usually small.
-- **Transport**, the divergence on the right, contains turbulent transport, pressure transport and viscous diffusion. It moves $k$ from place to place. Integrated over a closed volume with no flux through the boundary, it contributes nothing.
+Two special cases recur in model calibration. Without mean gradients, $dk/dt = -\varepsilon$: the turbulence decays. And in part of a wall layer transport is small, so $\mathcal{P} \approx \varepsilon$: the turbulence is in **local equilibrium**.
 
-Two limiting cases are instructive:
+## The Eddy-Viscosity Hypothesis
 
-- In **decaying homogeneous turbulence** there is no mean gradient and no transport, so $dk/dt = -\varepsilon$.
-- In the **logarithmic region** of a wall-bounded flow, transport is small and production balances dissipation locally: $\mathcal{P} \approx \varepsilon$. This local equilibrium is used to calibrate many model constants.
-
-## The Boussinesq Eddy-Viscosity Hypothesis
-
-Boussinesq (1877) proposed that turbulent momentum transfer behaves like molecular momentum transfer. The Reynolds stress is taken proportional to the mean strain rate, with a scalar **eddy viscosity** $\nu_t$:
+In 1877 Boussinesq suggested that eddies carry momentum the way molecules do, only much better. For a shear flow this means $`-\overline{u'v'} = \nu_t\,dU/dy`$ with an **eddy viscosity** $\nu_t$. The general form is
 
 ```math
--\overline{u_i'u_j'} = \nu_t\left(\frac{\partial U_i}{\partial x_j} +
-\frac{\partial U_j}{\partial x_i}\right) - \frac{2}{3}k\,\delta_{ij}
+-\overline{u_i'u_j'} = 2\nu_t\,\overline{S}_{ij} - \frac{2}{3}k\,\delta_{ij}
 ```
 
-The isotropic term is needed for consistency. Taking the trace of the left side gives $-2k$. On the right, the strain term has trace $`2\nu_t\,\partial U_i/\partial x_i = 0`$, so the $`-\frac{2}{3}k\,\delta_{ij}`$ term is what supplies $-2k$.
+The last term is needed because the trace of the left side is $-2k$, while the trace of $\overline{S}_{ij}$ is zero by continuity. It acts like a pressure. The rest turns the RANS equations into the Navier–Stokes equations with viscosity $\nu + \nu_t$, which is why the idea is so convenient: an existing solver needs only a new viscosity. The production becomes $`\mathcal{P} = \nu_t S^2`$ with $`S^2 = 2\,\overline{S}_{ij}\overline{S}_{ij}`$.
 
-Substituting into RANS gives equations of Navier–Stokes form with an effective viscosity $\nu + \nu_t$ and a modified pressure $P + \frac{2}{3}\rho k$:
+Six unknowns have been reduced to one, $\nu_t$. But $\nu_t$ is a property of the flow, not of the fluid, and the analogy with molecules is weak. Molecules move a tiny distance between collisions; eddies are as large as the layer they mix. The consequences are well known:
 
-$$
-\frac{\partial U_i}{\partial t} + U_j
-\frac{\partial U_i}{\partial x_j} = -\frac{1}{\rho}
-\frac{\partial}{\partial x_i}\left(P + \frac{2}{3}\rho k\right) +
-\frac{\partial}{\partial x_j}\left[(\nu +
-\nu_t)\left(\frac{\partial U_i}{\partial x_j} +
-\frac{\partial U_j}{\partial x_i}\right)\right]
-$$
+- In a shear flow the hypothesis makes all three normal stresses equal to $\frac23k$. The channel data quoted in [Reynolds Decomposition](./reynolds_decomposition.md) have 81% of the energy in one of them. The weak secondary flow in the corners of a square duct is driven by such differences, so linear models miss it entirely.
+- The stress follows the local strain at once. Real eddies need a time of order $k/\varepsilon$ to adapt.
+- Streamline curvature, swirl and rotation do not enter, although they change the turbulence strongly.
+- $\mathcal{P} = \nu_tS^2$ is never negative and far too large where the flow is squeezed rather than sheared, as at a stagnation point.
 
-The production of $k$ becomes
+## Flow Along a Wall
+
+### Who Carries the Stress?
+
+Between two parallel plates a distance $2\delta$ apart, the fully developed mean flow $U(y)$ depends only on the height. The left side of the RANS equation is zero, and the $x$-component says that the pressure gradient is balanced by the change of the total shear stress $\tau$ with height. Since the pressure gradient is the same at every height, $\tau$ is a straight line. It vanishes at the centre by symmetry, so
 
 ```math
-\mathcal{P} = 2\nu_t\,\overline{S}_{ij}\overline{S}_{ij} = \nu_t S^2 \ge 0,
-\qquad S = \sqrt{2\,\overline{S}_{ij}\overline{S}_{ij}}
+\tau = \rho\nu\frac{dU}{dy} - \rho\,\overline{u'v'} = \tau_w\left(1 - \frac{y}{\delta}\right)
 ```
 
-Unlike molecular viscosity, $\nu_t$ is a property of the *flow*, not the fluid. It varies in space and time, and it must be supplied by a turbulence model. All eddy-viscosity models (mixing length, Spalart–Allmaras, $k$–$`\varepsilon`$, $k$–$`\omega`$, SST) differ only in how they compute $\nu_t$.
+where $\tau_w$ is the stress at the wall. No model has been used. At the wall itself both velocities vanish, so all the stress is viscous.
 
-### Limitations
+![Viscous and turbulent shares of the shear stress in a channel, and the energy each takes from the mean flow](../../../scripts/algorithms/turbulent_channel_closures/channel_stress_split.png)
 
-The hypothesis is convenient but physically restrictive.
-
-- **Alignment.** It assumes the anisotropy tensor is aligned with the mean strain rate, and that the stresses respond instantly to local strain. Real turbulence has memory, on a time scale of about $k/\varepsilon$.
-- **Normal stresses.** In simple shear it predicts equal normal stresses, $\overline{u'^2} = \overline{v'^2} = \overline{w'^2} = \frac{2}{3}k$. Measurements show $\overline{u'^2}$ is clearly the largest. As a result, linear eddy-viscosity models cannot predict the secondary flows in straight non-circular ducts, which are driven by normal-stress differences.
-- **Curvature and rotation.** It is blind to streamline curvature, system rotation and swirl, which strongly modify real turbulence.
-- **Strong normal strain.** Because $\mathcal{P} = \nu_t S^2$ grows without bound, it overpredicts $k$ at stagnation points and in other regions of strong normal strain.
-- **Counter-gradient transport.** Some flows, such as wall jets and asymmetric channels, have locations where the shear stress and the mean velocity gradient do not vanish together. A scalar eddy viscosity cannot represent this.
-
-## Wall-Bounded Flows and the Law of the Wall
-
-### Total Stress in a Channel
-
-Consider fully developed flow in a channel of half-height $\delta$. The mean velocity is $U(y)$, and the statistics depend only on $y$. The RANS $x$-momentum equation reduces to
-
-$$
-0 = -\frac{1}{\rho} \frac{dP}{dx} +
-\frac{d}{dy}\left(\nu \frac{dU}{dy} - \overline{u'v'}\right)
-$$
-
-The total shear stress $`\tau(y) = \rho\nu\,dU/dy - \rho\,\overline{u'v'}`$ therefore varies linearly. By symmetry it vanishes on the centreline, so
-
-$$
-\tau(y) = \tau_w\left(1 - \frac{y}{\delta}\right)
-$$
-
-At the wall the no-slip condition forces $u' = v' = 0$, so all the stress is viscous. A short distance away, almost all of it is carried by the Reynolds stress.
-
-```
-  y/delta
-   1.0 |\
-       | \      total shear stress  tau = tau_w (1 - y/delta)
-       |  \
-       |   \    <- carried almost entirely by  -rho <u'v'>
-       |    \
-       |     \
-   0.0 |______\   viscous stress mu dU/dy dominates only in a thin layer
-       0     tau_w
-```
+The curves were computed with van Driest's mixing length, a simple model described in [Turbulence Modeling](./modeling.md). The circles are from the direct simulation of Moser, Kim and Mansour (1999), in which nothing is modeled. (Their two stresses add up to the straight line within 1.4% of $\tau_w$; the rest is the error of a finite [averaging time](./statistics.md).) On the left, the viscous stress is confined to a thin layer at the wall. A tenth of the way to the centre the eddies already carry nearly everything.
 
 ### Wall Units
 
-Near the wall the only relevant parameters are $\tau_w$, $\rho$ and $\nu$. They define the **friction velocity** and the **viscous length scale**:
+In that thin layer the only quantities that matter are $\tau_w$, $\rho$ and $\nu$. They define a velocity and a length:
 
 ```math
-u_\tau = \sqrt{\frac{\tau_w}{\rho}}, \qquad \delta_\nu = \frac{\nu}{u_\tau}, \qquad y^+ = \frac{y}{\delta_\nu} = \frac{y\,u_\tau}{\nu}, \qquad u^+ = \frac{U}{u_\tau}
+u_\tau = \sqrt{\frac{\tau_w}{\rho}},
+\qquad \delta_\nu = \frac{\nu}{u_\tau},
+\qquad u^+ = \frac{U}{u_\tau},
+\qquad y^+ = \frac{y}{\delta_\nu} = \frac{y\,u_\tau}{\nu}
 ```
 
-The friction Reynolds number $Re_\tau = u_\tau\delta/\nu = \delta/\delta_\nu$ is the ratio of the outer and inner length scales. Prandtl's **law of the wall** states that, in the inner layer ($y/\delta$ below about 0.1), $u^+$ depends on $y^+$ alone: $u^+ = f_w(y^+)$.
+The **friction velocity** $u_\tau$ is not a speed found anywhere in the flow. It is the wall stress written as a velocity, and it is also the typical size of the fluctuations. The **friction Reynolds number** $Re_\tau = u_\tau\delta/\nu$ is the thickness of the whole layer in viscous lengths. The data in the figure have $Re_\tau = 587$.
 
-### Viscous Sublayer
+If only wall quantities matter, then $u^+$ can depend on $y^+$ alone. This is Prandtl's **law of the wall**, and two pieces of it follow at once.
 
-Very close to the wall, continuity and no-slip give $u' \propto y$ and $v' \propto y^2$, so $\overline{u'v'} \propto y^3$. The Reynolds stress is negligible, and $`\tau \approx \mu\,dU/dy \approx \tau_w`$. Hence
+**Very close to the wall** the stress is viscous and practically equal to $\tau_w$, so $`\mu\,dU/dy = \tau_w`$, and integration gives $u^+ = y^+$. This is the *viscous sublayer*, up to about $y^+ = 5$. Turbulence is weak there for a good reason: with $u' \propto y$ from no-slip and $v' \propto y^2$ from continuity, $\overline{u'v'}$ starts out like $y^3$.
 
-$$
-u^+ = y^+ \qquad (y^+ \lesssim 5)
-$$
-
-### Log Law
-
-Far enough from the wall that viscosity is unimportant ($y^+ \gg 1$), but close enough that the outer scale $\delta$ does not matter ($y/\delta \ll 1$), the only length available is $y$ itself. Dimensional reasoning then requires $dU/dy = u_\tau/(\kappa y)$. Prandtl's mixing length $\ell_m = \kappa y$ gives the same result: with $-\overline{u'v'} = \ell_m^2(dU/dy)^2 = u_\tau^2$, one gets $dU/dy = u_\tau/(\kappa y)$. Integrating:
+**Farther out**, where $y^+ \gg 1$ but still $y \ll \delta$, viscosity no longer matters and the centre is too far away to matter. The only length left is $y$ itself. The velocity gradient can then only be a velocity over a length:
 
 $$
-u^+ = \frac{1}{\kappa}\ln y^+ + B, \qquad \kappa \approx 0.41, \quad B \approx 5.0 \text{ to } 5.2
+\frac{dU}{dy} = \frac{u_\tau}{\kappa y}
+\qquad \Longrightarrow \qquad u^+ = \frac{1}{\kappa}\ln y^+ + B
 $$
 
-The constants are:
+This is the **log law**. Its constants come from experiment. Most models are built on $\kappa \approx 0.41$, the **von Kármán constant**, and $B \approx 5.0$ to $5.2$ for smooth walls. The debate is not closed: the simulation of Lee and Moser (2015) at $Re_\tau = 5186$ gives $\kappa = 0.384$ and $B = 4.27$. At $y^+ = 1000$ the two sets differ by 1%, at $y^+ = 10^5$ by 3%.
 
-- **von Kármán constant.** $\kappa = 0.41$ is the value built into most turbulence models. Some recent high-Reynolds-number studies argue for values closer to 0.38–0.39.
-- **Additive constant.** $B$ is usually taken as 5.0–5.2 for smooth walls; Pope uses $\kappa = 0.41$ and $B = 5.2$. Roughness lowers $B$.
+![Mean velocity in wall units at three Reynolds numbers with the linear law, the log law and simulation data](../../../scripts/algorithms/turbulent_channel_closures/channel_law_of_the_wall.png)
 
-The log law holds approximately for $y^+ > 30$ and $y/\delta < 0.3$. Between the sublayer and the log layer lies the **buffer layer** ($5 < y^+ < 30$), where viscous and Reynolds stresses are comparable. TKE production peaks there, at about $y^+ \approx 12$. With $\kappa = 0.41$ and $B = 5.2$, the linear and log profiles intersect at $y^+ = 11.1$, a common switching point in wall functions.
+Three channels whose Reynolds numbers differ by a factor of almost thirty share one curve near the wall. The profile leaves the line $u^+ = y^+$ at about 5 and joins the log law at about 30; between them lies the *buffer layer*. The two laws would meet at $y^+ = 11.1$, but the real profile rounds the corner well below. The log layer ends at roughly $y = 0.2\delta$ to $0.3\delta$, where each channel turns up toward its own centreline value. At $Re_\tau = 180$ there is hardly a log layer at all.
 
-In the log layer, production balances dissipation:
-
-$$
-\mathcal{P} = -\overline{u'v'} \frac{dU}{dy} \approx u_\tau^2\cdot
-\frac{u_\tau}{\kappa y} = \frac{u_\tau^3}{\kappa y} \approx \varepsilon
-$$
-
-A single smooth formula covering all three inner regions is **Spalding's law**:
+Spalding (1961) joined the pieces in a single formula, handy for wall functions:
 
 $$
 y^+ = u^+ + e^{-\kappa B}\left[e^{\kappa u^+} - 1 - \kappa u^+ - \frac{(\kappa u^+)^2}{2} - \frac{(\kappa u^+)^3}{6}\right]
 $$
 
-| $y^+$ | Linear law $u^+ = y^+$ | Log law ($\kappa = 0.41$, $B = 5.2$) | Spalding |
-| --- | --- | --- | --- |
-| 1 | 1.00 | (not valid) | 1.00 |
-| 5 | 5.00 | (not valid) | 4.88 |
-| 10 | 10.0 | (not valid) | 8.36 |
-| 30 | (not valid) | 13.50 | 12.79 |
-| 100 | (not valid) | 16.43 | 16.26 |
+| $y^+$ | 1 | 5 | 10 | 30 | 100 |
+| --- | --: | --: | --: | --: | --: |
+| $u^+ = y^+$ | 1.00 | 5.00 | 10.0 |  |  |
+| Spalding | 1.00 | 4.88 | 8.36 | 12.79 | 16.26 |
+| Log law |  |  |  | 13.50 | 16.43 |
 
+### Where Turbulence Is Made
+
+Now return to the right panel of the stress figure. The mean flow loses energy in two ways, directly to heat at the rate $\nu(dU/dy)^2$ and to the turbulence at the rate $`-\overline{u'v'}\,dU/dy`$. Write the turbulent stress as a fraction $\phi$ of the wall stress. Near the wall the total is constant, so the viscous share is $1 - \phi$, which in wall units is also the velocity gradient. The production in units of $u_\tau^4/\nu$ is therefore
+
+$$
+\mathcal{P}^+ = \phi(1 - \phi) \le \frac14
+$$
+
+It peaks where the two stresses are equal, whatever the Reynolds number. The figure shows the peak in the middle of the buffer layer, at $y^+$ between 10 and 12, and its height is $0.24$, just below the limit because the total stress has already dropped a little. The densest source of turbulence in a channel is a layer about ten viscous lengths from the wall, often a fraction of a millimetre. This is why near-wall resolution matters so much.
+
+The area under the orange curve is about 9 in wall units and hardly grows with Reynolds number, while the total area, which equals the bulk velocity $U_b^+$, does. In the channel of the figure the direct loss is 48% of the total. For the water main in [Energy Cascade](./energy_cascade.md), with $U_b^+ = 22.6$, it is 40%.
+
+In the log layer, production balances dissipation, which gives a useful estimate of the local rate:
+
+```math
+\varepsilon \approx \mathcal{P} \approx u_\tau^2\,
+\frac{u_\tau}{\kappa y} = \frac{u_\tau^3}{\kappa y}
 ```
-  u+
-  25 |                                                .....  log law
-  20 |                                       ........
-  15 |                             ........
-  10 |                    ....''''
-   5 |           ..'''
-   0 |.....''''
-     +--------+----------+---------------+---------------+----> y+ (log)
-     1        5         30              300            3000
-     | viscous| buffer   |      log layer (up to y/delta ~ 0.3)
-     |sublayer|  layer   |
+
+## Worked Example: The First Cell on a Plate
+
+Air ($\rho = 1.2\ \text{kg/m}^3$, $\nu = 1.5\times10^{-5}\ \text{m}^2/\text{s}$) flows at $20\ \text{m/s}$ along a plate. How should the mesh look one metre from the leading edge, if the layer is turbulent from the start?
+
+The Reynolds number is $Re_x = 1.33\times10^6$. The [flat-plate formulas](../viscous_flow/boundary_layers.md) give
+
+```math
+C_f = \frac{0.0592}{Re_x^{1/5}} = 3.53\times10^{-3},
+\qquad \tau_w = \tfrac12\rho U_\infty^2C_f = 0.846\ \text{Pa},
+\qquad \delta = \frac{0.37\,x}{Re_x^{1/5}} = 22\ \text{mm}
 ```
 
-### What $y^+$ Means for a CFD Mesh
+and hence $u_\tau = \sqrt{0.846/1.2} = 0.840\ \text{m/s}$ and $\delta_\nu = \nu/u_\tau = 17.9\ \mu\text{m}$.
 
-The first near-wall grid point must be placed consistently with the chosen wall treatment.
-
-- **Wall-resolved (low-Reynolds-number) treatment**, used with Spalart–Allmaras, $k$–$`\omega`$, SST and low-Re $k$–$`\varepsilon`$: the first cell centroid should sit at $y^+ \approx 1$, with several cells inside the buffer layer.
-- **Wall functions**: the first cell centroid should sit in the log layer, typically $30 < y^+ < 300$, and still well inside $y/\delta < 0.3$. The log law is then used to bridge the unresolved inner layer.
-- **Buffer layer**: placing the first cell at $5 < y^+ < 30$ is the worst choice for standard wall functions.
-
-Solver-specific wall treatments and meshing practice are covered in [Turbulence Modeling in CFD](../../numerical/cfd/turbulence_modeling.md).
-
-## Worked Example: First-Cell Height on a Flat Plate
-
-Air ($\rho = 1.2\ \mathrm{kg/m^3}$, $\nu = 1.5 \times 10^{-5}\ \mathrm{m^2/s}$) flows at $U_\infty = 20$ m/s over a flat plate. We want the near-wall mesh at $x = 1$ m, assuming the boundary layer is turbulent from the leading edge.
-
-I. **Reynolds number.** $Re_x = U_\infty x/\nu = 1.33 \times 10^6$.
-
-II. **Skin friction.** From the turbulent flat-plate correlation, $`C_f = 0.0592\,Re_x^{-1/5} = 0.00353`$.
-
-III. **Wall shear stress.** $\tau_w = \frac{1}{2}\rho U_\infty^2 C_f = 0.846$ Pa.
-
-IV. **Friction velocity and viscous length.** $u_\tau = \sqrt{\tau_w/\rho} = 0.840$ m/s and $\delta_\nu = \nu/u_\tau = 17.9\ \mu\mathrm{m}$.
-
-V. **Wall distances.**
-
-| Target $y^+$ | Wall distance $y = y^+\delta_\nu$ | First cell height (cell-centred, $2y$) |
-| --- | --- | --- |
+| Target $y^+$ | Wall distance | Height of the first cell, if values are stored at its centre |
+| --: | --: | --: |
 | 1 | 0.018 mm | 0.036 mm |
 | 30 | 0.54 mm | 1.07 mm |
 | 100 | 1.79 mm | 3.57 mm |
 
-VI. **Boundary-layer thickness.** The one-seventh power-law estimate is $`\delta \approx 0.37\,x\,Re_x^{-1/5} = 22`$ mm, so $\delta^+ \approx 1{,}230$. The log layer extends only to about $`y^+ \approx 0.3\,\delta^+ \approx 370`$. A wall-function mesh with $y^+ = 300$ would already sit at $y/\delta = 0.24$, near the limit.
+The layer is $\delta/\delta_\nu = 1230$ viscous lengths thick, so the log layer ends near $0.3 \times 1230 = 370$. That fixes the options:
 
-The estimate of $C_f$ is only a starting point. After a first solution, check the actual $y^+$ distribution and refine where needed. At $y^+ = 100$ in this flow, the log-layer balance gives $\mathcal{P} \approx u_\tau^3/(\kappa y) \approx 810\ \mathrm{m^2/s^3}$, orders of magnitude above typical free-stream levels. This is why near-wall resolution matters.
+- To resolve the layer down to the wall, put the first cell centre near $y^+ = 1$ and several more inside the buffer layer. Models such as Spalart–Allmaras and SST expect this.
+- To use *wall functions*, which replace the inner layer by the log law, put it between 30 and about 300, and well below the end of the log layer. Here $y^+ = 300$ would already be marginal, at $y/\delta = 0.24$.
+- Avoid 5 to 30 with standard wall functions, because neither law holds there.
+
+As a check on the energy, the log-layer estimate at $y^+ = 100$ gives $\varepsilon \approx 0.840^3/(0.41 \times 1.79\times10^{-3}) = 810\ \text{W/kg}$, and a Kolmogorov length of $45\ \mu\text{m}$. A direct simulation of this plate would need cells of that size throughout the layer. The formula for $C_f$ is only a starting point; after the first run, look at the actual $y^+$.
+
+## Limits
+
+The RANS equations are exact, but the relations of the last section are not general. The law of the wall assumes a smooth wall, a nearly constant stress and a layer in equilibrium. Roughness taller than about five viscous lengths lowers $B$. In a strong adverse pressure gradient the log region shrinks, and at a separation point $u_\tau = 0$, so wall units lose their meaning altogether. Wall functions are least trustworthy exactly where separation is the question.
 
 ## Related Scripts
 
+- [Turbulent Channel Closures](../../../scripts/algorithms/turbulent_channel_closures/): computes the channel profiles and stresses of this note with four closures and compares them with direct simulations.
 - [boundary_layer_velocity_profile](../../../scripts/plots/boundary_layer_velocity_profile/): the one-seventh power-law profile of a turbulent boundary layer, an empirical alternative to the log law for the mean profile.
-- [laminar_vs_turbulent_boundary_layer](../../../scripts/plots/laminar_vs_turbulent_boundary_layer/): compares laminar and turbulent profiles. The fuller turbulent profile and its steeper wall gradient are the visible effect of Reynolds-stress momentum transport.
+- [laminar_vs_turbulent_boundary_layer](../../../scripts/plots/laminar_vs_turbulent_boundary_layer/): laminar and turbulent profiles on the same axes. The fuller turbulent profile is the visible effect of the Reynolds stress.
 - [laminar_vs_turbulent_pipe](../../../scripts/plots/laminar_vs_turbulent_pipe/): the same comparison for pipe flow.
-- [Turbulent Flow: Reynolds Decomposition](../../../scripts/plots/turbulent_flow/): splits a synthetic velocity signal into its time mean and fluctuation, following the Reynolds decomposition used in turbulence modelling.
-- [Learned Mixing-Length Closure](../../../scripts/algorithms/learned_mixing_length_closure/): learns a near-wall correction to Prandtl's mixing length from reference velocity data, then inserts the learned closure into a 1D RANS solver to check whether a good fit to the closure data also gives a good velocity profile.
+- [Turbulent Flow: Reynolds Decomposition](../../../scripts/plots/turbulent_flow/): splits a synthetic velocity signal into its time mean and fluctuation.
+- [Learned Mixing-Length Closure](../../../scripts/algorithms/learned_mixing_length_closure/): learns a near-wall correction to Prandtl's mixing length from reference velocity data, then tests it in a 1D RANS solver.
 
 ## Exercises
 
-**Exercise 1.** Count the equations and unknowns in the three-dimensional incompressible RANS equations. Then show from continuity that the pressure–strain tensor $R_{ij}$ is trace-free, and explain what this means physically.
+**Exercise 1.** For the simple shear flow $U = U(y)$, evaluate the production tensor $P_{ij}$ and confirm that half its trace is $\mathcal{P}$.
 
 <details>
 <summary>Answer</summary>
 
-**Counting.** There are 4 equations (three momentum plus continuity) and 10 unknowns ($U_1$, $U_2$, $U_3$, $P$ and six Reynolds stresses), so 6 relations are missing.
-
-**Trace of pressure–strain.** $`R_{ii} = \overline{(p'/\rho)(\partial u_i'/\partial x_i + \partial u_i'/\partial x_i)} = 2\,\overline{(p'/\rho)\,\partial u_i'/\partial x_i} = 0`$, because $\partial u_i'/\partial x_i = 0$.
-
-**Meaning.** Pressure–strain does not appear in the $k$ equation. It cannot create or destroy turbulent kinetic energy, only shuffle it between the normal stresses, generally toward isotropy.
+Only $\partial U_1/\partial x_2 = dU/dy$ is nonzero. Then $`P_{11} = -2\,\overline{u'v'}\,dU/dy`$, $`P_{12} = -\overline{v'^2}\,dU/dy`$, and all others vanish. Half the trace is $`-\overline{u'v'}\,dU/dy = \mathcal{P}`$, positive because $\overline{u'v'} < 0$ when $dU/dy > 0$. Note that $\overline{v'^2}$ controls the production of the shear stress: without wall-normal motion the stress dies out.
 
 </details>
 
-**Exercise 2.** For a simple shear flow $U = U(y)$, $V = W = 0$, evaluate all components of the production tensor $P_{ij}$ and the TKE production $\mathcal{P}$.
+**Exercise 2.** A probe measures $U = 15\ \text{m/s}$ at $5\ \text{mm}$ above a smooth wall in air ($\nu = 1.5\times10^{-5}\ \text{m}^2/\text{s}$, $\rho = 1.2\ \text{kg/m}^3$). Assume that the point lies in the log layer, with $\kappa = 0.41$ and $B = 5.2$. Find $u_\tau$, $y^+$ and $\tau_w$.
 
 <details>
 <summary>Answer</summary>
 
-The only nonzero mean gradient is $\partial U_1/\partial x_2 = dU/dy$. From $`P_{ij} = -\overline{u_i'u_k'}\,\partial U_j/\partial x_k - \overline{u_j'u_k'}\,\partial U_i/\partial x_k`$:
-
-- $`P_{11} = -2\,\overline{u'v'}\,dU/dy`$
-- $`P_{12} = -\overline{v'^2}\,dU/dy`$
-- $P_{22} = P_{33} = P_{13} = P_{23} = 0$
-
-The TKE production is $`\mathcal{P} = \frac{1}{2}P_{ii} = -\overline{u'v'}\,dU/dy`$. This is positive, since $\overline{u'v'} < 0$ when $dU/dy > 0$.
-
-Energy enters only the streamwise component. Pressure–strain redistributes it to $\overline{v'^2}$ and $\overline{w'^2}$.
+Solve $`15/u_\tau = \ln(0.005\,u_\tau/\nu)/0.41 + 5.2`$ by iteration. Starting from $u_\tau = 1$ gives $0.77$, then $0.80$, and it settles at $0.797$ m/s. Then $y^+ = 266$ and $\tau_w = \rho u_\tau^2 = 0.76$ Pa. The assumption is consistent as long as $\delta$ exceeds about $20$ mm. Fitting a whole profile in this way is the *Clauser method* of measuring wall friction.
 
 </details>
 
-**Exercise 3.** A Pitot probe measures $U = 15$ m/s at $y = 5$ mm above a smooth wall in air ($\nu = 1.5 \times 10^{-5}\ \mathrm{m^2/s}$, $\rho = 1.2\ \mathrm{kg/m^3}$). Assuming the point lies in the log layer, with $\kappa = 0.41$ and $B = 5.2$, find $u_\tau$, $y^+$ and $\tau_w$. Is the assumption consistent?
+**Exercise 3.** The total stress in a channel falls linearly, and in the log layer $dU/dy = u_\tau/(\kappa y)$. Find the height at which the turbulent shear stress is largest and its value for $Re_\tau = 5186$ and $\kappa = 0.384$.
 
 <details>
 <summary>Answer</summary>
 
-**Equation to solve.** $`U/u_\tau = \frac{1}{0.41}\ln(y\,u_\tau/\nu) + 5.2`$, with $U = 15$ m/s and $y = 0.005$ m.
-
-**Solution.** Iterating, or using a root finder, gives $u_\tau = 0.797$ m/s.
-
-**Wall quantities.** $y^+ = 0.005 \times 0.797/(1.5 \times 10^{-5}) = 266$ and $\tau_w = \rho u_\tau^2 = 0.763$ Pa.
-
-**Consistency.** $y^+ = 266$ is above 30, so the log-law assumption is consistent, provided $y/\delta < 0.3$. This is the basis of the Clauser chart method for estimating wall shear stress from a mean profile.
+In wall units the turbulent stress is $1 - y^+/Re_\tau - 1/(\kappa y^+)$. Its derivative vanishes at $y^+ = \sqrt{Re_\tau/\kappa} = 116$, where the stress is $1 - 2/\sqrt{\kappa Re_\tau} = 0.955$. The peak moves outward in wall units like $\sqrt{Re_\tau}$ and toward the wall in units of $\delta$.
 
 </details>
 
-**Exercise 4.** Water flows in a smooth pipe with $D = 0.1$ m, $U_b = 2$ m/s, $\nu = 10^{-6}\ \mathrm{m^2/s}$ and Darcy friction factor $f = 0.0156$. Using $\tau_w = \rho f U_b^2/8$, find $u_\tau$, the wall distance corresponding to $y^+ = 1$, the first cell height for a cell-centred mesh, and the wall distance for $y^+ = 30$.
+**Exercise 4.** Use the log law and a constant stress to show that $\nu_t = \kappa u_\tau y$ in the log layer. Evaluate $\nu_t/\nu$ at $y^+ = 100$ and compare it with the DNS value: at $y^+ = 95$, $`-\overline{u'v'} = 0.804\,u_\tau^2`$ and $du^+/dy^+ = 0.02555$.
 
 <details>
 <summary>Answer</summary>
 
-**Wall shear and friction velocity.** $\tau_w = 1000 \times 0.0156 \times 4/8 = 7.8$ Pa, and $u_\tau = \sqrt{7.8/1000} = 0.088$ m/s.
-
-**$y^+ = 1$.** $y = \nu/u_\tau = 11.3\ \mu\mathrm{m}$, so the first cell height is about $23\ \mu\mathrm{m}$.
-
-**$y^+ = 30$.** $y = 0.34$ mm.
-
-**Context.** $Re_\tau = u_\tau (D/2)/\nu \approx 4{,}400$. The pipe radius spans more than four thousand viscous lengths, which is why wall-resolved meshes need strong grid stretching.
-
-</details>
-
-**Exercise 5.** In the log layer, the Reynolds shear stress is approximately constant, $-\overline{u'v'} \approx u_\tau^2$. Using the Boussinesq hypothesis, derive the eddy viscosity and express $\nu_t/\nu$ in wall units. Evaluate it at $y^+ = 100$ and $y^+ = 1{,}000$.
-
-<details>
-<summary>Answer</summary>
-
-**Derivation.** Boussinesq gives $`-\overline{u'v'} = \nu_t\,dU/dy`$. With $dU/dy = u_\tau/(\kappa y)$, this becomes $`u_\tau^2 = \nu_t\,u_\tau/(\kappa y)`$, so
-
-```math
-\nu_t = \kappa\, u_\tau\, y
-\qquad \Longrightarrow
-\qquad \frac{\nu_t}{\nu} = \kappa\, y^+
-```
-
-**Values.** $\nu_t/\nu = 41$ at $y^+ = 100$ and $410$ at $y^+ = 1{,}000$.
-
-The eddy viscosity grows linearly with wall distance and quickly exceeds the molecular viscosity by orders of magnitude. Turbulence models are commonly checked to reproduce this behaviour.
+From $`u_\tau^2 = \nu_t\,dU/dy = \nu_tu_\tau/(\kappa y)`$ follows $\nu_t = \kappa u_\tau y$ and $\nu_t/\nu = \kappa y^+ = 41$. The data give $0.804/0.02555 = 31.5$, while $\kappa y^+$ at 95 is $39$. The velocity gradient agrees with the log law, $1/(\kappa y^+) = 0.0257$. The difference comes from the stress, which at $Re_\tau = 587$ is no longer constant: the total has already fallen to 84% of its wall value there.
 
 </details>
 
 ## References
 
-- Pope, S. B. *Turbulent Flows*. Cambridge University Press, 2000. (Chapter 4: mean-flow equations; Chapter 5 and Section 7.3: TKE and Reynolds-stress budgets; Chapter 7: wall flows.)
-- Wilcox, D. C. *Turbulence Modeling for CFD*, 3rd ed. DCW Industries, 2006.
-- Tennekes, H., and Lumley, J. L. *A First Course in Turbulence*. MIT Press, 1972.
-- Schlichting, H., and Gersten, K. *Boundary-Layer Theory*, 9th ed. Springer, 2017.
-- Spalding, D. B. "A single formula for the law of the wall." *Journal of Applied Mechanics*, 28(3), 455–458, 1961.
+- S. B. Pope, *Turbulent Flows*, Cambridge University Press, 2000. Chapters 4, 5 and 7.
+- D. C. Wilcox, *Turbulence Modeling for CFD*, 3rd ed., DCW Industries, 2006.
+- H. Tennekes, J. L. Lumley, *A First Course in Turbulence*, MIT Press, 1972.
+- H. Schlichting, K. Gersten, *Boundary-Layer Theory*, 9th ed., Springer, 2017.
+- D. B. Spalding, "A single formula for the law of the wall", *Journal of Applied Mechanics* 28, 455–458, 1961.
+- R. D. Moser, J. Kim, N. N. Mansour, "Direct numerical simulation of turbulent channel flow up to $Re_\tau = 590$", *Physics of Fluids* 11, 943–945, 1999.
+- M. Lee, R. D. Moser, "Direct numerical simulation of turbulent channel flow up to $Re_\tau \approx 5200$", *Journal of Fluid Mechanics* 774, 395–415, 2015.

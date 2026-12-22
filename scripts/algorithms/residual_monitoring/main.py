@@ -21,6 +21,7 @@ from scipy.sparse.linalg import spsolve
 # Allow execution with `python main.py` from any working directory.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from _common import create_parser, finish_figures, positive_int  # noqa: E402
+from _plotting import C, use_note_style  # noqa: E402
 
 N = 31  # interior points per direction, h = 1 / 32
 MAX_SWEEPS = 2500
@@ -172,162 +173,102 @@ def neumann_solve(n=NEUMANN_N, sweeps=NEUMANN_SWEEPS, mean_source=NEUMANN_MEAN_S
     return np.array(res), np.array(mean)
 
 
-def make_figure(mon, mon32, neu_res, neu_mean, neu_res_ok, x, discretisation_error):
-    fig, axes = plt.subplots(2, 2, figsize=(13, 10))
-    sweeps = np.arange(1, len(mon["res_f"]) + 1)
-
-    ax = axes[0, 0]
-    ax.semilogy(
-        sweeps,
-        mon["res_initial"],
-        color="tab:blue",
-        linewidth=2,
-        label=r"residual $\|r^k\| / \|r^0\|$",
+def plot_measures(mon, discretisation_error):
+    """The same convergence seen through four different numbers."""
+    fig, (left, right) = plt.subplots(1, 2, figsize=(11.5, 4.9), sharey=True)
+    sweeps = np.arange(1, len(mon["error"]) + 1)
+    curves = (
+        ("error", C.red, "true iterative error"),
+        ("res_initial", C.blue, "residual / initial residual"),
+        ("change", C.orange, "change per sweep"),
     )
-    ax.semilogy(
-        sweeps,
-        mon["res_f"],
-        color="tab:blue",
-        linestyle="--",
-        linewidth=1.5,
-        label=r"residual $\|r^k\| / \|f\|$",
+    for key, color, label in curves:
+        left.semilogy(sweeps, mon[key], color=color, label=label)
+    left.axhline(discretisation_error, color=C.gray, ls="--", lw=1.2)
+    left.text(
+        0.98,
+        1.6 * discretisation_error,
+        "discretization error",
+        color=C.gray,
+        size=10,
+        ha="right",
+        transform=left.get_yaxis_transform(),
     )
-    ax.semilogy(
-        sweeps,
-        mon["change"],
-        color="tab:orange",
-        linewidth=2,
-        label=r"change $\|\phi^k - \phi^{k-1}\| / \|\phi^k\|$",
+    left.set(
+        xlabel="Gauss–Seidel sweep k",
+        ylabel="relative size",
+        title="Parallel lines, a factor 100 apart",
+        ylim=(1e-12, 30),
+        xlim=(0, min(len(sweeps), 2000)),
     )
-    ax.semilogy(
-        sweeps,
-        mon["error"],
-        color="tab:red",
-        linewidth=2,
-        label=r"iterative error $\|\phi^k - \phi_h\| / \|\phi_h\|$",
-    )
-    ax.axhline(
-        discretisation_error,
-        color="k",
-        linestyle=":",
-        linewidth=1.5,
-        label=r"discretisation error $\|\phi_h - \phi\| / \|\phi\|$",
-    )
-    ax.set_xlabel("Gauss-Seidel sweep $k$ [-]", fontsize=11)
-    ax.set_ylabel("Relative norm [-]", fontsize=11)
-    ax.set_title(f"(a) Residual, change and error, {N} x {N} grid", fontsize=12)
-    ax.set_ylim(1e-15, 10)
-    ax.grid(True, which="both", linestyle="--", linewidth=0.5, alpha=0.6)
-    ax.legend(fontsize=9.5, loc="lower left")
-
-    ax = axes[0, 1]
+    left.legend(fontsize=10, loc="lower left")
     q_h = wall_flux(mon["phi_h"], 1.0 / (N + 1))
-    dev = np.abs(mon["flux"] - q_h) / abs(q_h)
-    ax.semilogy(
-        sweeps,
-        dev,
-        color="tab:green",
-        linewidth=2,
-        label=r"wall flux $|Q^k - Q_h| / |Q_h|$",
-    )
-    ax.semilogy(
-        sweeps,
-        mon["res_initial"],
-        color="tab:blue",
-        linewidth=1.5,
-        alpha=0.7,
-        label=r"residual $\|r^k\| / \|r^0\|$",
-    )
-    ax.axhline(FLUX_BAND, color="tab:green", linestyle=":", linewidth=1.2)
-    k_flux = first_sweep_below(dev, FLUX_BAND)
-    ax.axvline(k_flux, color="tab:green", linestyle=":", linewidth=1.2)
-    ax.text(
-        k_flux + 40,
-        1e-12,
-        f"flux within 0.1 %\nafter {k_flux} sweeps",
-        fontsize=10,
-        color="tab:green",
-    )
-    for drop, marker in ((1e-3, "o"), (1e-5, "s")):
-        k = first_sweep_below(mon["res_initial"], drop)
-        ax.plot(
-            k,
-            drop,
-            marker,
-            color="tab:blue",
-            markersize=8,
-            label=f"residual down {-np.log10(drop):.0f} orders: sweep {k}",
+    deviation = np.abs(mon["flux"] - q_h) / abs(q_h)
+    right.semilogy(sweeps, deviation, color=C.violet, label="flux through the wall")
+    right.semilogy(sweeps, mon["res_initial"], color=C.blue, lw=1.3)
+    right.axhline(FLUX_BAND, color=C.gray, lw=1, ls="--")
+    k_flux = first_sweep_below(deviation, FLUX_BAND)
+    if k_flux <= len(sweeps):
+        right.plot(k_flux, FLUX_BAND, "o", color=C.violet)
+        right.annotate(
+            f"within 0.1% after\n{k_flux} sweeps",
+            (k_flux, FLUX_BAND),
+            xytext=(k_flux + 250, 3e-2),
+            color=C.violet,
+            size=11,
+            arrowprops={"arrowstyle": "-", "color": C.violet},
         )
-    ax.set_xlabel("Gauss-Seidel sweep $k$ [-]", fontsize=11)
-    ax.set_ylabel("Relative deviation [-]", fontsize=11)
-    ax.set_title("(b) Monitored integral quantity: bottom-wall flux", fontsize=12)
-    ax.set_ylim(1e-14, 10)
-    ax.grid(True, which="both", linestyle="--", linewidth=0.5, alpha=0.6)
-    ax.legend(fontsize=10, loc="upper right")
+    right.set(
+        xlabel="Gauss–Seidel sweep k",
+        title="The number you report",
+        xlim=(0, min(len(sweeps), 2000)),
+    )
+    right.legend(fontsize=10, loc="lower left")
+    fig.tight_layout()
+    return fig
 
-    ax = axes[1, 0]
-    ax.semilogy(
-        sweeps, mon["res_f"], color="tab:blue", linewidth=2, label="double precision"
-    )
-    ax.semilogy(
-        sweeps,
-        mon32["res_f"],
-        color="tab:purple",
-        linewidth=2,
-        label="single precision: round-off floor",
-    )
-    k_neu = np.arange(1, len(neu_res) + 1)
-    drift = neu_mean[-1] - neu_mean[-2]
-    ax.semilogy(
-        k_neu,
-        neu_res,
-        color="tab:red",
-        linewidth=2,
-        label=f"pure Neumann, mean(f) = {NEUMANN_MEAN_SOURCE}: no solution,\n"
-        rf"mean $\phi$ drifts by {drift:.1e} per sweep",
-    )
-    ax.semilogy(
-        k_neu,
-        neu_res_ok,
-        color="tab:red",
-        linestyle="--",
-        linewidth=1.5,
-        label="pure Neumann, mean(f) = 0",
-    )
-    ax.set_xlabel("Gauss-Seidel sweep $k$ [-]", fontsize=11)
-    ax.set_ylabel(r"Residual $\|r^k\| / \|f\|$ [-]", fontsize=11)
-    ax.set_title("(c) Stalled residuals", fontsize=12)
-    ax.set_ylim(1e-15, 10)
-    ax.grid(True, which="both", linestyle="--", linewidth=0.5, alpha=0.6)
-    ax.legend(fontsize=9.5, loc="lower left")
 
-    ax = axes[1, 1]
+def plot_profiles(mon, x):
+    """Plausible, smooth and wrong: the solution long before convergence."""
+    fig, ax = plt.subplots(figsize=(8.5, 4.7))
     j = (N + 1) // 2  # y = 0.5
-    xf = np.linspace(0, 1, 401)
-    ax.plot(xf, exact_solution(xf, 0.5), "k-", linewidth=1.5, label="exact")
-    ax.plot(
-        x,
-        mon["phi_h"][:, j],
-        "ko",
-        markersize=4,
-        fillstyle="none",
-        label="converged discrete",
+    fine = np.linspace(0, 1, 401)
+    ax.plot(fine, exact_solution(fine, 0.5), color=C.gray, lw=1.2, label="exact")
+    for (k, field), color in zip(mon["snapshots"].items(), (C.red, C.orange, C.blue)):
+        ax.plot(x, field[:, j], "o-", color=color, ms=3, lw=1.5, label=f"{k} sweeps")
+    ax.set(
+        xlabel="x",
+        ylabel=r"$\phi(x, 0.5)$",
+        title="After 100 sweeps: smooth, plausible, 40% too low",
+        ylim=(0, 1.55),
     )
-    for k, color in zip(PROFILE_SWEEPS, plt.get_cmap("viridis")([0.15, 0.5, 0.8])):
-        ax.plot(
-            x,
-            mon["snapshots"][k][:, j],
-            "-",
-            color=color,
-            linewidth=2,
-            label=f"after {k} sweeps",
-        )
-    ax.set_xlabel("$x$ [-]", fontsize=11)
-    ax.set_ylabel(r"$\phi(x, 0.5)$ [-]", fontsize=11)
-    ax.set_title("(d) Profile along y = 0.5", fontsize=12)
-    ax.grid(True, linestyle="--", linewidth=0.5, alpha=0.6)
-    ax.legend(fontsize=10, loc="lower center")
+    ax.legend(fontsize=10, loc="upper left", ncol=2)
+    return fig
 
+
+def plot_stalls(mon, mon32, neu_res, neu_mean, neu_res_ok):
+    """Two residuals that stop falling, for two very different reasons."""
+    fig, (left, right) = plt.subplots(1, 2, figsize=(11.5, 4.7))
+    left.semilogy(mon32["res_f"], color=C.orange, label="single precision")
+    left.semilogy(mon["res_f"], color=C.blue, label="double precision")
+    left.set(
+        xlabel="Gauss–Seidel sweep k",
+        ylabel=r"residual $\Vert r\Vert/\Vert f\Vert$",
+        title="A harmless floor: round-off",
+    )
+    left.legend(fontsize=10, loc="lower left")
+    right.semilogy(neu_res, color=C.red, label="fluxes do not balance")
+    right.semilogy(neu_res_ok, color=C.blue, label="fluxes balance")
+    drift = neu_mean[-1] - neu_mean[-2]
+    right.text(
+        420, 0.2, f"mean value drifts by {drift:.1e} per sweep", color=C.red, size=10
+    )
+    right.set(
+        xlabel="Gauss–Seidel sweep k",
+        title="A fatal floor: no solution exists",
+        ylim=(1e-6, 5),
+    )
+    right.legend(fontsize=10, loc="lower left")
     fig.tight_layout()
     return fig
 
@@ -339,13 +280,15 @@ def main(argv=None):
         type=positive_int,
         default=MAX_SWEEPS,
         metavar="N",
-        help=f"number of Gauss-Seidel sweeps (default {MAX_SWEEPS}, at least {max(PROFILE_SWEEPS)} for the profiles)",
+        help=f"number of Gauss-Seidel sweeps (default {MAX_SWEEPS})",
     )
     args = parser.parse_args(argv)
-    sweeps = max(args.steps, max(PROFILE_SWEEPS))
+    use_note_style()
+    sweeps = args.steps
+    keep = [k for k in PROFILE_SWEEPS if k <= sweeps] or [sweeps]
 
     x, h, _, _ = setup()
-    mon = monitored_solve(sweeps=sweeps)
+    mon = monitored_solve(sweeps=sweeps, keep=keep)
     mon32 = monitored_solve(sweeps=sweeps, dtype=np.float32)
     neu_res, neu_mean = neumann_solve()
     neu_res_ok, _ = neumann_solve(mean_source=0.0)
@@ -359,10 +302,10 @@ def main(argv=None):
     )
     err = mon["error"]
     lo, hi = len(err) // 5, len(err) // 2
-    rho = (err[hi] / err[lo]) ** (1.0 / (hi - lo))
-    print(
-        f"asymptotic error ratio per sweep {rho:.5f} (cos^2(pi h) = {np.cos(np.pi * h) ** 2:.5f})"
-    )
+    if hi > lo:
+        rho = (err[hi] / err[lo]) ** (1.0 / (hi - lo))
+        limit = np.cos(np.pi * h) ** 2
+        print(f"error ratio per sweep {rho:.5f} (cos^2(pi h) = {limit:.5f})")
     for drop in (1e-3, 1e-4, 1e-5, 1e-6):
         k = first_sweep_below(mon["res_initial"], drop)
         if k > len(mon["res_initial"]):
@@ -374,17 +317,20 @@ def main(argv=None):
             f"{abs(mon['flux'][k - 1] - q_h) / abs(q_h):.2e}"
         )
     k_err = first_sweep_below(mon["error"], disc)
-    print(f"iterative error below discretisation error after {k_err} sweeps")
+    if k_err <= sweeps:
+        print(f"iterative error below discretisation error after {k_err} sweeps")
     print(f"single-precision residual floor {np.min(mon32['res_f']):.2e}")
     print(
         f"Neumann problem: residual floor {neu_res[-1]:.3e}, mean phi drift per sweep {neu_mean[-1] - neu_mean[-2]:.3e}"
     )
     print(f"compatible Neumann problem: final residual {neu_res_ok[-1]:.2e}")
 
-    fig = make_figure(mon, mon32, neu_res, neu_mean, neu_res_ok, x, disc)
-    finish_figures(
-        {"residual_monitoring.png": fig}, output=args.output, show=not args.no_show
-    )
+    figures = {
+        "residual_monitoring.png": plot_measures(mon, disc),
+        "residual_profiles.png": plot_profiles(mon, x),
+        "residual_stalls.png": plot_stalls(mon, mon32, neu_res, neu_mean, neu_res_ok),
+    }
+    finish_figures(figures, output=args.output, show=not args.no_show)
 
 
 if __name__ == "__main__":

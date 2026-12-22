@@ -1,6 +1,6 @@
 # POD-Galerkin Reduced-Order Model of the Burgers Equation
 
-This script builds a POD-Galerkin reduced-order model (ROM) of the 1D viscous Burgers equation from snapshots of a 2000-point finite-difference solution, precomputes the reduced constant, linear and quadratic operators offline, and compares ROMs of 1 to 30 modes with the full-order model (FOM) inside the training window, in a later time window and at a new viscosity. It also measures the wall-clock cost of both models and shows how small ROMs gain energy that the FOM dissipates.
+This script builds a POD-Galerkin reduced-order model (ROM) of the 1D viscous Burgers equation from snapshots of a 2000-point finite-difference solution, precomputes the reduced constant, linear and quadratic operators offline, and compares ROMs of 1 to 30 modes with the full-order model (FOM) inside the training window, in a later time window and at a new viscosity. It also measures the wall-clock cost of both models and compares every ROM error with the best approximation in the same basis, which separates a poor basis from poor dynamics.
 
 ## Overview
 
@@ -8,8 +8,8 @@ This script builds a POD-Galerkin reduced-order model (ROM) of the 1D viscous Bu
 - Uses second-order central differences on $N = 2000$ interior points and an IMEX Euler step (implicit diffusion, explicit convection) with $\Delta t = 2.5 \times 10^{-4}$ s up to $t = 1$ s.
 - Takes 201 snapshots of the run with $\nu = 0.005$ m $`^2`$/s in $0 \le t \le 0.5$ s, subtracts their mean and computes the POD modes with `compute_pod` from `scripts/_numerics.py`.
 - Projects the semi-discrete equations onto the first $r$ modes, precomputes the reduced operators, and integrates the ROM with the same IMEX scheme to $t = 1$ s for $\nu = 0.005$ and, with the same basis, for $\nu = 0.004$ m $`^2`$/s.
-- Prints, for each $r$, the RMS relative error in the training window, at the new viscosity and in the later window $0.5 < t \le 1$ s, the largest ratio $`\lVert u_{\mathrm{ROM}} \rVert/\lVert u_{\mathrm{FOM}} \rVert`$ in the training window, and the run time.
-- Draws a six-panel figure: the FOM field, profiles of the FOM and of ROMs with $r = 2, 5, 10$, the POD spectrum, the norm ratio over time, the error against $r$, and the wall-clock times.
+- Prints, for each $r$, the RMS relative error in the training window, at the new viscosity and in the later window $0.5 < t \le 1$ s, the largest ratio $`\lVert u_{\mathrm{ROM}} \rVert/\lVert u_{\mathrm{FOM}} \rVert`$ in the training window, the error of the best fit in the same basis in the later window, and the run time.
+- Draws three figures: the FOM field with profiles of the FOM and of ROMs with $r = 2, 5, 10$; the error against $r$ with the wall-clock times; and the profile at $t = 1$ s with the error over time.
 
 ## Mathematical Background
 
@@ -53,27 +53,39 @@ If every FOM state lies in $\bar{\mathbf{u}} + \mathrm{span}(V)$, this step repr
 - `solve_fom(u0, grid, nu, dt, n_steps, every)` advances the FOM and returns every `every`-th state as a column.
 - `build_rom(mean, modes, grid)` returns a `ReducedOperators` object with $D$, $\mathbf{d}$, $\mathbf{c}$, $L$ and $Q$ (stored as an $r \times r^2$ matrix).
 - `solve_rom(ops, u0, nu, dt, n_steps, every)` projects the initial condition, inverts $`I - \Delta t\,\nu D`$ once and runs the reduced IMEX loop; `reconstruct` maps coefficients back to fields.
-- `run_study()` runs both FOMs, the POD and the sweep over `SWEEP_RANKS`, timing each run with `best_time` (best of `TIMING_REPEATS`); `plot_study` draws the figure.
+- `run_study()` runs both FOMs, the POD and the sweep over `SWEEP_RANKS`, timing each run with `best_time` (best of `TIMING_REPEATS`); `plot_solution`, `plot_error_and_cost` and `plot_outside_training` draw the figures.
 - `N_POINTS`, `NU_TRAIN`, `NU_TEST`, `DT`, `T_TRAIN`, `T_END` and `SNAPSHOT_EVERY` set the grid, viscosities, time step and windows.
 
 ## Usage
 
 ```bash
-python main.py                          # print the table and show the figure
-python main.py --no-show --output .     # save pod_galerkin_burgers.png in the current directory
+python main.py                          # print the table and show the figures
+python main.py --no-show --output .     # save the figures in the current directory
 ```
 
 ## Output
 
-![POD-Galerkin ROM of the Burgers equation](pod_galerkin_burgers.png)
+![Field and profiles of the full and reduced models](pod_galerkin_burgers.png)
 
-The POD spectrum in (c) decays exponentially: two modes hold 91% of the fluctuation energy and five modes 99.5%. In the training window the ROM error in (e) follows the best possible error, the projection of the snapshots onto the same modes, from 16% at $r = 2$ through 3.8% at $r = 5$ and 0.34% at $r = 10$ to $6 \times 10^{-7}$ at $r = 30$. Panel (b) shows what these numbers mean: at $r = 2$ the front is in the wrong place and too high, at $r = 5$ it carries wiggles, and at $r = 10$ the ROM lies on the FOM.
+At $t = 0.5$ s the ROM with two modes has the front in the wrong place and too high, five modes carry wiggles, and ten lie on the FOM.
 
-At the new viscosity $\nu = 0.004$ m $`^2`$/s the error stops falling at about 1.1%, the part of the new solution that the training snapshots do not contain. In the later window $0.5 < t \le 1$ s the front moves into a region no snapshot covered, and the error stays between 30% and 90% whatever $r$ is: a POD-Galerkin ROM cannot represent states outside the span of its snapshots.
+![Error against the number of modes, and cost](burgers_rom_error.png)
 
-Panel (d) shows the stability issue of truncated Galerkin models. With few modes the ROM norm drifts above the FOM norm, by up to 6% at $r = 2$ inside the training window, and by 11% to 24% at $t = 1$ s for $r = 2, 5, 10$. The discarded modes are the small-scale ones that carry most of the viscous dissipation, and the Galerkin system has no term that represents the energy they would remove. This is the motivation for closure models (an added modal eddy viscosity) and for stabilized projections.
+| $r$ | training window | new $\nu$ | later window | best fit, later window |
+| --- | --- | --- | --- | --- |
+| 2 | 16% | 20% | 70% | 64% |
+| 5 | 3.8% | 6.1% | 57% | 53% |
+| 10 | 0.34% | 1.5% | 44% | 44% |
+| 20 | 0.0034% | 1.1% | 35% | 34% |
+| 30 | $`6 \times 10^{-5}`$% | 1.1% | 30% | 28% |
 
-The FOM run takes about 0.17 s and each ROM run 0.015 to 0.026 s, a speed-up of 7 to 12 times. In 1D the FOM is itself cheap, an $O(N)$ banded solve per step, and the ROM time is dominated by Python loop overhead; the ROM cost does not depend on $N$, so the gain grows in proportion to the size of the full model.
+In the training window the error follows the best possible one, the projection of the snapshots onto the same modes. At the new viscosity it stops falling at about 1.1%, mostly the part of the new solution that the snapshots do not contain.
+
+![Profile and error outside the training window](burgers_rom_outside_training.png)
+
+After $t = 0.5$ s the error rises by orders of magnitude. The front moves into a region where no snapshot, and therefore no mode, has one. The dashed profile is the best fit in the basis, and the ROM is almost as good, so the failure lies in the basis and not in missing dissipation; a closure model would not cure it.
+
+The FOM run takes about 0.17 s and each ROM run 0.015 to 0.026 s, a speed-up of 7 to 13 times. In 1D the FOM is itself cheap, an $O(N)$ banded solve per step, and the ROM time is dominated by Python loop overhead. The ROM cost does not depend on $N$, so the gain grows with the size of the full model.
 
 ## Related Notes
 

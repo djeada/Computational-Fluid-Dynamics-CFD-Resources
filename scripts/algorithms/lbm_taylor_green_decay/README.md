@@ -9,6 +9,7 @@ This script measures the viscosity of the D2Q9 BGK lattice Boltzmann scheme from
 - Fits $\ln E(t)$ by least squares over the last 80% of the run and converts the slope to a measured viscosity $\nu_m$.
 - Repeats this for nine relaxation times between 0.51 and 2 on a $32 \times 32$ lattice.
 - Repeats it for $N = 16, 32, 64, 128$ at $\tau = 1$ and $\tau = 1.5$ to measure the convergence of $\nu_m$.
+- Measures the viscosity of a shear wave at six angles to the lattice, with nine and with five velocities.
 - Records the total mass at every step; it is conserved to round-off.
 
 ## Mathematical Background
@@ -33,6 +34,10 @@ The initial density is $\rho = 1 + (p - p_0)/c_s^2$ with $c_s^2 = 1/3$, and the 
 
 The Chapman–Enskog analysis of the lattice Boltzmann equation gives $\nu = c_s^2(\tau - 1/2)$ in lattice units. The $-1/2$ comes from the second-order term of the streaming step (or equivalently from the trapezoidal integration of the collision term) and is absent from the continuous BGK result $\nu = c_s^2\tau$. The measured viscosity also contains a discretisation error that depends on $k$, and a compressibility error of order $\mathrm{Ma}^2$, kept small here by the low amplitude.
 
+### Dependence on Direction
+
+A shear wave whose wave vector makes the angle $\theta$ with an axis must decay at the same rate for every $\theta$. The five velocities without diagonals (D2Q5, weights 1/3 and 1/6) have $\sum_i w_ic_{ix}^2c_{iy}^2 = 0$ instead of $1/9$, and their viscosity is $\frac32\sin^2(2\theta)$ times the intended one.
+
 ## Implementation
 
 - `equilibrium(rho, u)` and `moments(f)` evaluate the D2Q9 equilibrium and the density and velocity.
@@ -40,19 +45,20 @@ The Chapman–Enskog analysis of the lattice Boltzmann equation gives $\nu = c_s
 - `collide_and_stream(f, tau)` performs one BGK step.
 - `run_decay(n, tau)` runs one vortex and returns the time steps, the energy history and the total mass.
 - `measured_viscosity(n, tau)` fits the energy decay from `FIT_START` onwards.
+- `shear_wave_viscosity` measures the decay of a tilted shear wave for any velocity set, and `d2q5_viscosity` gives the theory for five velocities.
 - `make_figure` draws the four panels. `GRID`, `TAUS`, `CURVE_TAUS`, `RESOLUTIONS`, `RESOLUTION_TAUS`, `U0` and `ENERGY_DROP` set the studies.
 
 ## Usage
 
 ```bash
 python main.py                          # print the results and show the figure
-python main.py --no-show --output .     # save lbm_taylor_green_decay.png in the current directory
+python main.py --no-show --output .     # save both figures in the current directory
 ```
 
 | Flag | Meaning |
 | --- | --- |
 | `--no-show` | Do not open a plot window |
-| `--output DIR` | Create `DIR` and save the figure as a PNG |
+| `--output DIR` | Create `DIR` and save the figures as PNG files |
 
 ## Output
 
@@ -76,6 +82,10 @@ tau = 1.5: relative viscosity error for N = (16, 32, 64, 128): 4.66e-02, 1.31e-0
 ![Taylor–Green vortex decay and the measured lattice viscosity](lbm_taylor_green_decay.png)
 
 Panel (a) shows the initial vorticity, four counter-rotating cells, with the velocity vectors. Panel (b) shows the energy histories for three values of $\tau$ falling on the predicted exponentials. Panel (c) is the main result: the measured viscosities lie on $c_s^2(\tau - 1/2)$, while $c_s^2\tau$ would overestimate the viscosity by a factor of 51 at $\tau = 0.51$ and 1.3 at $\tau = 2$. Panel (d) shows that the relative viscosity error falls by a factor of 4 per doubling of $N$. The $\tau = 1.5$ errors equal the $\tau = 1$ errors at half the resolution, so the error depends only on $(\tau - 1/2)/N$, that is on the product $\nu k$ in lattice units.
+
+![Viscosity against direction for nine and five velocities](lbm_velocity_set_isotropy.png)
+
+The second figure shows the viscosity of a shear wave relative to $c_s^2(\tau - 1/2)$. D2Q9 stays within 1.3% of 1 in every direction, while D2Q5 goes from 0 along an axis to 1.5 at 45 degrees.
 
 ## Related Notes
 

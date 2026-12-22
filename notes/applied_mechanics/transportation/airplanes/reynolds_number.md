@@ -1,193 +1,161 @@
 # The Reynolds Number in Flight
 
-The Reynolds number compares inertial and viscous forces in a flow. For a wing it decides how thick the boundary layer is relative to the chord, whether that boundary layer is laminar or turbulent, where it separates and therefore how much skin-friction drag the wing pays and how much lift it can reach before stalling. Flyers span six orders of magnitude in Reynolds number, from about $10^2$ for a fruit fly to $3 \times 10^7$ for an airliner wing, which is why their wings look so different. This note defines the Reynolds number, computes it for typical flyers, describes its effect on transition, drag and maximum lift, and explains why matching it is the central difficulty of wind-tunnel testing and a central requirement of CFD meshes. The general theory of dimensionless groups is in [Dimensional Analysis and Dimensionless Numbers](../../../fluid_mechanics/dimensions.md).
+Build an exact copy of a light aircraft at one tenth of its size, with every curve of the wing right to a hair, and blow air at it at the speed of the real one. Then measure its drag, scale it up, and you will be wrong. The model pays about a third more drag for its wing sections than the airplane will, and it stalls earlier.
 
-## Problem Statement
+Nothing is wrong with the model. The air is at fault. Its viscosity did not shrink with the wing. This note explains the one number that keeps the account of size, speed and viscosity, and what it does to wings from that of a fruit fly to that of an airliner.
 
-Given a lifting surface of characteristic length $c$ (the mean chord, m) moving at speed $V$ (m/s) through air at altitude $h$, find
+## One Number for Size, Speed and Air
 
-- the air properties $\rho$, $\mu$ and $\nu = \mu/\rho$ at that altitude, and the Reynolds number $Re = Vc/\nu$;
-- the boundary-layer regime: the approximate transition location and whether laminar separation is likely;
-- the effect on skin-friction drag and maximum lift coefficient;
-- for a scale model, the test conditions that reproduce the Reynolds number of the full-size aircraft, and what can be done when they cannot be reached.
-
-The flow is assumed steady, incompressible unless the Mach number exceeds about 0.3, with smooth surfaces unless stated. The governing equations are the incompressible Navier–Stokes equations, which in dimensionless form with $\mathbf{u}^\star = \mathbf{u}/V$, $\mathbf{x}^\star = \mathbf{x}/c$, $p^\star = p/(\rho V^2)$ contain the Reynolds number as their only parameter:
+Write the equation of motion of the air with all lengths measured in chords $c$ and all speeds in flight speeds $V$. For steady incompressible flow it becomes
 
 ```math
-\frac{\partial \mathbf{u}^\star}{\partial t^\star} + (\mathbf{u}^\star\cdot\nabla^\star)\mathbf{u}^\star = -\nabla^\star p^\star + \frac{1}{Re}\nabla^{\star 2}\mathbf{u}^\star,
+(\mathbf{u}\cdot\nabla)\mathbf{u} = -\nabla p + \frac{1}{Re}\nabla^2\mathbf{u},
 \qquad
-\nabla^\star\cdot\mathbf{u}^\star = 0
-```
-
-Two geometrically similar bodies at the same $Re$ (and $M$, if compressibility matters) therefore have the same force coefficients.
-
-## Definition and Physical Meaning
-
-$$
 Re = \frac{\rho V c}{\mu} = \frac{Vc}{\nu}
-$$
-
-with $\rho$ the density (kg/m³), $\mu$ the dynamic viscosity (Pa s) and $\nu$ the kinematic viscosity (m²/s). The ratio of a typical inertial force per unit volume, $\rho V^2/c$, to a typical viscous one, $\mu V/c^2$, is $Re$. A large Reynolds number does not mean that viscosity is unimportant everywhere: it means that viscous effects are confined to thin layers next to the surface and in the wake. For a laminar flat plate the boundary-layer thickness is
-
-$$
-\frac{\delta}{x} \approx \frac{5}{\sqrt{Re_x}},
-\qquad Re_x = \frac{Vx}{\nu}
-$$
-
-so at $Re_x = 5 \times 10^5$ the boundary layer is only 0.7% of the distance from the leading edge. The wing chord is the usual reference length for airfoils and wings; the fuselage length is used for bodies, and the local distance $x$ from the leading edge for boundary-layer development.
-
-### Air Properties
-
-Viscosity of air depends on temperature only (Sutherland's law, $`\mu = 1.716 \times 10^{-5}\,(T/273.15)^{3/2}\,(273.15 + 110.4)/(T + 110.4)`$ Pa s), while density falls with altitude. Kinematic viscosity therefore rises with altitude:
-
-| Altitude (ISA) | $T$ (K) | $\rho$ (kg/m³) | $\mu$ (Pa s) | $\nu$ (m²/s) | $a$ (m/s) |
-| --- | --- | --- | --- | --- | --- |
-| 0 m | 288.15 | 1.225 | $1.789 \times 10^{-5}$ | $1.461 \times 10^{-5}$ | 340.3 |
-| 3000 m | 268.65 | 0.909 | $1.694 \times 10^{-5}$ | $1.863 \times 10^{-5}$ | 328.6 |
-| 5000 m | 255.65 | 0.736 | $1.628 \times 10^{-5}$ | $2.212 \times 10^{-5}$ | 320.5 |
-| 11 000 m | 216.65 | 0.364 | $1.422 \times 10^{-5}$ | $3.906 \times 10^{-5}$ | 295.1 |
-
-At 11 km the kinematic viscosity is 2.7 times its sea-level value, so an airliner's Reynolds number barely changes between take-off and cruise even though its speed triples.
-
-## Typical Values
-
-![Reynolds numbers of flyers and flat-plate skin friction](../../../../scripts/plots/airplane_reynolds_number_scale/airplane_reynolds_number_scale.png)
-
-| Flyer | Chord (m) | Speed (m/s) | $Re_c$ |
-| --- | --- | --- | --- |
-| Fruit fly (wing speed) | 0.0008 | 1.5–3 | 80–160 |
-| Honeybee (wing speed) | 0.003 | 5–7 | 1000–1400 |
-| Hummingbird | 0.012 | 5–10 | 4000–8000 |
-| Sparrow | 0.05 | 8–12 | $3$–$`4 \times 10^4`$ |
-| Pigeon | 0.10 | 10–20 | $0.7$–$`1.4 \times 10^5`$ |
-| Model glider | 0.20 | 8–15 | $1$–$`2 \times 10^5`$ |
-| Albatross | 0.20 | 10–25 | $1.4$–$`3.4 \times 10^5`$ |
-| Sailplane | 0.65 | 25–60 | $1.1$–$`2.7 \times 10^6`$ |
-| Light aircraft | 1.5 | 26–60 | $2.7$–$`6.2 \times 10^6`$ |
-| Airliner, cruise at 11 km | 5.0 | 220–250 | $2.8$–$`3.2 \times 10^7`$ |
-
-The values use typical chords and speeds rather than data for particular species or types. Panel (a) of the figure places all fourteen flyers of the script on one axis; birds, model aircraft and small UAVs fall in the shaded band where laminar separation and transition dominate airfoil behaviour.
-
-## Effect on the Boundary Layer and Transition
-
-On a smooth flat plate in a quiet free stream the boundary layer becomes turbulent at about $Re_{x,cr} = 5 \times 10^5$; in very quiet facilities it can stay laminar to $3 \times 10^6$ and with strong free-stream turbulence it may go turbulent below $10^5$. On an airfoil the pressure gradient matters as much as $Re$: a favourable gradient (accelerating flow over the front) delays transition, which is how laminar-flow sections work, and the adverse gradient behind the suction peak promotes it. Roughness, insect debris, rain and engine noise all move transition forward.
-
-The Reynolds number decides which of three regimes a wing works in:
-
-| $Re_c$ | Boundary layer | Consequences |
-| --- | --- | --- |
-| below about $5 \times 10^4$ | laminar; separates behind the suction peak and often does not reattach | low $c_l/c_d$; thin, sharp-nosed, highly cambered sections (insect wings, small birds) work best |
-| about $5 \times 10^4$ to $10^6$ | laminar separation followed by turbulent reattachment, forming a separation bubble | drag and lift curve sensitive to $Re$, turbulence and surface finish; special low-$`Re`$ sections and turbulators |
-| above about $10^6$ | transition ahead of separation; turbulent over much of the chord | lower drag coefficients, higher $c_{l,max}$, results change slowly with $Re$ |
-
-## Effect on Drag and Maximum Lift
-
-Skin friction, the dominant part of the profile drag of a streamlined section, depends on $Re$ and on the state of the boundary layer. For a flat plate of length $L$ the mean skin-friction coefficients are
-
-```math
-C_{f,lam} = \frac{1.328}{\sqrt{Re_L}},
-\qquad
-C_{f,turb} = \frac{0.074}{Re_L^{1/5}},
-\qquad
-C_{f,trans} = \frac{0.074}{Re_L^{1/5}} - \frac{1742}{Re_L}
 ```
 
-the last for transition at $Re_x = 5 \times 10^5$. Panel (b) of the figure plots them. At $Re = 6 \times 10^6$, a light-aircraft wing, a fully laminar plate would have $C_f = 0.00054$, a fully turbulent one 0.0033 and a plate with natural transition 0.0030: transition alone multiplies the friction by 5.5, which is the prize sought by laminar-flow sections. At $Re = 3 \times 10^7$ the turbulent value falls to 0.0024. A thin airfoil has a profile drag coefficient of roughly twice the plate value (two surfaces) plus 10–30% form drag for its thickness, so low-$`Re`$ wings pay much higher drag coefficients.
+Density $\rho$, viscosity $\mu$, speed and size have disappeared from the equation except in this one combination, the **Reynolds number**. ($\nu = \mu/\rho$ is the kinematic viscosity.) Two wings of the same shape at the same angle and the same $Re$ have the same flow in dimensionless form, and so the same lift and drag coefficients. [Dimensional Analysis](../../../fluid_mechanics/dimensions.md) shows how to find such numbers in general.
 
-The maximum lift coefficient rises with Reynolds number, because a thinner and more energetic turbulent boundary layer survives a stronger adverse pressure gradient before separating. The rise is large in the transitional range and slows above a few million. Wind-tunnel data at low $Re$ are therefore conservative for $c_{l,max}$ and pessimistic for drag.
+$Re$ compares two influences. Inertia lets a parcel of air keep its motion, viscosity makes it follow its neighbours. For a light aircraft with a chord of 1.5 m at 55 m/s near the ground, with $\nu = 1.46\times10^{-5}$ m²/s,
 
-For CFD the Reynolds number fixes the near-wall mesh: the first cell height for a wall-resolved RANS mesh ($y^+ \approx 1$) scales roughly as $`c\,Re^{-0.9}`$, so a $Re = 3 \times 10^7$ wing needs first cells of the order of microns on a 5 m chord.
+$$
+Re = \frac{55 \times 1.5}{1.46\times10^{-5}} = 5.6\times10^6
+$$
 
-## Reynolds and Mach Numbers in Wind-Tunnel Tests
+One is tempted to conclude that viscosity does not matter. In most of the flow it does not. But the air touching the wing is at rest, and in between there must be a layer in which it does. A [laminar boundary layer](../../../fluid_mechanics/viscous_flow/boundary_layers.md) of length $x$ has a thickness $5x/\sqrt{Re_x}$. A large Reynolds number does not switch viscosity off. It presses its influence into a thin layer, here two thousandths of the chord if the layer stayed laminar. Everything that follows is about what this layer does.
 
-Force coefficients measured on a model transfer to the aircraft only if the Reynolds number and, above $M \approx 0.3$, the Mach number $M = V/a$ match. With a model scaled by $1/n$ in the same gas at the same temperature, matching $Re$ needs the speed multiplied by $n$, which soon makes the flow supersonic (Exercise 4). Since $Re = \rho Vc/\mu$ and $M = V/a$ cannot both be held with a smaller $c$ in the same gas, facilities change the gas instead:
+## From Fruit Fly to Airliner
 
-- pressurized tunnels raise $\rho$ at constant $\mu$ and $a$;
-- cryogenic tunnels, such as NASA's National Transonic Facility and the European Transonic Windtunnel, cool nitrogen to well below 150 K, which raises $\rho$, lowers $\mu$ and lowers $a$, so the same Mach number comes with a much higher Reynolds number;
-- otherwise, tests run at the reachable Reynolds number with the boundary layer tripped to turbulence at the expected full-scale transition location, and the results are extrapolated to flight Reynolds numbers with CFD and empirical corrections.
+![Chord Reynolds numbers of fourteen flyers, and the friction of a flat plate over the same range](../../../../scripts/plots/airplane_reynolds_number_scale/airplane_reynolds_number_scale.png)
 
-## Key Takeaways
+The left panel places fourteen flyers on one scale. The chords and speeds are typical values, not measurements of particular species or types.
 
-- $Re = Vc/\nu$ is the only parameter of the incompressible flow equations; same $Re$ and geometry give the same coefficients.
-- Kinematic viscosity rises with altitude, by a factor of 2.7 at 11 km.
-- Flyers range from $Re \approx 10^2$ (insects) through $10^5$ (birds, models) to $3 \times 10^7$ (airliners); the band $5 \times 10^4$–$`10^6`$ is dominated by laminar separation bubbles.
-- Turbulent skin friction is several times laminar friction at the same $Re$; both fall with $Re$.
-- $c_{l,max}$ rises with $Re$; low-$`Re`$ test data are pessimistic for drag and conservative for maximum lift.
-- Matching $Re$ and $M$ in a wind tunnel requires changing the gas properties (pressure, cryogenic temperature) or extrapolating with CFD.
+| Flyer | Chord (m) | Speed (m/s) | $Re$ |
+| --- | --- | --- | --- |
+| Fruit fly (wing) | 0.0008 | 1.5–3 | 80–160 |
+| Honeybee (wing) | 0.003 | 5–7 | 1000–1400 |
+| Sparrow | 0.05 | 8–12 | 27 000–41 000 |
+| Pigeon | 0.10 | 10–20 | 68 000–140 000 |
+| Model glider | 0.20 | 8–15 | 110 000–210 000 |
+| Sailplane | 0.65 | 25–60 | 1.1–2.7 million |
+| Light aircraft | 1.5 | 26–60 | 2.7–6.2 million |
+| Airliner in cruise | 5.0 | 220–250 | 28–32 million |
+
+For the fruit fly the boundary layer would be half as thick as the wing is wide. It is hardly right to speak of a layer at all. The fly swims in something like syrup. The airliner's laminar layer would be a thousandth of its chord.
+
+The airliner holds a surprise. It takes off at 80 m/s and cruises at 230, and yet its Reynolds number hardly changes. The viscosity $\mu$ depends on temperature alone and falls a little in the cold at 11 km, but the density falls to 30%. So $\nu$ grows by a factor of 2.7 and eats up the speed.
+
+| Height, standard atmosphere | $T$ (K) | $\rho$ (kg/m³) | $\mu$ ($10^{-5}$ Pa s) | $\nu$ ($10^{-5}$ m²/s) |
+| --- | --- | --- | --- | --- |
+| 0 m | 288.15 | 1.225 | 1.789 | 1.461 |
+| 3000 m | 268.65 | 0.909 | 1.694 | 1.863 |
+| 5000 m | 255.65 | 0.736 | 1.628 | 2.212 |
+| 11 000 m | 216.65 | 0.364 | 1.422 | 3.906 |
+
+Look now at the shaded band in the figure, between about 50 000 and a million. Birds, models and small drones live there, and it is the most difficult place to fly.
+
+## A Race Along the Upper Surface
+
+The air over the top of a wing first accelerates, then slows down toward the tail against rising pressure. The boundary layer starts out laminar. Two things can happen to it, and what matters is which comes first.
+
+It may become turbulent. Small waves in the layer grow, and after some distance it breaks into eddies. On a smooth plate this happens at about $Re_x = 5\times10^5$, on a wing earlier or later, depending on the pressure. Or it may separate. A laminar layer is weak and gives up soon after the pressure starts to rise. Its separation point does not depend on the Reynolds number at all, because the slope of the pressure is the same at every size. The point of transition does.
+
+![Where transition or laminar separation occurs on a NACA 2412 against Reynolds number, and the resulting drag](../../../../scripts/algorithms/airplane_thin_airfoil_and_polar/airplane_boundary_layer_regimes.png)
+
+The left panel shows a calculation for NACA 2412 at $4^\circ$. The laminar layer would separate at 34% of the chord, whatever the size. For $Re = 10^7$ transition comes long before that, at 9%. For a million it is at 24%. The two events meet at $4.6\times10^5$, and below that the laminar layer separates first. (The transition rule used here is a simple one and tends to be early. The crossing of a real, smooth wing lies somewhat higher.)
+
+On the right side of the crossing a turbulent layer arrives at the pressure hill, with eddies that keep feeding it fast air, and it climbs. On the left the laminar layer leaves the surface. Free of the wall it becomes turbulent soon, and with luck it comes back down, enclosing a **separation bubble**. This costs drag, and it makes the wing moody: the lift curve gets kinks, and the wing may behave differently on the way up and on the way down. Below about 50 000 the flow often does not return at all. Then a thin, sharp, curved plate is better than a rounded airfoil, and this is indeed what insects and small birds have.
+
+It explains a curious habit of model builders, who roughen the front of a wing on purpose. A turbulent layer has more friction, but it stays attached. Do the same to a sailplane at a Reynolds number of a million and you spoil it: tripping the layer at 5% of the chord raises the drag of our section at $2^\circ$ from 0.0077 to 0.0116, by half.
+
+## Drag Falls Slowly, Lift Rises
+
+A plate shows the trend for friction. If $L$ is its length, the mean coefficient of one side is
+
+```math
+C_f = \frac{1.328}{\sqrt{Re_L}} \ \text{(laminar)},
+\qquad
+C_f = \frac{0.074}{Re_L^{1/5}} \ \text{(turbulent)},
+\qquad
+C_f = \frac{0.074}{Re_L^{1/5}} - \frac{1742}{Re_L} \ \text{(transition at } 5\times10^5\text{)}
+```
+
+The turbulent formulas are fits, good to about $10^7$. For our light aircraft at $5.6\times10^6$ they give 0.00056, 0.0033 and 0.0030. If the layer could be kept laminar the friction would fall to a fifth. That is the prize laminar airfoils play for, and why sailplane pilots polish their wings.
+
+The right panel of the last figure shows the whole section, both sides together. From one million to ten its drag coefficient falls from 0.0088 to 0.0067, a quarter for ten times the size. Bigger is better, but slowly.
+
+The largest lift coefficient moves the other way. A thinner turbulent layer climbs a steeper hill, so the stall comes later. The [XFOIL values](airfoil_tools_walkthrough.md) for NACA 2412 are 1.17 at 50 000, 1.33 at 200 000 and 1.58 at a million. Above several million the gain becomes small.
+
+## The Model in the Wind Tunnel
+
+Back to the model at one tenth. At 55 m/s its Reynolds number is $5.6\times10^5$. The calculation gives its section a drag coefficient of 0.0097 at $4^\circ$, against 0.0072 at full scale. The scaled-up drag is 35% too high.
+
+Can we restore $Re$? With a tenth of the chord we need ten times the speed, 550 m/s. That is Mach 1.6. We would match one number and ruin another, because the pressure waves of supersonic flow never appear on the airplane. In the same air, a small model can match the Reynolds number or the Mach number, but not both.
+
+The way out is to change the air. $Re = \rho Vc/\mu$ grows with the density, and the Mach number does not notice it. A tunnel under ten atmospheres would do for our model. Cooling helps in three ways at once: cold gas is denser, less viscous, and its speed of sound is lower, so the required speed falls too. Some large tunnels do both. The European Transonic Windtunnel in Cologne blows nitrogen at temperatures down to 110 K and pressures up to 4.5 bar over its models and reaches $Re = 5\times10^7$, enough for a large airliner.
+
+Here is what each step gives for nitrogen at Mach 0.78, on a model with a chord of 0.15 m:
+
+| Nitrogen | $\rho$ (kg/m³) | Speed (m/s) | $\mu$ ($10^{-5}$ Pa s) | $Re$ |
+| --- | --- | --- | --- | --- |
+| 300 K, 1 bar | 1.14 | 275 | 1.79 | 2.6 million |
+| 300 K, 4.5 bar | 5.05 | 275 | 1.79 | 11.7 million |
+| 115 K, 4.5 bar | 13.2 | 171 | 0.78 | 43 million |
+
+Most tests have to do without such a tunnel. One then sticks a strip of fine grit on the model to force transition at the place where the airplane will have it. The layer is still too thick, but at least it is of the right kind. The rest is done by calculation.
+
+A CFD code can use any Reynolds number it likes. It pays in the mesh. To resolve the layer near the wall the first cell must be about as high as the viscous length there, which shrinks roughly like $`c\,Re^{-0.9}`$. On an airliner wing with $c = 5$ m that is 5 or 6 micrometres ([more on this](../../../fluid_mechanics/viscous_flow/boundary_layers.md#what-this-means-for-a-cfd-mesh)).
 
 ## Related Scripts
 
-- [Reynolds Numbers of Flyers](../../../../scripts/plots/airplane_reynolds_number_scale/): computes the chord Reynolds number $Re_c = Vc/\nu$ of fourteen flyers, from a fruit fly to an airliner at cruise, and draws them on one logarithmic axis next to the flat-plate skin-friction laws for laminar, turbulent and transitional boundary layers.
-- [Laminar vs Turbulent Pipe Flow](../../../../scripts/plots/laminar_vs_turbulent_pipe/): plots laminar and turbulent radial velocity profiles of pipe flow in side-by-side panels to show how much flatter the turbulent profile is.
+- [Reynolds Numbers of Flyers](../../../../scripts/plots/airplane_reynolds_number_scale/): the scale of flyers and the friction laws of a plate.
+- [Thin-Airfoil Theory, Panel Method and Drag Polar](../../../../scripts/algorithms/airplane_thin_airfoil_and_polar/): finds transition, separation and drag of a section at any Reynolds number.
+- [Laminar vs Turbulent Pipe Flow](../../../../scripts/plots/laminar_vs_turbulent_pipe/): shows the fuller profile of turbulent flow, the reason for its larger friction.
 
 ## Exercises
 
-**Exercise 1.** An airliner cruises at 230 m/s at 11 km altitude, where $\rho = 0.364$ kg/m³, $T = 216.65$ K and $\mu = 1.42 \times 10^{-5}$ Pa s. Its mean wing chord is 5 m. Find the Reynolds number and the Mach number ($\gamma = 1.4$, $R = 287$ J/(kg K)).
+**Exercise 1.** An airliner cruises at 230 m/s at 11 km. Its mean chord is 5 m. Find its Reynolds and Mach numbers, with $\gamma = 1.4$ and $R = 287$ J/(kg K). Compare $Re$ with that of a pigeon with a 0.10 m chord at 10 m/s near the ground.
 
 <details>
 <summary>Answer</summary>
 
-```math
-Re = \frac{0.364 \times 230 \times 5}{1.42 \times 10^{-5}} = 2.9 \times 10^7
-```
-
-```math
-a = \sqrt{\gamma RT} = \sqrt{1.4 \times 287 \times 216.65} = 295 \text{ m/s},
-\qquad
-M = \frac{230}{295} = 0.78
-```
-
-The boundary layer is turbulent over most of the wing, and the flow is in the lower transonic regime, where the wing sections must be designed to keep shocks weak.
+$Re = 230 \times 5/3.906\times10^{-5} = 2.9\times10^7$. The speed of sound is $\sqrt{1.4 \times 287 \times 216.65} = 295$ m/s and $M = 0.78$. The pigeon has $Re = 6.8\times10^4$, smaller by a factor of 430.
 
 </details>
 
-**Exercise 2.** A bird with a 0.10 m wing chord flies at 10 m/s at sea level ($\rho = 1.225$ kg/m³, $\mu = 1.79 \times 10^{-5}$ Pa s). Find its Reynolds number and compare it with the airliner of Exercise 1.
+**Exercise 2.** The layer on a smooth plate becomes turbulent at $Re_x = 5\times10^5$. How far from the leading edge is that at 60 m/s near the ground, and how thick is the laminar layer there? Why can this only be a rough guide for a wing?
 
 <details>
 <summary>Answer</summary>
 
-```math
-Re = \frac{1.225 \times 10 \times 0.10}{1.79 \times 10^{-5}} = 6.8 \times 10^4
-```
-
-This is about 430 times smaller than the airliner's. At this Reynolds number the boundary layer is largely laminar and prone to laminar separation, so bird and small-drone wings use thin, highly cambered sections rather than scaled-down airliner sections.
+$x = 5\times10^5 \times 1.46\times10^{-5}/60 = 0.12$ m and $\delta = 5 \times 0.12/\sqrt{5\times10^5} = 0.86$ mm. On a chord of 1.5 m that is 8%. The pressure on a wing is not constant. Where it falls, the layer stays laminar longer, on special sections to half the chord. Where it rises, or where insects have left their marks, transition comes sooner.
 
 </details>
 
-**Exercise 3.** Below what airspeed can sea-level air ($T = 288.15$ K) be treated as incompressible, taking $M = 0.3$ as the limit? Is a light aircraft cruising at 60 m/s in that regime?
+**Exercise 3.** Up to which speed can air near the ground be treated as incompressible, if the limit is $M = 0.3$? How large is the change of density at the nose of an airplane at 60 m/s?
 
 <details>
 <summary>Answer</summary>
 
-$a = \sqrt{1.4 \times 287 \times 288.15} = 340$ m/s, so $M = 0.3$ corresponds to 102 m/s.
-
-At 60 m/s, $M = 0.18$, well inside the incompressible regime: the largest density change, at a stagnation point, is about $`M^2/2 = 1.6\%`$.
+$a = \sqrt{1.4 \times 287 \times 288.15} = 340$ m/s, so the limit is 102 m/s. At 60 m/s, $M = 0.18$, and the density at the stagnation point is higher by about $`M^2/2 = 1.6\%`$.
 
 </details>
 
-**Exercise 4.** A 1:10 scale model of a wing with a 2 m chord is tested in a sea-level wind tunnel. The full-size aircraft flies at 70 m/s at sea level. What tunnel speed matches the Reynolds number, and why is this impractical? By what factor would the density have to rise in a pressurized tunnel running at the full-scale speed?
+**Exercise 4.** A drone with a chord of 0.10 m flies at 12 m/s near the ground. Its designer wants to test a model three times larger in a water channel with $\nu = 1.0\times10^{-6}$ m²/s. At what speed? What must be true of the water surface?
 
 <details>
 <summary>Answer</summary>
 
-Matching $Re = \rho Vc/\mu$ with $c$ ten times smaller requires $V$ ten times larger: 700 m/s, or $M \approx 2.1$. The model would see supersonic flow with shocks that the aircraft never experiences.
-
-At 70 m/s the density must instead rise tenfold, i.e. a tunnel pressurized to about 10 atm at the same temperature, which keeps both $Re$ and $M$ equal to full scale. Pressurized and cryogenic tunnels exist for exactly this reason.
+$Re = 12 \times 0.10/1.46\times10^{-5} = 8.2\times10^4$. The model needs $V = 8.2\times10^4 \times 10^{-6}/0.30 = 0.27$ m/s. A slow walk replaces the flight, which makes it easy to see and film the flow. The model must be deep enough not to make waves, since the drone has none.
 
 </details>
 
-**Exercise 5.** On a smooth flat plate, transition occurs at about $Re_x = 5 \times 10^5$. Estimate how far from the leading edge transition occurs on a light-aircraft wing at 60 m/s at sea level ($\nu = 1.46 \times 10^{-5}$ m²/s), and the boundary-layer thickness there. Why is the answer only indicative?
+**Exercise 5.** Mars has at its surface roughly $\rho = 0.02$ kg/m³ and $\mu = 1.1\times10^{-5}$ Pa s. What does a rotor blade with a chord of 0.10 m, moving at 150 m/s, have as its Reynolds number? What kind of section would you look for?
 
 <details>
 <summary>Answer</summary>
 
-```math
-x_{tr} = \frac{Re_{x}\,\nu}{V} = \frac{5 \times 10^5 \times 1.46 \times 10^{-5}}{60} = 0.12 \text{ m},
-\qquad
-\delta \approx \frac{5x_{tr}}{\sqrt{Re_x}} = 0.85 \text{ mm}
-```
-
-That is only 8% of a 1.5 m chord. On a real wing the transition location depends strongly on the pressure gradient (a favourable gradient delays it, which is how laminar-flow airfoils reach 40–60% chord), on surface roughness, insect debris and free-stream turbulence.
+$Re = 0.02 \times 150 \times 0.10/1.1\times10^{-5} = 2.7\times10^4$, that of a small bird, in spite of the high speed. Thin and curved with a sharp nose, like the wings of small birds and insects, rather than the thick rounded section of a helicopter on Earth. The Mach number is a second worry, because the speed of sound there is only about 230 m/s.
 
 </details>
 

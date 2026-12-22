@@ -6,7 +6,8 @@ parallel-axis theorem. Panel (b) is a plate made of a rectangle and a
 semicircular end, with a circular hole and a triangular corner cut-out
 treated as negative areas. Each composite result is checked against the
 centroid of the exact boundary, a polygon with finely divided arcs, computed
-with the shoelace (Green's theorem) formulas.
+with the shoelace (Green's theorem) formulas. Two more examples find the
+centroid of a parabolic area from strips and the angle at which a bus tips.
 """
 
 import sys
@@ -19,6 +20,7 @@ from matplotlib.patches import Circle, Polygon, Rectangle, Wedge
 # Allow execution with `python main.py` from any working directory.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from _common import create_parser, finish_figures  # noqa: E402
+from _plotting import C, use_note_style  # noqa: E402
 
 # T-section (mm): flange on top of a web, origin at the bottom of the web.
 FLANGE = (120.0, 20.0)  # width, thickness
@@ -28,6 +30,12 @@ PLATE = (200.0, 120.0)  # width, height of the rectangular part
 HOLE_DIAMETER = 40.0  # centred on the semicircle's centre
 NOTCH_LEG = 60.0  # legs of the right-triangle cut from the lower-left corner
 ARC_POINTS = 4000  # vertices per arc in the polygon check
+SPANDREL = (4.0, 3.0)  # width b and height h of the area under y = h (x/b)^2
+BUS_TRACK = 2.1  # m between the wheels of one axle (illustrative)
+BUS_BODY = (10.0, 1.2)  # mass (t) and height of the centre of mass (m)
+LOWER_DECK_HEIGHT = 1.3  # m, centre of mass of a passenger on the lower deck
+UPPER_DECK_HEIGHT = 3.0  # m, the same on the upper deck
+PASSENGER = 0.07  # t
 
 
 def composite_centroid(parts):
@@ -104,125 +112,181 @@ def plate_centroid_exact():
     return area, (a1 * x1 - a2 * x2) / area, (a1 * y1 - a2 * y2) / area
 
 
-def mark_centroid(ax, x, y, text, big=False):
-    """Draw a centroid marker with a label."""
-    if big:
-        ax.plot(
-            x,
-            y,
-            marker="P",
-            markersize=14,
-            color="black",
-            markeredgecolor="white",
-            zorder=6,
-        )
-        ax.text(
-            x + 4,
-            y + 4,
-            text,
-            fontsize=10,
-            fontweight="bold",
-            zorder=6,
-            bbox={
-                "boxstyle": "round,pad=0.15",
-                "fc": "white",
-                "ec": "none",
-                "alpha": 0.8,
-            },
-        )
+def spandrel_strips(n, size=SPANDREL):
+    """Area and centroid under y = h (x/b)^2 from n vertical strips.
+
+    Each strip is a rectangle with the height of the curve at its middle.
+    """
+    b, h = size
+    dx = b / n
+    x = (np.arange(n) + 0.5) * dx
+    y = h * (x / b) ** 2
+    return composite_centroid(np.column_stack([y * dx, x, y / 2]))
+
+
+def bus_centre(lower=0, upper=0):
+    """Total mass (t) and height of the centre of mass (m) of a loaded bus."""
+    mass = np.array([BUS_BODY[0], lower * PASSENGER, upper * PASSENGER])
+    height = np.array([BUS_BODY[1], LOWER_DECK_HEIGHT, UPPER_DECK_HEIGHT])
+    return mass.sum(), mass @ height / mass.sum()
+
+
+def tipping_angle(height, track=BUS_TRACK):
+    """Slope (deg) at which the weight passes over the lower wheels of a rigid body."""
+    return np.degrees(np.arctan(track / (2 * height)))
+
+
+def mark(ax, x, y, main=False):
+    """A dot for the centroid of a part, a large cross for the whole."""
+    if main:
+        ax.plot(x, y, "P", ms=14, color=C.red, mec="white", zorder=7)
     else:
-        ax.plot(x, y, "o", markersize=6, color="black", zorder=6)
-        ax.text(x + 3, y - 9, text, fontsize=9, zorder=6)
+        ax.plot(x, y, "o", ms=6, color=C.ink, zorder=6)
 
 
 def make_figure():
     """Draw the T-section and the plate with part and composite centroids."""
-    colors = plt.get_cmap("tab10").colors
-    fig, (ax_t, ax_p) = plt.subplots(1, 2, figsize=(12.5, 5.2), width_ratios=[1, 1.6])
-
+    fig, (ax_t, ax_p) = plt.subplots(1, 2, figsize=(11.5, 4.7), width_ratios=[1, 1.65])
     parts = t_section_parts()
-    area, _, y_bar = composite_centroid(parts)
-    inertia = second_moment(parts, y_bar)
+    y_bar = composite_centroid(parts)[2]
     (bf, tf), (bw, hw) = FLANGE, WEB
-    ax_t.add_patch(
-        Rectangle((-bw / 2, 0), bw, hw, fc=colors[0], alpha=0.45, ec="black")
-    )
-    ax_t.add_patch(
-        Rectangle((-bf / 2, hw), bf, tf, fc=colors[1], alpha=0.45, ec="black")
-    )
-    for a, x_c, y_c, _, label in parts:
-        mark_centroid(ax_t, x_c, y_c, f"{label}\n$y_c$ = {y_c:.0f}")
-    ax_t.axhline(y_bar, color="black", linestyle="--", linewidth=1)
-    mark_centroid(ax_t, 0.0, y_bar, f"G, $\\bar y$ = {y_bar:.0f} mm", big=True)
-    ax_t.text(
-        -bf / 2,
-        -14,
-        f"$A$ = {area:.0f} mm$^2$, $I_x$ = {inertia / 1e6:.3f}"
-        r" $\times 10^6$ mm$^4$",
-        fontsize=10,
-    )
-    ax_t.set_xlim(-bf / 2 - 10, bf / 2 + 10)
-    ax_t.set_ylim(-22, hw + tf + 10)
-    ax_t.set_title("(a) T-section: centroid and centroidal $I_x$")
+    ax_t.add_patch(Rectangle((-bw / 2, 0), bw, hw, fc="#bcd8f6", ec=C.gray))
+    ax_t.add_patch(Rectangle((-bf / 2, hw), bf, tf, fc="#fbd0b8", ec=C.gray))
+    for area, x_c, y_c, _, _ in parts:
+        mark(ax_t, x_c, y_c)
+        ax_t.text(x_c + 14, y_c, f"{area:.0f} mm²", va="center")
+    ax_t.axhline(y_bar, color=C.red, ls="--", lw=1.3)
+    mark(ax_t, 0, y_bar, True)
+    ax_t.text(16, y_bar - 9, f"{y_bar:.0f} mm", color=C.red)
+    ax_t.set(xlim=(-bf / 2 - 8, bf / 2 + 8), ylim=(-6, hw + tf + 8))
+    ax_t.set_title("Closer to the heavier part")
 
-    plate = plate_parts()
     width, height = PLATE
     r = height / 2
-    ax_p.add_patch(
-        Rectangle((0, 0), width, height, fc=colors[0], alpha=0.35, ec="black")
+    ax_p.add_patch(Rectangle((0, 0), width, height, fc="#bcd8f6", ec=C.gray))
+    ax_p.add_patch(Wedge((width, r), r, -90, 90, fc="#fbd0b8", ec=C.gray))
+    hole = Circle((width, r), HOLE_DIAMETER / 2, fc="white", ec=C.gray, hatch="//")
+    corner = [[0, 0], [NOTCH_LEG, 0], [0, NOTCH_LEG]]
+    notch = Polygon(corner, closed=True, fc="white", ec=C.gray, hatch="//")
+    for patch in (hole, notch):
+        patch.set_zorder(3)
+        ax_p.add_patch(patch)
+    box = {"boxstyle": "round,pad=0.15", "fc": "white", "ec": "none", "alpha": 0.85}
+    shifts = (
+        (-6, 14, "right"),
+        (-2, 32, "center"),
+        (0, -36, "center"),
+        (32, -9, "left"),
     )
-    ax_p.add_patch(Wedge((width, r), r, -90, 90, fc=colors[1], alpha=0.35, ec="black"))
-    ax_p.add_patch(
-        Circle(
-            (width, r), HOLE_DIAMETER / 2, fc="white", ec="black", hatch="//", zorder=3
-        )
+    for (area, x_c, y_c, _), (dx, dy, ha) in zip(plate_parts(), shifts, strict=True):
+        mark(ax_p, x_c, y_c)
+        text = f"{area:+.0f} mm²".replace("-", "−")
+        ax_p.text(x_c + dx, y_c + dy, text, ha=ha, bbox=box, zorder=5)
+    _, x_bar, y_bar = composite_centroid(plate_parts())
+    mark(ax_p, x_bar, y_bar, True)
+    ax_p.text(
+        x_bar + 2,
+        y_bar + 11,
+        f"({x_bar:.1f}, {y_bar:.1f})",
+        color=C.red,
+        bbox=box,
+        zorder=5,
     )
-    ax_p.add_patch(
-        Polygon(
-            [[0, 0], [NOTCH_LEG, 0], [0, NOTCH_LEG]],
-            closed=True,
-            fc="white",
-            ec="black",
-            hatch="//",
-            zorder=3,
-        )
-    )
-    offsets = {
-        "1 rectangle": (0, 0),
-        "2 semicircle": (0, 18),
-        "3 hole": (0, -14),
-        "4 notch": (0, 0),
-    }
-    for a, x_c, y_c, label in plate:
-        dx, dy = offsets[label]
-        sign = "+" if a > 0 else "−"
-        mark_centroid(ax_p, x_c, y_c, "")
-        ax_p.text(
-            x_c + 3 + dx,
-            y_c - 9 + dy,
-            f"{label} ({sign})",
-            fontsize=9,
-            zorder=6,
-            bbox={"boxstyle": "round,pad=0.15", "fc": "white", "ec": "none"},
-        )
-    area_p, x_bar, y_bar_p = composite_centroid(plate)
-    mark_centroid(ax_p, x_bar, y_bar_p, f"G ({x_bar:.1f}, {y_bar_p:.1f}) mm", big=True)
-    ax_p.set_xlim(-10, width + r + 15)
-    ax_p.set_ylim(-10, height + 12)
-    ax_p.set_title("(b) Plate with hole and notch (hatched = negative area)")
-
+    ax_p.set(xlim=(-8, width + r + 8), ylim=(-6, height + 6))
+    ax_p.set_title("Holes count as negative areas")
     for ax in (ax_t, ax_p):
-        ax.set_aspect("equal")
-        ax.set_xlabel("x (mm)")
-        ax.set_ylabel("y (mm)")
-        ax.grid(True, linewidth=0.5, alpha=0.4)
+        ax.set(aspect="equal", xlabel="x [mm]", ylabel="y [mm]")
+        ax.grid(False)
+    fig.tight_layout()
+    return fig
+
+
+def plot_strips():
+    """Four strips under a parabola, and the error of the centroid against their number."""
+    b, h = SPANDREL
+    fig, (ax, err) = plt.subplots(1, 2, figsize=(11, 4.3))
+    x = np.linspace(0, b, 200)
+    ax.plot(x, h * (x / b) ** 2, color=C.ink)
+    for xc in (0.5, 1.5, 2.5, 3.5):
+        y = h * (xc / b) ** 2
+        ax.add_patch(Rectangle((xc - 0.5, 0), 1, y, fc="#bcd8f6", ec=C.blue))
+        mark(ax, xc, y / 2)
+    _, xs, ys = spandrel_strips(4)
+    mark(ax, 0.75 * b, 0.3 * h, True)
+    ax.text(0.1, 2.55, f"four strips: ({xs:.2f}, {ys:.2f}) m", color=C.blue)
+    ax.text(0.1, 2.2, "exact: (3.00, 0.90) m", color=C.red)
+    ax.set(xlabel="x [m]", ylabel="y [m]", xlim=(0, 4.05), ylim=(0, 3.05))
+    ax.set_title("Weigh the strips, average their centres")
+    n = 2 ** np.arange(1, 9)
+    data = np.array([spandrel_strips(k)[1:] for k in n])
+    for k, (exact, color, name) in enumerate(
+        ((0.75 * b, C.blue, "horizontal"), (0.3 * h, C.orange, "vertical"))
+    ):
+        rel = 100 * np.abs(data[:, k] / exact - 1)
+        err.loglog(n, rel, "o-", color=color, label=f"{name} position")
+    err.set(
+        xlabel="number of strips",
+        ylabel="error of the centroid [%]",
+        title="Twice the strips, a quarter of the error",
+        xticks=n,
+    )
+    err.xaxis.set_major_formatter("{x:.0f}")
+    err.xaxis.set_minor_formatter("")
+    err.legend()
+    fig.tight_layout()
+    return fig
+
+
+def plot_bus():
+    """A bus on the slope at which it tips, and that slope against its load."""
+    fig, (ax, curve) = plt.subplots(1, 2, figsize=(11, 4.8), width_ratios=[1, 1.15])
+    _, height = bus_centre(upper=40)
+    angle = tipping_angle(height)
+    t = -np.radians(angle)  # leans towards the right wheel
+    turn = np.array([[np.cos(t), -np.sin(t)], [np.sin(t), np.cos(t)]])
+    half = BUS_TRACK / 2
+
+    def place(points):
+        return (np.asarray(points, dtype=float) - [half, 0]) @ turn.T
+
+    outline = [[-1.25, 0.35], [1.25, 0.35], [1.25, 4.2], [-1.25, 4.2]]
+    ax.add_patch(Polygon(place(outline), fc="#fbe3e3", ec=C.gray, lw=1.5))
+    ax.plot(*place([[-1.25, 2.1], [1.25, 2.1]]).T, color=C.gray, lw=2)
+    for x in (-half, half):
+        corners = [[x - 0.14, 0], [x + 0.14, 0], [x + 0.14, 0.75], [x - 0.14, 0.75]]
+        ax.add_patch(Polygon(place(corners), fc=C.gray))
+    ax.plot(*place([[-2.6, 0], [2.1, 0]]).T, color=C.gray, lw=2)
+    for y, name in ((BUS_BODY[1], "empty"), (height, "40 upstairs")):
+        p = place([[0, y]])[0]
+        color = C.blue if name == "empty" else C.red
+        ax.plot(*p, "o", color=color, ms=8, zorder=5)
+        ax.plot([p[0]] * 2, [p[1], -1.2], "--", color=color, lw=1.6)
+    ax.text(0.1, -1.0, "40 upstairs:\non the wheel", color=C.red, va="center")
+    ax.text(-0.45, -1.0, "empty:\nstill inside", color=C.blue, ha="right", va="center")
+    ax.set(xlim=(-3.4, 3.1), ylim=(-1.4, 4.9), aspect="equal")
+    ax.set_title(f"On a slope of {angle:.0f}°")
+    ax.axis("off")
+    people = np.arange(0, 61)
+    cases = (((0, 1), C.red, "all upstairs"), ((1, 0), C.blue, "all downstairs"))
+    for (low, up), color, name in cases:
+        slope = [tipping_angle(bus_centre(low * n, up * n)[1]) for n in people]
+        curve.plot(people, slope, color=color, label=name)
+    curve.plot(40, angle, "o", color=C.ink, zorder=5)
+    curve.set(
+        xlabel="number of passengers",
+        ylabel="slope at which the bus tips [deg]",
+        title="Where they sit matters more than how many",
+        xlim=(0, 60),
+        ylim=(25, 45),
+    )
+    curve.legend(loc="lower left")
     fig.tight_layout()
     return fig
 
 
 def main(argv=None):
-    parser = create_parser(__doc__)
-    args = parser.parse_args(argv)
+    args = create_parser(__doc__).parse_args(argv)
+    use_note_style()
 
     parts = t_section_parts()
     area, _, y_bar = composite_centroid(parts)
@@ -243,12 +307,20 @@ def main(argv=None):
         f"plate, boundary polygon: A = {exact[0]:.1f} mm^2, "
         f"centroid ({exact[1]:.3f}, {exact[2]:.3f}) mm"
     )
-
-    finish_figures(
-        {"statics_composite_centroid.png": make_figure()},
-        output=args.output,
-        show=not args.no_show,
-    )
+    a, x, y = spandrel_strips(4)
+    print(f"spandrel, 4 strips: A = {a:.4f} m^2, centroid ({x:.3f}, {y:.3f}) m")
+    for upper in (0, 40):
+        mass, height = bus_centre(upper=upper)
+        print(
+            f"bus, {upper} upstairs: {mass:.1f} t at {height:.3f} m, "
+            f"tips at {tipping_angle(height):.1f} deg"
+        )
+    figures = {
+        "bus_tilt.png": plot_bus(),
+        "strip_centroid.png": plot_strips(),
+        "statics_composite_centroid.png": make_figure(),
+    }
+    finish_figures(figures, output=args.output, show=not args.no_show)
 
 
 if __name__ == "__main__":

@@ -9,6 +9,7 @@ This script solves steady 1D convection–diffusion with the finite volume metho
 - Applies QUICK by deferred correction: the matrix is the upwind matrix and the difference between the QUICK and upwind face fluxes is moved to the right-hand side and iterated to a change below $10^{-12}$.
 - Prints the solutions of the three cases of Example 5.1 ($u = 0.1$ m/s with 5 cells, $u = 2.5$ m/s with 5 and with 20 cells) next to the exact values.
 - Runs a grid-convergence study at $u = 2.5$ m/s on $N = 5, 10, \dots, 1280$ cells and prints the RMS error at the cell centres and the observed order between consecutive grids.
+- Moves a shock of Burgers' equation, a jump from 1.2 to 0.4 m/s, with a conservative and a non-conservative upwind scheme and prints the speed of the shock.
 - Provides `face_fluxes`, which evaluates the total flux on every face with the same formulas as the assembly; the tests use it to check that a converged solution carries the same flux through every face.
 
 ## Mathematical Background
@@ -50,7 +51,27 @@ so the converged solution satisfies the QUICK equations while every matrix stays
 \phi(x) = \phi_0 + (\phi_L - \phi_0)\,\frac{\exp(\rho u x/\Gamma) - 1}{\exp(\rho u L/\Gamma) - 1}
 ```
 
-The error is the RMS difference between the cell values and $\phi(x_P)$ at the cell centres, and the observed order between grids $N$ and $2N$ is $p = \log_2(e_N/e_{2N})$.
+The code writes this with decaying exponentials, so that large Péclet numbers do not overflow, and uses the straight line for $u = 0$. The error is the RMS difference between the cell values and $\phi(x_P)$ at the cell centres, and the observed order between grids $N$ and $2N$ is $p = \log_2(e_N/e_{2N})$.
+
+### Conservation at a Shock
+
+Burgers' equation can be discretized as a balance of the flux $u^2/2$ or in the form $`u\,\partial u/\partial x`$:
+
+```math
+u_i^{n+1} = u_i^n - \frac{\Delta t}{\Delta x}\left[\frac{(u_i^n)^2}{2} - \frac{(u_{i-1}^n)^2}{2}\right],
+\qquad
+u_i^{n+1} = u_i^n - \frac{\Delta t}{\Delta x}\,u_i^n\,(u_i^n - u_{i-1}^n)
+```
+
+Only the first form carries the jump at the exact speed $(u_L + u_R)/2 = 0.8$ m/s.
+
+An expansion from -1 to 1 m/s is computed with Godunov's flux and with Roe's flux without an entropy fix,
+
+```math
+F^{\mathrm{Roe}} = \frac{u_L^2 + u_R^2}{4} - \frac12\left|\frac{u_L + u_R}{2}\right|(u_R - u_L)
+```
+
+For $u_L = -u_R$ the second term vanishes and the jump never opens into a fan.
 
 ## Implementation
 
@@ -59,31 +80,47 @@ The error is the RMS difference between the cell values and $\phi(x_P)$ at the c
 - `tridiagonal_solve` solves the system with `scipy.linalg.solve_banded`.
 - `quick_face_values(phi, flux, phi_left, phi_right)` evaluates QUICK on all $N + 1$ faces with the mirror node.
 - `solve(n, velocity, scheme)` returns the cell centres, the solution and the number of deferred-correction iterations (0 for the direct schemes).
-- `face_fluxes`, `exact_solution`, `rms_error`, `convergence_study` and `observed_orders` support the checks and the figure.
+- `face_fluxes`, `exact_solution`, `rms_error`, `convergence_study` and `observed_orders` support the checks and the figures.
+- `burgers_shock(n, t_end, conservative)` and `shock_position` run the shock experiment, and `burgers_fan` with `godunov_burgers_flux` or `roe_burgers_flux` the expansion.
 - Constants `LENGTH`, `DENSITY`, `DIFFUSIVITY`, `PHI_LEFT`, `PHI_RIGHT`, `CASES`, `VELOCITY_STUDY` and `N_STUDY` set the problem.
 
 ## Usage
 
 ```bash
-python main.py                          # print the tables and show the figure
-python main.py --no-show --output .     # save fvm_convection_diffusion_1d.png in the current directory
+python main.py                          # print the tables and show the figures
+python main.py --no-show --output .     # save the figures in the current directory
 ```
 
 | Flag | Meaning |
 | --- | --- |
-| `--no-show` | Do not open a plot window |
-| `--output DIR` | Create `DIR` and save the figure as a PNG |
+| `--no-show` | Do not open plot windows |
+| `--output DIR` | Create `DIR` and save the figures as PNGs |
 
 ## Output
 
 For $u = 0.1$ m/s on 5 cells ($Pe_\Delta = 0.2$) central differencing gives 0.9421, 0.8006, 0.6276, 0.4163, 0.1579 against the exact 0.9388, 0.7964, 0.6225, 0.4100, 0.1505. For $u = 2.5$ m/s on 5 cells ($Pe_\Delta = 5$) it gives 1.0356, 0.8694, 1.2573, 0.3521, 2.4644, while upwind gives the bounded but smeared 0.9998, 0.9987, 0.9921, 0.9524, 0.7143; these are the values tabulated by Versteeg and Malalasekera. QUICK converges in 10, 27 and 20 deferred-correction iterations for the three cases and also overshoots (2.50) on the coarse grid. In the convergence study at $Pe_L = 25$ the observed orders on the two finest grids are 2.00 (central), 0.99 (upwind), 2.00 (hybrid), 1.99 (power law) and 2.02 (QUICK), and the RMS errors on 1280 cells are $9.3\times10^{-6}$, $9.7\times10^{-4}$, $5.0\times10^{-6}$, $7.1\times10^{-6}$ and $5.8\times10^{-6}$.
 
-![Finite-volume convection-diffusion schemes](fvm_convection_diffusion_1d.png)
+![Central and upwind on 5 and 20 cells](fvm_convection_diffusion_1d.png)
 
-Panel (a) shows the coarse grid at $Pe_\Delta = 5$: central and QUICK oscillate, upwind and hybrid stay between 0 and 1 but place the layer in the wrong position. Panel (b) zooms on the outlet layer at $Pe_\Delta = 1.25$, where every scheme is bounded and upwind is visibly too diffusive. Panel (c) shows the RMS error against the number of cells; hybrid and power law follow upwind on coarse grids and switch to central behaviour once $Pe_\Delta < 2$ (vertical line).
+On 5 cells central differencing oscillates and upwinding places the layer too early. On 20 cells both are bounded, and upwinding is visibly too diffusive.
+
+![Upwind, hybrid and QUICK on 5 and 20 cells](fvm_schemes_outlet_layer.png)
+
+![Error against the number of cells](fvm_schemes_convergence.png)
+
+Hybrid (and the power law, not drawn) follows upwind on coarse grids and turns second order once $Pe_\Delta < 2$, to the right of the dashed line.
+
+![A shock moved by a conservative and a non-conservative scheme](fvm_conservation_burgers.png)
+
+The conservative scheme moves the shock at 0.800 m/s on every grid. The other one gives 0.664, 0.671 and 0.673 m/s on 100, 400 and 1600 cells and converges to a wrong speed.
+
+![An expansion with Godunov's flux and with Roe's flux](fvm_expansion_burgers.png)
+
+Godunov's flux follows the fan. Roe's flux without an entropy fix keeps the initial jump, a solution that the exact equation does not allow.
 
 ## Related Notes
 
 - [The Finite Volume Method](../../../notes/numerical/fvm/intro.md)
 - [Convection Schemes for Finite Volume Methods](../../../notes/numerical/fvm/convection_schemes.md)
+- [Riemann Solvers and Godunov Methods](../../../notes/numerical/fvm/riemann_solvers.md)
 - [Finite Volume Discretization on General Meshes](../../../notes/numerical/fvm/discretization.md)

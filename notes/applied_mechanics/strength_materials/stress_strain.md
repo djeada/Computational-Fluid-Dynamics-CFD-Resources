@@ -1,252 +1,225 @@
 # Stress and Strain
 
-Stress measures how internal force is distributed over the planes through a point of a loaded body, and strain measures how the material around that point is stretched and distorted. This note defines both as tensors, relates them through Hooke's law for an isotropic elastic material, reduces them to plane stress and plane strain, and develops stress transformation, principal stresses and Mohr's circle. It ends with thermal strain, stress concentrations around holes and the factor of safety. The other strength-of-materials notes (axial loading, torsion, bending) build on these definitions by assuming how the strain varies over a cross-section; finite element and CFD-coupled structural solvers compute the same tensors directly at every point.
+Two halves of a steel rod are joined with a slanted glue line, and the rod is pulled. Will the glue hold? Dividing the force by the cross-section gives one number, but the glue does not lie on the cross-section. On its own inclined plane it is partly pulled open and partly sheared, and glue can be good at resisting the one and poor at the other.
 
-## Problem Statement
+This is the central difficulty with stress. The force inside a body is not a property of the point alone. It depends on which plane through the point we look at, and there are infinitely many. The way out is one of the great simplifications of mechanics: the forces on *three* perpendicular planes determine those on all the others. The object that holds this information is the stress tensor.
 
-A body occupies a region $V$ with boundary $S$. It is made of a homogeneous, isotropic, linear elastic material with Young's modulus $E$, Poisson's ratio $\nu$ and thermal expansion coefficient $\alpha$. It carries body forces $\mathbf{b}$ (N/m³), surface tractions $\bar{\mathbf{t}}$ (Pa) on part of $S$ and prescribed displacements on the rest, and it may undergo a temperature change $\Delta T$. The unknowns at every point are the displacement $\mathbf{u}$ (m), the strain tensor $\boldsymbol{\varepsilon}$ and the stress tensor $\boldsymbol{\sigma}$ (Pa). With small displacements and strains they satisfy
+This note builds it from the rod, finds the planes on which the stress is largest, connects stress with deformation, and ends with a hole that triples the stress around it.
+
+## A Rod Cut Obliquely
+
+A rod of diameter 20 mm carries $P = 50$ kN. Its cross-section is $A = \pi(20)^2/4 = 314.2$ mm², so a cut straight across transmits
+
+$$
+\sigma = \frac{P}{A} = \frac{50000}{314.2} = 159.2\ \text{MPa}
+$$
+
+The unit is convenient: $1\ \text{MPa}$ is one newton per square millimetre.
+
+Now cut the same rod along a plane whose normal makes an angle $\theta$ with the axis. The left part still has to be in equilibrium, so the force on the cut is still $P$, along the axis. But the cut is larger, $A' = A/\cos\theta$. The force per area is therefore $\sigma\cos\theta$, and it is no longer perpendicular to the plane. Its components along the normal and along the plane are
+
+$$
+\sigma_n = \sigma\cos^2\theta,
+\qquad \tau = \sigma\sin\theta\cos\theta = \frac{\sigma}{2}\sin 2\theta
+$$
+
+The first is a **normal stress**, which pulls the two sides apart. The second is a **shear stress**, which slides them past each other.
+
+![Left part of a bar cut at 40 degrees with the traction resolved into normal and shear stress, and both stresses against the angle of the cut](../../../scripts/algorithms/materials_mohr_circle/materials_inclined_cut.png)
+
+At $\theta = 40^\circ$ the normal stress is $159.2\times0.587 = 93.4$ MPa and the shear stress $159.2\times0.492 = 78.4$ MPa. Follow the orange curve in the right panel: although the rod is only pulled, there is shear on every inclined plane, and at $45^\circ$ it reaches half the tension, 79.6 MPa. This is not a mathematical curiosity. Metals deform permanently by slip along planes, so a polished bar of mild steel that begins to yield in tension shows faint lines at about $45^\circ$.
+
+## Any State of Stress
+
+The general case has forces in all directions. Take a point in a loaded body and cut through it along a plane with unit normal $\mathbf{n}$. The force per area that the material on one side exerts on the other is the **traction** $\mathbf{t}$.
+
+Mark a small tetrahedron with three faces along the coordinate planes and the fourth along the cut. If the cut has area $dA$, the other faces are its projections, $`n_x\,dA`$, $`n_y\,dA`$ and $`n_z\,dA`$. Shrink the tetrahedron. Its weight falls like the cube of its size and the forces on its faces only like the square, so in the limit the face forces must balance by themselves. The traction on the slanted face is then the sum of the tractions on the three others, weighted with $n_x$, $n_y$ and $n_z$:
 
 ```math
-\frac{\partial \sigma_{ij}}{\partial x_j} + b_i = 0,
+\mathbf{t} = \boldsymbol{\sigma}\,\mathbf{n},
 \qquad
-\varepsilon_{ij} = \frac{1}{2}\left(\frac{\partial u_i}{\partial x_j} + \frac{\partial u_j}{\partial x_i}\right),
-\qquad
-\varepsilon_{ij} = \frac{1 + \nu}{E}\sigma_{ij} - \frac{\nu}{E}\sigma_{kk}\delta_{ij} + \alpha\,\Delta T\,\delta_{ij}
+\boldsymbol{\sigma} = \begin{bmatrix}
+\sigma_x & \tau_{xy} & \tau_{zx} \\
+\tau_{xy} & \sigma_y & \tau_{yz} \\
+\tau_{zx} & \tau_{yz} & \sigma_z
+\end{bmatrix}
 ```
 
-(equilibrium, kinematics and the constitutive law, with summation over repeated indices). Solving this boundary value problem in general needs the theory of elasticity or a numerical method such as the [finite element method](../../numerical/fem/intro.md). This note treats the local questions that every such solution leads to: given the stress components at a point, find the stress on any plane through it, the principal stresses and directions, the maximum shear stress, the strains, and whether the material is safe.
+This is Cauchy's result, and the matrix is the **stress tensor**. The normal stresses stand on the diagonal, positive in tension. The shear stress $\tau_{xy}$ acts on the face with normal $x$ in the direction $y$, and on the face with normal $y$ in the direction $x$. That both are equal follows from the balance of moments: if they differed, a small cube would start to spin, ever faster the smaller it is. So there are six numbers, not nine.
 
-## Traction and the Cauchy Stress Tensor
-
-Cut the body by a plane through a point $P$ with unit normal $\mathbf{n}$. The material on the side towards which $\mathbf{n}$ points exerts a force $\Delta\mathbf{F}$ on a small area $\Delta A$ around $P$. The **traction vector** is
-
-$$
-\mathbf{t}^{(\mathbf{n})} = \lim_{\Delta A \to 0} \frac{\Delta \mathbf{F}}{\Delta A}
-$$
-
-It depends on the orientation of the plane as well as on the point. Cauchy showed, from the equilibrium of a small tetrahedron whose faces are the cutting plane and three coordinate planes, that the traction on every plane is a linear function of $\mathbf{n}$:
-
-$$
-t_i = \sigma_{ji} n_j,
-\qquad \mathbf{t} = \boldsymbol{\sigma}^{\mathsf{T}}\mathbf{n}
-$$
-
-The nine components $\sigma_{ij}$ form the **Cauchy stress tensor**. $\sigma_{ij}$ is the component in direction $j$ of the traction on the face whose outward normal is $+x_i$. The diagonal components $\sigma_{xx}, \sigma_{yy}, \sigma_{zz}$ (written $\sigma_x, \sigma_y, \sigma_z$) are normal stresses; the off-diagonal ones $\tau_{xy}, \tau_{yz}, \tau_{zx}$ are shear stresses. Stress has units of pressure; in strength of materials the convenient unit is $1\ \mathrm{MPa} = 1\ \mathrm{N/mm^2}$.
-
-Moment equilibrium of a small cube about its centre shows that the shear stresses on perpendicular faces are equal, $\tau_{xy} = \tau_{yx}$, $\tau_{yz} = \tau_{zy}$, $\tau_{zx} = \tau_{xz}$. The tensor is therefore symmetric, has six independent components, and $\mathbf{t} = \boldsymbol{\sigma}\mathbf{n}$. The normal and shear stress on the plane are
-
-$$
-\sigma_n = \mathbf{n}\cdot\boldsymbol{\sigma}\mathbf{n},
-\qquad \tau_n = \sqrt{|\mathbf{t}|^2 - \sigma_n^2}
-$$
-
-The sign convention follows from the definition: a normal stress is positive in tension and negative in compression. A shear stress is positive when it acts in the positive coordinate direction on a face with an outward normal in a positive coordinate direction (or negative on negative), so a positive $\tau_{xy}$ points in $+y$ on the $+x$ face and in $+x$ on the $+y$ face.
-
-### Average Stress in Simple Members
-
-When a member is loaded so that the stress over a section is nearly uniform, the stress is the force divided by the area. An axial force $N$ on a cross-section of area $A$ gives the normal stress $\sigma = N/A$; a shear force $V$ carried by an area $A$ gives the average shear stress $\tau_{\mathrm{avg}} = V/A$. The second is only an average: in a beam the shear stress varies over the depth (see [Shear and Moment Diagrams](shear_moment.md) and [Bending of Beams](beam_bending.md)), and over a solid circular section it peaks at $4/3$ of the average.
-
-A steel rod of diameter 20 mm and length 2 m carries a tensile force of 50 kN. The area is $A = \pi(20)^2/4 = 314.2$ mm², so $`\sigma = 50\,000/314.2 = 159.2`$ MPa. With $E = 200$ GPa and $\nu = 0.3$ the axial strain is $\varepsilon = \sigma/E = 7.96 \times 10^{-4}$, the elongation $\varepsilon L = 1.59$ mm and the lateral strain $-\nu\varepsilon = -2.39 \times 10^{-4}$, which reduces the diameter by 4.8 μm. A 12 mm bolt carrying 15 kN across one shear plane has $A = 113.1$ mm² and $\tau_{\mathrm{avg}} = 132.6$ MPa.
-
-## Strain
-
-Let $\mathbf{u}(\mathbf{x}) = (u, v, w)$ be the displacement of the material point at $\mathbf{x}$. The **normal strain** in direction $x$ is the change of length per unit length of a short fibre along $x$, and the **shear strain** $\gamma_{xy}$ is the decrease of the right angle between fibres along $x$ and $y$, in radians. For displacement gradients much smaller than one,
-
-$$
-\varepsilon_x = \frac{\partial u}{\partial x}, \quad
-\varepsilon_y = \frac{\partial v}{\partial y}, \quad
-\varepsilon_z = \frac{\partial w}{\partial z}, \quad
-\gamma_{xy} = \frac{\partial u}{\partial y} + \frac{\partial v}{\partial x}, \quad
-\gamma_{yz} = \frac{\partial v}{\partial z} + \frac{\partial w}{\partial y}, \quad
-\gamma_{zx} = \frac{\partial w}{\partial x} + \frac{\partial u}{\partial z}
-$$
-
-The tensor components are $\varepsilon_{xx} = \varepsilon_x$ and $\varepsilon_{xy} = \gamma_{xy}/2$; the factor of two between the engineering shear strain $\gamma$ and the tensor component is a common source of errors. The strain tensor transforms exactly like the stress tensor (with $\gamma/2$ in place of $\tau$), so the transformation formulas and Mohr's circle below apply to strain as well, which is how strain-gauge rosettes are evaluated.
-
-The relative change of volume is the **volumetric strain** $\varepsilon_v = \Delta V/V = \varepsilon_x + \varepsilon_y + \varepsilon_z$, to first order and for any material. A uniform strain over a length $L_0$ gives the familiar $\varepsilon = \Delta L/L_0$. Strains in metal structures in service are of order $10^{-3}$, so the small-strain theory is accurate; for large plastic strains see the true strain in [Mechanical Properties of Materials](material_properties.md).
-
-## Generalized Hooke's Law
-
-For an isotropic linear elastic material, a uniaxial stress $\sigma_x$ produces $\varepsilon_x = \sigma_x/E$ and lateral strains $\varepsilon_y = \varepsilon_z = -\nu\sigma_x/E$, where **Poisson's ratio** $\nu = -\varepsilon_{\mathrm{lateral}}/\varepsilon_{\mathrm{axial}}$. Superposing the three normal stresses, adding the shear response and a free thermal strain gives
+**By hand.** A thin plate carries $\sigma_x = 80$, $\sigma_y = -40$ and $\tau_{xy} = 50$ MPa. What acts on the plane whose normal is turned by $30^\circ$ from $x$? With $\mathbf{n} = (0.866, 0.5)$,
 
 ```math
-\varepsilon_x = \frac{1}{E}\left[\sigma_x - \nu(\sigma_y + \sigma_z)\right] + \alpha\,\Delta T,
-\qquad
-\varepsilon_y = \frac{1}{E}\left[\sigma_y - \nu(\sigma_z + \sigma_x)\right] + \alpha\,\Delta T,
-\qquad
-\varepsilon_z = \frac{1}{E}\left[\sigma_z - \nu(\sigma_x + \sigma_y)\right] + \alpha\,\Delta T
+\mathbf{t} = \begin{bmatrix} 80 & 50 \\ 50 & -40 \end{bmatrix}
+\begin{bmatrix} 0.866 \\ 0.5 \end{bmatrix}
+= \begin{bmatrix} 94.3 \\ 23.3 \end{bmatrix}\ \text{MPa}
 ```
 
-$$
-\gamma_{xy} = \frac{\tau_{xy}}{G},
-\qquad \gamma_{yz} = \frac{\tau_{yz}}{G},
-\qquad \gamma_{zx} = \frac{\tau_{zx}}{G}
-$$
+The part along the normal is $\sigma_n = 94.3\times0.866 + 23.3\times0.5 = 93.3$ MPa. The part along the plane, in the direction $(-0.5, 0.866)$, is $\tau = -47.1 + 20.2 = -27.0$ MPa.
 
-Normal stresses cause no shear strain and shear stresses cause no normal strain in an isotropic material. Only two of the elastic constants are independent. Applying the transformation to a state of pure shear (which is a tension–compression pair at $45^\circ$) gives the **shear modulus**
+## The Planes That Matter
 
-$$
-G = \frac{E}{2(1 + \nu)}
-$$
-
-and summing the three normal strains under a hydrostatic stress $\sigma_x = \sigma_y = \sigma_z = -p$ gives the **bulk modulus** $K = -p/\varepsilon_v = E/[3(1 - 2\nu)]$. A positive $K$ requires $\nu < 0.5$; $\nu \to 0.5$ is the incompressible limit approached by rubber. Typical values are $\nu \approx 0.3$ for steels, 0.33 for aluminium alloys, 0.2 for concrete and close to 0 for cork; the full property table is in [Mechanical Properties of Materials](material_properties.md).
-
-Inverting the relations gives the stresses from the strains, which is the form a finite element code uses:
+For a plate it pays to do this calculation once with letters. Turn the axes counterclockwise by $\theta$ and use $\cos^2\theta = \frac12(1 + \cos2\theta)$ and its relatives:
 
 ```math
-\sigma_{ij} = \lambda\,\varepsilon_{kk}\,\delta_{ij} + 2G\,\varepsilon_{ij} - (3\lambda + 2G)\,\alpha\,\Delta T\,\delta_{ij},
+\sigma_{x'} = \frac{\sigma_x + \sigma_y}{2} + \frac{\sigma_x - \sigma_y}{2}\cos2\theta + \tau_{xy}\sin2\theta,
 \qquad
-\lambda = \frac{E\nu}{(1 + \nu)(1 - 2\nu)}
+\tau_{x'y'} = -\frac{\sigma_x - \sigma_y}{2}\sin2\theta + \tau_{xy}\cos2\theta
 ```
 
-The elastic strain energy stored per unit volume is $u = \frac{1}{2}\sigma_{ij}\varepsilon_{ij}$; for uniaxial stress $u = \sigma^2/(2E)$ and for pure shear $u = \tau^2/(2G)$.
-
-## Plane Stress and Plane Strain
-
-Two-dimensional idealizations cover most practical cases.
-
-|  | Plane stress | Plane strain |
-| --- | --- | --- |
-| Geometry | thin plate loaded in its own plane, free surfaces $z = \pm t/2$ | long prismatic body loaded uniformly along $z$ (dam, tunnel lining, retaining wall) |
-| Assumption | $\sigma_z = \tau_{xz} = \tau_{yz} = 0$ | $\varepsilon_z = \gamma_{xz} = \gamma_{yz} = 0$ |
-| Out-of-plane result | $\varepsilon_z = -\nu(\sigma_x + \sigma_y)/E$ | $\sigma_z = \nu(\sigma_x + \sigma_y)$ |
-| In-plane law | $\sigma_x = \dfrac{E}{1 - \nu^2}(\varepsilon_x + \nu\varepsilon_y)$ | $\sigma_x = \dfrac{E(1 - \nu)}{(1 + \nu)(1 - 2\nu)}\left(\varepsilon_x + \dfrac{\nu}{1 - \nu}\varepsilon_y\right)$ |
-
-In both cases $\tau_{xy} = G\gamma_{xy}$ and the $y$ equation follows by exchanging $x$ and $y$. A plane-stress solution becomes a plane-strain solution if $E$ is replaced by $E/(1 - \nu^2)$ and $\nu$ by $\nu/(1 - \nu)$. Plane strain is stiffer and, because $\sigma_z \neq 0$, it changes the yield check: a thick cracked plate yields less readily at the crack tip than a thin one, which is why fracture toughness is measured in plane strain.
-
-## Stress Transformation in Two Dimensions
-
-In plane stress the state at a point is fully described by $\sigma_x$, $\sigma_y$ and $\tau_{xy}$. Rotate the axes counterclockwise by an angle $\theta$ to $x'$, $y'$. Equilibrium of a triangular wedge cut by the plane whose normal is $x'$ gives the stresses on that plane:
-
-```math
-\sigma_{x'} = \frac{\sigma_x + \sigma_y}{2} + \frac{\sigma_x - \sigma_y}{2}\cos 2\theta + \tau_{xy}\sin 2\theta,
-\qquad
-\tau_{x'y'} = -\frac{\sigma_x - \sigma_y}{2}\sin 2\theta + \tau_{xy}\cos 2\theta
-```
-
-and $\sigma_{y'}$ is $\sigma_{x'}$ evaluated at $\theta + 90^\circ$. The same result is $\boldsymbol{\sigma}' = \mathbf{R}\boldsymbol{\sigma}\mathbf{R}^{\mathsf{T}}$ with the rotation matrix $\mathbf{R}$, which shows that
-
-$$
-\sigma_{x'} + \sigma_{y'} = \sigma_x + \sigma_y,
-\qquad \sigma_{x'}\sigma_{y'} - \tau_{x'y'}^2 = \sigma_x\sigma_y - \tau_{xy}^2
-$$
-
-are invariant: the trace and the determinant of a tensor do not depend on the axes.
-
-### Principal Stresses and Maximum Shear
-
-Setting $d\sigma_{x'}/d\theta = 0$ gives the same condition as $\tau_{x'y'} = 0$:
+Where is the normal stress largest? Setting its derivative to zero gives
 
 $$
 \tan 2\theta_p = \frac{2\tau_{xy}}{\sigma_x - \sigma_y}
 $$
 
-The two solutions, $90^\circ$ apart, are the **principal directions**. The planes normal to them carry no shear, and their normal stresses are the **principal stresses**
+and this is also the condition for $\tau_{x'y'} = 0$. The planes of largest and smallest normal stress are those without shear. They are perpendicular to each other and are called the **principal planes**. In the language of matrices, their directions are the eigenvectors of the stress tensor, and the **principal stresses** $\sigma_1 \ge \sigma_2$ are its eigenvalues.
+
+### Mohr's Circle
+
+Move the mean stress $C = (\sigma_x + \sigma_y)/2$ to the left in the first formula, square both formulas and add them. The angle disappears:
 
 ```math
-\sigma_{1,2} = C \pm R,
-\qquad
-C = \frac{\sigma_x + \sigma_y}{2},
-\qquad
-R = \sqrt{\left(\frac{\sigma_x - \sigma_y}{2}\right)^2 + \tau_{xy}^2}
+(\sigma_{x'} - C)^2 + \tau_{x'y'}^2 = R^2,
+\qquad R = \sqrt{\left(\frac{\sigma_x - \sigma_y}{2}\right)^2 + \tau_{xy}^2}
 ```
 
-with $\sigma_1 \ge \sigma_2$. They are the eigenvalues of the $2 \times 2$ stress matrix and the principal directions are its eigenvectors. To decide which root of the tangent belongs to $\sigma_1$, either substitute it into $\sigma_{x'}$ or use $\theta_{p1} = \frac{1}{2}\mathrm{atan2}(2\tau_{xy}, \sigma_x - \sigma_y)$.
+This is a circle. Each plane through the point is one point on it, and turning the plane by $\theta$ moves that point by $2\theta$. If $\tau$ is plotted downward, both turn in the same sense.
 
-The shear stress $\tau_{x'y'}$ is extreme on planes at $45^\circ$ to the principal planes, where it equals $\pm R$ and the normal stress on both faces equals $C$. $R$ is the **maximum in-plane shear stress**. In three dimensions the stress tensor has three principal stresses, the roots of $\det(\boldsymbol{\sigma} - \sigma\mathbf{I}) = 0$; in plane stress the third is $\sigma_z = 0$. The absolute maximum shear stress is half the difference between the largest and smallest of the three:
+![Mohr's circle for the example with the given, turned, principal and maximum-shear elements](../../../scripts/algorithms/materials_mohr_circle/materials_mohr_circle.png)
+
+To draw it, plot the $x$ face at $(80, 50)$ and the $y$ face at $(-40, -50)$ and join them. The line crosses the axis at the centre, $C = 20$ MPa, and half its length is the radius, $R = \sqrt{60^2 + 50^2} = 78.1$ MPa. Everything else can be read off:
+
+- The principal stresses are $C \pm R$, that is $\sigma_1 = 98.1$ and $\sigma_2 = -58.1$ MPa.
+- From the $x$ face to $\sigma_1$ the circle turns by $\arctan(50/60) = 39.8^\circ$ counterclockwise, so the principal element is turned by half of that, $19.9^\circ$.
+- The largest shear stress is the radius, 78.1 MPa. It acts at $45^\circ$ to the principal planes, together with the mean stress of 20 MPa.
+- The plane at $30^\circ$ has 93.3 and $-27.0$ MPa, as computed by hand.
+
+The sum $\sigma_x + \sigma_y$ is twice the centre, so it is the same for all axes. This is a quick check of any transformation.
+
+### Do Not Forget the Third Direction
+
+A plate has a third principal stress, $\sigma_3 = 0$, perpendicular to its surface. The largest shear stress of all is half the difference between the largest and the smallest of the three:
 
 $$
-\tau_{\mathrm{abs}} = \frac{\sigma_{\max} - \sigma_{\min}}{2}
+\tau_{\max} = \frac{\sigma_{\max} - \sigma_{\min}}{2}
 $$
 
-If $\sigma_1$ and $\sigma_2$ have opposite signs, $\tau_{\mathrm{abs}} = R$. If they have the same sign, the largest shear acts on a plane inclined to the $z$ axis and equals $|\sigma_1|/2$ or $|\sigma_2|/2$, larger than $R$. Thin-walled pressure vessels are the standard example: hoop and axial stresses are both tensile, and the out-of-plane shear governs.
+In the example the two in-plane stresses have opposite signs, zero lies between them, and nothing changes. But in the wall of a pressure vessel with $\sigma_1 = 100$ and $\sigma_2 = 50$ MPa the circle has a radius of only 25 MPa, whereas the true maximum is 50 MPa, on planes that cut obliquely through the thickness. Whoever overlooks this overestimates the safety twofold.
 
-## Mohr's Circle
+## Strain
 
-Eliminating $\theta$ from the two transformation equations gives
+Stress describes forces; **strain** describes the change of shape. Let the point at $(x, y, z)$ move by $(u, v, w)$. A short fibre along $x$ is stretched if its far end moves more than its near end, and the right angle between fibres along $x$ and $y$ closes if they turn towards each other:
 
 $$
-(\sigma_{x'} - C)^2 + \tau_{x'y'}^2 = R^2
+\varepsilon_x = \frac{\partial u}{\partial x},
+\qquad \varepsilon_y = \frac{\partial v}{\partial y},
+\qquad \gamma_{xy} = \frac{\partial u}{\partial y} + \frac{\partial v}{\partial x}
 $$
 
-so the stress on every plane through the point lies on a circle in the $(\sigma, \tau)$ plane with centre $(C, 0)$ and radius $R$. A plane rotated by $\theta$ on the element corresponds to a point rotated by $2\theta$ on the circle. In this note $\sigma$ is plotted to the right and $\tau$ downward, so that both rotations have the same sense (the convention used by Hibbeler; texts that plot $\tau$ upward reverse the sense on the circle). The construction is:
+and likewise for the other directions. The normal strain $\varepsilon$ is a change of length per length, the shear strain $\gamma$ an angle in radians. In metal structures both are about $10^{-3}$, small enough for these linear formulas. For large deformations see the true strain in [Mechanical Properties of Materials](./material_properties.md).
 
-1. Plot the point $X = (\sigma_x, \tau_{xy})$, which represents the $x$ face, and the point $Y = (\sigma_y, -\tau_{xy})$, which represents the $y$ face.
-2. Join them. The line crosses the $\sigma$ axis at the centre $C$, and the distance $CX$ is the radius $R$.
-3. Draw the circle. Its intersections with the $\sigma$ axis are $\sigma_1$ and $\sigma_2$; its top and bottom points are the maximum-shear planes, with normal stress $C$.
-4. The angle from $CX$ to the $\sigma_1$ point is $2\theta_p$. Rotate the element by $\theta_p$ in the same sense to align it with the principal directions.
-5. For a plane at angle $\theta$, rotate the diameter $XY$ by $2\theta$ in the same sense; the end points $X'$ and $Y'$ give the stresses on the rotated element.
+Strain is a tensor as well, with $\gamma_{xy}/2$ in place of $\tau_{xy}$. All formulas above, Mohr's circle included, apply to it once this factor of two is respected. The three gauges of a strain rosette, glued on at different angles, use exactly this: three readings determine $\varepsilon_x$, $\varepsilon_y$ and $\gamma_{xy}$.
 
-![Mohr's circle for sigma_x = 80 MPa, sigma_y = -40 MPa, tau_xy = 50 MPa with the given, rotated, principal and maximum-shear elements](../../../scripts/algorithms/materials_mohr_circle/materials_mohr_circle.png)
+## Hooke's Law
 
-The figure was produced by the [Mohr's circle script](../../../scripts/algorithms/materials_mohr_circle/) for $\sigma_x = 80$ MPa, $\sigma_y = -40$ MPa and $\tau_{xy} = 50$ MPa. The centre is $C = 20$ MPa and the radius $R = \sqrt{60^2 + 50^2} = 78.1$ MPa, so $\sigma_1 = 98.1$ MPa and $\sigma_2 = -58.1$ MPa. $X$ lies below the axis, and turning $CX$ counterclockwise by $2\theta_p = \arctan(100/120) = 39.8^\circ$ reaches $\sigma_1$: the principal element is rotated $19.9^\circ$ counterclockwise. The maximum-shear element is rotated $45^\circ$ clockwise from it, to $-25.1^\circ$, and carries $\tau = 78.1$ MPa with $\sigma = 20$ MPa on all four faces. For $\theta = 30^\circ$ the formulas give $\sigma_{x'} = 20 + 60\cos 60^\circ + 50\sin 60^\circ = 93.3$ MPa, $\sigma_{y'} = -53.3$ MPa and $\tau_{x'y'} = -60\sin 60^\circ + 50\cos 60^\circ = -27.0$ MPa, the point $X'$ on the circle. Because $\sigma_1$ and $\sigma_2$ have opposite signs, the absolute maximum shear stress equals $R$.
+Pull an elastic rod and it becomes longer and thinner. For an isotropic material two constants describe this: **Young's modulus** $E$, the stress per strain, and **Poisson's ratio** $\nu$, the relative thinning. The steel rod above, with $E = 200$ GPa and $\nu = 0.3$, is stretched by $\varepsilon = 159.2/200000 = 7.96\times10^{-4}$. A length of 2 m becomes 1.59 mm longer, and the diameter shrinks by $0.3\times7.96\times10^{-4}\times20 = 0.0048$ mm.
 
-## Yield Criteria and the Factor of Safety
-
-A tensile test gives one strength value for one stress state. To compare a general state with it, a yield criterion reduces the principal stresses to one equivalent stress. For ductile metals two criteria are standard:
+With stresses in several directions the effects add, because the relation is linear. A temperature rise $\Delta T$ contributes a free expansion $`\alpha\,\Delta T`$ in every direction:
 
 ```math
-\text{Tresca:}\quad \sigma_{\max} - \sigma_{\min} \le \sigma_Y,
-\qquad
-\text{von Mises:}\quad \sigma_{\mathrm{vM}} = \sqrt{\tfrac{1}{2}\left[(\sigma_1 - \sigma_2)^2 + (\sigma_2 - \sigma_3)^2 + (\sigma_3 - \sigma_1)^2\right]} \le \sigma_Y
+\varepsilon_x = \frac{1}{E}\left[\sigma_x - \nu(\sigma_y + \sigma_z)\right] + \alpha\,\Delta T,
+\qquad \gamma_{xy} = \frac{\tau_{xy}}{G}
 ```
 
-where $\sigma_Y$ is the tensile yield strength. Tresca limits the absolute maximum shear stress to $\sigma_Y/2$; von Mises limits the distortional strain energy and is slightly less conservative (by at most about 15%, in pure shear). In plane stress $\sigma_{\mathrm{vM}} = \sqrt{\sigma_x^2 - \sigma_x\sigma_y + \sigma_y^2 + 3\tau_{xy}^2}$. The application of these criteria to shafts and beams under combined loads is in [Combined Loading](combined_loading.md).
+and the same with the letters exchanged. The **shear modulus** $G$ is not a third constant. Pure shear $\tau$ is the same as a tension $\tau$ and a compression $\tau$ at $45^\circ$. Hooke's law gives the strain along that diagonal as $(1 + \nu)\tau/E$, geometry gives it as $\gamma/2$, and comparing the two yields
 
-The **factor of safety** is the ratio of the capacity to the demand, $n = \sigma_Y/\sigma_{\mathrm{eq}}$ for yielding, or more generally failure load divided by working load. A design is accepted if $n$ exceeds a required value, or equivalently if the working stress stays below the allowable stress $\sigma_{\mathrm{allow}} = \sigma_Y/n$ (or $\sigma_u/n$ for brittle materials). The required $n$ reflects the uncertainty in loads, material properties, analysis and the consequence of failure; machine design texts quote values from about 1.25–1.5 for well-characterized materials and loads up to 3–4 for brittle materials or poorly known loads. Structural codes instead apply separate partial factors to loads and to resistances (limit state design). Fatigue, buckling and stress concentrations each require their own check: a factor of safety against yield says nothing about a column that buckles elastically (see [Buckling and Stability](buckling.md)) or a shaft that fails by fatigue (see [Fatigue](fatigue.md)).
+$$
+G = \frac{E}{2(1 + \nu)}
+$$
 
-## Thermal Strain and Stress
+which is 76.9 GPa for the steel. Under equal pressure from all sides the volume changes by $\Delta V/V = -p/K$, with the bulk modulus $K = E/[3(1 - 2\nu)]$. As $\nu$ approaches one half, $K$ grows without bound: rubber changes its shape easily, its volume hardly at all.
 
-A temperature change $\Delta T$ produces the free strain $`\varepsilon_T = \alpha\,\Delta T`$ in every direction and no shear strain. Typical coefficients are $12 \times 10^{-6}$ K⁻¹ for steel, $23 \times 10^{-6}$ K⁻¹ for aluminium and $10 \times 10^{-6}$ K⁻¹ for concrete; it is because steel and concrete expand almost equally that reinforced concrete works. A body that is free to expand develops no stress. If the expansion is prevented, Hooke's law with zero total strain gives a compressive stress whose size depends on how many directions are restrained:
+A simulation needs the inverse, stresses from strains. In index notation, with summation over $k$ and $\delta_{ij} = 1$ for $i = j$ and 0 otherwise,
 
-| Restraint | Stress |
-| --- | --- |
-| one direction (bar between rigid walls) | $`\sigma = -E\alpha\,\Delta T`$ |
-| two directions (plate held at its edges) | $`\sigma_x = \sigma_y = -E\alpha\,\Delta T/(1 - \nu)`$ |
-| three directions (inclusion in a rigid cavity) | $`\sigma = -E\alpha\,\Delta T/(1 - 2\nu)`$ |
+```math
+\sigma_{ij} = \lambda\,\varepsilon_{kk}\,\delta_{ij} + 2G\,\varepsilon_{ij} - 3K\alpha\,\Delta T\,\delta_{ij},
+\qquad \lambda = \frac{E\nu}{(1 + \nu)(1 - 2\nu)}
+```
 
-For steel ($E = 200$ GPa, $\alpha = 12 \times 10^{-6}$ K⁻¹) heated by 60 K, the bar case gives 144 MPa and the plate case 206 MPa of compression, more than half the yield strength of a structural steel for a moderate temperature change. Thermal stresses in bars, with gaps and with two materials, are worked in [Axial Loading](axial_loading.md). Nonuniform temperature fields cause stress even without external restraint, because hot fibres are restrained by cold ones.
+The [finite element method](../../numerical/fem/intro.md) combines this law with equilibrium, $\partial\sigma_{ij}/\partial x_j + b_i = 0$, where $\mathbf{b}$ is the force per volume.
+
+### Thin Plates and Long Dams
+
+Many bodies can be treated in two dimensions, in one of two ways. A thin plate loaded in its plane has free surfaces, so $\sigma_z = 0$, and it may become thinner: $\varepsilon_z = -\nu(\sigma_x + \sigma_y)/E$. This is **plane stress**. A long dam loaded the same way everywhere cannot stretch along its length. There $\varepsilon_z = 0$, and a stress $\sigma_z = \nu(\sigma_x + \sigma_y)$ appears that holds it in place. This is **plane strain**.
+
+Formulas for the one become formulas for the other by replacing $E$ with $E/(1 - \nu^2)$ and $\nu$ with $\nu/(1 - \nu)$. For steel, plane strain is 10% stiffer. The choice is made with one click in a simulation program and changes the results without any warning.
+
+### Heat Without Room
+
+A body that is heated evenly and free to expand has no stress. If the expansion is prevented, the stress follows from setting the total strain to zero. How much depends on the number of blocked directions:
+
+| Blocked | Stress | Steel, $\Delta T = 60$ K |
+| --- | --- | --- |
+| one direction, a rail | $`-E\alpha\,\Delta T`$ | $-144$ MPa |
+| two directions, a plate held at its edges | $`-E\alpha\,\Delta T/(1 - \nu)`$ | $-206$ MPa |
+| three directions, a rigid cavity | $`-E\alpha\,\Delta T/(1 - 2\nu)`$ | $-360$ MPa |
+
+(with $\alpha = 12\times10^{-6}$ per kelvin). A warm day and a cold night are enough to use up a good part of the strength of structural steel. Concrete expands at nearly the same rate, about $10\times10^{-6}$, which is why the two can be cast together.
+
+## When Is It Too Much?
+
+A tensile test tells us that a steel yields at, say, $\sigma_Y = 250$ MPa. The example has 98 MPa of tension in one direction and 58 MPa of compression in the other. Which number should be compared with 250?
+
+For metals the common answer is the **von Mises stress**, which in a plate is
+
+$$
+\sigma_{vM} = \sqrt{\sigma_x^2 - \sigma_x\sigma_y + \sigma_y^2 + 3\tau_{xy}^2}
+$$
+
+It gives 137 MPa here, more than either principal stress, because tension and compression at right angles both help the material to slip. The **factor of safety** against yielding is $250/137 = 1.8$. Where this formula comes from, what replaces it for brittle materials and how large the factor should be is the subject of [Combined Loading](./combined_loading.md).
+
+A factor against yielding says nothing about the other ways to fail. A slender column [buckles](./buckling.md) and a rotating shaft [fatigues](./fatigue.md) at stresses far below it.
 
 ## Stress Concentration
 
-Holes, notches, fillets and keyways disturb the stress flow and raise the local stress above the nominal value calculated from $N/A$ or $Mc/I$. The **stress concentration factor** is
+So far the stress was the same everywhere in the rod. Drill a small hole into a wide plate and pull. The material in the hole can no longer carry its share, and the load has to get around it.
+
+![Lines of tension squeezing past a circular hole, drawn over the stress in the direction of the pull](../../../scripts/plots/materials_kirsch_hole/materials_kirsch_trajectories.png)
+
+The orange lines follow the direction of the largest tension. In front of the hole and behind it, the plate is nearly idle. Above and below, the lines crowd together, and the stress rises.
+
+How much? Kirsch found the exact solution in 1898 for an infinite plate with a hole of radius $a$ and a distant stress $\sigma_\infty$. On the edge of the hole, at an angle $\theta$ from the direction of the pull, the only stress is the one along the edge:
 
 $$
-K_t = \frac{\sigma_{\max}}{\sigma_{\mathrm{nom}}}
+\sigma_{\theta\theta} = \sigma_\infty(1 - 2\cos2\theta)
 $$
 
-with the nominal stress defined on either the gross or the net section; charts state which, and mixing them up is a common error.
+At the sides, $\theta = 90^\circ$, it is $3\sigma_\infty$. The ratio $K_t = \sigma_{\max}/\sigma_{\text{nom}}$ of the peak to the undisturbed stress is the **stress concentration factor**. It is 3 for *every* round hole in a wide plate. Making the hole smaller does not help.
 
-The reference case is a small circular hole of radius $a$ in a large plate under remote uniaxial stress $\sigma_\infty$ along $x$, solved by Kirsch (1898). In polar coordinates centred on the hole, with $\theta$ measured from the load axis,
+![Stress across the plate beside the hole and around its edge](../../../scripts/plots/materials_kirsch_hole/materials_kirsch_hole.png)
 
-```math
-\sigma_{rr} = \frac{\sigma_\infty}{2}\left(1 - \frac{a^2}{r^2}\right) + \frac{\sigma_\infty}{2}\left(1 - \frac{4a^2}{r^2} + \frac{3a^4}{r^4}\right)\cos 2\theta,
-\qquad
-\sigma_{\theta\theta} = \frac{\sigma_\infty}{2}\left(1 + \frac{a^2}{r^2}\right) - \frac{\sigma_\infty}{2}\left(1 + \frac{3a^4}{r^4}\right)\cos 2\theta
-```
+What a small hole does reduce is the size of the affected region. On the line through the centre, perpendicular to the pull,
 
-```math
-\tau_{r\theta} = -\frac{\sigma_\infty}{2}\left(1 + \frac{2a^2}{r^2} - \frac{3a^4}{r^4}\right)\sin 2\theta
-```
+$$
+\frac{\sigma_{xx}}{\sigma_\infty} = 1 + \frac{a^2}{2r^2} + \frac{3a^4}{2r^4}
+$$
 
-On the hole edge, $\sigma_{rr} = \tau_{r\theta} = 0$ and $\sigma_{\theta\theta} = \sigma_\infty(1 - 2\cos 2\theta)$: the hoop stress is $3\sigma_\infty$ at the two points on the transverse axis ($\theta = 90^\circ$), so $K_t = 3$ independently of the hole size, and $-\sigma_\infty$ (compression) on the load axis.
+One radius away from the edge, at $r = 2a$, the stress is down to 1.22, and at $r = 3a$ to 1.07. The right panel shows something unexpected at the front and back of the hole: the edge is compressed there although the plate is pulled.
 
-![Kirsch solution: hoop stress field around the hole, decay of sigma_xx along the ligament and hoop stress on the hole edge](../../../scripts/plots/materials_kirsch_hole/materials_kirsch_hole.png)
+Since the equations are linear, solutions can be added. Tension from all sides gives $K_t = 3 - 1 = 2$. Pure shear, a tension and a compression at right angles, gives $3 + 1 = 4$. For an elliptical hole with half-width $b$ across the pull and radius of curvature $\rho$ at its tips, Inglis obtained in 1913
 
-The [Kirsch script](../../../scripts/plots/materials_kirsch_hole/) draws the hoop stress field (left), the stress $\sigma_{xx}$ along the ligament $x = 0$ (centre) and the hoop stress around the edge (right). Along the ligament $\sigma_{xx}/\sigma_\infty = 1 + a^2/(2r^2) + 3a^4/(2r^4)$, which falls from 3 at the edge to 1.22 at $r = 2a$ and 1.07 at $r = 3a$: the disturbance is confined to a few hole radii.
+$$
+K_t = 1 + 2 \sqrt{\frac{b}{\rho}}
+$$
 
-Because the solution is linear, other remote loads follow by superposition. Equal biaxial tension gives $\sigma_{\theta\theta} = 2\sigma_\infty$ all round the hole ($K_t = 2$); pure shear, $\sigma_x = -\sigma_y = \tau$, gives $\sigma_{\theta\theta} = -4\tau\cos 2\theta$ and $K_t = 4$. An elliptical hole with semi-axis $b$ across the load and $c$ along it has $K_t = 1 + 2b/c = 1 + 2\sqrt{b/\rho}$, where $\rho$ is the radius of curvature at the end of the transverse axis (Inglis 1913); as $\rho \to 0$ the ellipse becomes a crack and $K_t$ grows without bound, which leads to fracture mechanics. Finite-width plates, shoulders and grooves are covered by the charts of Peterson's; the finite-width hole is worked in [Axial Loading](axial_loading.md#stress-concentration-in-a-finite-plate).
+The sharper the tip, the higher the stress. A crack has $\rho \to 0$, the formula gives infinity, and a new theory is needed, fracture mechanics. Read the other way, it explains why a growing crack can be stopped by drilling a hole at its tip.
 
-A ductile material under a single static load yields locally at the peak and redistributes the stress, so $K_t$ is often ignored for static strength of ductile parts. It is never ignored for brittle materials, or for cyclic loading, where cracks start at the peak; there the fatigue factor $K_f = 1 + q(K_t - 1)$ with notch sensitivity $0 \le q \le 1$ is used (see [Fatigue](fatigue.md)).
+How dangerous is $K_t = 3$? Under one steady load a ductile metal yields a little at the peak and passes the load on to its neighbours, so designers often ignore it. Glass and cast iron cannot do that, and under repeated loads no metal can: cracks begin at such places. Practical cases, such as holes in narrow plates, are treated in [Axial Loading](./axial_loading.md#stress-concentration-in-a-finite-plate).
 
-## Key Takeaways
+## Where These Formulas Stop
 
-- The stress at a point is a symmetric second-order tensor; the traction on any plane is $\mathbf{t} = \boldsymbol{\sigma}\mathbf{n}$.
-- Small strains are the symmetric part of the displacement gradient; the engineering shear strain is twice the tensor component.
-- An isotropic elastic material has two independent constants; $G = E/[2(1 + \nu)]$ and $K = E/[3(1 - 2\nu)]$.
-- Principal stresses are the eigenvalues of the stress tensor; the maximum in-plane shear is the radius of Mohr's circle, but the absolute maximum shear must include the third principal stress.
-- Mohr's circle turns through $2\theta$ for a rotation $\theta$ of the element; fix a sign convention for $\tau$ and keep it.
-- Restrained thermal expansion and geometric discontinuities create stresses that the nominal formulas miss: $K_t = 3$ for a small hole under uniaxial tension.
+Equilibrium and Cauchy's formula hold for any material, elastic or not. The strain formulas require small displacement gradients: at a strain of 1% they are in error by about 1% of the strain. Hooke's law ends at the yield strength, and in the form given here it applies only to isotropic materials. Wood, rolled composites and single crystals need more constants. And stress itself is an average over many grains; within the grains of a metal, over tens of micrometres, the actual forces vary considerably.
 
 ## Related Scripts
 
@@ -257,31 +230,16 @@ A ductile material under a single static load yields locally at the peak and red
 
 ## Exercises
 
-**Exercise 1.** An aluminium rod ($E = 70$ GPa, $\nu = 0.33$) of diameter 25 mm carries a compressive load of 40 kN. Find the axial stress, the axial strain and the change in diameter. What is the shear modulus of the alloy?
+**Exercise 1.** The glue in the rod of the first section ($\sigma = 159.2$ MPa straight across) is to be sheared by no more than 40 MPa. Which angles of the glue line are allowed? What is the normal stress at the limits?
 
 <details>
 <summary>Answer</summary>
 
-$A = \pi(25)^2/4 = 490.9$ mm², so $`\sigma = -40\,000/490.9 = -81.5`$ MPa and $\varepsilon = \sigma/E = -1.164 \times 10^{-3}$.
-
-The lateral strain is $-\nu\varepsilon = +3.84 \times 10^{-4}$, so $\Delta d = 25 \times 3.84 \times 10^{-4} = +0.0096$ mm: the rod gets slightly thicker.
-
-$G = 70/(2 \times 1.33) = 26.3$ GPa.
+$\frac12\sigma\sin2\theta \le 40$ gives $\sin2\theta \le 0.503$, so $2\theta \le 30.2^\circ$ or $2\theta \ge 149.8^\circ$. The normal of the glue line may be up to $15.1^\circ$ away from the axis, where $\sigma_n = 159.2\cos^2 15.1^\circ = 148.4$ MPa, or at least $74.9^\circ$, where $\sigma_n = 10.8$ MPa. The second, a long slanted joint, is called a scarf joint. It relieves the glue in both respects.
 
 </details>
 
-**Exercise 2.** (a) The 12 mm bolt above (15 kN) is placed in double shear in a clevis. What is the average shear stress? (b) What diameter does a bolt in single shear need if the allowable shear stress is 100 MPa?
-
-<details>
-<summary>Answer</summary>
-
-(a) Two shear planes share the load: $`\tau = 15\,000/(2 \times 113.1) = 66.3`$ MPa, half the single-shear value.
-
-(b) $`d = \sqrt{4V/(\pi\tau_{\mathrm{allow}})} = \sqrt{4 \times 15\,000/(\pi \times 100)} = 13.8`$ mm, so a 14 mm bolt.
-
-</details>
-
-**Exercise 3.** A steel element ($E = 200$ GPa, $\nu = 0.3$) carries $\sigma_x = 100$ MPa, $\sigma_y = -50$ MPa and $\sigma_z = 0$. Find the three normal strains and the volumetric strain.
+**Exercise 2.** A steel element ($E = 200$ GPa, $\nu = 0.3$) carries $\sigma_x = 100$ MPa, $\sigma_y = -50$ MPa and $\sigma_z = 0$. Find the three normal strains and the volumetric strain.
 
 <details>
 <summary>Answer</summary>
@@ -296,7 +254,7 @@ $\varepsilon_v = 1.0 \times 10^{-4}$. The strain in $z$ is not zero although $\s
 
 </details>
 
-**Exercise 4.** At a point in plane stress, $\sigma_x = 60$ MPa, $\sigma_y = 20$ MPa and $\tau_{xy} = 25$ MPa. Find the normal stress on the plane at $\theta = 45^\circ$, the principal stresses and the principal angle, the maximum in-plane and absolute maximum shear stresses, and the factors of safety against yield ($\sigma_Y = 250$ MPa) by Tresca and by von Mises.
+**Exercise 3.** At a point in plane stress, $\sigma_x = 60$ MPa, $\sigma_y = 20$ MPa and $\tau_{xy} = 25$ MPa. Find the normal stress on the plane at $\theta = 45^\circ$, the principal stresses and the principal angle, the maximum in-plane and absolute maximum shear stresses, and the factors of safety against yield ($\sigma_Y = 250$ MPa) by Tresca and by von Mises.
 
 <details>
 <summary>Answer</summary>
@@ -317,7 +275,7 @@ Using the in-plane shear $R$ instead of $\tau_{\mathrm{abs}}$ in Tresca would ov
 
 </details>
 
-**Exercise 5.** A large plate with a small circular hole carries remote stresses $\sigma_x = 100$ MPa and $\sigma_y = 50$ MPa. Using the Kirsch solution and superposition, find the largest and smallest hoop stress on the hole edge and where they occur. What would they be if the plate were in equal biaxial tension of 100 MPa?
+**Exercise 4.** A large plate with a small circular hole carries remote stresses $\sigma_x = 100$ MPa and $\sigma_y = 50$ MPa. Using the Kirsch solution and superposition, find the largest and smallest hoop stress on the hole edge and where they occur. What would they be if the plate were in equal biaxial tension of 100 MPa?
 
 <details>
 <summary>Answer</summary>

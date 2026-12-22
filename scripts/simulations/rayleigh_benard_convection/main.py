@@ -27,7 +27,7 @@ SEED = 0
 
 # Numerical parameters
 GRID_SIZE = 128  # nodes in x (periodic) and in z (walls included)
-MAX_TIME_STEP = 2e-3  # free-fall time units; diffusion limit is about 2.4e-3
+MAX_TIME_STEP = 2e-3  # free-fall time units; diffusion limit is about 4.9e-3
 CFL = 0.4  # advective Courant number used to shrink dt when the flow is fast
 STEPS_PER_FRAME = 40  # time steps between drawn frames (t += 0.08 at the largest dt)
 N_FRAMES = 500  # frames of a headless run or reel: t = 40, rolls form near t = 13

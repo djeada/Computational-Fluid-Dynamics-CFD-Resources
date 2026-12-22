@@ -32,31 +32,35 @@ a_B \approx -r\omega^2\left(\cos\theta + \frac{r}{l}\cos 2\theta\right)
 
 ## Implementation
 
-- `slider_position(theta)` returns the exact $x_B$.
+- `slider_position(theta)` returns the exact $x_B$ and raises `ValueError` if the rod is too short to reach the crank angle.
 - `kinematics(theta)` returns a dictionary with the positions of $A$ and $B$, $`\mathbf{r}_{B/A}`$, $`\mathbf{v}_A`$, $`\omega_{AB}`$, $`\alpha_{AB}`$, $v_B$ and $a_B$.
 - `instantaneous_centre(theta)` returns the IC of the rod; `approximate_piston_acceleration(theta)` the two-term series.
 - `finite_difference_check(n)` differentiates $x_B$ on a periodic grid of $n$ crank angles.
-- `draw_mechanism(ax, theta)` and `make_figure()` draw the figure; `CRANK`, `ROD`, `CRANK_RATE` and `DRAW_ANGLE_DEG` set the case.
+- `draw_mechanism(ax, theta)`, `make_figure()` and `plot_acceleration()` draw the figures; `CRANK`, `ROD`, `CRANK_RATE` and `DRAW_ANGLE_DEG` set the case.
 
 ## Usage
 
 ```bash
-python main.py                          # print values at four crank angles and show the figure
-python main.py --no-show --output .     # save dynamics_slider_crank_kinematics.png
+python main.py                          # print the results and show the figures
+python main.py --no-show --output .     # save the figures in the current directory
 ```
 
 | Flag | Meaning |
 | --- | --- |
 | `--no-show` | Do not open a plot window |
-| `--output DIR` | Create `DIR` and save the figure as a PNG |
+| `--output DIR` | Create `DIR` and save the figures as PNGs |
 
 ## Output
 
 At $\theta = 60^\circ$ the script prints $v_B = -1.017$ m/s, $a_B = -3.34$ m/s², $\omega_{AB} = -1.741$ rad/s (clockwise) and $\alpha_{AB} = 29.2$ rad/s². At $\theta = 90^\circ$, $v_B = -r\omega = -1$ m/s and $\omega_{AB} = 0$: the rod translates instantaneously. At the dead centres $v_B = 0$, and $a_B = -13.33$ m/s² at $\theta = 0$ and $+6.67$ m/s² at $180^\circ$, the values $\mp r\omega^2(1 \pm r/l)$. The largest differences from the finite differences on 720 angles are $1.9\times10^{-5}$ m/s and $1.4\times10^{-4}$ m/s².
 
-![Slider-crank mechanism with IC, slider and rod kinematics](dynamics_slider_crank_kinematics.png)
+![Slider-crank mechanism with the instantaneous centre, and the slider velocity](dynamics_slider_crank_kinematics.png)
 
-Panel (a) shows the mechanism at $60^\circ$ with the IC of the rod where the line $OA$ extended meets the vertical through $B$. Panel (b) shows that the slider acceleration at $\theta = 0$ is twice that at $180^\circ$ for $r/l = 1/3$, which the two-term series reproduces closely. Panel (c) shows $\omega_{AB}$ and $\alpha_{AB}$ over one revolution.
+The instantaneous centre of the rod lies where the line $OA$ extended meets the vertical through $B$. The red dot on the velocity curve belongs to the mechanism on the left; the dotted curve would hold for an endless rod.
+
+![Slider acceleration and rod angular velocity](slider_acceleration.png)
+
+The slider acceleration at $\theta = 0$ is twice that at $180^\circ$ for $r/l = 1/3$, which the two-term series reproduces closely.
 
 ## Related Notes
 

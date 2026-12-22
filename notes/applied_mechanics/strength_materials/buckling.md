@@ -1,270 +1,170 @@
 # Buckling of Columns
 
-A slender member in compression can fail by buckling: at a critical load the straight shape stops being the only equilibrium and the member deflects sideways, often at an average stress far below the yield strength. Buckling is a loss of stability rather than of strength, so it is governed by stiffness ($E$ and $I$) and by the end conditions rather than by the strength of the material. This note derives the Euler load and the effective-length factors for the classic end conditions, then covers the slenderness ratio, inelastic buckling and the Johnson parabola, eccentric loads and the secant formula, imperfections and the Southwell plot, the energy method, and the design curves used for steel columns. Columns, truss members, struts, piston rods, aircraft stringers and the thin shells of tanks and rockets are all designed against it.
+Stand a plastic ruler on the table and press down on its upper end with one finger. For a while nothing happens. Then, quite suddenly, it bows out to the side. If you let go, it springs back unharmed.
 
-## Problem Statement
+A ruler 300 mm long, 30 mm wide and 2 mm thick does this at a force of about 6.6 N, the weight of a small bottle of water. The stress is then only 0.11 MPa, hundreds of times less than the plastic can bear. So the ruler did not fail because its material was overstressed. It failed because the straight shape stopped being stable. This is **buckling**. It depends on stiffness and geometry, and stronger material does not help against it.
 
-A straight prismatic column of length $L$, cross-sectional area $A$, minimum second moment of area $I$ and Young's modulus $E$ carries an axial compressive force $P$. Its ends are pinned, fixed, or free, in combinations. Given the geometry, the end conditions, the material's yield strength $\sigma_Y$, and possibly a load eccentricity $e$ or an initial crookedness $\delta_0$, find:
+## The Critical Load
 
-- the critical load $P_{cr}$ at which the straight configuration becomes unstable, and the buckled shape;
-- the critical average stress $\sigma_{cr} = P_{cr}/A$, accounting for yielding in stocky columns;
-- for an eccentric or imperfect column, the maximum stress and lateral deflection as functions of $P$;
-- the allowable load, or the section required to carry a given load with a stated safety factor.
+Why should a straight ruler want to bend? Give it a tiny sideways deflection $v$, by a breath of air perhaps, and ask what happens next. The load $P$ now has a lever arm $v$ and produces a moment $Pv$ that bends the ruler further. The elastic stiffness tries to straighten it. For small $P$ the stiffness wins, for large $P$ the load.
 
-The ideal column is perfectly straight, centrally loaded, linear elastic, and analysed with small slopes. Its lateral deflection $v(x)$ obeys the beam equation of [Bending of Beams](./beam_bending.md#elastic-curve) with the bending moment produced by the axial load acting through the deflection:
+At the border between the two, a slightly bent ruler is in equilibrium. Both ends are free to turn. The moment at a section is $M = -Pv$, and the [beam equation](./beam_bending.md#elastic-curve) gives
 
 ```math
-EI\, \frac{d^4 v}{dx^4} + P\, \frac{d^2 v}{dx^2} = 0
+EI\, v'' = -Pv,
+\qquad \text{or}
+\qquad v'' + k^2v = 0 \quad \text{with}\quad k^2 = \frac{P}{EI}
 ```
 
-together with two boundary conditions at each end. Buckling is the eigenvalue problem of finding the values of $P$ for which this equation has a non-zero solution.
-
-## Euler Critical Load
-
-For a column pinned at both ends, cut at $x$ and take moments on the lower part. The moment at the cut is $M = -Pv$ (in the sagging-positive convention), so $`EI\,v'' = -Pv`$, or
+The solutions are sines and cosines. Since $v = 0$ at $x = 0$, only $v = C\sin kx$ remains. At the other end $C\sin kL = 0$. Either $C = 0$ and the column is straight, or $kL = \pi$ (or $2\pi$, $3\pi$ and so on). The smallest value gives **Euler's load**, found in 1744:
 
 $$
-v'' + k^2 v = 0,
-\qquad k^2 = \frac{P}{EI}
+P_{cr} = \frac{\pi^2EI}{L^2}
 $$
 
-The general solution is $v = C_1 \sin kx + C_2 \cos kx$. The condition $v(0) = 0$ gives $C_2 = 0$, and $v(L) = 0$ gives $C_1 \sin kL = 0$. A non-zero deflection requires $\sin kL = 0$, that is $kL = n\pi$, so
+For the ruler $I = 30\times2^3/12 = 20$ mm⁴, and with a typical $E = 3000$ MPa the load is $\pi^2\times3000\times20/300^2 = 6.6$ N.
+
+Three things can be read from the formula. The strength of the material does not occur. The length enters squared, so a column twice as long carries a quarter. And $I$ is the *smaller* of the two second moments, for the column chooses the easier direction. The ruler never buckles across its width.
+
+The amplitude $C$ remains undetermined. The linear theory says when the column buckles, not how far. The solutions with $2\pi$ and $3\pi$ have higher loads and matter only if the column is held in place where these shapes have their nodes. A brace at mid-height enforces the second shape and quadruples the load, for a brace that has to carry very little.
+
+## How the Ends Are Held
+
+If the lower end is clamped and the upper one is free, like a flagpole, the buckled shape is the upper half of a longer sine wave. The pole behaves like a pinned column of twice its length. This idea covers all cases. The **effective length** $KL$ is the distance between the points of zero moment in the buckled shape, extended if necessary, and
 
 $$
-P_n = \frac{n^2 \pi^2 EI}{L^2},
-\qquad v_n(x) = C_1 \sin \frac{n\pi x}{L}
+P_{cr} = \frac{\pi^2EI}{(KL)^2}
 $$
 
-The lowest, $n = 1$, is the Euler load
+![First buckled shapes for four end conditions with their critical loads and inflection points](../../../scripts/plots/beams_buckling_curves/beams_buckling_modes.png)
 
-$$
-P_{cr} = \frac{\pi^2 EI}{L^2}
-$$
+The shapes were computed with finite elements, as the eigenvectors of $\mathbf{K}\boldsymbol\phi = P\mathbf{K}_G\boldsymbol\phi$, where $\mathbf{K}$ contains the bending stiffness and $\mathbf{K}_G$ the effect of the axial load. The orange points are the inflection points, where the bending moment is zero. In the column with two fixed ends the part between them is half as long as the column, so $K = 0.5$ and the load is four times as large.
 
-The amplitude $C_1$ is undetermined: linear theory says that at $P_{cr}$ the column can be in equilibrium in any slightly bent sine shape (neutral equilibrium), not how large the deflection is. The higher modes are reached only if the column is braced at the nodes of the first mode. The column buckles about the axis with the smaller second moment of area, so $I = I_{\min}$ unless it is braced differently in the two planes.
-
-## End Conditions and Effective Length
-
-Other end conditions change the boundary conditions of the fourth-order equation and therefore the critical load. Every case can be written in the Euler form with an effective length $L_e = KL$, the length of the equivalent pin-ended column, equal to the distance between inflection points of the buckled shape:
-
-$$
-P_{cr} = \frac{\pi^2 EI}{(KL)^2}
-$$
-
-| End conditions | Characteristic equation | $K$ theoretical | $K$ recommended for design | $P_{cr}$ relative to pinned–pinned |
+| Ends | Condition | $K$, theory | $K$, design | $P_{cr}$ relative to pinned |
 | --- | --- | --- | --- | --- |
-| Pinned–pinned | $\sin kL = 0$ | 1.0 | 1.0 | 1 |
-| Fixed–free (flagpole) | $\cos kL = 0$ | 2.0 | 2.1 | 0.25 |
-| Fixed–pinned | $\tan kL = kL$, $kL = 4.4934$ | 0.699 | 0.80 | 2.05 |
-| Fixed–fixed | $\sin(kL/2) = 0$ (symmetric mode) | 0.5 | 0.65 | 4 |
+| Pinned–pinned | $\sin kL = 0$ | 1 | 1.0 | 1 |
+| Fixed–free | $\cos kL = 0$ | 2 | 2.1 | 0.25 |
+| Fixed–pinned | $\tan kL = kL$ | 0.699 | 0.80 | 2.05 |
+| Fixed–fixed | $\sin(kL/2) = 0$ | 0.5 | 0.65 | 4 |
 
-The recommended values (from the commentary of the AISC specification) are larger because real connections are never fully rigid: a slight rotation at a nominally fixed end lengthens the effective length considerably.
+The design values are those recommended in the commentary to the American specification AISC 360. They are larger than the theoretical ones because no real connection is perfectly rigid. Between an ideal clamp and a hinge lies a factor of four, and a joint that looks rigid on the drawing may be nearer to the hinge.
 
-![Column curves for a structural steel, a Southwell plot, and the first buckled modes for four end conditions](../../../scripts/plots/beams_buckling_curves/beams_buckling_curves.png)
+## Short and Long Columns
 
-The bottom row of the figure shows the buckled modes computed by a finite-element eigenvalue analysis, $`\mathbf{K}\boldsymbol{\phi} = P\,\mathbf{K}_G\boldsymbol{\phi}`$, with Hermite beam elements and the consistent geometric stiffness matrix $\mathbf{K}_G$; the factor $K$ recovered from the computed critical load matches the theoretical value to three decimals in each case. Each mode is a portion of a sine wave whose half-wavelength between inflection points is $KL$: the flagpole is half of a pinned column of length $2L$, and the fixed–fixed column has its inflection points at $L/4$ and $3L/4$.
-
-## Slenderness Ratio
-
-Dividing the Euler load by the area, with the radius of gyration $r = \sqrt{I/A}$:
+Divide Euler's load by the area. With the **radius of gyration** $r = \sqrt{I/A}$ this gives the critical stress
 
 $$
-\sigma_{cr} = \frac{P_{cr}}{A} = \frac{\pi^2 E}{(KL/r)^2}
+\sigma_{cr} = \frac{\pi^2E}{(KL/r)^2}
 $$
 
-The critical stress depends only on the modulus and the slenderness ratio $\lambda = KL/r$. It is the dotted hyperbola in panel (a) of the figure. For $\sigma_{cr}$ to be an elastic buckling stress, it must lie below the proportional limit; equating it with $\sigma_Y$ gives the slenderness below which the Euler hyperbola exceeds yield,
+Everything geometric is contained in one number, the **slenderness** $KL/r$. As the column gets shorter the formula promises ever higher stresses, and at some point more than the yield strength. For steel with $E = 200$ GPa and $\sigma_Y = 250$ MPa this happens at $KL/r = \pi\sqrt{E/\sigma_Y} = 89$.
 
-$$
-\lambda_Y = \pi \sqrt{\frac{E}{\sigma_Y}}
-$$
+One might think that columns simply yield below 89 and buckle above. Tests show a gradual transition instead, and near 89 real columns carry much less than either formula says. Rolled steel contains stresses left over from uneven cooling, about 30% of the yield strength, so parts of the section yield early and no longer contribute stiffness. And no column is exactly straight.
 
-which is 88.9 for $E = 200$ GPa and $\sigma_Y = 250$ MPa. Real columns are weaker than the hyperbola well above this slenderness, because rolled and welded sections contain residual stresses of the order of $0.3\sigma_Y$ that make part of the section yield early, and because every column is slightly crooked. Columns are therefore grouped as short (failing by yielding or crushing, $\lambda$ below about 20 to 40), intermediate (inelastic buckling) and long or slender (elastic buckling).
+![Column curves of Euler, Johnson and AISC for a centred load, and secant curves for loads off centre](../../../scripts/plots/beams_buckling_curves/beams_buckling_curves.png)
 
-## Inelastic Buckling
-
-### Tangent and Reduced Modulus
-
-When the average stress exceeds the proportional limit, the incremental stiffness of the material is the tangent modulus $E_t = d\sigma/d\varepsilon$ at the current stress. Engesser's tangent-modulus load replaces $E$ by $E_t$:
-
-$$
-\sigma_{cr} = \frac{\pi^2 E_t}{(KL/r)^2}
-$$
-
-The reduced-modulus theory (Engesser, von Kármán) notes that the fibres on the convex side unload elastically with modulus $E$ as the column bends, giving an effective modulus between $E_t$ and $E$; for a rectangular section $E_r = 4EE_t/(\sqrt{E} + \sqrt{E_t})^2$. Shanley showed in 1947 that a column begins to bend at the tangent-modulus load, with the load still rising, and that the reduced-modulus load is an upper bound reached only after finite deflection. The tangent-modulus load is therefore the practical critical load.
-
-### Johnson Parabola
-
-For design, Johnson's parabolic formula replaces the inelastic part of the column curve:
+J. B. Johnson replaced the corner by a parabola that starts at the yield strength and joins Euler's curve smoothly at half of it:
 
 ```math
-\sigma_{cr} = \sigma_Y - \frac{1}{E}\left(\frac{\sigma_Y}{2\pi}\, \frac{KL}{r}\right)^2
+\sigma_{cr} = \sigma_Y - \frac{1}{E}\left(\frac{\sigma_Y}{2\pi}\frac{KL}{r}\right)^2
+\quad\text{for}\quad
+\frac{KL}{r} < \sqrt{\frac{2\pi^2E}{\sigma_Y}}
 ```
 
-It starts at $\sigma_Y$ for $\lambda = 0$ and touches the Euler hyperbola at the transition slenderness where both give $\sigma_Y/2$:
-
-$$
-\lambda_t = \sqrt{\frac{2\pi^2 E}{\sigma_Y}}
-$$
-
-To check tangency, both curves equal $\sigma_Y/2$ at $\lambda_t$, and their slopes, $-\sigma_Y^2\lambda/(2\pi^2E)$ and $-2\pi^2E/\lambda^3$, both equal $-\sigma_Y/\lambda_t$ there. The Johnson parabola is used for $\lambda < \lambda_t$ and Euler for $\lambda \ge \lambda_t$. For $E = 200$ GPa and $\sigma_Y = 250$ MPa, $\lambda_t = 125.7$: a column with slenderness between 88.9 and 125.7 buckles elastically according to the ideal theory, but it is designed with the Johnson parabola.
-
-## Eccentric Loading and the Secant Formula
-
-A load applied at eccentricity $e$ from the centroid bends the column from the start. For a pin-ended column the moment at a section is $M = -P(v + e)$, so
-
-$$
-v'' + k^2 v = -k^2 e,
-\qquad v(0) = v(L) = 0
-$$
-
-whose solution has its largest value at mid-height:
+For our steel the two meet at 126 (blue point). The orange curve is the one of AISC 360, fitted to tests on real columns. With the elastic stress $F_e = \pi^2E/(KL/r)^2$ it reads
 
 ```math
-v_{\max} = e\left[\sec\left(\frac{kL}{2}\right) - 1\right], \qquad
-M_{\max} = P\,e \sec\left(\frac{kL}{2}\right), \qquad
-\frac{kL}{2} = \frac{L}{2r}\sqrt{\frac{P}{EA}}
+F_{cr} = 0.658^{\,\sigma_Y/F_e}\,\sigma_Y
+\quad\text{if}\quad \frac{\sigma_Y}{F_e} \le 2.25,
+\qquad F_{cr} = 0.877F_e
+\quad\text{otherwise}
 ```
 
-The deflection grows without bound as $P \to P_{cr}$, where $kL/2 \to \pi/2$. Adding the axial stress to the bending stress at the extreme fibre, at distance $c$ from the centroid, gives the secant formula
+Compare the curves at 89. Euler and yielding both say 250 MPa, Johnson says 188, AISC 165. The naive picture is most dangerous exactly in the middle range, where most building columns lie.
 
-```math
-\sigma_{\max} = \frac{P}{A}\left[1 + \frac{e c}{r^2}\sec\left(\frac{KL}{2r}\sqrt{\frac{P}{EA}}\right)\right]
-```
+(Behind the parabola is a theory. Beyond the elastic limit the material resists further strain only with its tangent modulus $E_t$, the slope of the stress–strain curve. Engesser put $E_t$ into Euler's formula. It was objected that the fibres on the convex side are unloaded and respond with the full $E$, which led to a higher load with a reduced modulus. Shanley settled the dispute in 1947: a column starts to bend at the tangent-modulus load, because it can bend while the load still rises.)
 
-with $KL$ substituted for other end conditions. Setting $\sigma_{\max} = \sigma_Y$ and solving for $P/A$ gives the load at first yield, a column curve for each eccentricity ratio $ec/r^2$ (the green curves in panel (a)). Values of $ec/r^2$ around 0.25 have traditionally been used as an allowance for accidental eccentricity and crookedness in steel columns. Because $\sigma_{\max}$ is not proportional to $P$, a safety factor must be applied to the load, not to the stress.
+### A Steel Column
 
-### Example: Secant Formula
+A W200×46 wide-flange section ($A = 5890$ mm², $I_{\min} = 15.4\times10^6$ mm⁴) serves as a column 5 m long with pinned ends. Its radius of gyration is 51.1 mm and its slenderness 97.8.
 
-A W200×46 steel column ($A = 5890$ mm², $r_{\min} = 51.1$ mm, $E = 200$ GPa) with $L_e = 5$ m carries 400 kN at an eccentricity of 10 mm about its weak axis; take $c = 100$ mm. Then $P/A = 67.9$ MPa, $ec/r^2 = 0.383$, and
+- Euler: $P = \pi^2\times200000\times15.4\times10^6/5000^2 = 1216$ kN, or 206 MPa.
+- Johnson: $\sigma_{cr} = 250 - (250\times97.8/2\pi)^2/200000 = 174$ MPa, or 1027 kN.
+- AISC: $F_{cr} = 0.658^{1.21}\times250 = 151$ MPa, or 887 kN, before any safety factor.
 
-```math
-\frac{L_e}{2r}\sqrt{\frac{P}{EA}} = \frac{5000}{102.2}\sqrt{\frac{400\,000}{200\,000 \times 5890}} = 0.902, \qquad \sec(0.902) = 1.612
-```
+Without buckling the section would carry 1470 kN. Euler's formula, used outside its range, gives 37% more than AISC.
 
-so $\sigma_{\max} = 67.9(1 + 0.383 \times 1.612) = 109.8$ MPa. A 10 mm eccentricity raises the peak stress 62% above $P/A$, and the amplification grows quickly as $P$ approaches $P_{cr} = 1216$ kN.
+And if the ends are fixed? Then $KL/r = 48.9$. Euler promises 4864 kN, but the parabola allows only 231 MPa, or 1361 kN. Near the yield strength, additional stiffness brings little.
 
-## Imperfections and the Southwell Plot
+For a design one goes the other way. Choose a section, calculate the slenderness for both directions, read the critical stress, compare, and try again. A solid steel strut ($\sigma_Y = 350$ MPa) 3 m long has to carry 400 kN with a factor of 2. With a diameter of 90 mm it has $KL/r = 133$ and a critical load of 706 kN, too little. With 100 mm it is 1077 kN. The 11% in diameter bring 52% in load, for the fourth power is at work.
 
-A pin-ended column with an initial bow $v_0(x) = \delta_0 \sin(\pi x/L)$ adds a deflection with the same shape whose amplitude, by the same analysis, is
+## Imperfect Columns
 
-```math
-\delta = \delta_0\, \frac{P/P_{cr}}{1 - P/P_{cr}}
-```
+No column buckles as suddenly as the theory says. Suppose it has a slight initial bow, a half sine wave with the amplitude $\delta_0$. The same analysis shows that the load magnifies it:
 
-The total bow $\delta_0 + \delta = \delta_0/(1 - P/P_{cr})$ is the initial bow multiplied by the amplification factor $1/(1 - P/P_{cr})$, which is 2 at half the critical load and 5 at 80%. Real columns therefore do not stay straight up to $P_{cr}$ and then buckle: they bend progressively, and the bending stress reaches yield before $P_{cr}$. This is the Perry–Robertson model on which the European column curves are based.
+$$
+\delta_{total} = \frac{\delta_0}{1 - P/P_{cr}}
+$$
 
-Rearranging the deflection formula gives
+![Load against bow for three imperfections, and Southwell's straight line through synthetic readings](../../../scripts/plots/beams_buckling_curves/beams_buckling_imperfection.png)
+
+At half the critical load the bow has doubled, at 80% it is five times as large. In the left panel all curves approach the critical load, but the crooked column has long been bent far to the side before it gets there, and its edge yields from the additional moment $P\delta_{total}$. Euler's load is thus an upper limit that real columns do not reach.
+
+The right panel shows a way to make use of this. The added deflection is $\delta = \delta_{total} - \delta_0$, and rearranging gives
 
 $$
 \frac{\delta}{P} = \frac{\delta}{P_{cr}} + \frac{\delta_0}{P_{cr}}
 $$
 
-so a plot of $\delta/P$ against the measured $\delta$ is a straight line with slope $1/P_{cr}$ and intercept $\delta_0/P_{cr}$ (Southwell, 1932). The critical load of a real column can thus be estimated from readings taken well below it, without loading the specimen to collapse. In panel (b) of the figure, twelve synthetic readings of a 2 m long, 30 mm diameter steel strut with $\delta_0 = 2$ mm, taken between 15% and 85% of $P_{cr}$ with 0.02 mm reading noise, give $P_{cr} = 19.63$ kN against the exact 19.62 kN, and recover $\delta_0 = 2.00$ mm.
+Plot $\delta/P$ against $\delta$ and you get a straight line whose slope is $1/P_{cr}$. Southwell found in 1932 that one can determine the buckling load of a strut in this way without breaking it. The readings in the figure are synthetic, for a steel strut 2 m long and 30 mm thick with a bow of 2 mm, with a little noise added and no load above 85%. The line gives 19.63 kN, where the exact value is 19.62.
 
-## Energy Method and the Rayleigh Quotient
-
-The critical load is also the load at which the second variation of the total potential energy vanishes. For a deflected shape $v(x)$, the bending strain energy is $`U = \tfrac{1}{2}\int_0^L EI\,v''^2\,dx`$, and the work of the axial load as the ends approach is $`W = \tfrac{1}{2}P\int_0^L v'^2\,dx`$. Setting $U = W$ gives the Rayleigh quotient
+Eurocode 3 builds its column curves on such a bow. It reduces the squash load $\sigma_YA$ by the factor
 
 ```math
-P_{cr} \le \frac{\int_0^L EI\,(v'')^2\,dx}{\int_0^L (v')^2\,dx}
+\chi = \frac{1}{\Phi + \sqrt{\Phi^2 - \bar\lambda^2}},
+\qquad \Phi = \frac12\left[1 + \alpha(\bar\lambda - 0.2) + \bar\lambda^2\right],
+\qquad \bar\lambda = \frac{KL/r}{\pi\sqrt{E/\sigma_Y}}
 ```
 
-Any admissible trial shape (satisfying the geometric boundary conditions) gives an upper bound, and the exact mode gives equality. For a flagpole, the static deflection shape under a tip load, $v = 3Lx^2 - x^3$, gives $`P_{cr} \approx 2.50\,EI/L^2`$ against the exact $`\pi^2 EI/(4L^2) = 2.467\,EI/L^2`$, only 1.3% high. The method handles tapered columns, columns with variable axial load (a column under its own weight), and elastic restraints, where no closed-form solution exists. Discretizing the trial function with finite elements turns the quotient into the eigenvalue problem used for the mode shapes in the figure.
+where $\alpha$, from 0.13 to 0.76, describes how crooked and how full of residual stress a type of section is. For the column above with $\alpha = 0.49$ (weak-axis bending of a rolled section of these proportions) one gets $\chi = 0.48$ and 713 kN.
 
-## Design Curves
+## Eccentric Loading and the Secant Formula
 
-Design codes use column curves fitted to tests on real columns, with residual stresses and imperfections included. The AISC 360 specification gives the nominal flexural-buckling stress in terms of the elastic stress $F_e = \pi^2E/(KL/r)^2$:
+A load that misses the centroid by $e$ acts like an imperfection. The moment is now $P(v + e)$, the equation $v'' + k^2v = -k^2e$, and its solution has the deflection $e[\sec(kL/2) - 1]$ at mid-height. Adding the stress from bending to the average stress gives the **secant formula**
+
+$$
+\sigma_{\max} = \frac{P}{A}\left[1 + \frac{ec}{r^2}\sec\left(\frac{KL}{2r}
+\sqrt{\frac{P}{EA}}\right)\right]
+$$
+
+with $c$ the distance of the extreme fibre from the centroid. The load appears twice, once under the root, so the stress grows faster than the load. A factor of safety must therefore be applied to the load. Setting $\sigma_{\max} = \sigma_Y$ and solving numerically for $P/A$ gives the curves in the right panel of the second figure. Even a short column loses strength through eccentricity, and at medium slenderness the loss is largest.
+
+Put 400 kN on the W200×46 column, 10 mm off centre in the weak direction ($c \approx 100$ mm). The average stress is 67.9 MPa and $ec/r^2 = 0.383$. The argument of the secant is $(5000/102.2)\sqrt{400000/(200000\times5890)} = 0.902$, the secant 1.612, and
 
 ```math
-F_{cr} =
-\begin{cases}
-0.658^{\,F_y/F_e}\,F_y, & F_y/F_e \le 2.25 \\
-0.877\,F_e, & F_y/F_e > 2.25
-\end{cases}
+\sigma_{\max} = 67.9\,(1 + 0.383\times1.612) = 109.8\ \text{MPa}
 ```
 
-with $F_y = \sigma_Y$; the change of form is at $KL/r = 4.71\sqrt{E/F_y}$. The factor 0.877 on the Euler stress allows for an initial crookedness of about $L/1500$. The orange dashed curve in panel (a) shows that it lies below the Johnson–Euler curve everywhere. Eurocode 3 instead uses a reduction factor $\chi$ on the squash load from the Perry–Robertson equation,
+One centimetre raises the stress by 62%.
+
+## Finding Critical Loads with Energy
+
+For tapered columns, or columns under their own weight, no simple formula exists. An energy argument gives good estimates. When the column bows, the load sinks by $\frac12\int v'^2dx$ and does work, while bending stores energy. At the critical load they are equal:
 
 ```math
-\chi = \frac{1}{\Phi + \sqrt{\Phi^2 - \bar{\lambda}^2}}, \qquad
-\Phi = \frac{1}{2}\left[1 + \alpha(\bar{\lambda} - 0.2) + \bar{\lambda}^2\right], \qquad
-\bar{\lambda} = \frac{KL/r}{\pi\sqrt{E/\sigma_Y}}
+P_{cr} \le \frac{\int_0^L EI\,(v'')^2dx}{\int_0^L (v')^2dx}
 ```
 
-with an imperfection factor $\alpha$ from 0.13 (curve a0) to 0.76 (curve d), chosen by section type, buckling axis and manufacturing process.
+Any reasonable guess for the shape $v$ may be inserted. The right shape gives the exact load and every other shape a higher one. For the flagpole, take the shape under a sideways force at the tip, $v = 3Lx^2 - x^3$. The result is $`2.50\,EI/L^2`$, only 1.3% above the exact $`\pi^2EI/(4L^2) = 2.47\,EI/L^2`$. A wrong guess always errs on the *unsafe* side, so one tries several and keeps the lowest. The finite element calculation of the shapes above is the same principle carried out systematically.
 
-### Design Procedure
+## What Else Can Buckle
 
-1. Estimate the effective length $KL$ in each principal plane, using the recommended $K$ and the bracing positions.
-2. Choose a trial section and compute $r_{\min}$ and $\lambda = KL/r$ in each plane.
-3. Compute $\sigma_{cr}$ from Johnson ($\lambda < \lambda_t$) or Euler ($\lambda \ge \lambda_t$), or from the code curve.
-4. Check $P \le \sigma_{cr} A/n$ for the required safety factor $n$, or the code's resistance factor.
-5. Revise the section and repeat. Also check local buckling of thin flanges and webs, and, for open sections, torsional and flexural–torsional buckling.
-
-## Worked Examples
-
-### Euler and Johnson for a Steel Column
-
-A W200×46 column ($I_{\min} = 15.4 \times 10^6$ mm⁴, $A = 5890$ mm², $E = 200$ GPa, $\sigma_Y = 250$ MPa) is 5 m long and pinned at both ends.
-
-```math
-P_E = \frac{\pi^2 \times 200\,000 \times 15.4 \times 10^6}{5000^2} = 1216 \ \mathrm{kN}, \qquad \sigma_E = \frac{1\,216\,000}{5890} = 206.4 \ \mathrm{MPa}
-```
-
-With $r = \sqrt{15.4 \times 10^6/5890} = 51.1$ mm, $\lambda = 97.8$. This is above $\lambda_Y = 88.9$, so the Euler stress is below yield, but below $\lambda_t = 125.7$, so the Johnson parabola applies:
-
-```math
-\sigma_{cr} = 250 - \frac{1}{200\,000}\left(\frac{250 \times 97.8}{2\pi}\right)^2 = 174.3 \ \mathrm{MPa}, \qquad P_{cr} = 174.3 \times 5890 = 1027 \ \mathrm{kN}
-```
-
-The Euler load overestimates the capacity by 18%. AISC gives $F_y/F_e = 1.21$ and $F_{cr} = 0.658^{1.21} \times 250 = 150.6$ MPa, a nominal capacity of 887 kN.
-
-### Effect of the End Conditions
-
-For the same section and length with theoretical factors $K$, the Euler loads are:
-
-| End conditions | $K$ | $KL$ (m) | $P_E$ (kN) |
-| --- | --- | --- | --- |
-| Fixed–free | 2.0 | 10.0 | 304 |
-| Pinned–pinned | 1.0 | 5.0 | 1216 |
-| Fixed–pinned | 0.699 | 3.5 | 2489 |
-| Fixed–fixed | 0.5 | 2.5 | 4864 |
-
-For the last two, $\lambda = 68.4$ and $48.9$, inside the inelastic range, where the Euler values are not attainable: the Johnson parabola limits them to 213 MPa and 231 MPa.
-
-### Sizing a Solid Strut
-
-A solid round steel strut ($E = 200$ GPa, $\sigma_Y = 350$ MPa), 3 m long and pinned at both ends, carries 400 kN with a safety factor of 2, so the critical load must be at least 800 kN. Here $`\lambda_t = \sqrt{2\pi^2(200\,000)/350} = 106.2`$ and $r = d/4$.
-
-| $d$ (mm) | $\lambda$ | Formula | $\sigma_{cr}$ (MPa) | $P_{cr}$ (kN) |
-| --- | --- | --- | --- | --- |
-| 80 | 150 | Euler | 87.7 | 441 |
-| 90 | 133 | Euler | 111.0 | 706 |
-| 100 | 120 | Euler | 137.1 | 1077 |
-
-A 100 mm strut gives an actual safety factor of $1077/400 = 2.69$.
-
-## Common Mistakes
-
-- Using the larger second moment of area, or ignoring bracing that differs between the two planes.
-- Applying the Euler formula to an intermediate column, where it overestimates the capacity.
-- Using the theoretical $K = 0.5$ for nominally fixed ends without considering connection flexibility.
-- Applying a safety factor to the stress in the secant formula, which is not linear in the load.
-- Checking only overall buckling of a thin-walled section and missing local buckling of its flanges, webs or skin.
-
-## Key Takeaways
-
-- The Euler load $P_{cr} = \pi^2 EI/(KL)^2$ depends on stiffness and end conditions, not strength; $K$ is 1, 2, 0.699 and 0.5 for the four classic cases.
-- The critical stress depends on the slenderness $KL/r$ alone in the elastic range.
-- The Johnson parabola touches the Euler curve at $\lambda_t = \sqrt{2\pi^2E/\sigma_Y}$, where $\sigma_{cr} = \sigma_Y/2$, and replaces it for stockier columns.
-- Eccentricity and crookedness are amplified by $1/(1 - P/P_{cr})$; the secant formula and the Perry–Robertson curves account for them.
-- A Southwell plot estimates $P_{cr}$ from deflections measured well below it, and the Rayleigh quotient bounds it from any admissible shape.
-- Design codes use column curves below the Johnson–Euler curve to cover residual stresses and imperfections.
+This note is about straight members that bend. Thin flanges and webs can wrinkle by themselves before the column as a whole does anything. Open sections can twist as they buckle, because they are [weak in torsion](./torsion.md#the-slit). Thin cylindrical shells under axial load are especially treacherous: tests reach often only 20 to 60% of the theoretical load, since tiny dents matter much more than in columns. Each of these needs its own check.
 
 ## Related Scripts
 
 - [Column Buckling Curves](../../../scripts/plots/beams_buckling_curves/): plots the Euler, Johnson, AISC and secant-formula column curves for a structural steel, computes the buckled modes and effective-length factors of four end conditions with a finite-element eigenvalue analysis, and fits a Southwell plot to synthetic test readings.
-- [Virtual Work and Stability](../../../scripts/plots/statics_virtual_work_stability/): plots the potential energy of a spring-loaded two-bar linkage for several loads with its stable and unstable equilibria, and its equilibrium path from the virtual-work equation with the snap-through limit point.
+- [Virtual Work and Stability](../../../scripts/plots/statics_virtual_work_stability/): Uses virtual work and potential energy to find the force of a toggle clamp, the buckling of a rigid bar on a torsional spring, and the snap-through of a spring-loaded two-bar arch.
 
 ## Exercises
 

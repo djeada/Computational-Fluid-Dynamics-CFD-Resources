@@ -17,6 +17,7 @@ import numpy as np
 # Allow execution with `python main.py` from any working directory.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from _common import create_parser, finish_figures  # noqa: E402
+from _plotting import C, use_note_style  # noqa: E402
 
 RHO_SL = 1.225  # kg/m^3, sea-level density (ISA)
 MU_SL = 1.789e-5  # Pa s, sea-level dynamic viscosity (ISA)
@@ -77,59 +78,39 @@ def cf_transitional(re, re_crit=RE_CRIT_PLATE):
 
 
 def plot_scale():
+    """Reynolds numbers of flyers, and plate friction over the same range."""
     ranges = flyer_ranges()
-    fig, axes = plt.subplots(
-        1, 2, figsize=(13, 5.6), gridspec_kw=dict(width_ratios=[1.25, 1])
+    fig, (left, right) = plt.subplots(
+        1, 2, figsize=(12.5, 5.6), gridspec_kw=dict(width_ratios=[1.25, 1])
     )
-    ax = axes[0]
-    colours = plt.cm.viridis(np.linspace(0, 0.9, len(ranges)))
-    for i, ((name, lo, hi), colour) in enumerate(zip(ranges, colours, strict=True)):
-        ax.plot([lo, hi], [i, i], lw=7, color=colour, solid_capstyle="round")
-        ax.text(hi * 1.4, i, name, va="center", fontsize=10)
-    ax.axvspan(*LOW_RE_BAND, color="tab:orange", alpha=0.15)
-    ax.text(
-        np.sqrt(LOW_RE_BAND[0] * LOW_RE_BAND[1]),
-        len(ranges) - 0.3,
-        "laminar separation\nand transition",
-        ha="center",
-        va="top",
-        fontsize=9,
-        color="tab:orange",
-    )
-    ax.set_xscale("log")
-    ax.set_xlim(30, 1e9)
-    ax.set_ylim(-0.8, len(ranges) - 0.2)
-    ax.set_yticks([])
-    ax.set_xlabel(r"Chord Reynolds number $Re_c = Vc/\nu$")
-    ax.set_title("(a) Reynolds numbers of flyers")
-    ax.grid(axis="x", which="major", alpha=0.3)
+    for i, (name, low, high) in enumerate(ranges):
+        left.plot([low, high], [i, i], lw=7, color=C.blue, solid_capstyle="round")
+        left.text(low / 1.6, i, name, va="center", ha="right", fontsize=10)
+    left.text(1.3e6, 1.5, "a laminar layer\nmay separate", color=C.orange, va="center")
+    left.set(xscale="log", xlim=(1.5, 1e8), ylim=(-0.8, len(ranges) - 0.2))
+    left.set_yticks([])
+    left.spines["left"].set_visible(False)
+    left.set_xlabel(r"chord Reynolds number $Vc/\nu$")
+    left.set_title("From fruit fly to airliner")
 
-    ax = axes[1]
-    re = np.logspace(4, 8.5, 400)
-    ax.plot(re, cf_laminar(re), color="tab:blue", label=r"Laminar, $1.328/\sqrt{Re}$")
-    ax.plot(re, cf_turbulent(re), color="tab:red", label=r"Turbulent, $0.074/Re^{1/5}$")
-    ax.plot(
-        re,
-        cf_transitional(re),
-        "--",
-        color="0.2",
-        label=r"Transition at $Re = 5 \times 10^5$",
-    )
-    ax.axvspan(*LOW_RE_BAND, color="tab:orange", alpha=0.15)
-    ax.set_xscale("log")
-    ax.set_yscale("log")
-    ax.set_ylim(1e-3, 2e-2)
-    ax.set_xlabel(r"Plate Reynolds number $Re_L$")
-    ax.set_ylabel("Mean skin-friction coefficient $C_f$")
-    ax.set_title("(b) Flat-plate skin friction")
-    ax.legend(fontsize=10, loc="upper right")
-    ax.grid(which="both", alpha=0.3)
+    re = np.logspace(3.5, 8, 400)
+    right.loglog(re, cf_laminar(re), color=C.blue, label="laminar")
+    right.loglog(re, cf_turbulent(re), color=C.orange, label="turbulent")
+    mixed = r"transition at $Re_x = 5\times10^5$"
+    right.loglog(re, cf_transitional(re), "--", color=C.ink, lw=1.5, label=mixed)
+    right.set(xlim=(re[0], re[-1]), ylim=(1e-3, 3e-2))
+    right.set(xlabel="plate Reynolds number", ylabel="mean friction coefficient")
+    right.set_title("Friction of a flat plate, one side")
+    right.legend(fontsize=10)
+    for ax in (left, right):
+        ax.axvspan(*LOW_RE_BAND, color=C.orange, alpha=0.12, lw=0)
     fig.tight_layout()
     return fig, ranges
 
 
 def main(argv=None):
     args = create_parser(__doc__).parse_args(argv)
+    use_note_style()
     fig, ranges = plot_scale()
     print(f"nu at sea level = {NU_SL:.3e} m^2/s, at 11 km = {NU_CRUISE:.3e} m^2/s")
     for name, lo, hi in ranges:

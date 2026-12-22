@@ -6,9 +6,11 @@ controllers are tuned from the model: Ziegler-Nichols PID from the step-response
 (reaction-curve) table, Ziegler-Nichols PID from the ultimate gain and period,
 and the SIMC PI rule of Skogestad (2003) with tau_c = theta. Each closed loop is
 simulated in discrete time for a set-point step and a load disturbance, and its
-gain margin, phase margin and peak sensitivity are computed. The last two
-panels repeat a set-point step with the heater power limited, with and without
-back-calculation anti-windup.
+gain margin, phase margin and peak sensitivity are computed. Further figures show
+what the P, I and D terms do one at a time, a set-point step with the heater
+power limited, with and without back-calculation anti-windup, and the effect of
+the derivative filter on a noisy measurement. A relay test estimates the
+ultimate gain and period without a model.
 """
 
 import sys
@@ -21,18 +23,20 @@ from scipy.optimize import brentq
 # Allow execution with `python main.py` from any working directory.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from _common import create_parser, finish_figures  # noqa: E402
+from _plotting import C, use_note_style  # noqa: E402
 
 PROCESS_GAIN = 2.0  # K, outlet temperature rise per heater power (K/kW)
 TIME_CONSTANT = 10.0  # tau, mixing-volume time constant (s)
 DEAD_TIME = 3.0  # theta, transport delay from heater to sensor (s)
 DT = 0.01  # controller sample time and simulation step (s)
 T_END = 120.0  # simulated time per run (s)
-T_PLOT = 80.0  # plotted time window (s)
 DERIVATIVE_FILTER_N = 10.0  # N, derivative filter T_f = T_d / N
 SETPOINT_STEP = 1.0  # set-point change (K)
 LOAD_STEP = -0.5  # load disturbance at the process input (kW), e.g. colder inflow
 U_MAX = 0.65  # heater power limit for the windup study (kW); steady state needs 0.5
 U_MIN = 0.0  # heater cannot cool (kW)
+RELAY = 0.5  # amplitude of the relay test (kW)
+NOISE = 0.01  # standard deviation of the synthetic sensor noise (K)
 
 
 def ultimate_gain_period(k=PROCESS_GAIN, tau=TIME_CONSTANT, theta=DEAD_TIME):
@@ -80,16 +84,19 @@ def process_response(omega, k=PROCESS_GAIN, tau=TIME_CONSTANT, theta=DEAD_TIME):
 
 
 def loop_margins(gains):
-    """Gain margin, phase margin (deg) and peak sensitivity M_s of C G."""
+    """Gain margin, phase margin (deg) and peak sensitivity M_s of C G.
+
+    A margin is infinite when the loop has no crossover of its kind.
+    """
     omega = np.logspace(-3, 1.5, 200000)
     loop = controller_response(omega, gains) * process_response(omega)
     mag = np.abs(loop)
     phase = np.unwrap(np.angle(loop))
-    i_gc = np.nonzero((mag[:-1] >= 1.0) & (mag[1:] < 1.0))[0][0]
-    i_pc = np.nonzero((phase[:-1] > -np.pi) & (phase[1:] <= -np.pi))[0][0]
+    i_gc = np.nonzero((mag[:-1] >= 1.0) & (mag[1:] < 1.0))[0]
+    i_pc = np.nonzero((phase[:-1] > -np.pi) & (phase[1:] <= -np.pi))[0]
     return {
-        "gm": 1.0 / mag[i_pc],
-        "pm": 180.0 + np.degrees(phase[i_gc]),
+        "gm": 1.0 / mag[i_pc[0]] if i_pc.size else np.inf,
+        "pm": 180.0 + np.degrees(phase[i_gc[0]]) if i_gc.size else np.inf,
         "ms": np.max(1.0 / np.abs(1.0 + loop)),
     }
 
@@ -106,6 +113,8 @@ def simulate(
     k=PROCESS_GAIN,
     tau=TIME_CONSTANT,
     theta=DEAD_TIME,
+    noise=None,
+    filter_n=DERIVATIVE_FILTER_N,
 ):
     """Discrete-time closed loop of the PID and the FOPDT process.
 
@@ -115,7 +124,7 @@ def simulate(
     on the error in P and I and on the measurement in D (no derivative kick),
     with derivative filter T_f = T_d / N. With anti_windup the integrator uses
     back-calculation with tracking time T_t = sqrt(T_i T_d) (T_t = T_i / 2
-    for a PI controller).
+    for a PI controller). `noise` holds one measurement error (K) per sample.
 
     Returns t, y, the command u before saturation and the applied u.
     """
@@ -123,7 +132,7 @@ def simulate(
     delay = int(round(theta / dt))
     a = np.exp(-dt / tau)
     kc, ti, td = gains["kc"], gains["ti"], gains["td"]
-    tf = td / DERIVATIVE_FILTER_N
+    tf = td / filter_n
     t_track = np.sqrt(ti * td) if td > 0 else 0.5 * ti
     t = np.arange(n + 1) * dt
     y = np.zeros(n + 1)
@@ -132,11 +141,13 @@ def simulate(
     v_hist = np.zeros(n + 1 + delay)  # v_hist[i + delay] is the input at step i
     integral = 0.0
     deriv = 0.0
-    y_prev = 0.0
+    noise = np.zeros(n + 1) if noise is None else noise
+    y_prev = noise[0]
     for i in range(n + 1):
-        e = setpoint - y[i]
+        measured = y[i] + noise[i]
+        e = setpoint - measured
         if td > 0:
-            deriv = (tf * deriv - kc * td * (y[i] - y_prev)) / (tf + dt)
+            deriv = (tf * deriv - kc * td * (measured - y_prev)) / (tf + dt)
         u = kc * e + integral + deriv
         u_sat = min(max(u, u_limits[0]), u_limits[1])
         integral += kc * dt / ti * e
@@ -144,7 +155,7 @@ def simulate(
             integral += dt / t_track * (u_sat - u)
         u_cmd[i], u_app[i] = u, u_sat
         v_hist[i + delay] = u_sat + (load if t[i] >= t_load else 0.0)
-        y_prev = y[i]
+        y_prev = measured
         if i < n:
             y[i + 1] = a * y[i] + k * (1.0 - a) * v_hist[i]
     return t, y, u_cmd, u_app
@@ -165,6 +176,27 @@ def iae(t, y, target):
     return np.trapezoid(np.abs(target - y), t)
 
 
+def relay_test(amplitude=RELAY, t_end=100.0, dt=DT):
+    """Replace the controller by an on-off relay; returns (t, y, K_u, T_u) as estimated.
+
+    The describing function of the relay gives K_u = 4 d / (pi a) from the
+    amplitude a of the limit cycle; T_u is its period.
+    """
+    n, delay = int(round(t_end / dt)), int(round(DEAD_TIME / dt))
+    decay = np.exp(-dt / TIME_CONSTANT)
+    y, u = np.zeros(n + 1), np.zeros(n + 1)
+    for i in range(n):
+        u[i] = amplitude if y[i] <= 0 else -amplitude
+        late = u[i - delay] if i >= delay else 0.0
+        y[i + 1] = decay * y[i] + PROCESS_GAIN * (1 - decay) * late
+    t = np.arange(n + 1) * dt
+    last = y[n // 2 :]
+    rising = np.nonzero((last[:-1] <= 0) & (last[1:] > 0))[0]
+    period = np.diff(rising).mean() * dt
+    size = 0.5 * (last.max() - last.min())
+    return t, y, 4 * amplitude / (np.pi * size), period
+
+
 def tunings():
     return {
         "Ziegler-Nichols step PID": zn_step_pid(),
@@ -173,43 +205,111 @@ def tunings():
     }
 
 
-def make_figure(results, windup):
-    fig, axes = plt.subplots(2, 2, figsize=(13, 9.5))
-    colors = ("C0", "C1", "C2")
-    ax, bx = axes[0]
-    for (name, res), color in zip(results.items(), colors):
-        ax.plot(res["sp"][0], res["sp"][1], color=color, lw=2, label=name)
-        bx.plot(res["ld"][0], res["ld"][1], color=color, lw=2, label=name)
-    ax.axhline(SETPOINT_STEP, color="k", lw=0.8, ls=":")
-    ax.set_title("(a) Set-point step of 1 K", fontsize=12)
-    ax.set_ylabel("Outlet temperature change $y$ (K)", fontsize=11)
-    bx.axhline(0.0, color="k", lw=0.8, ls=":")
-    bx.set_title(f"(b) Load step of {LOAD_STEP:g} kW at the process input", fontsize=12)
-    bx.set_ylabel("Temperature deviation $y$ (K)", fontsize=11)
-    for axis in (ax, bx):
-        axis.set_xlabel("Time $t$ (s)", fontsize=11)
-        axis.set_xlim(0, T_PLOT)
-        axis.grid(alpha=0.3)
-        axis.legend(fontsize=10, loc="lower right")
+def make_figure(results):
+    """Set-point and load responses of the three tunings."""
+    fig, (ax, bx) = plt.subplots(1, 2, figsize=(12, 4.8))
+    names = ("Ziegler–Nichols, step", "Ziegler–Nichols, ultimate", "SIMC")
+    for name, res, color in zip(names, results.values(), (C.red, C.orange, C.blue)):
+        ax.plot(res["sp"][0], res["sp"][1], color=color, label=name)
+        bx.plot(res["ld"][0], res["ld"][1], color=color, label=name)
+    ax.axhline(SETPOINT_STEP, color=C.gray, lw=1, ls=":")
+    bx.axhline(0.0, color=C.gray, lw=1, ls=":")
+    ax.set(
+        xlim=(0, 60),
+        ylim=(0, 1.7),
+        xlabel="time [s]",
+        ylabel="temperature change [K]",
+        title="Asked for 1 K more: SIMC is calm",
+    )
+    bx.set(
+        xlim=(0, 60),
+        ylim=(-0.42, 0.06),
+        xlabel="time [s]",
+        ylabel="temperature deviation [K]",
+        title="0.5 kW lost: Ziegler–Nichols recovers sooner",
+    )
+    ax.legend(loc="lower right")
+    fig.tight_layout()
+    return fig
 
-    cx, dx = axes[1]
-    for (label, (t, y, u_cmd, u_app)), color in zip(windup.items(), ("C3", "C0")):
-        cx.plot(t, y, color=color, lw=2, label=label)
-        dx.plot(t, u_app, color=color, lw=2, label=f"applied, {label}")
-        dx.plot(t, u_cmd, color=color, lw=1.2, ls="--", label=f"PID output, {label}")
-    cx.axhline(SETPOINT_STEP, color="k", lw=0.8, ls=":")
-    dx.axhline(U_MAX, color="k", lw=0.8)
-    dx.text(T_PLOT * 0.98, U_MAX + 0.03, f"limit {U_MAX:g} kW", ha="right", fontsize=10)
-    cx.set_title("(c) Saturated heater: integrator windup (SIMC PI)", fontsize=12)
-    cx.set_ylabel("Outlet temperature change $y$ (K)", fontsize=11)
-    dx.set_title("(d) Heater power, commanded and applied", fontsize=12)
-    dx.set_ylabel("Heater power $u$ (kW)", fontsize=11)
-    dx.set_ylim(0.0, 1.2)
-    for axis in (cx, dx):
-        axis.set_xlabel("Time $t$ (s)", fontsize=11)
-        axis.set_xlim(0, T_PLOT)
-        axis.grid(alpha=0.3)
-        axis.legend(fontsize=9, loc="lower right" if axis is cx else "upper right")
+
+def plot_actions():
+    """P alone at three gains; then the I and D terms added to the middle one."""
+    fig, (ax, bx) = plt.subplots(1, 2, figsize=(12, 4.8), sharey=True)
+    p_only = {"ti": 1e15, "td": 0.0}
+    for kc, color in ((0.5, C.aqua), (1.5, C.blue), (2.8, C.red)):
+        t, y, _, _ = simulate({"kc": kc} | p_only)
+        ax.plot(t, y, color=color, label=f"$K_c$ = {kc}")
+    for gains, color, label in (
+        ({"kc": 1.5} | p_only, C.blue, "P"),
+        ({"kc": 1.5, "ti": 10.0, "td": 0.0}, C.orange, "PI"),
+        ({"kc": 1.5, "ti": 10.0, "td": 1.2}, C.violet, "PID"),
+    ):
+        t, y, _, _ = simulate(gains)
+        bx.plot(t, y, color=color, label=label)
+    for axis in (ax, bx):
+        axis.axhline(SETPOINT_STEP, color=C.gray, lw=1, ls=":")
+        axis.set(xlim=(0, 60), ylim=(0, 1.95), xlabel="time [s]")
+        axis.legend(loc="upper right", ncol=3)
+    ax.set(ylabel="temperature change [K]", title="P alone: too low or too nervous")
+    bx.set_title("I removes the error, D the swing")
+    fig.tight_layout()
+    return fig
+
+
+def plot_windup(windup):
+    """Temperature and heater command with a power limit."""
+    fig, (ax, bx) = plt.subplots(1, 2, figsize=(12, 4.6))
+    for (label, (t, y, u_cmd, _)), color in zip(windup.items(), (C.red, C.blue)):
+        ax.plot(t, y, color=color, label=label)
+        bx.plot(t, u_cmd, color=color, label=label)
+    ax.axhline(SETPOINT_STEP, color=C.gray, lw=1, ls=":")
+    bx.axhline(U_MAX, color=C.ink, lw=1.2)
+    bx.text(59, U_MAX + 0.02, "all the heater has", ha="right")
+    ax.set(
+        xlim=(0, 60),
+        ylim=(0, 1.3),
+        xlabel="time [s]",
+        ylabel="temperature change [K]",
+        title="Windup: 15% too hot",
+    )
+    bx.set(
+        xlim=(0, 60),
+        ylim=(0.4, 1.15),
+        xlabel="time [s]",
+        ylabel="power asked for [kW]",
+        title="The controller asks for the impossible",
+    )
+    ax.legend(loc="lower right")
+    fig.tight_layout()
+    return fig
+
+
+def noisy_runs():
+    """Heater command of the ultimate-gain PID with sensor noise, for two filters."""
+    n = int(round(40.0 / 0.1)) + 1
+    noise = NOISE * np.random.default_rng(0).standard_normal(n)
+    return {
+        filter_n: simulate(
+            zn_ultimate_pid(), t_end=40.0, dt=0.1, noise=noise, filter_n=filter_n
+        )
+        for filter_n in (100.0, 5.0)
+    }
+
+
+def plot_noise():
+    """The derivative makes the heater command nervous unless it is filtered."""
+    fig, ax = plt.subplots(figsize=(9, 4.4))
+    for (n, (t, _, u, _)), color in zip(noisy_runs().items(), (C.orange, C.blue)):
+        ax.plot(t, u, color=color, lw=1.3, label=f"$N$ = {n:.0f}")
+    ax.set(
+        xlim=(0, 40),
+        ylim=(-1, 3.2),
+        xlabel="time [s]",
+        ylabel="power asked for [kW]",
+        title="Synthetic sensor noise of 0.01 K, multiplied by the derivative",
+    )
+    ax.legend(loc="upper right")
     fig.tight_layout()
     return fig
 
@@ -234,6 +334,7 @@ def analyse():
 def main(argv=None):
     parser = create_parser(__doc__)
     args = parser.parse_args(argv)
+    use_note_style()
 
     k_u, t_u = ultimate_gain_period()
     print(
@@ -261,9 +362,18 @@ def main(argv=None):
             f" max PID output {u_cmd.max():.2f} kW"
         )
 
-    fig = make_figure(results, windup)
+    _, _, k_relay, t_relay = relay_test()
+    print(f"Relay test: K_u = {k_relay:.2f} kW/K, T_u = {t_relay:.2f} s")
+    for n, (t, _, u, _) in noisy_runs().items():
+        print(f"Noise, N = {n:.0f}: command scatters by {u[t > 30].std():.3f} kW")
+
     finish_figures(
-        {"control_pid_tuning.png": fig},
+        {
+            "control_pid_tuning.png": make_figure(results),
+            "pid_actions.png": plot_actions(),
+            "pid_windup.png": plot_windup(windup),
+            "pid_noise.png": plot_noise(),
+        },
         output=args.output,
         show=not args.no_show,
     )

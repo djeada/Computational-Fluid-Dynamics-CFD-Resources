@@ -1,116 +1,121 @@
 # Surrogate Models in CFD
 
-A converged RANS solution of a car or a wing costs hours to days of CPU time, and a design study, an uncertainty analysis or a sensitivity analysis needs hundreds to millions of evaluations of the same output. A surrogate model (or metamodel, or response surface) replaces the solver by a cheap function fitted to a few dozen or a few hundred solver runs. This note states the approximation problem, compares the main families of surrogates, describes the workflow from sampling to validation, and explains why the number of design variables limits all of them.
+One simulation of a car takes a night on a cluster. A designer who wants to vary five shape parameters would like a thousand answers by lunchtime. The way out is to run a few dozen simulations, fit a cheap function through the results, and ask the function instead. Such a function is called a **surrogate model**, a metamodel or a response surface.
 
-The surrogate sits outside the CFD solver: it maps input parameters (geometry, operating conditions) to a scalar or vector output and knows nothing about the Navier–Stokes equations. Reduced-order models, which project the discretized equations themselves onto a low-dimensional basis, are covered in the [ROM notes](../rom/rom.md) and [POD notes](../pod/pod_intro.md).
+The idea is simple, and so is the danger. The function always answers, also where it knows nothing. This note compares the main kinds of surrogate on one small example, shows how to find out whether an answer can be trusted, and explains why everything becomes hard when the number of inputs grows.
 
-## Problem Statement
+A surrogate sees only numbers going in and a number coming out. It knows nothing about the Navier–Stokes equations. [Reduced-order models](../rom/rom.md) are different: they shrink the equations themselves.
 
-Let $x \in \Omega \subset \mathbb{R}^d$ be a vector of $d$ input parameters, for example shape parameters of an airfoil, a Reynolds number and an angle of attack, each scaled to $[0, 1]$ so that $\Omega = [0, 1]^d$. A CFD run at $x$ returns an output of interest
+## The Task
+
+Collect the inputs in a vector $x$ with $d$ entries, for example an angle of attack and four shape parameters, each scaled to the range from 0 to 1. One run returns an output such as the drag coefficient,
 
 $$
 y = f(x)
 $$
 
-such as a drag coefficient $C_D$, a pressure drop $\Delta p$ or a heat-transfer coefficient. The function $f$ has no closed form; each evaluation means meshing, solving and post-processing, at a cost $c$ of minutes to days. Given a budget of $N$ runs, choose sample points $x^{(1)}, \dots, x^{(N)}$, evaluate $y^{(i)} = f(x^{(i)})$, and build a function $\hat{y}(x)$ that is cheap to evaluate and close to $f$ everywhere in $\Omega$, not just at the samples. Closeness is usually measured by the root-mean-square error over the domain,
+The function $f$ exists, but each value costs hours. With a budget of $N$ runs we choose points $x^{(1)}, \dots, x^{(N)}$, compute $y_i = f(x^{(i)})$, and build a cheap function $\hat y(x)$ that stays close to $f$ everywhere, not only at the samples. Closeness is measured by the root-mean-square error over the design space,
 
 ```math
-\varepsilon_{\mathrm{RMS}} = \left(\frac{1}{|\Omega|}\int_\Omega \left(\hat{y}(x) - f(x)\right)^2 dx\right)^{1/2}
+\varepsilon_{\mathrm{RMS}} = \left(\int_{[0,1]^d} \left(\hat{y}(x) - f(x)\right)^2 dx\right)^{1/2}
 ```
 
-estimated on test points that were not used for fitting. The surrogate is good enough when this error is small compared with the variation of $f$ over $\Omega$ and with the accuracy the application needs, for example one drag count ($\Delta C_D = 10^{-4}$) in a shape optimization.
+which in practice is estimated from test points that the fit has not seen. An error has a meaning only beside something else: the variation of $f$, or the accuracy the user needs. In aerodynamics the natural unit is the *drag count*, $10^{-4}$ in $C_D$ for aircraft and usually $10^{-3}$ for road vehicles. Say which one you mean.
 
-Three things make the problem hard. The budget is small, typically $N \approx 10d$ to $50d$, so accuracy per sample is what matters. The output carries numerical noise from incomplete iterative convergence and from remeshing, so an exact interpolant may chase noise (see [Iterative Convergence](../cfd/iterative_convergence.md)). And $f$ may change character inside $\Omega$, for example where a flow separates or a shock forms, which no smooth global model captures with few samples.
+## Three Fits to the Same Data
 
-## Families of Surrogate Models
+Suppose eight runs have been made along a single input. The black curve is the truth, which in real life nobody sees. It is a standard test function, $f(x) = (6x - 2)^2\sin(12x - 4)$, that has a gentle part, a valley and a steep rise.
 
-| Family | Form of $\hat{y}(x)$ | Fitted by | Interpolates the data | Error estimate | Typical use |
-| --- | --- | --- | --- | --- | --- |
-| Polynomial response surface | $\sum_k \beta_k p_k(x)$, usually degree 1 or 2 | Least squares | No | Regression statistics | Small $d$, smooth trends, screening |
-| Radial basis functions | $\sum_i w_i \varphi(\lVert x - x^{(i)} \rVert)$ plus a low-degree polynomial | One linear solve | Yes (or smoothed) | Cross-validation only | Scattered data in moderate $d$ |
-| Kriging / Gaussian process | Trend plus a Gaussian process conditioned on the data | Linear solve plus likelihood maximization | Yes (no nugget) | Predictive variance $\hat{s}^2(x)$ | Expensive black boxes, adaptive sampling, optimization |
-| Polynomial chaos, sparse grids | Orthogonal polynomials in the inputs, or hierarchical interpolation on a sparse grid | Projection, regression or interpolation on structured points | Depends on the method | Coefficient decay | Uncertainty propagation with known input distributions |
-| Neural networks | Compositions of affine maps and nonlinearities | Gradient descent on a loss | No | Ensembles or Bayesian variants | Large data sets, field outputs on meshes |
+![Eight samples fitted by a quadratic, a polynomial of degree 7 and a radial basis function](../../../scripts/algorithms/radial_basis_functions/surrogate_families.png)
 
-The polynomial response surface of degree 2,
+**A quadratic** has three coefficients, so it cannot pass through eight points. Least squares finds the best compromise, and the compromise misses the valley completely. Its error is $3.70$. More runs would not help, because no quadratic has this shape.
 
-```math
-\hat{y}(x) = \beta_0 + \sum_{k=1}^{d}\beta_k x_k + \sum_{k=1}^{d}\sum_{l=k}^{d}\beta_{kl}\,x_k x_l
-```
+**A polynomial of degree 7** has eight coefficients and passes through every point. Its error at the samples is zero. Between them it swings, most of all near the ends, and its error is $1.18$.
 
-has $(d + 1)(d + 2)/2$ coefficients and needs at least that many samples. It cannot represent more than one extremum along a line, and that is why it is used for screening and local models rather than global ones.
+**A radial basis function** also passes through every point. It is a sum of eight bumps, one at each sample, with heights chosen to fit. A bump far away has no influence, so nothing swings, and the error is $0.30$.
 
-Radial basis functions ([Radial Basis Functions](radial_basis_functions.md)) and kriging ([Kriging](kriging.md)) are both weighted sums of functions centred at the samples, and both interpolate. Kriging derives the weights from a statistical model and therefore also returns the predictive variance that adaptive sampling and Bayesian optimization need. Polynomial chaos expansions (Xiu and Karniadakis, 2002) and sparse grids (Bungartz and Griebel, 2004) are built for uncertainty quantification, where the inputs have known probability distributions and the moments of the output are the goal. Neural-network surrogates and their training are covered in the machine-learning notes, for example [Neural Networks](../../machine_learning/fundamentals/neural_networks.md) and [Training and Validation](../../machine_learning/fundamentals/training_and_validation.md); they pay off when the data set is large or the output is a whole field.
+The lesson is in the second case. *Zero error at the samples says nothing about the error between them.*
 
-## Workflow
+The families in common use differ in what they assume and what they return:
 
-1. Define the inputs, their ranges and the outputs. Scale every input to $[0, 1]$, so that distances, correlation lengths and kernel widths are comparable between variables, and drop inputs that a screening study shows to have little effect.
-2. Choose the sampling plan. A space-filling design such as a maximin Latin hypercube or a scrambled Sobol sequence spreads $N_0$ points over $\Omega$ before any run is made ([One-Stage Sampling](one_stage_sampling.md)).
-3. Run the CFD cases with the same mesh family, numerical settings and convergence criteria, so that differences between runs come from the inputs and not from the numerics. Record failed or unconverged runs instead of silently dropping them.
-4. Fit the surrogate: least squares for polynomials, one linear solve for RBFs, maximum likelihood plus a linear solve for kriging, gradient descent for networks.
-5. Validate it on data not used for fitting (next section). If the error is too large, add samples where the model is least reliable ([Adaptive Sampling](adaptive_sampling.md)), change the model, or remove an input.
-6. Use the surrogate for its purpose, and confirm the final answer (an optimum, a failure probability) with a CFD run, because the surrogate is least accurate exactly where an optimizer pushes it.
+| Family | Form | Fits exactly? | Tells its own error? | Suits |
+| --- | --- | --- | --- | --- |
+| Polynomial of degree 1 or 2 | sum of powers | no | regression statistics | screening, gentle trends |
+| [Radial basis functions](radial_basis_functions.md) | sum of bumps at the samples | yes, or smoothed | no | scattered data, up to about ten inputs |
+| [Kriging](kriging.md) | trend plus a random process tied to the data | yes, or smoothed | yes, $\hat s(x)$ | expensive runs, adaptive sampling, optimization |
+| Polynomial chaos, sparse grids | orthogonal polynomials, structured points | depends | decay of the coefficients | uncertainty with known input distributions |
+| [Neural networks](../../machine_learning/fundamentals/neural_networks.md) | nested nonlinear functions | no | only through ensembles | thousands of runs, whole flow fields |
 
-When a cheaper model of the same flow exists (a coarser mesh, an Euler or panel code), step 3 can mix fidelities: many cheap runs fix the shape of the response and a few expensive ones correct it ([Hierarchical Kriging](hierarchical_kriging.md)).
+## Finding the Error Without the Truth
 
-## Validation
+The most direct check is a set of extra runs kept out of the fit. It is honest, and it is expensive, since those runs teach the model nothing.
 
-Training error says nothing for an interpolating surrogate, which is exact at every sample. Three estimates of the prediction error are in use:
-
-- A hold-out test set, ideally its own space-filling design. It is unbiased but spends CFD runs that the model cannot learn from.
-- $k$-fold cross-validation, which refits the model $k$ times, each time without one fold, and pools the errors on the left-out folds. The general procedure and the usual metrics (RMSE, MAE, $R^2$) are in [Training and Validation](../../machine_learning/fundamentals/training_and_validation.md).
-- Leave-one-out cross-validation (LOO-CV), the case $k = N$, with residuals $`e_i = y^{(i)} - \hat{y}_{-i}(x^{(i)})`$, where $`\hat{y}_{-i}`$ is the model built without sample $i$.
-
-For interpolants that are linear in the data, LOO-CV needs no refitting. For an RBF interpolant with system $A\mathbf{c} = \mathbf{y}$, Rippa (1999) showed that
+*Leave-one-out cross-validation* uses the samples twice. Remove sample $i$, refit, and predict the removed value. The difference $`e_i = y_i - \hat{y}_{-i}(x^{(i)})`$ is an error at a point the model has not seen. Doing this for all samples seems to need $N$ fits. For radial basis functions and kriging it needs one. If the coefficients solve $A\mathbf{c} = \mathbf{y}$, then (Rippa, 1999)
 
 ```math
 e_i = \frac{c_i}{(A^{-1})_{ii}}
 ```
 
-and the same formula holds for the smoothed system $(A + \lambda I)\mathbf{c} = \mathbf{y}$. For kriging with fixed correlation parameters, or an RBF with a polynomial tail, the bordered matrix $M$ of the system (the correlation or kernel matrix bordered by the trend or polynomial matrix, as in [Kriging](kriging.md)) takes the place of $A$:
+[The note on radial basis functions](radial_basis_functions.md#leaving-one-out-for-free) derives this in three lines. For kriging, and for models with a polynomial trend, the same formula holds with the larger matrix that includes the trend, and with $\mathbf{c}$ replaced by the first $N$ entries of its solution.
 
-```math
-e_i = \frac{\left[M^{-1}\begin{pmatrix}\mathbf{y} \\ \mathbf{0}\end{pmatrix}\right]_i}{(M^{-1})_{ii}},
-\qquad i = 1, \dots, N
-```
+**Example.** Take two samples, $y = 1$ at $x = 0$ and $y = 2$ at $x = 1$, and the bump $e^{-r^2}$. The matrix has ones on the diagonal and $e^{-1} = 0.3679$ beside it. Solving gives $\mathbf{c} = (0.3056, 1.8876)$, and the diagonal of the inverse is $1/(1 - e^{-2}) = 1.1565$. So $e_1 = 0.3056/1.1565 = 0.264$ and $e_2 = 1.8876/1.1565 = 1.632$. Check the second by hand: without that sample the model is $e^{-x^2}$, which predicts $0.368$ at $x = 1$. The error is $2 - 0.368 = 1.632$.
 
-Both formulas give all $N$ residuals for the cost of one factorization and are checked against brute-force refitting in the tests of this repository. Two summaries are common: the LOO-CV RMS error $\left(\sum_i e_i^2/N\right)^{1/2}$, and for kriging the standardized residuals $e_i/\hat{s}_{-i}(x^{(i)})$, which should mostly lie in $[-3, 3]$ if the model's error estimate is to be trusted (Jones, Schonlau and Welch, 1998). LOO-CV is slightly pessimistic, because each model sees $N - 1$ samples, and it is inflated near the boundary of $\Omega$, where leaving out a point turns interpolation into extrapolation.
+Leaving out a point at the edge turns interpolation into extrapolation, so the errors there look worse than they are. In general the estimate is slightly pessimistic, as each fit has one sample less.
 
-## Uses
+### When the Test Set Comes from the Wrong Place
 
-- Optimization. A surrogate-based optimizer fits the model, finds the point that minimizes the prediction or maximizes an infill criterion such as expected improvement, runs CFD there and refits. With a Gaussian process this is efficient global optimization (EGO) or Bayesian optimization; see [Optimization with CFD and Machine Learning](../../machine_learning/flow/optimization.md) for the acquisition functions and a worked example.
-- Uncertainty quantification. If the inputs are random (inflow angle, roughness, manufacturing tolerances), Monte Carlo sampling of the surrogate gives the mean, variance and quantiles of the output, or a failure probability $P(f(x) > y_{\mathrm{lim}})$, with $10^5$ or more samples at negligible cost.
-- Sensitivity analysis. Variance-based Sobol indices, which need many thousands of evaluations, are computed on the surrogate and rank the inputs by their contribution to the output variance (Saltelli et al., 2008). The [Sobol Sensitivity Analysis](../../../scripts/algorithms/sobol_sensitivity_analysis/) script estimates them with the Saltelli scheme.
-- Inverse problems and calibration. Fitting model constants or boundary conditions to measurements needs repeated forward evaluations, which the surrogate supplies.
+Cross-validation has a blind spot. It tests the model on points drawn from the same region as the training points.
+
+![Surrogates trained on one design family and tested on another](../../../scripts/plots/cross_design_generalization/cross_design_generalization.png)
+
+This synthetic example has two families of cars that occupy different corners of the design space. Model 1 was trained on family X. Cross-validation promises an error of 2.1 counts, here of $0.001$, and on new cars of family X it has 1.7. On family Y the error is 26.8. The model gave no warning. Nothing in the data of family X could have told it. A validation set must look like the questions that will be asked.
+
+## From Inputs to Answers
+
+A surrogate study usually runs like this.
+
+1. *Define the inputs, their ranges and the output.* Scale all inputs to $[0, 1]$, so that distances mean the same in every direction.
+2. *Choose the points.* A [space-filling design](one_stage_sampling.md) spreads the first runs evenly.
+3. *Run the cases* with the same mesh family, settings and convergence criteria. Otherwise the surrogate learns the numerics. Keep a record of failed runs.
+4. *Fit, and validate* on unseen data.
+5. *Add runs* where the model is weakest ([Adaptive Sampling](adaptive_sampling.md)), or bring in a [cheaper simulation](hierarchical_kriging.md) for the general shape.
+6. *Use it, and confirm the final answer with a real run.* An optimizer moves towards places where the model is optimistic, and these are often the places where it is wrong.
+
+Real CFD outputs carry noise from incomplete convergence and from remeshing. A model that passes through every value then fits the noise as well. The cure is [to smooth](radial_basis_functions.md#noisy-data) by a controlled amount.
+
+### What It Is Used For
+
+*Optimization.* The model proposes a design, a real run checks it, and the model is refitted. With kriging this is called Bayesian optimization, described in [Optimization with CFD and Machine Learning](../../machine_learning/flow/optimization.md).
+
+*Uncertainty.* If the inflow angle is known only to half a degree, how uncertain is the drag? Evaluate the surrogate for $100{,}000$ random angles and look at the spread.
+
+*Sensitivity.* Which input matters most? Sobol indices divide the variance of the output among the inputs. In the synthetic drag model of [this script](../../../scripts/algorithms/sobol_sensitivity_analysis/) the rear window alone explains 47.5% of the variance, and 58.5% together with its interactions. The estimate takes 57,344 evaluations, which is hopeless with CFD and takes well under a second with a formula.
 
 ## The Curse of Dimensionality
 
-If $N$ points are spread evenly over $[0, 1]^d$, each one represents a cube of side
+A hundred points on a line are dense. The same hundred points in a square form a $10\times10$ grid. In a cube with ten dimensions they are lost. If each point stands for a small cube of side $\ell$, then $N\ell^d = 1$ and
 
 ```math
 \ell = N^{-1/d}
 ```
 
-With $N = 100$, $\ell = 0.1$ in two dimensions, $0.22$ in three and $0.63$ in ten: in ten dimensions every sample stands for nearly two thirds of the range of every variable. The required $N$ grows exponentially with $d$ at fixed resolution, a full factorial with $L$ levels needs $L^d$ points, and the quadratic response surface needs $(d + 1)(d + 2)/2$ coefficients. Kriging adds one correlation parameter per input, so the likelihood landscape becomes harder to optimize as $d$ grows.
+For $N = 100$ this is $0.01$ on a line, $0.1$ in a square, and $0.63$ in ten dimensions. Each sample must then speak for nearly two thirds of the range of every input.
 
-Surrogates work in practice at $d \approx 10$–$`20`$ because most CFD responses are dominated by a few inputs and by low-order interactions. The usual remedies exploit this: screen the inputs first (fractional factorials, Morris elementary effects, Sobol indices), reduce the geometry parametrization (for example by principal components of a shape family), and choose models that degrade gracefully, such as kriging with separate length scales per input, which effectively switches off unimportant directions.
+![Error of a radial basis function against the number of samples for 1, 2, 4 and 8 inputs](../../../scripts/algorithms/radial_basis_functions/curse_of_dimensionality.png)
 
-## Key Takeaways
+The figure measures the effect with a smooth function, a sine wave in each input, all equally important. With one input, 16 samples give an error of half a percent. With two inputs, 64 samples give 2.6%. With four inputs it takes 512 samples to reach 4.2%. With eight, 512 samples still leave an error of 35%, and the first 16 were worse than using the mean value.
 
-- A surrogate approximates the map from a few scaled inputs to a CFD output from $N$ expensive samples; accuracy per sample is the figure of merit.
-- Polynomials suit screening and smooth local trends, RBFs and kriging suit scattered data in moderate dimension, and only kriging provides a built-in error estimate.
-- Interpolating surrogates must be validated on unseen data; LOO-CV residuals of RBF and kriging models follow from one matrix inverse.
-- Numerical noise in the CFD outputs argues for a smoothing parameter or nugget rather than exact interpolation.
-- The sample density $N^{-1/d}$ is what limits every method; reduce $d$ before adding samples.
+So how can people build surrogates with 10 or 20 inputs? Because in most real problems the inputs are not equally important. If only two of eight matter and the model knows it, the red curve becomes the green one. This is the reason to screen inputs first, to use few and well-chosen shape parameters, and to prefer models with a separate length scale for each input, as kriging has. Removing a useless input is worth more than doubling the number of runs.
 
 ## Related Scripts
 
+- [Radial Basis Functions](../../../scripts/algorithms/radial_basis_functions/): computes the comparison of the three fits and the study of dimensions.
+- [Cross-Design Generalization](../../../scripts/plots/cross_design_generalization/): trains on one synthetic design family and tests on another.
+- [Sobol Sensitivity Analysis](../../../scripts/algorithms/sobol_sensitivity_analysis/): estimates sensitivity indices of a synthetic drag model and compares them with the exact values.
+- [Kriging Interpolation](../../../scripts/algorithms/kriging_interpolation/): fits the same test function with a model that returns its own error.
 - [Correlation Functions](../../../scripts/algorithms/correlation_functions/): plots six correlation functions used in kriging surrogate models (linear, exponential, Matérn 3/2, Matérn 5/2, cubic spline and Gaussian) for several values of the correlation parameter $\theta$.
-- [Kriging Interpolation](../../../scripts/algorithms/kriging_interpolation/): builds an ordinary kriging model of the Forrester function from nine samples with a compactly supported cubic correlation, estimates $\theta$ by maximum likelihood and compares the predictor and its uncertainty band for three values of $\theta$.
-- [Radial Basis Functions](../../../scripts/algorithms/radial_basis_functions/): interpolates eight samples of the Forrester function with six RBF kernels written in numpy and plots the interpolants and their pointwise errors.
-- [RBF Shape Parameter Trade-Off](../../../scripts/plots/rbf_shape_parameter_tradeoff/): sweeps the shape parameter of Gaussian and multiquadric RBF interpolants of Franke's function and plots the true error, Rippa's LOOCV estimate and the condition number of the interpolation matrix.
 - [Design Space Distribution via Sobol Sequences](../../../scripts/plots/design_space_distribution/): draws a four-dimensional scrambled Sobol design of 512 geometry variants and shows all of its 2D projections and 1D marginals in a scatter matrix, with the discrepancy of each projection compared against a random design of the same size.
-- [Sobol Sensitivity Analysis](../../../scripts/algorithms/sobol_sensitivity_analysis/): estimates first-order and total Sobol sensitivity indices of a synthetic five-parameter drag model with the Saltelli sampling scheme and checks them against the exact values.
+- [RBF Shape Parameter Trade-Off](../../../scripts/plots/rbf_shape_parameter_tradeoff/): sweeps the shape parameter $\varepsilon$ of Gaussian and multiquadric radial basis function interpolants of Franke's 2D test function and plots the true error, Rippa's leave-one-out cross-validation (LOOCV) estimate of it, and the condition number of the interpolation matrix.
 
 ## Exercises
 
@@ -145,27 +150,12 @@ The errors are $(0.02, -0.02, 0.02, -0.04, 0.01)$, and their squares sum to $0.0
 
 </details>
 
-**Exercise 4.** Fit (a) a linear and (b) a quadratic polynomial response surface by least squares to the data $x = (0, 1, 2, 3)$, $y = (1, 3, 7, 13)$. Report the coefficients and residuals, and explain why a low training error alone does not validate a surrogate.
+**Exercise 4.** In the dimension study, estimate the slope of the curve for four inputs between 128 samples (error $0.18$) and 512 samples (error $0.042$). How many samples would be needed for an error of 1%, if the slope stays the same?
 
 <details>
 <summary>Answer</summary>
 
-(a) $\bar{x} = 1.5$ and $\bar{y} = 6$; $S_{xy} = 20$ and $S_{xx} = 5$. The slope is 4 and the intercept is $6 - 4 \times 1.5 = 0$, so $\hat{y} = 4x$. The residuals are $(1, -1, -1, 1)$ and the sum of squared errors is 4.
-
-(b) The quadratic fit reproduces the data exactly: $\hat{y} = 1 + x + x^2$, with zero residuals.
-
-Training error measures only the fit at the samples. A model with as many coefficients as data points always fits exactly, even if it behaves badly between or beyond them. Hold-out or cross-validation errors (Exercise 3) are needed to judge predictive accuracy.
-
-</details>
-
-**Exercise 5.** A Gaussian RBF $\varphi(r) = e^{-r^2}$ interpolates $(0, 1)$ and $(1, 2)$. The weights are $\mathbf{c} = (0.3056, 1.8876)$. Compute both LOO-CV residuals with Rippa's formula and check them by refitting.
-
-<details>
-<summary>Answer</summary>
-
-$`A = \begin{pmatrix} 1 & e^{-1} \\ e^{-1} & 1 \end{pmatrix}`$, so $`(A^{-1})_{11} = (A^{-1})_{22} = 1/(1 - e^{-2}) = 1.1565`$. Rippa's formula gives $e_1 = 0.3056/1.1565 = 0.2642$ and $e_2 = 1.8876/1.1565 = 1.6321$.
-
-Refitting without the first point gives $s(x) = 2e^{-(x - 1)^2}$, so $s(0) = 2e^{-1} = 0.7358$ and $e_1 = 1 - 0.7358 = 0.2642$. Without the second point, $s(x) = e^{-x^2}$, $s(1) = 0.3679$ and $e_2 = 2 - 0.3679 = 1.6321$. The second residual is larger because the decaying Gaussian, left with one point, falls toward zero instead of following the trend: an RBF without a polynomial tail extrapolates poorly.
+The slope is $`\ln(0.18/0.042)/\ln 4 = 1.455/1.386 = 1.05`$, so the error falls about like $1/N$. From $0.042$ to $0.01$ is a factor of 4.2, which needs $`4.2^{1/1.05} = 3.9`$ times as many samples, about 2000. With one CPU-hour per run that is still possible. With a night per run it is not.
 
 </details>
 

@@ -1,6 +1,6 @@
 # POD Analysis for Flow Fields
 
-This script performs Proper Orthogonal Decomposition (POD) on a synthetic 100 × 50 snapshot matrix with the singular value decomposition (SVD) and plots the eigenvalue spectrum with the share of turbulent kinetic energy (TKE) in each mode. The snapshots are built from three travelling waves of decreasing amplitude plus random noise. Each travelling wave appears as a pair of modes with equal energy, as vortex shedding does in real flows. The plot shows how many modes are needed to capture most of the fluctuation energy.
+This script performs Proper Orthogonal Decomposition (POD) on a synthetic 100 × 50 snapshot matrix with and without removing the mean flow, and plots the share of the energy in each mode and the error of a truncated reconstruction. The snapshots are built from three travelling waves of decreasing amplitude plus random noise. Each travelling wave appears as a pair of modes with equal energy, as vortex shedding does in real flows. The plot shows how many modes are needed to capture most of the fluctuation energy.
 
 ## Overview
 
@@ -8,7 +8,8 @@ This script performs Proper Orthogonal Decomposition (POD) on a synthetic 100 ×
 - Subtracts the temporal mean at every spatial point to obtain the velocity fluctuations.
 - Applies `numpy.linalg.svd` and converts singular values to eigenvalues $\lambda_i = \sigma_i^2/(M-1)$.
 - Computes the percentage of TKE per mode and its cumulative sum, and prints both for the first ten modes.
-- Plots the first ten eigenvalues as bars (left axis), with per-mode and cumulative %TKE as lines (right axis).
+- Repeats the decomposition with the mean flow left in the matrix.
+- Plots the energy shares of the first ten modes for both cases, and the energy left out next to the rms error against the number of modes.
 
 ## Mathematical Background
 
@@ -22,7 +23,7 @@ with $(a_k, \omega_k) = (1, 2),\ (0.5, 5),\ (0.25, 9)$, $x_j, t_i \in [0, 2\pi)$
 
 ### Snapshot matrix and SVD
 
-With the temporal mean removed, the fluctuation matrix $\mathbf{U}' \in \mathbb{R}^{M \times N}$ is factorised as
+With the temporal mean removed, the fluctuation matrix $\mathbf{U}' \in \mathbb{R}^{M \times N}$ is factorized as
 
 ```math
 \mathbf{U}' = \mathbf{W}\,\boldsymbol{\Sigma}\,\boldsymbol{\Phi}^T
@@ -52,7 +53,8 @@ The numerical wrappers use [the shared POD implementation](../../_numerics.py). 
 - Constants: `N_SAMPLES = 100`, `N_POINTS = 50`, `WAVES` (amplitude, wavenumber, angular frequency), `MEAN_VELOCITY = 1.0`, `NOISE_STD = 0.3`, `SEED = 42` and `N_PLOT = 10`.
 - `generate_snapshots(n_samples, n_points, noise_std, seed)` builds the matrix.
 - `pod(data)` subtracts the mean, runs the SVD and returns the eigenvalues, spatial modes and temporal coefficients.
-- `plot_spectrum(eigenvalues, n_plot)` draws the bar chart and the twin-axis %TKE lines.
+- `raw_energy_fractions(data)` returns the energy shares when the mean is not removed.
+- `plot_spectrum(data, n_plot)` draws the two panels.
 - `main(argv)` handles the flags and prints the energy table.
 
 ## Usage
@@ -69,7 +71,7 @@ python main.py --no-show --output . # save pod_analysis_for_flow_fields.png with
 
 ## Output
 
-The eigenvalues come in pairs, one pair per travelling wave. Modes 1–2 hold about 34% and 33% of the TKE, modes 3–4 about 9% each, and modes 5–6 about 2.5% each. From mode 7 on, the modes hold only noise (about 0.5% each). The cumulative curve passes 85% after four modes and 90% after six.
+The eigenvalues come in pairs, one pair per travelling wave. Modes 1–2 hold about 34% and 33% of the TKE, modes 3–4 about 9% each, and modes 5–6 about 2.5% each. From mode 7 on, the modes hold only noise (about 0.5% each). Four modes hold more than 85% and six about 90%. If the mean is left in, the first mode is the uniform stream with 57.1% of the total, and all other shares shrink. The right panel shows that leaving out 10% of the energy means an rms error of 31%, the square root.
 
 ![pod_analysis_for_flow_fields](pod_analysis_for_flow_fields.png)
 

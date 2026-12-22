@@ -75,7 +75,7 @@ Real water has $c \approx 1500$ m/s, which would need a time step about 35 times
 \qquad \bar\rho_{ij} = \frac{\rho_i + \rho_j}{2}
 ```
 
-The term acts only between approaching particles. It damps the acoustic noise of the weakly compressible model and keeps particles from passing through each other in impacts. In 2D it acts like a kinematic viscosity of about $\alpha h c_0/8$ (Monaghan, 2005), here 0.0045 m²/s. That is thousands of times the viscosity of water, so the simulated flow is smoother than a real one of this size.
+The term acts only between approaching particles. It damps the acoustic noise of the weakly compressible model and keeps particles from passing through each other in impacts. Acting between all pairs in 2D, it would be equivalent to a kinematic viscosity of about $\alpha h c_0/8$ (Monaghan, 2005), here 0.0045 m²/s. In a shear flow only half of the neighbours approach each other, so the effective value is about half of that, 0.002 m²/s. That is thousands of times the viscosity of water, so the simulated flow is smoother than a real one of this size.
 
 ### Walls
 

@@ -6,7 +6,7 @@ This script draws the static picture of stability (a ball in a bowl, on a hill a
 
 - Plots the potential energy $V(x) = \tfrac{1}{2}kx^2$ for $k = 1$, $-1$ and $0$, with a ball at the equilibrium, a displaced ball and the force $-dV/dx$ acting on it.
 - Integrates $\ddot x + c\dot x + kx = 0$ from $x(0) = 1$, $\dot x(0) = 0$ for five $(c, k)$ pairs with the matrix exponential, over 12 s.
-- Draws the exponential envelope $e^{\sigma t}$ of each oscillatory response, with $\sigma$ the real part of the eigenvalues.
+- Draws the envelope $`\pm(\sqrt{k}/\omega_d)\,e^{\sigma t}`$ of each oscillatory response, with $\sigma$ and $\omega_d$ the real and imaginary parts of the eigenvalues.
 - Labels each response with its static and dynamic classification, computed from the signs of $k$ and of the eigenvalues' real parts.
 - Places all ten eigenvalues in one complex plane with the stable left half-plane shaded.
 
@@ -20,7 +20,7 @@ The unit-mass oscillator $\ddot x + c\dot x + kx = 0$ has eigenvalues
 \lambda_{1,2} = -\frac{c}{2} \pm \sqrt{\frac{c^2}{4} - k}
 ```
 
-and the free response is a combination of $e^{\lambda_1 t}$ and $e^{\lambda_2 t}$. The motion decays if both real parts are negative (dynamically stable), persists at constant amplitude if they are zero, and grows if any real part is positive. Complex eigenvalues ($c^2 < 4k$) give oscillation at the damped frequency $`\mathrm{Im}\,\lambda`$ inside the envelope $`e^{\mathrm{Re}\,\lambda\,t}`$.
+and the free response is a combination of $e^{\lambda_1 t}$ and $e^{\lambda_2 t}$. The motion decays if both real parts are negative (dynamically stable), persists at constant amplitude if they are zero, and grows if any real part is positive. Complex eigenvalues ($c^2 < 4k$) give oscillation at the damped frequency $`\mathrm{Im}\,\lambda`$ inside an envelope proportional to $`e^{\mathrm{Re}\,\lambda\,t}`$.
 
 | Case | $c$ (1/s) | $k$ (1/s²) | Eigenvalues | Static | Dynamic |
 | --- | --- | --- | --- | --- | --- |
@@ -59,4 +59,4 @@ The first four systems all have $k = 2$ or $4 > 0$ and are statically stable, ye
 ## Related Notes
 
 - [Static and Dynamic Stability of Oscillating Systems](../../../notes/applied_mechanics/transportation/airplanes/pecking.md)
-- [Airplane Stability](../../../notes/applied_mechanics/transportation/airplanes/airplane_stability.md)
+- [Airplane Stability and Control](../../../notes/applied_mechanics/transportation/airplanes/airplane_stability.md)

@@ -1,14 +1,16 @@
 # Learning Paradigms on Flow Data
 
-Three panels contrast supervised regression, supervised classification and unsupervised clustering on synthetic flow data, each computed in numpy. A Gaussian process fits noisy drag coefficients with a predictive band, logistic regression learns a laminar/turbulent boundary, and k-means groups unlabelled wake features into regimes.
+Three panels contrast supervised regression, supervised classification and unsupervised clustering on synthetic flow data, each computed in numpy. Two further figures show what models do beyond their data and when a surrogate pays off. A Gaussian process fits noisy drag coefficients with a predictive band, logistic regression learns a laminar/turbulent boundary, and k-means groups unlabelled wake features into regimes.
 
 ## Overview
 
 - Draws 25 rear slant angles uniformly in $[0^\circ, 40^\circ]$ and evaluates a smooth synthetic $C_d(\varphi)$ with a drag rise near $30^\circ$, adding Gaussian noise of standard deviation 0.008.
 - Fits a Gaussian process with a squared-exponential kernel (length scale $6^\circ$, prior standard deviation 0.03, noise standard deviation 0.008) and plots its mean and 95 % predictive band.
 - Draws 200 points in the plane of $\log_{10} Re_x \in [5, 6.5]$ and free-stream turbulence $`Tu \in [0, 3]\,\%`$, and labels them turbulent with probability $1/(1 + e^{-8m})$, where $`m = \log_{10} Re_x - (6.2 - 0.35\,Tu)`$ is the distance past a synthetic transition rule.
-- Fits logistic regression by Newton's method and draws the probability field, the learned $p = 0.5$ boundary and the labelling rule.
+- Fits logistic regression by Newton's method and draws the learned $p = 0.5$ boundary and the labelling rule.
 - Draws 60 unlabelled samples from each of three Gaussian regimes in the plane of mean drag $\overline{C_d}$ and RMS lift $C_L'$ and clusters them with k-means ($k = 3$).
+- Fits a line, a quadratic and the Gaussian process to 25 samples between $0^\circ$ and $25^\circ$ and evaluates them up to $40^\circ$.
+- Compares the cost of simulating every design with that of a surrogate, for 500 core-hours per run, 220 runs and 100 core-hours of training.
 
 ## Mathematical Background
 
@@ -45,6 +47,7 @@ Lloyd's algorithm minimises the within-cluster sum of squares $`J = \sum_i \lVer
 - `make_classification_data(rng)` samples and labels the boundary-layer points; `fit_logistic_regression(features, labels, iterations)` runs 25 Newton steps on standardised features with a $10^{-6}$ ridge term and returns $(\mathbf{w}, b)$ in the original units.
 - `make_clustering_data(rng)` draws the three regimes from `REGIME_CENTRES` and `REGIME_SPREADS`; `kmeans(points, k, rng, iterations)` returns labels, centroids and the within-cluster sum of squares.
 - `plot_regression`, `plot_classification` and `plot_clustering` each draw one panel, and `make_figure(seed)` assembles them with a single seeded generator.
+- `extrapolation_models(seed)` fits the three models to the lower range; `break_even(cost_cfd, n_data, training)` returns the number of queries at which both routes cost the same.
 
 ## Usage
 
@@ -55,12 +58,27 @@ python main.py --no-show --output .     # save the figure as a PNG in the curren
 
 ## Output
 
-![Gaussian-process regression of drag, logistic-regression classification of laminar and turbulent samples, and k-means clustering of wake features](ml_learning_paradigms.png)
+![Regression of drag, classification of laminar and turbulent samples, and clustering of wakes](ml_learning_paradigms.png)
 
-In the left panel the GP mean follows the drag rise near $30^\circ$, and the predictive band is widest near the ends of the range, where each sample has neighbours on one side only. In the centre panel the learned boundary is $`\log_{10} Re_x = 6.14 - 0.31\,Tu`$, close to the rule $`6.2 - 0.35\,Tu`$ that generated the labels. The training accuracy is 88 %; the misclassified points lie in the band around the boundary where the labels are random by construction. In the right panel k-means finds the three regimes without labels, placing 176 of the 180 samples with the majority of their own regime. Of the four exceptions, two high-$`C_L'`$ samples fall in the middle cluster and two middle-regime samples fall in the low-drag cluster, all in the tails between neighbouring regimes.
+On the left the prediction follows the drag rise near $30^\circ$. In the centre the learned boundary is $`\log_{10} Re_x = 6.14 - 0.31\,Tu`$, close to the rule $`6.2 - 0.35\,Tu`$ that generated the labels; 88% of the samples are on the right side. On the right k-means finds the three regimes without labels, placing 176 of the 180 samples with the majority of their own regime.
+
+`learning_beyond_the_data.png` shows three models that agree on the data and disagree beyond it. None foresees the falling drag.
+
+![A line, a quadratic and a Gaussian process beyond their data](learning_beyond_the_data.png)
+
+| RMS error in $C_d$ | up to $25^\circ$ | beyond |
+| --- | --- | --- |
+| Line | 0.0062 | 0.0247 |
+| Quadratic | 0.0034 | 0.0509 |
+| Gaussian process | 0.0032 | 0.0343 |
+
+`surrogate_break_even.png` shows that the surrogate of the example is the cheaper choice from 221 designs on.
+
+![Cost of both routes against the number of designs](surrogate_break_even.png)
 
 ## Related Notes
 
 - [Introduction to ML for CFD](../../../notes/machine_learning/intro.md)
 - [Flow Feature Extraction](../../../notes/machine_learning/flow/feature_extraction.md)
 - [Kriging](../../../notes/numerical/surrogates/kriging.md)
+- [Neural-Network Surrogates for Aerodynamics](../../../notes/machine_learning/neural_networks/intro.md)

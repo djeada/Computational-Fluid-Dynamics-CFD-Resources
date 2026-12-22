@@ -6,7 +6,7 @@ This script generates noisy synthetic velocity samples across a boundary layer f
 
 - Samples 100 wall-normal positions $Y \in [0, 2\delta]$ with $\delta = 0.05$ m and $U_\infty = 1$ m/s.
 - Computes $U_0 = U_\infty\sqrt{Y/\delta}$ inside the layer and $U_0 = U_\infty$ above it.
-- Adds seeded Gaussian noise ($\sigma = 0.02$ m/s) to $U_0$ only. $U_1$ and $U_2$ are exactly zero.
+- Adds seeded Gaussian noise ($\sigma = 0.02$ m/s) to $U_0$ only, except at the wall, where the no-slip condition makes it exactly zero. $U_1$ and $U_2$ are exactly zero.
 - Writes `boundary_layer_data.csv` with columns `U0,U1,U2,X,Y,Z`, where `X` and `Z` are zero. The file goes to the `--output` directory, or to the current directory without that flag.
 - Plots $U_0$ against $Y$, and all three components against $Y$.
 
@@ -44,7 +44,7 @@ python main.py --no-show --output .     # write the CSV and both PNGs to the cur
 
 ## Output
 
-![U0 versus Y](U0_vs_Y.png)
+![Synthetic streamwise velocity against wall distance](U0_vs_Y.png)
 
 The streamwise velocity rises from zero at the wall to about 1 m/s at $Y = 0.05$ m, then stays at the free-stream value with $\pm 0.02$ m/s scatter.
 

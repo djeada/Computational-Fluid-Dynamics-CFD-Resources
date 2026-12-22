@@ -1,144 +1,91 @@
 # Pressure Forces on Structures
 
-A fluid acts on a structure through the pressure and the shear stress on its wetted surface, and every fluid load in this section is an integral of those two quantities. This note treats the cases that can be integrated by hand, hydrostatic pressure on plane and curved surfaces with their centres of pressure, buoyancy and the stability of floating bodies, and then the general case of a flowing fluid: the pressure coefficient, and the integration of a surface field computed by CFD into forces and moments. The same face sum is what a CFD code evaluates when it reports a drag coefficient, so the second half of the note is where structural loading and [CFD post-processing](../../numerical/cfd/cfd_process.md) meet.
+A round lid of 2 m diameter closes an outlet at the bottom of a reservoir. It hangs on a hinge at its upper edge, and a motor has to hold it shut. How strong must the motor be?
 
-## Problem Statement
+The pressure of the water is easy to find. What takes thought is adding it up, because a force that is spread over a surface has a size *and* a place, and the motor cares about both. The first half of this note adds up the pressure of still water by hand, on flat and on curved surfaces. The second half does the same sum for a flow, with the thousands of small faces of a CFD mesh. It is the same calculation, and the same mistakes are waiting in it.
 
-Given a rigid surface $S$ in contact with a fluid, with outward unit normal $\mathbf{n}$ (pointing from the body into the fluid), and the pressure $p$ and wall shear stress $\boldsymbol{\tau}_w$ on it, find the resultant force, the resultant moment about a chosen point, and the line of action of the resultant. The fluid is either at rest, in which case $p$ follows from hydrostatics, or moving, in which case $p$ and $\boldsymbol{\tau}_w$ come from potential-flow theory, measurement or a CFD solution. The governing relations are
+## A Flat Surface
 
-```math
-\mathbf{F} = \int_S \left(-p\,\mathbf{n} + \boldsymbol{\tau}_w\right) dA,
-\qquad \mathbf{M}_O = \int_S \mathbf{r} \times
-\left(-p\,\mathbf{n} + \boldsymbol{\tau}_w\right) dA
-```
+At the depth $h$ the pressure exceeds that of the atmosphere by $p = \rho gh$ ([hydrostatics](../../fluid_mechanics/fluid_statics/hydrostatics.md)). The atmosphere itself acts on both sides of the lid and cancels.
 
-where $\mathbf{r}$ is the position relative to $O$. In a fluid at rest $\boldsymbol{\tau}_w = \mathbf{0}$ and
+Let the surface lie in a plane that is tilted by the angle $\theta$ against the horizontal. Measure $y$ along this plane, starting where it would meet the water surface, so that $h = y\sin\theta$. The sum over all pieces $dA$ is
 
 ```math
-\nabla p = \rho\,\mathbf{g} \quad\Longrightarrow\quad p = p_0 + \rho g h
+F = \int_A \rho g\, y\sin\theta\, dA = \rho g\sin\theta\,\bar{y}A = \rho g\bar{h}A
 ```
 
-with $p_0$ the pressure at the free surface and $h$ the depth below it. The structure is assumed rigid for the purpose of computing the load; if its deformation changes the pressure, the problem becomes a coupled one ([Fluid–Structure Interaction: Coupling Methods](./fluid_structure_interaction.md)).
+because $`\int y\,dA = \bar{y}A`$ is what defines the centroid $\bar y$. **The force is the pressure at the centroid times the area**, for any shape.
 
-## Hydrostatic Pressure
-
-When the atmosphere acts on both sides of a wall, $p_0$ cancels and only the gauge pressure $p = \rho g h$ produces a net load. The pressure increases linearly with depth, at $\rho g = 9.81$ kPa per metre in fresh water and $10.06$ kPa per metre in seawater ($\rho = 1025$ kg/m³). A constant pressure acting on all of a closed surface produces no net force, because $`\oint_S \mathbf{n}\,dA = \mathbf{0}`$; this is why gauge pressure is enough for submerged bodies and for CFD force integration, but not for a plate or shell loaded on one side only, where the reference pressure on the dry side must be stated. The [hydrostatics note](../../fluid_mechanics/fluid_statics/hydrostatics.md) derives the pressure distribution and treats manometry.
-
-## Plane Surfaces
-
-### Resultant Force
-
-Take a plane surface of area $A$ inclined at angle $\theta$ to the free surface. Measure $y$ along the plane from the line where the plane meets the free surface, so that a point at distance $y$ is at depth $h = y\sin\theta$. The force on an element is $`dF = \rho g y\sin\theta\,dA`$, and integrating gives
+Its place follows from the moment about the line $y = 0$. Each piece contributes its force times $y$, and the resultant at $y_{cp}$ must give the same total:
 
 ```math
-F = \rho g\sin\theta\int_A y\, dA = \rho g\sin\theta\,\bar{y}A = \rho g\bar{h}A
+F y_{cp} = \rho g\sin\theta\int_A y^2\, dA = \rho
+g\sin\theta\left(I_c + \bar{y}^2A\right)
 ```
 
-where $\bar{y}$ is the distance of the centroid along the plane and $\bar{h} = \bar{y}\sin\theta$ its depth. The resultant equals the pressure at the centroid times the area, whatever the shape.
-
-### Centre of Pressure
-
-The resultant does not act at the centroid, because the pressure is larger on the deeper part of the surface. Equating the moment of the resultant about the free-surface line with the moment of the distributed pressure,
-
-```math
-F y_{cp} = \rho g\sin\theta\int_A y^2\, dA = \rho g\sin\theta\, I_{x}
-```
-
-and using the parallel-axis theorem $I_x = I_{xc} + A\bar{y}^2$,
+Here $I_c$ is the second moment of the area about its own horizontal centroidal axis, and the parallel-axis theorem has been used. Dividing by $F$,
 
 $$
-y_{cp} = \bar{y} + \frac{I_{xc}}{\bar{y}A}
+y_{cp} = \bar{y} + \frac{I_c}{\bar{y}A}
 $$
 
-where $I_{xc}$ is the second moment of area of the surface about its centroidal axis parallel to the free-surface line. The centre of pressure is always below the centroid, and the offset $I_{xc}/(\bar{y}A)$ shrinks as the surface is submerged deeper. For a surface without a vertical axis of symmetry the lateral position is $x_{cp} = \bar{x} + I_{xyc}/(\bar{y}A)$, with $I_{xyc}$ the centroidal product of area.
+The force acts below the centroid, since the lower parts carry more.
 
-| Shape | Area $A$ | $I_{xc}$ |
+| Shape | $A$ | $I_c$ |
 | --- | --- | --- |
-| Rectangle, width $b$, height $d$ | $bd$ | $bd^3/12$ |
-| Circle, diameter $D$ | $\pi D^2/4$ | $\pi D^4/64$ |
-| Triangle, base $b$, height $d$ (axis parallel to base) | $bd/2$ | $bd^3/36$ |
-| Semicircle, radius $R$ (axis parallel to diameter) | $\pi R^2/2$ | $0.1098R^4$ |
+| rectangle, width $b$, height $d$ | $bd$ | $bd^3/12$ |
+| circle, diameter $D$ | $\pi D^2/4$ | $\pi D^4/64$ |
+| triangle, base $b$, height $d$ | $bd/2$ | $bd^3/36$ |
 
-The formula assumes gauge pressure is zero at the free surface. If the surface of the liquid is pressurised (a closed tank), replace the actual free surface by an imaginary one at height $p_0/(\rho g)$ above it.
-
-### Worked Example: Dam Wall
-
-A vertical rectangular gate 30 m wide and 12 m high retains fresh water to its top. With $\bar{h} = 6$ m and $A = 360$ m²,
+Now the lid. It stands upright, and its centre is 5 m deep. With $A = \pi\ \text{m}^2$ and $I_c = \pi/4\ \text{m}^4$,
 
 $$
-F = 1000 \times 9.81 \times 6 \times 360 = 21.19 \text{ MN}
+F = 9810 \times 5 \times \pi = 154.1\ \text{kN},
+\qquad y_{cp} - \bar{y} = \frac{\pi/4}{5\pi} = 0.05\ \text{m}
 $$
 
-and with $I_{xc} = 30 \times 12^3/12 = 4320$ m⁴,
+The hinge is 1 m above the centre, so the motor has to supply $154.1 \times 1.05 = 161.8\ \text{kN m}$. Whoever puts the force at the centre of the lid finds $154.1\ \text{kN m}$ and is 5% short.
+
+Five percent may be tolerable. The error does not stay that small. It grows as the lid comes closer to the surface, as the right panel of the next figure shows. With its centre at 1 m, so that the lid just touches the surface, a fifth of the moment is missing.
+
+![Water pressure on a radial gate with a resultant that passes through the hinge, and the error in the hinge moment of a round lid against its depth](../../../scripts/algorithms/fluid_loading_surface_force_integration/radial_gate.png)
+
+One condition is easily forgotten. The formula measures $y$ from the place where the gauge pressure is zero. If the reservoir is a closed tank with gas at an extra pressure $p_0$ above the liquid, that place lies $p_0/(\rho g)$ above the real surface. For $50\ \text{kPa}$ and water that is $5.1\ \text{m}$.
+
+## A Curved Surface
+
+Many weirs are closed by a radial gate, the curved plate in the left panel. It is part of a cylinder, and arms connect it to a hinge at the centre of the circle, the trunnion. The gate shown has a radius of 6 m, spans $30^\circ$ up and down, and is 8 m wide. The water stands to its upper edge, 6 m deep.
+
+On a curved surface the pressure points in a different direction at each place, so the components have to be found separately. A trick avoids the integration. Consider the body of water between the gate and an imaginary vertical wall. It is at rest, so the horizontal forces on it balance. The horizontal force on the gate therefore equals that on the vertical wall:
 
 $$
-y_{cp} = 6 + \frac{4320}{6 \times 360} = 8 \text{ m}
+F_H = \tfrac12\rho gh^2b = \tfrac12 \times 9810 \times 6^2 \times 8 = 1.413\ \text{MN}
 $$
 
-below the surface, that is 4 m above the base. This is the general result for a rectangle that reaches the surface: the triangular pressure distribution acts at two thirds of the depth.
+The vertical force is a weight. A surface with water above it carries that water; a surface with water below it is lifted by the weight of the water that *would* fill the space above it. The bulging gate has some of each. What remains is the weight of water that would fill the bulge, the segment between the arc and its chord. For an angle $\alpha = 60^\circ = 1.047$ at the centre,
 
-### Worked Example: Circular Gate
+```math
+F_V = \rho gb\, \frac{R^2}{2}(\alpha - \sin\alpha) = 9810 \times 8 \times 18 \times
+0.1812 = 0.256\ \text{MN}
+```
 
-A vertical circular gate of diameter 2 m is hinged along its top edge, with its centre 5 m below the surface. Then $A = \pi$ m², $I_{xc} = \pi/4$ m⁴ and
+upward. Together that is $1.44\ \text{MN}$, inclined by $\tan^{-1}(0.256/1.413) = 10.3^\circ$.
 
-$$
-F = 1000 \times 9.81 \times 5 \times \pi = 154.1 \text{ kN},
-\qquad y_{cp} = 5 + \frac{\pi/4}{5\pi} = 5.05 \text{ m}
-$$
+Look where the orange line in the figure goes. It passes through the hinge. It has to, because the pressure on every piece of a circular arc points to the centre. So the water, with a force equal to the weight of 146 tonnes, does nothing to turn the gate. The hoist lifts the weight of the gate and fights friction in the hinge, and that is why radial gates are built. Summing the pressure over 400 small faces confirms the hand calculation: $1.413$ and $0.256\ \text{MN}$, and a moment about the hinge that is zero to rounding.
 
-The hinge is at 4 m depth, so the moment the gate actuator must resist is $154.1 \times 1.05 = 161.8$ kN·m. Using the centroid instead of the centre of pressure would give 154.1 kN·m, 5% low; for a gate near the surface the error is much larger.
+On a closed body the same reasoning gives [buoyancy](../../fluid_mechanics/fluid_statics/hydrostatics.md): the horizontal forces cancel, and the vertical force is the weight of the displaced fluid.
 
-## Curved Surfaces
+## When the Fluid Moves
 
-On a curved surface the pressure acts in a different direction on every element, so the components are found separately from equilibrium of a block of fluid.
-
-1. The horizontal component $F_H$ equals the force on the vertical projection of the surface onto a plane normal to that component, $`F_H = \rho g\bar{h}_{vp}A_{vp}`$, and acts through the centre of pressure of the projection.
-2. The vertical component $F_V$ equals the weight of the fluid between the surface and the free surface (real or imaginary), $F_V = \rho g\mathcal{V}$, and acts through the centroid of that volume. If the fluid is below the surface, $F_V$ points upward and equals the weight of the fluid that would fill the space up to the free surface.
-3. The resultant is $F_R = \sqrt{F_H^2 + F_V^2}$ at $\alpha = \arctan(F_V/F_H)$ to the horizontal. For a circular-arc surface every elementary force passes through the centre of the arc, so the resultant does too.
-
-Tainter (radial) gates are shaped this way on purpose: the water load passes through the trunnion, so it produces no moment about the pivot and the hoist only lifts the weight of the gate and overcomes friction.
-
-## Buoyancy and Floating Stability
-
-Applying the curved-surface rule to a closed submerged body gives Archimedes' principle: the horizontal components cancel and the net vertical force is the weight of the displaced fluid, $F_B = \rho_f g\mathcal{V}_{\mathrm{disp}}$, acting through the centroid $B$ of the displaced volume. A floating body settles at the draft where $F_B$ equals its weight.
-
-For small heel angles $\phi$ the centre of buoyancy moves sideways, and the line of action of the buoyant force crosses the centreline at the metacentre $M$, a height
+In a stream the pressure depends on the flow. It is customary to measure it from the pressure $p_\infty$ far away and in units of the dynamic pressure:
 
 $$
-BM = \frac{I_{wp}}{\mathcal{V}_{\mathrm{disp}}}
+C_p = \frac{p - p_\infty}{\frac12\rho U^2}
 $$
 
-above $B$, where $I_{wp}$ is the second moment of the waterplane area about the heel axis. The restoring moment is $W\cdot GM\sin\phi$ with metacentric height $GM = KB + BM - KG$, measured from the keel $K$. The body is stable when $GM > 0$, neutral when $GM = 0$ and capsizes from the upright position when $GM < 0$. $GM$ also sets the roll stiffness $W\cdot GM$ that, with the roll inertia including added mass, fixes the roll natural period ([Hydroelastic Applications](./hydroelastic_applications.md)).
+At a point where the flow is brought to rest, $C_p = 1$. Where it runs faster than the stream, $C_p$ is negative; in a flow without losses, [Bernoulli's equation](../../fluid_mechanics/inviscid_flow/bernoulli.md) gives $C_p = 1 - (V/U)^2$ for the local speed $V$. In a separated wake that formula fails, and the pressure has to be measured or computed.
 
-### Worked Example: Barge
-
-A rectangular barge 20 m long and 8 m wide has mass 200 t with its centre of gravity 1.8 m above the keel, in seawater. The draft is $`T = m/(\rho LB) = 200\,000/(1025 \times 20 \times 8) = 1.22`$ m, so $KB = 0.61$ m. The waterplane gives $I_{wp} = LB^3/12 = 853.3$ m⁴ and $\mathcal{V}_{\mathrm{disp}} = 195.1$ m³, hence $BM = 4.37$ m and
-
-$$
-GM = 0.61 + 4.37 - 1.80 = 3.18 \text{ m}
-$$
-
-The barge is stable. Because $BM \propto B^2/T$, a wide, shallow hull is very stiff in roll, and stacking deck cargo high (raising $KG$) is what erodes the margin.
-
-## Pressure in a Moving Fluid
-
-In steady, incompressible flow without losses, Bernoulli's equation along a streamline relates the local pressure to the local speed $V$:
-
-$$
-p + \tfrac12\rho V^2 = p_\infty + \tfrac12\rho U^2
-$$
-
-where $p_\infty$ and $U$ are the free-stream values ([Bernoulli's Equation](../../fluid_mechanics/inviscid_flow/bernoulli.md)). The dynamic pressure $q = \tfrac12\rho U^2$ is the natural pressure scale, and the pressure coefficient
-
-$$
-C_p = \frac{p - p_\infty}{\tfrac12\rho U^2} = 1 - \left(\frac{V}{U}\right)^2
-$$
-
-is $+1$ at a stagnation point, $0$ where the local speed equals the free stream and negative where the flow accelerates. The second equality holds only where Bernoulli applies; in a separated wake $C_p$ is set by the separated flow, not by the local speed. For potential flow past a circular cylinder the surface speed is $2U\sin\theta$ ([Potential Flow Theory](../../fluid_mechanics/inviscid_flow/potential_flow.md)), so $C_p = 1 - 4\sin^2\theta$, with $\theta$ measured from the front stagnation point, and the minimum $C_p = -3$ occurs at the shoulders. Wind and wave loads are written in terms of $q$ and coefficients: $p = C_p q$ on a surface, $F = C_D q A$ for a whole body.
-
-## Integrating a Surface Field into Forces and Moments
-
-A CFD solution provides $p$ and $\boldsymbol{\tau}_w$ at the centres of the boundary faces $f$, each with area $A_f$, outward unit normal $\mathbf{n}_f$ and centroid $\mathbf{r}_f$. The integrals of the problem statement become sums:
+A CFD program delivers $p$ and the wall shear stress $\boldsymbol{\tau}_w$ on every face of the surface mesh. The force and the moment about a point $O$ are sums:
 
 ```math
 \mathbf{F} = \sum_f \left(-p_f\,\mathbf{n}_f + \boldsymbol{\tau}_{w,f}\right) A_f,
@@ -146,158 +93,109 @@ A CFD solution provides $p$ and $\boldsymbol{\tau}_w$ at the centres of the boun
 \left(-p_f\,\mathbf{n}_f + \boldsymbol{\tau}_{w,f}\right) A_f
 ```
 
-The first term is the pressure (form) force and the second the friction force. Projected on the free-stream direction they give pressure drag and friction drag; their ratio separates streamlined bodies, where friction dominates, from bluff bodies, where pressure drag dominates ([Understanding Drag](../../fluid_mechanics/viscous_flow/drag.md)). The coefficients are
+with $\mathbf{n}_f$ the unit normal that points out of the body, $A_f$ the area of the face and $\mathbf{r}_f$ its centre. The first term yields pressure drag, the second friction drag, and it is worth printing them separately. On a cylinder or a building nearly everything is pressure. On a ship or a wing friction is a large part.
 
-$$
-C_D = \frac{F_x}{qA_{\mathrm{ref}}},
-\qquad C_L = \frac{F_y}{qA_{\mathrm{ref}}},
-\qquad C_M = \frac{M_z}{qA_{\mathrm{ref}}L_{\mathrm{ref}}}
-$$
+To see how good such a sum is, we need cases with known answers. The script takes a cylinder of 1 m diameter in water at $2\ \text{m/s}$, replaces it by a polygon, and prescribes the pressure.
 
-with a reference area $A_{\mathrm{ref}}$ (frontal area for bluff bodies, plan area for wings, diameter times length for cylinders) and reference length $L_{\mathrm{ref}}$ that must be reported with every coefficient.
+![Three pressure distributions on a cylinder, the pressure pushing and pulling on 36 faces, and the error of the summed forces against the number of faces](../../../scripts/algorithms/fluid_loading_surface_force_integration/fluid_loading_surface_force_integration.png)
 
-The figure applies the face sum to a cylinder of radius 0.5 m on an inscribed polygon of $N$ faces, with three pressure fields. Potential flow gives zero drag on every mesh, d'Alembert's paradox, and potential flow with circulation gives the Kutta–Joukowski lift $\rho U|\Gamma|$ to 0.0006% on 512 faces. The third field is an illustrative separated flow: the potential-flow $C_p$ is followed until it falls to a base pressure $C_{pb} = -1.2$ and stays there over the rear. The front–rear pressure imbalance gives $C_d = 1.088$, close to measured values at subcritical Reynolds numbers.
+The blue curve on the left is [potential flow](../../fluid_mechanics/inviscid_flow/potential_flow.md). It is symmetric from front to back, and the summed drag is zero to rounding on every mesh, as d'Alembert found. The green curve has circulation added, and its lift of $6283\ \text{N/m}$ agrees with the formula of Kutta and Joukowski.
 
-![Surface pressure distributions, face tractions on a 36-face cylinder and convergence of the integrated loads with the number of faces](../../../scripts/algorithms/fluid_loading_surface_force_integration/fluid_loading_surface_force_integration.png)
+The orange curve is an illustration of what really happens. The pressure follows the ideal curve until it has dropped to $C_p = -1.2$. There the flow separates, and the pressure stays at this value over the whole back. The middle panel draws the result face by face. At the front, up to $30^\circ$ to either side, the fluid pushes. Everywhere else it pulls outward. The pulls on the two flanks cancel. The pull on the rear has nothing to oppose it.
 
-In panel (b), pressure pushes on the front faces while suction pulls on the sides and the rear. Panel (c) shows that the face sum converges at second order: for a linear (hydrostatic) field it is exact on the polygon, so the whole error in the buoyancy comes from approximating the circle by flat faces.
+Doubling the number of faces divides the error by four. Flat faces with one value each are second-order accurate, provided the pressure varies smoothly. The orange line in the right panel jumps about because the pressure has a kink at the separation point, and it depends on chance whether a face boundary falls on it.
 
-### Worked Example: Drag from a Pressure Distribution
+### How Much of the Drag Is Suction?
 
-For the separated-flow model the pressure is $C_p = 1 - 4\sin^2\theta$ for $\theta < \theta_s$ and $C_p = C_{pb}$ beyond, with $\sin^2\theta_s = (1 - C_{pb})/4$. On a cylinder of diameter $2a$, the drag per unit length is $`\int_0^{2\pi} p\cos\theta\,a\,d\theta`$ (the outward normal has a component $-\cos\theta$ along the stream), so
+The drag of the orange curve can also be found by hand. With $\theta$ measured from the front, the coefficient per unit length, based on the diameter, is $`C_d = \int_0^\pi C_p\cos\theta\,d\theta`$. Up to the separation angle $\theta_s$ insert $C_p = 1 - 4\sin^2\theta$, and beyond it the constant base pressure $C_{pb}$. With $s = \sin\theta_s = \sqrt{(1 - C_{pb})/4}$ this becomes
 
 ```math
-C_d = \frac{1}{2}\int_0^{2\pi} C_p\cos\theta\,
-d\theta = \left[s - \frac{4}{3}s^3\right] - C_{pb}\, s,
-\qquad s = \sin\theta_s
+C_d = s - \tfrac43 s^3 - C_{pb}\, s
 ```
 
-With $C_{pb} = -1.2$, $s = \sqrt{0.55} = 0.742$, $\theta_s = 47.9^\circ$ and $C_d = 0.742 - 0.544 + 0.890 = 1.088$, which is the value the face sum converges to. The base pressure contributes 0.89 of it: drag on a bluff body is mostly the suction on its rear, and anything that raises the base pressure (a splitter plate, base bleed, a tapered tail) lowers the drag.
+For $C_{pb} = -1.2$, $s = 0.742$ and $\theta_s = 47.9^\circ$, and
 
-## Common Mistakes
+$$
+C_d = 0.742 - 0.544 + 0.890 = 1.088
+$$
 
-- Using the centroid instead of the centre of pressure for moments about a hinge or base.
-- Mixing absolute and gauge pressure on a one-sided surface, or forgetting a pressurised gas cushion above a liquid.
-- Integrating CFD pressure with inward-pointing normals, which flips the sign of every force component. A quick check is the force on the body in a uniform-pressure field, which must be zero.
-- Leaving out the friction term for a streamlined body, or comparing coefficients built on different reference areas.
-- Reporting the moment about an unstated point. Moments transfer between points as $`\mathbf{M}_{O'} = \mathbf{M}_O + (\mathbf{r}_O - \mathbf{r}_{O'}) \times \mathbf{F}`$.
-- Averaging $C_D$ over an unconverged or too short unsteady record, when vortex shedding makes the instantaneous force oscillate.
+Of this, 0.89 comes from the suction at the back and only 0.20 from the front. Measured values for a cylinder below its drag crisis are about 1.2. The lesson is general for blunt bodies: to reduce drag, raise the pressure *behind* them.
 
-## Key Takeaways
+## Forgetting One Face
 
-- The hydrostatic force on a plane surface is the centroid pressure times the area; it acts at $y_{cp} = \bar{y} + I_{xc}/(\bar{y}A)$, below the centroid.
-- Curved surfaces are handled by components: the force on the vertical projection and the weight of the fluid above.
-- In moving fluids, loads scale with $q = \tfrac12\rho U^2$ and are expressed by $C_p$, $C_D$, $C_L$ and $C_M$ with stated reference area and length.
-- Every fluid load is the surface integral of $`-p\,\mathbf{n} + \boldsymbol{\tau}_w`$; a CFD code evaluates it as a face sum, which converges at second order with surface resolution.
-- On bluff bodies the drag is mostly base suction, which potential flow cannot predict.
+A uniform pressure exerts no net force on a closed surface. It pushes equally from all sides. That is why it does not matter whether one sums the absolute pressure or the pressure above $p_\infty$, as long as the surface really is closed.
+
+In practice a patch is sometimes missing from the list of surfaces: a mirror, a gap, the flat end of a cylinder. The figure shows the drag that is computed when a single face out of 36 has been forgotten.
+
+![Computed drag coefficient of a cylinder with one forgotten face, against the position of that face, for gauge and absolute pressure](../../../scripts/algorithms/fluid_loading_surface_force_integration/missing_face.png)
+
+With gauge pressure the result stays between 0.98 and 1.15, instead of 1.09. That is an error one could live with, and perhaps not notice. With absolute pressure the drag coefficient lies anywhere from $-3.4$ to $5.4$. The atmosphere's $101\ \text{kPa}$ is 50 times the dynamic pressure of $2\ \text{kPa}$, and on the forgotten face nobody balances it.
+
+So sum gauge pressure. But use the comparison as a test as well: add a large constant to the pressure and sum again. If the force changes, the surface is not closed, or some normals point the wrong way.
+
+There are surfaces that are open by nature. A window pane or a cladding panel has air behind it, and the pressure of that air is part of the load. The [wind note](./wind_loading.md) shows that the inside of a building can double the force on its wall.
+
+A moment needs a stated reference point, otherwise it cannot be used. Moving it from $O$ to $O'$ costs one cross product, $`\mathbf{M}_{O'} = \mathbf{M}_O + (\mathbf{r}_O - \mathbf{r}_{O'}) \times \mathbf{F}`$. And if the flow sheds vortices, the force at one instant means little. Average over many periods and report the fluctuation too.
+
+All of this assumes that the surface does not move under the load. If a membrane bulges or a plate bends so much that the flow changes, load and shape have to be [found together](./fluid_structure_interaction.md).
 
 ## Related Scripts
 
 - [Surface Force Integration over Boundary Faces](../../../scripts/algorithms/fluid_loading_surface_force_integration/): integrates a surface pressure and wall-shear field over the flat faces of a body into a force and a moment, the same face sum a CFD code uses to report drag, lift and moment coefficients.
-- [Pressure Variation with Depth](../../../scripts/plots/pressure_variation_with_depth/): plots how hydrostatic pressure increases linearly with depth below the free surface of a fluid at rest.
+- [Pressure Variation with Depth](../../../scripts/plots/pressure_variation_with_depth/): plots the pressure in water and in the atmosphere, the force on a submerged gate, and the density changes that pressure and speed cause.
 
 ## Exercises
 
-**Exercise 1.** A vertical rectangular gate 2 m wide and 3 m tall has its top edge 1.5 m below the free surface of fresh water. Find the resultant force and the depth of the centre of pressure.
+**Exercise 1.** A plate 1.5 m wide and 2 m long, measured along its slope, lies at $30^\circ$ to the horizontal in fresh water. Its upper edge is 1 m below the surface. Find the force and its place along the plate.
 
 <details>
 <summary>Answer</summary>
 
-The centroid depth is $\bar{h} = 1.5 + 1.5 = 3$ m and $A = 6$ m².
-
-```math
-F = \rho g\bar{h}A = 1000 \times 9.81 \times 3 \times 6 = 176.6 \text{ kN}
-```
-
-```math
-y_{cp} = \bar{y} + \frac{I_{xc}}{\bar{y}A} = 3 + \frac{2 \times 3^3/12}{3 \times 6} = 3 + 0.25 = 3.25 \text{ m}
-```
+Along the slope the upper edge is $1/\sin 30^\circ = 2$ m from the surface line, so $\bar{y} = 3$ m and $\bar{h} = 1.5$ m. The force is $9810 \times 1.5 \times 3 = 44.1$ kN. With $I_c = 1.5 \times 2^3/12 = 1.0$ m⁴, $y_{cp} = 3 + 1/(3 \times 3) = 3.11$ m, which is 1.11 m from the upper edge.
 
 </details>
 
-**Exercise 2.** A rectangular plate 1.5 m wide and 2 m long, measured along its slope, lies in a plane inclined at $30^\circ$ to the horizontal, with its top edge 1 m below the surface of fresh water. Find the resultant force and the position of the centre of pressure along the incline.
+**Exercise 2.** A closed tank holds 2 m of oil ($850$ kg/m³) under gas at a gauge pressure of 30 kPa. Its side wall is 3 m wide. Find the force of the oil on the wall and its height above the floor.
 
 <details>
 <summary>Answer</summary>
 
-Along the incline the top edge is $1/\sin 30^\circ = 2$ m from the surface line, so $\bar{y} = 3$ m and $\bar{h} = 3\sin 30^\circ = 1.5$ m. The area is $A = 3$ m².
-
-```math
-F = 1000 \times 9.81 \times 1.5 \times 3 = 44.1 \text{ kN}
-```
-
-```math
-I_{xc} = \frac{1.5 \times 2^3}{12} = 1.0 \text{ m}^4, \qquad y_{cp} = 3 + \frac{1.0}{3 \times 3} = 3.11 \text{ m}
-```
-
-The centre of pressure is 3.11 m from the surface line along the incline, 1.11 m below the top edge.
+The gas contributes $30 \times 6 = 180$ kN at mid-height, 1 m above the floor. The oil's own weight contributes $\frac12 \times 850 \times 9.81 \times 2^2 \times 3 = 50.0$ kN at a third of the height, 0.667 m. The sum is 230 kN at $(180 \times 1 + 50.0 \times 0.667)/230 = 0.928$ m. Forgetting the gas would lose nearly 80% of the load.
 
 </details>
 
-**Exercise 3.** A gate has the shape of a quarter circle of radius $R = 2$ m and is 4 m wide. Water lies above the gate, filling the quarter-circle region between the curved surface and the free surface, which is level with the top of the gate. Find the horizontal and vertical force components and the resultant.
+**Exercise 3.** Water lies *above* a quarter-circle gate of radius 2 m and width 4 m; it fills the quarter disc between the gate and the free surface at its top. Find both components of the force and the direction of the resultant.
 
 <details>
 <summary>Answer</summary>
 
-The vertical projection is 2 m high and 4 m wide, with centroid at 1 m depth:
-
-```math
-F_H = 1000 \times 9.81 \times 1 \times 8 = 78.5 \text{ kN}
-```
-
-The water above the gate occupies a quarter disc of area $\pi R^2/4 = \pi$ m², so
-
-```math
-F_V = \rho g\mathcal{V} = 9810 \times 4\pi = 123.3 \text{ kN}
-```
-
-```math
-F_R = \sqrt{78.5^2 + 123.3^2} = 146.1 \text{ kN}, \qquad \alpha = \arctan\frac{123.3}{78.5} = 57.5^\circ
-```
-
-The resultant passes through the centre of the circle.
+The vertical projection is 2 m high and 4 m wide: $F_H = 9810 \times 1 \times 8 = 78.5$ kN. The water above has the volume $4 \times \pi \times 2^2/4 = 12.57$ m³ and weighs 123.3 kN. The resultant is 146.1 kN, directed downward at $57.5^\circ$ to the horizontal, and it passes through the centre of the circle.
 
 </details>
 
-**Exercise 4.** A solid wooden cube of side 0.5 m and density 600 kg/m³ floats in fresh water with one face horizontal. Find its draft and metacentric height. Is this orientation stable?
+**Exercise 4.** A splitter plate behind the cylinder raises its base pressure coefficient from $-1.2$ to $-0.9$. What do the separation angle and the drag of the model become?
 
 <details>
 <summary>Answer</summary>
 
-The draft is $T = 0.5 \times 600/1000 = 0.3$ m, so $KB = 0.15$ m and $KG = 0.25$ m.
-
-```math
-BM = \frac{I_{wp}}{\mathcal{V}_{\mathrm{disp}}} = \frac{0.5^4/12}{0.5 \times 0.5 \times 0.3} = \frac{0.005208}{0.075} = 0.069 \text{ m}
-```
-
-```math
-GM = KB + BM - KG = 0.15 + 0.069 - 0.25 = -0.031 \text{ m}
-```
-
-$GM < 0$, so the upright orientation is unstable and the cube heels over to a tilted equilibrium.
+$s = \sqrt{1.9/4} = 0.689$ and $\theta_s = 43.6^\circ$. Then $C_d = 0.689 - 0.436 + 0.620 = 0.873$, a fifth less than 1.088.
 
 </details>
 
-**Exercise 5.** A CFD solution of flow past a cylinder gives a pressure distribution that is well approximated by the separated-flow model of this note, but with a base pressure $C_{pb} = -0.9$. Find the separation angle of the model and its pressure drag coefficient. A colleague integrates the absolute pressure $p_\infty + qC_p$ instead of the gauge pressure; does that change the result?
+**Exercise 5.** A CFD report gives a force of $F_x = 200$ N and $F_y = 500$ N on a wing section and a moment of $-30$ N m about its leading edge. Find the moment about a point 0.25 m behind the leading edge.
 
 <details>
 <summary>Answer</summary>
 
-$s^2 = \sin^2\theta_s = (1 + 0.9)/4 = 0.475$, so $s = 0.689$ and $\theta_s = 43.6^\circ$.
-
-```math
-C_d = s - \frac{4}{3}s^3 - C_{pb}\,s = 0.689 - 0.436 + 0.620 = 0.873
-```
-
-The less negative base pressure lowers the drag by 20% compared with $C_{pb} = -1.2$. Adding a constant $p_\infty$ changes nothing, because $`\oint\mathbf{n}\,dA = \mathbf{0}`$ on the closed surface of the cylinder. It would matter for a surface open to a different pressure on its other side, such as a cladding panel with internal pressure behind it.
+With $`\mathbf{r}_O - \mathbf{r}_{O'} = (-0.25, 0)`$ the change is $-0.25 \times 500 = -125$ N m, so the moment is $-155$ N m, counted positive from $x$ towards $y$. The drag does not enter, because the new point lies on the line of the old one along $x$.
 
 </details>
 
 ## References
 
 - White, F. M., *Fluid Mechanics*, 7th ed., McGraw-Hill, 2011.
-- Munson, B. R., Rothmayer, A. P., Okiishi, T. H., & Huebsch, W. W., *Fundamentals of Fluid Mechanics*, 7th ed., Wiley, 2013.
-- Rawson, K. J., & Tupper, E. C., *Basic Ship Theory*, 5th ed., Butterworth-Heinemann, 2001.
+- Munson, B. R., Rothmayer, A. P., Okiishi, T. H., and Huebsch, W. W., *Fundamentals of Fluid Mechanics*, 7th ed., Wiley, 2013.
+- Rawson, K. J., and Tupper, E. C., *Basic Ship Theory*, 5th ed., Butterworth-Heinemann, 2001.
 - Anderson, J. D., *Fundamentals of Aerodynamics*, 6th ed., McGraw-Hill, 2017.
-- Ferziger, J. H., Perić, M., & Street, R. L., *Computational Methods for Fluid Dynamics*, 4th ed., Springer, 2020.
+- Ferziger, J. H., Perić, M., and Street, R. L., *Computational Methods for Fluid Dynamics*, 4th ed., Springer, 2020.
 - Zdravkovich, M. M., *Flow Around Circular Cylinders, Volume 1: Fundamentals*, Oxford University Press, 1997.

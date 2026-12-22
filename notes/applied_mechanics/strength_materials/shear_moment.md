@@ -1,210 +1,149 @@
 # Shear Force and Bending Moment Diagrams
 
-A beam carries transverse load by developing an internal shear force $V(x)$ and bending moment $M(x)$ at every cross-section. The diagrams of $V$ and $M$ along the span locate the sections where the bending stress (from $M$) and the transverse shear stress (from $V$) are largest, and they are the input to every later beam calculation: the flexure formula and the elastic curve in [Bending of Beams](./beam_bending.md), shaft design in [Combined Loading](./combined_loading.md), and the response of structures to wind and wave forces in [Fluid Loading](../fluid_loading/intro.md). This note fixes a sign convention, derives the differential relations between load, shear and moment, gives a procedure for drawing the diagrams by hand and with singularity functions, and works through point loads, couples and distributed loads.
+Lay a plank across a ditch and walk over it. It sags under your feet, most when you are in the middle, and if it is too weak it will break. But where? And if you had to reinforce it with a second, shorter plank, where would you put it?
 
-## Problem Statement
+To answer this we must know what each cross-section of the plank has to endure. That is the purpose of the two diagrams in this note. They show the internal shear force and the internal bending moment along a beam, and every later calculation of [stress and deflection](./beam_bending.md) starts from them.
 
-A straight beam occupies $0 \le x \le L$. Given:
+## Cutting the Plank
 
-- the supports (pin, roller, fixed end) and their positions;
-- the applied loads: point forces $P_i$ at $x = a_i$, couples $C_j$ at $x = c_j$, and distributed loads $w(x)$ in N/m;
+The plank is 3 m long, and a person of 800 N stands 1 m from the left end. Neglect the weight of the plank. The supports share the load according to the lever rule: the left one carries $800\times2/3 = 533$ N, the right one 267 N.
 
-find the support reactions, the shear force $V(x)$ and the bending moment $M(x)$ for all $x$, their maximum magnitudes and where they occur, and the points of contraflexure where $M$ changes sign.
+Now cut the plank in thought at $x = 2$ m and look at the left part.
 
-The beam is treated as a rigid body for the reactions and is cut by the method of sections for the internal forces. Deformations are assumed small, so equilibrium is written in the undeformed geometry. If the reactions follow from the three equilibrium equations of the plane,
+![A plank with a person, the left part with the internal shear force and moment at the cut, and both diagrams](../../../scripts/algorithms/beams_shear_moment_diagrams/beams_plank_cut.png)
+
+On this part act 533 N upward and 800 N downward. The rest of the plank must therefore push it up with 267 N at the cut, or it would fall. These forces also turn it, and the other part must provide a moment that prevents this:
 
 $$
-\sum F_x = 0,
-\qquad \sum F_y = 0,
-\qquad \sum M = 0
+M = 533\times2 - 800\times1 = 267\ \text{N m}
 $$
 
-the beam is statically determinate; otherwise compatibility of deflections is also needed, which is treated in [Bending of Beams](./beam_bending.md#statically-indeterminate-beams). Once the reactions are known, the internal forces follow from equilibrium alone in either case. Axial force is zero unless loads have a component along the beam.
+The force across the cut is the **shear force** $V$, the couple is the **bending moment** $M$. No other forces are needed for equilibrium, and they are found without knowing anything about the plank, neither its thickness nor its material.
+
+Repeat this for every $x$ and draw the results. The shear force is $+533$ N to the left of the person and $-267$ N to the right. The moment grows from zero to 533 N m under the feet and falls back to zero. It is largest where the load is, so that is where the plank will break and where the second plank belongs.
 
 ## Internal Forces and Sign Convention
 
-Cutting the beam at $x$ exposes an internal shear force and bending moment that act in opposite senses on the two faces of the cut. A sign convention is therefore attached to the deformation they produce, not to a direction in space. These notes use the convention of Gere and Goodno:
+On the right face of a cut, forces point the other way than on the left face. A sign can therefore not refer to a direction in space. It refers to the deformation. These notes follow Gere and Goodno:
 
-| Quantity | Positive when | Equivalent statement |
-| --- | --- | --- |
-| Distributed load $w(x)$ | It acts downward |  |
-| Point load $P$ | It acts downward |  |
-| Applied couple $C$ | It is clockwise |  |
-| Shear force $V(x)$ | The net external force on the segment to the left of the cut is upward | It tends to rotate a beam element clockwise |
-| Bending moment $M(x)$ | It bends the beam concave upward (sagging) | It compresses the top fibres |
-| Deflection $v(x)$ | It is upward |  |
-
-With these definitions, $V(x)$ is the sum of the upward forces to the left of the section, and $M(x)$ is the sum of the moments, about the section, of all forces and couples to the left of it, counted positive when they would sag the beam. Taking the segment to the right instead gives the same values with the signs of the sums reversed. Hibbeler takes $w$ positive upward and therefore writes $dV/dx = w$; the physics is the same.
-
-## Relations Between Load, Shear and Moment
-
-Consider an element between $x$ and $x + dx$ carrying a downward distributed load $w$. The left face carries $V$ and $M$, the right face $V + dV$ and $M + dM$, both in the positive senses defined above. Vertical equilibrium gives
-
-```math
-V - w\, dx - (V + dV) = 0
-```
-
-and moment equilibrium about the right face gives
-
-```math
--M - V\, dx + w\, dx\, \frac{dx}{2} + (M + dM) = 0
-```
-
-Dropping the second-order term and dividing by $dx$:
-
-$$
-\frac{dV}{dx} = -w(x),
-\qquad \frac{dM}{dx} = V(x),
-\qquad \frac{d^2M}{dx^2} = -w(x)
-$$
-
-Integrating between two sections $x_1 < x_2$ between which no concentrated loads act:
-
-```math
-V_2 - V_1 = -\int_{x_1}^{x_2} w\,dx, \qquad M_2 - M_1 = \int_{x_1}^{x_2} V\,dx
-```
-
-The change in shear is minus the area under the load diagram, and the change in moment is the area under the shear diagram. Concentrated actions produce jumps that the differential relations do not contain. Writing $x^-$ and $x^+$ for the two sides of the point of application:
-
-| Concentrated action at $x = a$ | Jump in $V$ | Jump in $M$ |
-| --- | --- | --- |
-| Downward force $P$ | $V(a^+) - V(a^-) = -P$ | None; the slope of $M$ changes |
-| Upward reaction $R$ | $+R$ | None |
-| Clockwise couple $C$ | None | $M(a^+) - M(a^-) = +C$ |
-
-These relations fix the shape of each diagram between load points.
-
-| Load between two points | Shear diagram | Moment diagram |
-| --- | --- | --- |
-| None, $w = 0$ | Constant | Linear |
-| Uniform, $w = w_0$ | Linear, slope $-w_0$ | Parabolic, concave down for $w_0 > 0$ |
-| Linearly varying | Parabolic | Cubic |
-
-Since $dM/dx = V$, the moment has a stationary value wherever the shear passes through zero, and its largest magnitude is found either at such a point, at a point where $V$ jumps through zero, at a couple, or at a support or end.
-
-## Drawing the Diagrams
-
-1. Draw the free-body diagram and find the reactions from $\sum F_y = 0$ and $\sum M = 0$. Check them with a moment equation about a second point.
-2. Divide the beam into segments at every support, point load, couple and start or end of a distributed load.
-3. Start at the left end with $V = 0$ and $M = 0$ (a free end, pin or roller), or with the reaction values at a fixed end.
-4. Move right. Apply each jump in $V$ from the table above, and change $V$ continuously by minus the area of the load diagram.
-5. Build $M$ from the area of the shear diagram, adding $+C$ at each clockwise couple.
-6. At the right end, $V$ and $M$ must return to the values required by the support (zero at a free end or simple support). A non-zero residual means an error in the reactions or the arithmetic.
-7. Find the stationary points of $M$ where $V = 0$ and evaluate $M$ there, at the supports and at each couple.
-
-## Worked Examples
-
-### Simply Supported Beam with a Uniform Load
-
-A simply supported beam of span $L = 6$ m carries $w = 10$ kN/m. By symmetry, $R_A = R_B = wL/2 = 30$ kN. For $0 \le x \le L$:
-
-```math
-V(x) = 30 - 10x \ \mathrm{kN},
-\qquad M(x) = 30x - 5x^2 \ \mathrm{kN\,m}
-```
-
-The shear falls linearly from $+30$ kN to $-30$ kN and is zero at mid-span, where $M_{\max} = wL^2/8 = 45$ kN m. The largest shear magnitude, 30 kN, is at the supports.
-
-### Cantilever with a Tip Load
-
-A cantilever of length $L = 3$ m is fixed at $x = 0$ and carries $P = 12$ kN at its free end. The wall supplies an upward force of 12 kN and a counterclockwise couple of $PL = 36$ kN m. Then $V(x) = +12$ kN for $0 < x < L$ and
-
-```math
-M(x) = -P(L - x) = -12(3 - x) \ \mathrm{kN\,m}
-```
-
-The moment is hogging everywhere and largest in magnitude at the wall, $M(0) = -36$ kN m. Measuring $x$ from the free end instead changes the formula but not the diagram: the beam always bends concave downward.
-
-### Simply Supported Beam with Two Point Loads
-
-A simply supported beam with $L = 8$ m carries $P_1 = 10$ kN at $x = 2$ m and $P_2 = 20$ kN at $x = 5$ m. Moments about A give $8R_B = 10(2) + 20(5) = 120$, so $R_B = 15$ kN and $R_A = 30 - 15 = 15$ kN. The shear is piecewise constant:
-
-| Segment | $V$ (kN) |
+| Quantity | Positive if |
 | --- | --- |
-| $0 < x < 2$ m | $+15$ |
-| $2 < x < 5$ m | $+5$ |
-| $5 < x < 8$ m | $-15$ |
+| Load $w$ (N/m) and force $P$ | it acts downward |
+| Applied couple $C$ | it turns clockwise |
+| Shear force $V$ | the forces to the left of the cut have an upward resultant |
+| Bending moment $M$ | the beam sags, and its upper side is compressed |
+| Deflection $v$ | the beam moves up |
 
-The moment is piecewise linear, with $M(2) = 30$ kN m and $M(5) = 15(5) - 10(3) = 45$ kN m. The shear changes sign at $x = 5$ m, so the maximum moment is 45 kN m under $P_2$.
+In practice: walk along the beam from the left. $V$ is the sum of all upward minus all downward forces you have passed. $M$ is the sum of their moments about the point where you stand, positive if they make the beam sag. Other books choose other signs, Hibbeler for instance counts $w$ upward. The physics is the same, but mixing the conventions gives wrong results.
 
-### Overhanging Beam with a Couple
+## Load, Shear, Moment
 
-The beam in the left column of the figure has a pin at A ($x = 0$), a roller at B ($x = 6$ m) and an overhang to C ($x = 8$ m). It carries 10 kN/m over $0 \le x \le 3$ m, a clockwise couple of 9 kN m at $x = 4.5$ m and a downward load of 15 kN at C.
+The diagrams are related, and knowing how saves most of the work. Cut out a short piece of the beam, from $x$ to $x + dx$, with the load $`w\,dx`$ on it. The shear force changes from $V$ to $V + dV$ and the moment from $M$ to $M + dM$. Vertical equilibrium and moments about the right end give
 
-Moments about A, counterclockwise positive:
+```math
+V - w\,dx - (V + dV) = 0,
+\qquad
+(M + dM) - M - V\,dx + w\,dx\,\frac{dx}{2} = 0
+```
+
+The last term is of second order and vanishes in the limit. What remains is
 
 $$
-6R_B - 30(1.5) - 9 - 15(8) = 0 \implies R_B = 29 \ \mathrm{kN}
+\frac{dV}{dx} = -w,
+\qquad \frac{dM}{dx} = V
 $$
 
-and vertical equilibrium gives $R_A = 30 + 15 - 29 = 16$ kN.
+The slope of the shear diagram is minus the load, and the slope of the moment diagram is the shear. Integrated, the change of $M$ between two points is the *area* under the shear diagram. For the plank, $533\ \text{N}\times1\ \text{m} = 533$ N m.
 
-- On $0 \le x \le 3$ m, $V = 16 - 10x$, which vanishes at $x = 1.6$ m, where $M = 16(1.6) - 5(1.6)^2 = 12.8$ kN m. At $x = 3$ m, $V = -14$ kN and $M = 48 - 45 = 3$ kN m.
-- On $3 < x < 6$ m, $V = -14$ kN. The moment falls to $M(4.5^-) = 3 - 14(1.5) = -18$ kN m, jumps by $+9$ to $-9$ kN m at the couple, and reaches $M_B = -9 - 14(1.5) = -30$ kN m.
-- At B the shear jumps by $+29$ to $+15$ kN, and on the overhang $M$ rises linearly to $M_C = -30 + 15(2) = 0$, as it must at a free end.
+Everything about the shape of the diagrams follows. Where there is no load, $V$ is constant and $M$ a straight line. Under a uniform load $V$ is a sloping line and $M$ a parabola. A concentrated force makes $V$ jump by its size and puts a kink into $M$. A clockwise couple $C$ lets $M$ jump by $+C$ and leaves $V$ unchanged.
 
-The largest moment magnitude is the hogging moment of 30 kN m over support B; the largest sagging moment is 12.8 kN m. The moment changes sign at $x = 3.21$ m, a point of contraflexure.
+And where is $M$ largest? Either where $V$ passes through zero, or at a support, an end or a couple. All of these places have to be checked. Looking only for $V = 0$ is the most common mistake.
 
-![Load, shear, moment and deflection diagrams of an overhanging beam and a propped cantilever](../../../scripts/algorithms/beams_shear_moment_diagrams/beams_shear_moment_diagrams.png)
+### A Uniform Load
 
-The figure is computed by a finite-element beam solver and the singularity functions of the next section. In the left column, the shear has slope $-10$ kN/m under the distributed load and jumps at both supports, and the moment diagram has a step of exactly 9 kN m at the couple. The right column is a statically indeterminate propped cantilever, whose reactions need the deflection condition at the roller; its diagrams are discussed in [Bending of Beams](./beam_bending.md#statically-indeterminate-beams). The bottom row shows that the elastic curve is concave down wherever $M < 0$.
+A beam of span $L = 6$ m on two supports carries $w = 10$ kN/m. Each support takes $wL/2 = 30$ kN. Then
+
+$$
+V = 30 - 10x,
+\qquad M = 30x - 5x^2
+$$
+
+in kN and kN m. The shear vanishes in the middle, where $M = wL^2/8 = 45$ kN m. If the 60 kN were concentrated there, the moment would be $PL/4 = 90$ kN m. Spreading the load halves it.
+
+For a cantilever with a force $P$ at its tip, the shear is constant and the moment grows linearly to $-PL$ at the wall. It is negative, since the beam bends downward and its upper side is in tension. This is why balconies are reinforced at the top.
+
+## Overhanging Beam with a Couple
+
+The following beam contains every kind of load. It rests on supports at A ($x = 0$) and B ($x = 6$ m) and extends to C ($x = 8$ m). It carries 10 kN/m on the first 3 m, a clockwise couple of 9 kN m at $x = 4.5$ m, and 15 kN at C.
+
+First the reactions. Moments about A give
+
+$$
+6R_B - 30\times1.5 - 9 - 15\times8 = 0,
+\qquad R_B = 29\ \text{kN},
+\qquad R_A = 45 - 29 = 16\ \text{kN}
+$$
+
+Now walk along the beam.
+
+- **From 0 to 3 m.** $V = 16 - 10x$ falls from 16 to $-14$ kN and vanishes at $x = 1.6$ m. The moment there is the area of the triangle, $\frac12\times16\times1.6 = 12.8$ kN m. At 3 m it has fallen to $48 - 45 = 3$ kN m.
+- **From 3 to 6 m.** $V$ stays at $-14$ kN. The moment falls to $-18$ kN m at the couple, jumps up by 9 to $-9$, and falls further to $-30$ kN m at B.
+- **From 6 to 8 m.** The support lifts $V$ by 29 to $+15$ kN. The moment rises to $-30 + 15\times2 = 0$ at the free end.
+
+The last zero is a check. The moment at a free end must vanish, and if it does not, something went wrong on the way.
+
+![Loads, shear, moment and deflection of the overhanging beam and of a propped cantilever](../../../scripts/algorithms/beams_shear_moment_diagrams/beams_shear_moment_diagrams.png)
+
+In the left column the diagrams stand below each other, as they should always be drawn. Compare the rows: the zero of $V$ lies above the peak of $M$, and where $M$ changes its sign, at $x = 3.21$ m, the curvature of the deflected beam changes too. The largest moment is not in the span but over the support B, 30 kN m, more than twice the 12.8 kN m of the span. The beam has to be reinforced there, at the top.
+
+The right column shows a beam with one support too many. Its reactions cannot be found from equilibrium. How they are found is shown in [Bending of Beams](./beam_bending.md#statically-indeterminate-beams).
 
 ## Singularity Functions
 
-Writing a separate expression for each segment becomes tedious when there are many loads. Singularity functions, introduced for beams by Macaulay, give one expression valid over the whole span. The Macaulay bracket is defined as
+With many loads it becomes tedious to write a formula for each segment. Macaulay proposed in 1919 a bracket that switches itself on:
 
 ```math
-\langle x - a \rangle^n =
+\langle x - a\rangle^n =
 \begin{cases}
 0, & x < a \\
 (x - a)^n, & x \ge a
 \end{cases}
-\qquad n = 0, 1, 2, \dots
 ```
 
-so $\langle x - a\rangle^0$ is a unit step at $x = a$. For $n \ge 0$ the brackets integrate like ordinary powers:
+It is integrated like an ordinary power. A single formula now covers the whole beam. Each load is written down once, beginning at the place where it starts to act:
 
-```math
-\int_0^x \langle \xi - a \rangle^n \, d\xi = \frac{\langle x - a \rangle^{n+1}}{n + 1}
-```
-
-Building $V$ and $M$ directly from the loads to the left of the section, with the conventions of this note:
-
-| Action at $x = a$ | Contribution to $V(x)$ | Contribution to $M(x)$ |
+| Action at $x = a$ | Contribution to $V$ | Contribution to $M$ |
 | --- | --- | --- |
-| Upward force $R$ (a reaction) | $R\langle x - a\rangle^0$ | $R\langle x - a\rangle^1$ |
-| Downward force $P$ | $-P\langle x - a\rangle^0$ | $-P\langle x - a\rangle^1$ |
+| Upward force $R$ | $R\langle x - a\rangle^0$ | $R\langle x - a\rangle^1$ |
 | Clockwise couple $C$ | 0 | $C\langle x - a\rangle^0$ |
-| Uniform load $w_0$ from $x = a$ onward | $-w_0\langle x - a\rangle^1$ | $-\tfrac{w_0}{2}\langle x - a\rangle^2$ |
-| Load increasing at slope $s$ (N/m²) from $x = a$ onward | $-\tfrac{s}{2}\langle x - a\rangle^2$ | $-\tfrac{s}{6}\langle x - a\rangle^3$ |
+| Uniform load $w$ from $a$ onward | $-w\langle x - a\rangle^1$ | $-\frac12w\langle x - a\rangle^2$ |
+| Load growing by $s$ per metre from $a$ onward | $-\frac12s\langle x - a\rangle^2$ | $-\frac16s\langle x - a\rangle^3$ |
 
-A load that stops at $x = b$ is written as the same load starting at $a$ minus an identical load starting at $b$. For the overhanging beam above:
+A load that ends at $b$ is written as one that goes on forever minus the same load beginning at $b$. For the overhanging beam, in kN and m,
 
 ```math
-M(x) = 16x - 5\langle x \rangle^2 + 5\langle x - 3 \rangle^2 + 9\langle x - 4.5 \rangle^0 + 29\langle x - 6 \rangle^1 \ \mathrm{kN\,m}
+M = 16x - 5\langle x\rangle^2 + 5\langle x - 3\rangle^2 + 9\langle x - 4.5\rangle^0 + 29\langle x - 6\rangle^1
 ```
 
-with $x$ in metres. At $x = 8$ m this gives $128 - 320 + 125 + 9 + 58 = 0$, which checks the reactions. The same expression, integrated twice with $`EI\,v'' = M`$, gives the deflection in a single pass with only two constants of integration (see [Bending of Beams](./beam_bending.md#elastic-curve)). For this beam, with $EI = 16$ MN m², the conditions $v(0) = v(6) = 0$ give a tip deflection of 5.85 mm downward, as in the figure.
+At $x = 8$ this is $128 - 320 + 125 + 9 + 58 = 0$, as it should be. Integrated twice, the same line gives the deflection of the whole beam with only two constants, instead of two for each segment. With $EI = 16$ MN m² the tip at C goes down by 5.85 mm.
 
-## Common Mistakes
+## Loads That Move
 
-- Mixing sign conventions between textbooks, in particular $dV/dx = -w$ with $w$ positive downward and $dV/dx = +w$ with $w$ positive upward.
-- Forgetting the reaction couple at a fixed end, or giving it the wrong sense. A wall at the left end of a cantilever with downward loads applies a counterclockwise couple, and the moment there is hogging.
-- Looking for the maximum moment only where $V = 0$. At a couple the moment jumps, and the largest magnitude is often at an interior support of an overhanging beam.
-- Treating a couple as if it changed the shear. It changes only $M$.
-- Writing a distributed load that stops at $x = b$ as $w_0\langle x - a\rangle^0$ without cancelling it at $b$.
+On a bridge the load is not fixed. Where must a vehicle stand to be most dangerous?
 
-## Moving Loads
+For a single force the answer is the middle, by symmetry. Suppose a vehicle has two axles, 80 and 40 kN, 3 m apart, and the bridge spans 10 m. With the heavy axle in the middle, the moment beneath it is 240 kN m. But this is not the maximum.
 
-For bridges and crane runways the load position varies. The influence line for $V$ or $M$ at a fixed section is the value of that quantity as a function of the position of a unit load. For a simply supported beam, the influence line for the moment at $x = a$ is a triangle with peak $a(L - a)/L$ under the section, so a single moving load $P$ produces the largest moment at $a$ when it stands at $a$. Influence lines are a different object from the diagrams in this note, which fix the loads and vary the section.
+![Moment diagrams for three positions of a two-axle vehicle on a bridge and the envelope of all positions](../../../scripts/algorithms/beams_shear_moment_diagrams/beams_moving_load.png)
 
-## Key Takeaways
+Let the heavy axle stand at $z$, with the light one further to the right. Moments about the right support give the left reaction, $R_A = [80(10 - z) + 40(7 - z)]/10 = 108 - 12z$, and the moment under the heavy axle is $M = R_Az = 108z - 12z^2$. The derivative vanishes at $z = 4.5$ m, where $M = 243$ kN m. The general rule is neat: the middle of the span must lie halfway between the axle and the resultant of all loads.
 
-- With $w$ positive downward and $M$ positive when sagging, $dV/dx = -w$ and $dM/dx = V$.
-- Point forces make $V$ jump and $M$ kink; clockwise couples make $M$ jump by $+C$ and leave $V$ unchanged.
-- The moment is stationary where $V = 0$, but the largest magnitude may sit at a support, an end or a couple.
-- The diagram must close: $V$ and $M$ return to the support values at the right end, which checks the reactions.
-- Macaulay brackets write $V$, $M$ and the deflection of a beam with many loads as single expressions.
+The gain over 240 is small. The figure shows the more important lesson. The thin lines are the diagrams for three positions of the heavy axle. The thick line gives for every section the largest moment that occurs while the vehicle passes, the **envelope**. It is much fuller than the diagram for any single position, and this envelope, together with its mirror image for the opposite direction, is what the beam has to be designed for. Near the supports the shear force has an envelope of its own, with its maximum when an axle has just entered the bridge.
+
+The moment at one fixed section as a function of the position of a unit load is called its **influence line**. For a section at $a$ in a simple span it is a triangle with the height $a(L - a)/L$.
+
+## What Was Assumed
+
+The loads act perpendicular to the beam, and the deflections are so small that the lever arms do not change. For a member that is also compressed along its axis this fails, because the axial force acquires a lever arm from the deflection itself. That leads to [buckling](./buckling.md). The material plays no part as long as the beam is statically determinate.
 
 ## Related Scripts
 

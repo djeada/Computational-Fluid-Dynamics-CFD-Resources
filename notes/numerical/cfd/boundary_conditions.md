@@ -1,164 +1,185 @@
 # Boundary Conditions
 
-Boundary conditions select, from all the solutions of a partial differential equation, the one that belongs to a particular flow. They are also where many CFD calculations go wrong: too few conditions leave the solution undetermined, too many make the problem contradictory, an inaccurate implementation lowers the order of accuracy of the whole solution, and an artificial outflow boundary placed too close can reflect waves back into the domain. This note covers the mathematical types of boundary condition, how many conditions each kind of equation needs and where, their implementation in finite-difference and finite-volume codes, the physical conditions used for incompressible flow, artificial outflow and far-field boundaries, and initial conditions. The equations themselves and their classification are in [Governing Equations for CFD](./governing_equations.md).
+Two engineers compute the same exhaust duct with the same mesh and the same program. One sees a quiet flow. The other sees pressure waves that bounce back and forth and never die. The only difference is a single line at the outlet: one asked the boundary to let waves out, the other asked it to hold the pressure constant.
 
-## Problem Statement
+The equations of motion are the same for every flow. What makes a flow particular is what happens at the edges of the domain. Boundary conditions therefore carry most of the information that the user supplies, and they fail in three ways. There can be too few or too many of them. They can be right in principle but crudely implemented, and spoil the accuracy of the whole field. Or they can stand where the real flow has no boundary at all, and reflect things that should have left. This note takes these in turn.
 
-A PDE holds in a domain $\Omega$ with boundary $\partial\Omega$, which is divided into parts (inlet, outlet, walls, symmetry planes, far field). On each part, data must be supplied so that the problem is well posed in the sense of Hadamard: a solution exists, it is unique, and it depends continuously on the data. For unsteady problems an initial condition is also needed. The questions for the numerical method are:
+## Three Kinds of Condition
 
-1. What kind of condition belongs on each part of the boundary, and how many conditions for a system of equations?
-2. How is it imposed in the discrete equations, with an accuracy that does not degrade the interior scheme?
-3. How are physical boundaries (a wall, a fan, an open outflow) and artificial ones (the edge of a truncated domain) represented?
+A quantity $\varphi$ at a boundary with outward normal $n$ can be tied down in three standard ways.
 
-An implementation is acceptable when the discrete problem has a unique solution, the observed order of accuracy of the whole solution equals that of the interior scheme, and changing the position of artificial boundaries does not change the quantities of interest.
-
-## Mathematical Types
-
-For a scalar $\phi$ with outward unit normal $\mathbf{n}$ on the boundary, the three standard linear conditions are:
-
-| Type | Form | Physical examples |
+| Name | Condition | Example |
 | --- | --- | --- |
-| Dirichlet (first kind) | $\phi = g$ | Prescribed wall temperature; inlet velocity; no-slip wall $\mathbf{u} = \mathbf{u}_{\mathrm{wall}}$ |
-| Neumann (second kind) | $\partial\phi/\partial n = g$ | Prescribed heat flux $`-k\,\partial T/\partial n = q`$; insulated wall or symmetry plane ($g = 0$); fully developed outflow |
-| Robin (third kind, mixed) | $`a\phi + b\,\partial\phi/\partial n = g`$ | Convective heat transfer $`-k\,\partial T/\partial n = h_c(T - T_\infty)`$; partially reflecting outflow |
+| **Dirichlet** | $\varphi = g$ | Inlet velocity; wall temperature; fluid sticking to a wall |
+| **Neumann** | $\partial\varphi/\partial n = g$ | Heat flux from a heater; insulated wall or symmetry plane, $g = 0$ |
+| **Robin** | $`a\varphi + b\,\partial\varphi/\partial n = g`$ | Wall that loses heat to the surrounding air |
 
-Different parts of the boundary can carry different types. If only Neumann conditions are imposed on an elliptic equation, the solution is determined only up to an additive constant and exists only if the data are compatible. For $-\nabla^2\phi = f$ with $\partial\phi/\partial n = g$ on the whole boundary, integrating over $\Omega$ and applying the divergence theorem gives the compatibility condition
+Different parts of a boundary may use different kinds. One combination needs care. Suppose the flux is prescribed everywhere for steady diffusion with a source, $-\nabla^2\varphi = f$. Integrate over the domain $\Omega$ and use the divergence theorem:
 
 ```math
-\int_\Omega f \, dV + \oint_{\partial\Omega} g \, dA = 0
+\int_\Omega f\,dV + \oint_{\partial\Omega} g\,dA = 0
 ```
 
-The pressure equation of incompressible flow with velocity prescribed on every boundary is exactly this case: the discrete matrix is singular with the constant vector in its null space, global mass conservation must hold to round-off, and the pressure level is fixed by a reference value or a zero-mean constraint.
+What is produced inside must leave through the walls. If the data violate this balance there is no steady solution at all; think of a sealed, insulated box with a heater in it. If they satisfy it there are infinitely many, because any constant can be added. The pressure in a closed cavity is in this position. Solvers fix its level at one point, and they need the mass inflow and outflow to match to the last digit.
 
-## How Many Conditions, and Where
+## How Many Conditions?
 
-The number and location of the conditions follow from the type of the equation.
+The equations decide, not the user. [Governing Equations](./governing_equations.md) sorts them by the way information travels. Elliptic equations need one condition everywhere on the boundary. Parabolic ones need the same plus an initial state. For hyperbolic equations the rule is less obvious: **one condition for every wave that enters, none for a wave that leaves.**
 
-| Type | Conditions |
+In a compressible inviscid flow, five signals cross a boundary. Let $u_n$ be the velocity normal to it, counted positive into the domain, and $c$ the speed of sound. Entropy and the two tangential velocity components travel with the fluid at speed $u_n$. Two sound waves travel at $u_n + c$ and $u_n - c$. Count how many of the five speeds are positive:
+
+| Boundary | $u_n - c$ | $u_n$ (three times) | $u_n + c$ | Conditions | Usual choice |
+| --- | :-: | :-: | :-: | --: | --- |
+| Supersonic inflow | in | in | in | 5 | Everything |
+| Subsonic inflow | out | in | in | 4 | Total pressure, total temperature, flow direction |
+| Subsonic outflow | out | out | in | 1 | Static pressure |
+| Supersonic outflow | out | out | out | 0 | Nothing |
+| Inviscid wall | out | along | in | 1 | $u_n = 0$ |
+
+At a subsonic outlet one wave can still run upstream, and through it the outside world tells the flow what the pressure is. At a supersonic outlet no message gets in, and a prescribed pressure would be ignored by nature and mishandled by the program.
+
+Viscous terms add conditions, because a viscous fluid cannot slip: at a solid wall all velocity components are prescribed, together with a temperature or a heat flux. In incompressible flow sound is infinitely fast and the counting changes. The usual rule is to prescribe on each part of the boundary either the velocity or the pressure, but not both.
+
+### One Condition Too Many
+
+What does a superfluous condition look like? A dye with concentration $\varphi = 1$ enters a channel and is carried along with $Pe = UL/\Gamma = 50$, where $\Gamma$ is the diffusivity. Nothing happens to it on the way, so $\varphi = 1$ should leave as well. Now somebody types $\varphi = 0$ at the outlet.
+
+![Concentration along a channel with a fixed outlet value and with zero gradient, on 10 and on 100 cells](../../../scripts/algorithms/open_boundary_conditions/outflow_value_or_gradient.png)
+
+With a zero-gradient outlet (blue) both grids return $\varphi = 1$ exactly. The fixed value (red) forces the concentration down in a layer of thickness $L/Pe = 0.02L$ at the exit. On 100 cells this layer is resolved, and the numerical solution follows the exact solution of the wrong problem. On 10 cells it is not, and central differences respond with a zigzag that reaches 2.5 in the last cell and is still visible in the middle of the channel. Whenever wiggles grow toward an outlet, look at the outlet condition first.
+
+## Getting the Boundary into the Algebra
+
+A Dirichlet condition is easy on a grid with nodes on the boundary: the value is known and moves to the right-hand side. A derivative takes more thought, and a small problem shows why. Solve
+
+$$
+-\varphi'' = 2,
+\qquad \varphi(0) = 0,
+\qquad \varphi'(1) = 0
+$$
+
+which describes a heated plate, cold on one side and insulated on the other. The exact solution is $\varphi = 2x - x^2$. Take two intervals, $h = 1/2$, with nodes at $0$, $1/2$ and $1$. The equation at the middle node is
+
+$$
+-\varphi_0 + 2\varphi_1 - \varphi_2 = 2h^2
+\qquad\Longrightarrow
+\qquad 2\varphi_1 - \varphi_2 = 0.5
+$$
+
+**First try: a one-sided difference.** The obvious way to say "no gradient at $x = 1$" is $(\varphi_2 - \varphi_1)/h = 0$. Then $\varphi_1 = \varphi_2 = 0.5$. The exact values are $0.75$ and $1$. The error is 50% at the wall and 33% in the middle, where a perfectly good second-order formula was used.
+
+**Second try: a ghost node.** Imagine one more node at $x = 1.5$, outside the plate. A central difference across the boundary, $(\varphi_3 - \varphi_1)/2h = 0$, gives $\varphi_3 = \varphi_1$. The differential equation should hold at the wall too, so write it there:
+
+$$
+-\varphi_1 + 2\varphi_2 - \varphi_3 = 2h^2
+\qquad\Longrightarrow
+\qquad 2\varphi_2 - 2\varphi_1 = 0.5
+$$
+
+Together with the first equation this gives $\varphi_1 = 0.75$ and $\varphi_2 = 1$. Both are exact.
+
+A Taylor series explains the difference. The one-sided formula equals $\varphi'(1) - \tfrac h2\varphi''(1) + \dots$. It really imposes a heat flux of size $h\varphi''/2$ on the insulated face, and heat that leaks there warms or cools the whole plate. The ghost node makes an error of order $h^2$.
+
+![Boundary stencils, fin temperatures on four intervals, and error against grid spacing for four boundary treatments](../../../scripts/algorithms/ghost_cell_boundary_conditions/ghost_cell_boundary_conditions.png)
+
+This figure repeats the comparison for a cooling fin with a given heat flux at its base and heat loss to the air at its tip. The interior scheme is second order in all cases. Look at the slopes in the error plot. A first-order boundary formula makes the entire solution first order. On four intervals the one-sided version is 18 times less accurate than the ghost node; on 512 intervals it is about 2000 times less accurate. Refining the grid widens the gap.
+
+In diffusion-dominated and steady problems the lesson is strict: the boundary formula should be as accurate as the interior one. For advection and wave problems Gustafsson (1975) proved a milder rule. There the boundary may be one order lower without damage, because errors made at an outlet are carried away.
+
+### Finite Volumes
+
+In a [finite-volume method](../fvm/README.md) the boundary lies on a cell face, and a condition is a statement about the flux through that face. The nearest value is stored at the cell centre, half a cell away.
+
+Take a wall cell 1 cm wide in a material of conductivity $k = 1\ \text{W/(m K)}$, with its centre at 60 °C. The wall loses heat to air at 20 °C with a coefficient $h_c = 100\ \text{W/(m}^2\text{K)}$. A tempting shortcut takes the wall to be as warm as the cell centre:
+
+$$
+q = h_c(T_P - T_{air}) = 100\times40 = 4000\ \text{W/m}^2
+$$
+
+But the heat first has to cross half a cell of material. That resistance is $0.005/1 = 0.005\ \text{m}^2\text{K/W}$, and the air film adds $1/h_c = 0.01$. In series,
+
+$$
+q = \frac{40}{0.010 + 0.005} = 2667\ \text{W/m}^2
+$$
+
+and the wall is at $20 + 2667/100 = 46.7$ °C. The shortcut overestimates the loss by 50%. It is harmless only if the cell Biot number $h_c\Delta x/k$ is small; here it is 1.
+
+Many codes do this with **ghost cells**, a layer of cells outside the domain. Their values are chosen so that the ordinary formula for an interior face returns the right boundary value. With the wall midway between cell $P$ and ghost $G$:
+
+| Wanted at the face | Ghost value |
 | --- | --- |
-| Elliptic | One condition (Dirichlet, Neumann or Robin) at every point of a closed boundary |
-| Parabolic | An initial condition, plus one condition at every point of the spatial boundary at all times |
-| Hyperbolic | An initial condition, plus one condition for each characteristic that enters the domain through the boundary, and none for characteristics that leave it |
+| Value $g$ | $\varphi_G = 2g - \varphi_P$ |
+| Outward gradient $g$ | $\varphi_G = \varphi_P + hg$ |
+| Wall moving with velocity $\mathbf{u}_w$, no slip | $\mathbf{u}_G = 2\mathbf{u}_w - \mathbf{u}_P$ |
+| Symmetry plane | Normal velocity with opposite sign, all else copied |
+| Periodic boundary | Values from the opposite end |
 
-The hyperbolic rule is the subtle one. For the advection equation $`\partial\phi/\partial t + a\,\partial\phi/\partial x = 0`$ on $0 < x < L$ with $a > 0$, information travels to the right along the characteristics $dx/dt = a$. A value must be prescribed at the inflow $x = 0$; at the outflow $x = L$ the solution is determined by the interior, and prescribing a value there over-determines the problem. The discrete scheme still needs something at the outflow, but that is a numerical boundary condition, typically extrapolation from the interior, not a physical one.
+The solver then needs no special cases at the edges. Schemes with a wide reach need several layers. The [Supersonic Forward-Facing Step](../../../scripts/simulations/supersonic_forward_facing_step/) simulation uses two for all its walls, its inflow and its outflow.
 
-### Characteristic Count for the Euler Equations
+## Conditions for Incompressible Flow
 
-For the Euler equations, the characteristic speeds normal to a boundary are $u_n - c$, $u_n$ (for entropy and, in 2D and 3D, the tangential velocity components) and $u_n + c$, where $u_n$ is the velocity component along the inward normal and $c$ the speed of sound. The number of conditions equals the number of positive speeds, that is the number of waves entering the domain.
-
-| Boundary | Normal Mach number | Incoming characteristics in 1D | Conditions in 3D | Usual choice of imposed quantities | Extrapolated from the interior |
-| --- | --- | --- | --- | --- | --- |
-| Supersonic inflow | $u_n/c > 1$ | 3 ($u_n - c$, $u_n$, $u_n + c$ all positive) | 5 | All variables, e.g. $\rho$, $\mathbf{u}$, $p$ | Nothing |
-| Subsonic inflow | $0 < u_n/c < 1$ | 2 ($u_n$, $u_n + c$) | 4 | Total pressure, total temperature and flow direction, or $\rho$ and $\mathbf{u}$ | One quantity, e.g. the outgoing Riemann invariant or static pressure |
-| Subsonic outflow | $-1 < u_n/c < 0$ | 1 ($u_n + c$) | 1 | Static pressure | Density and velocity |
-| Supersonic outflow | $u_n/c < -1$ | 0 | 0 | Nothing | All variables |
-| Inviscid wall | $u_n = 0$ | 1 | 1 | $\mathbf{u}\cdot\mathbf{n} = 0$ | The other variables |
-
-At a subsonic far-field boundary of an external flow, a common implementation uses the 1D Riemann invariants $J^\pm = u_n \pm 2c/(\gamma - 1)$ normal to the boundary: the invariant that enters is computed from the free stream and the one that leaves from the interior, and the two are combined to give $u_n$ and $c$ at the boundary. The viscous terms of the Navier–Stokes equations add conditions: at a no-slip wall all velocity components are prescribed, together with a thermal condition (wall temperature or heat flux), and at an outflow the viscous stresses and heat flux normal to the boundary are usually set to zero.
-
-### Incompressible Flow
-
-In incompressible flow, pressure waves travel infinitely fast, so pressure behaves elliptically and every boundary needs a condition. The standard well-posed combination prescribes either the velocity (all components) or the normal traction, approximately the pressure, on each part of the boundary. Prescribing velocity everywhere leaves the pressure level undetermined and requires the inflow and outflow to balance; prescribing pressure at an outlet fixes the level.
-
-## Implementation in Finite Differences
-
-On a vertex-centred grid with nodes $x_0, \dots, x_N$ and spacing $h$, a Dirichlet condition is imposed exactly: the boundary value is known, and it is moved to the right-hand side of the equations at the neighbouring nodes. Neumann and Robin conditions involve a derivative at the boundary node $x_N$, which can be discretized in three ways. For $\partial\phi/\partial x = g$ at $x_N$:
-
-1. The first-order one-sided difference $(\phi_N - \phi_{N-1})/h = g$. Its truncation error is $-\tfrac{h}{2}\phi''(x_N) + O(h^2)$.
-2. The second-order one-sided difference $(3\phi_N - 4\phi_{N-1} + \phi_{N-2})/(2h) = g$. Its truncation error is $-\tfrac{h^2}{3}\phi'''(x_N) + O(h^3)$, but it widens the stencil and breaks the tridiagonal structure of the matrix.
-3. A ghost point $x_{N+1} = x_N + h$ outside the domain. The central difference $(\phi_{N+1} - \phi_{N-1})/(2h) = g$, with truncation error $\tfrac{h^2}{6}\phi'''$, defines the ghost value $\phi_{N+1} = \phi_{N-1} + 2hg$, which is substituted into the interior equation written at the boundary node. The PDE is then enforced on the boundary as well, and the matrix keeps its structure.
-
-A Robin condition $\partial\phi/\partial x + \beta\phi = \gamma$ is handled the same way, with $g$ replaced by $\gamma - \beta\phi_N$, which adds $2h\beta$ to the diagonal coefficient of node $N$.
-
-The order of the boundary closure matters for the whole solution, not only near the boundary. For elliptic and parabolic problems an $O(h)$ boundary error spreads through the entire domain: the solution is coupled everywhere, so the global error becomes $O(h)$ even if the interior is second order. For hyperbolic problems, Gustafsson (1975) showed that a boundary closure one order lower than the interior scheme does not reduce the global order. The safe rule in practice is to use boundary treatments of the same order as the interior scheme and to check the observed order with a manufactured solution.
-
-The figure compares the treatments for the cooling-fin equation $-\theta'' + m^2\theta = 0$ on $(0, 1)$ with $m = 1$, a prescribed heat flux $-\theta'(0) = 1$ at the base (Neumann) and convective loss $`-\theta'(1) = \mathrm{Bi}\,\theta(1)`$ with $\mathrm{Bi} = 2$ at the tip (Robin).
-
-![Ghost-node and ghost-cell stencils, solutions on four intervals, and error against grid spacing for four boundary treatments](../../../scripts/algorithms/ghost_cell_boundary_conditions/ghost_cell_boundary_conditions.png)
-
-With one-sided differences at both ends the finite-difference solution converges at first order and is 18 times less accurate than the ghost-node solution on just four intervals; on 512 intervals the gap is a factor of about 2000 ($8.7 \times 10^{-4}$ against $4.1 \times 10^{-7}$). Panel (b) shows the boundary error shifting the whole solution, not only the end values.
-
-## Implementation in Finite Volumes
-
-In a cell-centred finite-volume method the unknowns are cell averages and the boundary coincides with cell faces, so a boundary condition enters as the flux through the boundary face. Two equivalent views are used.
-
-### Boundary-Face Fluxes
-
-For the diffusive flux $`-\Gamma\,\partial\phi/\partial n`$ through a boundary face $b$ of area $A_b$ adjacent to cell $P$, whose centre is at distance $\delta = h/2$ from the face:
-
-| Condition | Diffusive flux out of cell $P$ | Remarks |
-| --- | --- | --- |
-| Dirichlet $\phi_b = g$ | $-\Gamma A_b (g - \phi_P)/\delta$ | Half-cell distance $\delta$, not $h$ |
-| Neumann $`-\Gamma\,\partial\phi/\partial n = q`$ | $q A_b$ | Exact; the flux is the data |
-| Robin $`-\Gamma\,\partial\phi/\partial n = h_c(\phi_b - \phi_\infty)`$ | $A_b(\phi_P - \phi_\infty)/(1/h_c + \delta/\Gamma)$ | Wall and film resistances in series |
-
-The convective flux $\dot{m}_b\phi_b$ needs the face value $\phi_b$. At an inflow it is the prescribed value; at an outflow it is taken from the interior, $\phi_b = \phi_P$ (upwind), which is equivalent to a zero-gradient condition.
-
-A frequent mistake is to use the cell value as the face value in the Robin flux, $h_c(\phi_P - \phi_\infty)$. It ignores the resistance of the half cell between the centre and the face and is first order. The fin example shows the consequence: on 512 cells the error of this shortcut is $3.3 \times 10^{-4}$, against $7.9 \times 10^{-8}$ with the correct series resistance, and the observed orders are 1.00 and 2.00.
-
-### Ghost Cells
-
-The alternative is to surround the mesh with one or more layers of ghost (halo) cells and set their values before each iteration so that the interior flux formula, applied unchanged at the boundary face, produces the required condition. With the boundary face midway between $P$ and the ghost cell $G$, and a linear profile between them:
-
-| Condition | Ghost value |
-| --- | --- |
-| Dirichlet $\phi_b = g$ | $\phi_G = 2g - \phi_P$ |
-| Neumann $\partial\phi/\partial n = g$ | $\phi_G = \phi_P + hg$ |
-| No-slip wall moving at $\mathbf{u}_w$ | $\mathbf{u}_G = 2\mathbf{u}_w - \mathbf{u}_P$ |
-| Slip wall or symmetry plane | Normal velocity reversed, $u_{n,G} = -u_{n,P}$; tangential velocity and scalars copied |
-| Periodic | Values copied from the cells adjacent to the opposite periodic boundary |
-| Supersonic outflow | All values copied from $P$ (zeroth-order extrapolation) |
-
-For the Dirichlet case the interior diffusive flux $\Gamma(\phi_P - \phi_G)/h$ becomes $2\Gamma(\phi_P - g)/h$, identical to the face-flux formula with $\delta = h/2$; the two views give the same discrete equations. Ghost cells are convenient for wide stencils: a second-order MUSCL reconstruction needs two ghost layers and a fifth-order WENO scheme three. In compressible solvers the ghost state is combined with the interior state by the same Riemann solver as at interior faces, so a slip wall is a mirror state and the Riemann solver returns a zero mass flux. The [Supersonic Forward-Facing Step](../../../scripts/simulations/supersonic_forward_facing_step/) simulation uses two ghost layers in exactly this way for its inflow, outflow and walls.
-
-## Physical Boundary Conditions for Incompressible Flow
-
-| Boundary | Velocity | Pressure | Transported scalars and turbulence quantities |
+| Boundary | Velocity | Pressure | Turbulence and scalars |
 | --- | --- | --- | --- |
-| Velocity inlet | Prescribed (Dirichlet), uniform or a measured or fully developed profile | Zero normal gradient, or extrapolated from the interior | Prescribed $T$; $k$ and $\varepsilon$ or $\omega$ from a turbulence intensity and a length scale |
-| Pressure outlet | Zero normal gradient $\partial\mathbf{u}/\partial n = 0$ | Prescribed static pressure (Dirichlet) | Zero normal gradient; values to use if flow re-enters (backflow) |
-| Total-pressure inlet | Direction prescribed, magnitude from $p_0 = p + \tfrac{1}{2}\rho\lVert\mathbf{u}\rVert^2$ | Static pressure follows from the interior | As for a velocity inlet |
-| No-slip wall | $\mathbf{u} = \mathbf{u}_{\mathrm{wall}}$ (zero for a stationary wall) | Zero normal gradient (approximation of the wall-normal momentum balance) | Wall temperature or heat flux; $k = 0$; $\omega$ from its near-wall asymptote or a wall function |
-| Slip wall or symmetry plane | $\mathbf{u}\cdot\mathbf{n} = 0$, zero normal gradient of tangential components | Zero normal gradient | Zero normal gradient |
-| Periodic pair | $\phi(\mathbf{x}) = \phi(\mathbf{x} + \mathbf{L})$ for every variable | Periodic, or periodic plus a prescribed mean pressure drop to drive the flow | Periodic |
+| Velocity inlet | Given profile | Zero normal gradient | Given |
+| Pressure outlet | Zero normal gradient | Given | Zero gradient, with values ready for backflow |
+| Total-pressure inlet | Direction given, size from $p_0 = p + \tfrac12\rho\lvert\mathbf{u}\rvert^2$ | From the interior | Given |
+| Wall | Velocity of the wall | Zero normal gradient | $k = 0$; temperature or heat flux |
+| Symmetry plane | No normal component | Zero normal gradient | Zero gradient |
+| Periodic pair | Equal | Equal, or with a fixed drop | Equal |
 
-Placement matters as much as type. A velocity inlet should be far enough upstream that the flow there is not influenced by the body; a pressure outlet should be where the flow leaves the domain everywhere and is close to fully developed. An outlet that cuts through a recirculation zone produces backflow, which the zero-gradient condition cannot handle and which often stalls convergence. The [Backward-Facing Step Flow (SIMPLE Algorithm)](../../../scripts/simulations/backward_facing_step_simple/) simulation, for example, places its zero-gradient outlet 48 step heights downstream of a parabolic inlet, about eight times the length of the recirculation zone.
+The zero pressure gradient at a wall is not a new physical law. The wall fixes the normal velocity, so the pressure has no velocity there to correct. [Governing Equations](./governing_equations.md) shows this for a single cell.
 
-### Wall Functions
+A given inlet profile should be a plausible one. A uniform profile in a pipe forces the flow to develop inside your domain; this takes about $`0.05\,Re`$ diameters in laminar flow, 50 diameters at $Re = 1000$. A pressure outlet belongs where the fluid leaves across the whole section. If it cuts through a vortex, fluid enters there with properties nobody has thought about, and the iteration often stalls. The [backward-facing step](../../../scripts/simulations/backward_facing_step_simple/) simulation keeps its outlet 40 step heights behind the step, more than six times the length of the recirculation zone.
 
-Resolving the viscous sublayer of a turbulent boundary layer needs the first cell centre at $y^+ = u_\tau y/\nu \approx 1$. Wall functions avoid this by placing the first cell centre in the logarithmic layer, $30 \lesssim y^+ \lesssim 300$, and computing the wall shear stress from the log law $u^+ = \kappa^{-1}\ln(Ey^+)$ instead of from a velocity gradient; the turbulence quantities in the wall cell are set from equilibrium relations. They are a boundary condition for the momentum and turbulence equations, valid only when the first cell lies in the log layer and the boundary layer is close to equilibrium. The theory is in [RANS Equations](../../fluid_mechanics/turbulence/rans_equations.md), the choice of wall treatment in [Turbulence Modeling in CFD](./turbulence_modeling.md), and mesh design in [Boundary Layer Meshing Guide](../../../practice/mesh_generation/boundary_layers.md).
+At a turbulent wall the condition may be a **wall function**, a formula that supplies the wall stress when the grid does not resolve the steep layer near the wall. The choice depends on the height of the first cell and is treated in [Turbulence Modeling in CFD](./turbulence_modeling.md).
 
-## Artificial Boundaries: Outflow and Far Field
+## Boundaries That Are Not There
 
-Most computational domains are truncations of a larger or unbounded region, and their outer boundaries are not physical. Ideally they are transparent: waves and vortices should leave without reflection, and the solution inside should be the same as on a larger domain.
+The outlet of a wind-tunnel model or the edge of the air around an aircraft is not a physical object. The domain has to end somewhere, and whatever arrives there should leave as if the domain went on.
 
-For steady incompressible flow, the zero-gradient outflow condition is adequate if the outlet is far enough downstream. For unsteady flows with vortices crossing the outlet (wakes, jets), a convective outflow condition
+Sound shows how hard this is. In a duct with fluid nearly at rest, the pressure disturbance $p'$ and the velocity disturbance $u'$ form two waves that ignore each other,
 
 $$
-\frac{\partial\phi}{\partial t} + U_c \frac{\partial\phi}{\partial n} = 0
+w^+ = p' + \rho cu' \ \text{ (moving right)},
+\qquad w^- = p' - \rho cu' \ \text{ (moving left)},
+\qquad p' = \tfrac12(w^+ + w^-)
 $$
 
-with a convection velocity $U_c$, usually the mean outflow velocity, carries structures out of the domain with less reflection (Orlanski 1976 introduced a version in which $U_c$ is computed locally from the solution).
+At the right end, $w^+$ arrives from inside and $w^-$ is what we prescribe. Suppose the outlet holds the pressure, $p' = 0$. Then $w^- = -w^+$: the outlet sends back a wave as strong as the one that came, with opposite sign. A **non-reflecting** outlet sets $w^- = 0$.
 
-In compressible flow, acoustic waves reflect from a boundary that fixes the pressure. Characteristic non-reflecting conditions (Thompson 1987; Poinsot and Lele 1992) decompose the flux normal to the boundary into wave amplitudes and set the amplitude of the incoming wave to zero, or relax it slowly towards a target pressure so that the mean pressure does not drift. Where reflections must be suppressed further, sponge or absorbing layers damp the solution towards a reference state over a region near the boundary, and far-field boundaries of external flows are placed tens of body lengths away, where the Riemann-invariant condition described above performs well.
+![A pressure pulse before and after it meets three kinds of outlet](../../../scripts/algorithms/open_boundary_conditions/outlet_pulse_reflection.png)
 
-## Initial Conditions
+A pulse of 100 Pa runs toward the end of a duct. On the right, 2.35 ms after the start, the fixed-pressure outlet (red) has returned a pulse of $-100$ Pa, and the non-reflecting outlet (blue) has returned nothing.
 
-For an unsteady calculation the initial condition is part of the problem. It must satisfy the constraints of the equations: an initial velocity field for incompressible flow must be divergence-free, or the first pressure solve projects it onto a divergence-free field and produces an unphysical pressure transient. It should also be consistent with the boundary conditions, since a jump between the initial field and a boundary value creates a discontinuity that a compressible solver propagates as waves. For statistically steady turbulent flows the initial transient, typically several flow-through times, is discarded before averages are collected.
+Why not always use the second? Because an outlet that accepts everything holds nothing. No message about the outside pressure enters, and the mean pressure in the duct is free to drift. The compromise of Poinsot and Lele (1992) lets $w^-$ respond slowly to a deviation from the target:
 
-For a steady calculation the initial field is only the starting guess of an iteration. It affects whether and how fast the iteration converges, but not the converged solution, provided the solution is unique. Uniform free-stream values, a potential-flow solution or the solution on a coarser mesh are common choices; turbulence quantities must start positive and of plausible size.
+$$
+\frac{dw^-}{dt} = -Kp'
+$$
 
-## Key Takeaways
+How much does it reflect? Let the arriving wave oscillate with angular frequency $\omega$, so that $w^+ = Ae^{i\omega t}$ and $w^- = Be^{i\omega t}$. The condition becomes $i\omega B = -\tfrac K2(A + B)$, and therefore
 
-- Dirichlet, Neumann and Robin conditions prescribe the value, the normal derivative or a combination; pure Neumann problems need a compatibility condition and a reference value.
-- Elliptic problems need one condition everywhere on the boundary; hyperbolic problems need one condition per incoming characteristic, which for the Euler equations gives 5, 4, 1 and 0 conditions at supersonic inflow, subsonic inflow, subsonic outflow and supersonic outflow in 3D.
-- A first-order boundary closure makes the whole solution of an elliptic or parabolic problem first order; ghost points, ghost cells and second-order one-sided differences avoid this.
-- In finite volumes a boundary condition is a boundary-face flux; ghost cells give the same equations and suit wide stencils and Riemann solvers.
-- Incompressible solvers prescribe velocity or pressure on each boundary; outlets belong where the flow leaves everywhere.
-- Artificial boundaries should be transparent: zero-gradient for steady flow far downstream, convective or characteristic non-reflecting conditions for unsteady flow.
+$$
+\left| \frac BA\right| = \frac{K/2}{\sqrt{\omega^2 + (K/2)^2}}
+$$
+
+![Reflected amplitude against frequency for three relaxation rates](../../../scripts/algorithms/open_boundary_conditions/relaxed_outlet_reflection.png)
+
+Slow changes are reflected and so held in check, fast ones pass. The crossover lies at the frequency $K/4\pi$. With $K = 2000\ \text{s}^{-1}$ it is 159 Hz: the outlet reflects 99.8% of a 10 Hz oscillation but only 16% at 1 kHz. This value of $K$ gives the orange curve in the previous figure. Poinsot and Lele suggest $K = \sigma(1 - Ma^2)c/L$ with $\sigma$ about 0.25 and $L$ the length of the domain. For this duct of 1 m that is only $85\ \text{s}^{-1}$, with the crossover near 7 Hz.
+
+The formula assumes that waves meet the boundary head on. Waves at a grazing angle and vortices are partly reflected even by a "non-reflecting" condition. For vortices in incompressible wakes the usual remedy is a **convective outlet**, $`\partial\varphi/\partial t + U_c\,\partial\varphi/\partial n = 0`$, which lets the pattern slide out at a speed $U_c$ close to the mean velocity (Orlanski, 1976). Where the noise itself is the question, a sponge layer of coarse, damped cells is added in front of the boundary.
+
+For steady external flow the disturbance to worry about is the body's own influence. It decays slowly, so the far field is usually placed tens of body lengths away. The test is always the same: move the boundary and see whether the answer changes.
+
+## The Start
+
+An unsteady calculation also needs an initial state, and this has to respect the equations. A velocity field that is not free of divergence will be corrected by the first pressure solution, with a violent pressure peak. A jump between the initial field and a boundary value sends out a wave that is entirely your own making.
+
+For a steady problem the initial state is only a first guess. It affects how long the iteration takes and whether it converges, but not the result, as long as the steady solution is unique. Free-stream values, a potential flow or the solution on a coarser mesh are common starts. Turbulence quantities must begin positive.
 
 ## Related Scripts
 
+- [Open Boundary Conditions](../../../scripts/algorithms/open_boundary_conditions/): sends a sound pulse into fixed-pressure, relaxed and non-reflecting outlets, and shows what a prescribed value does at the outflow of an advection-diffusion problem.
 - [Ghost-Cell Boundary Conditions](../../../scripts/algorithms/ghost_cell_boundary_conditions/): compares first-order and second-order ways of imposing Neumann and Robin boundary conditions in finite-difference and finite-volume discretizations of a 1D diffusion problem.
 - [Method of Manufactured Solutions](../../../scripts/algorithms/method_of_manufactured_solutions/): verifies a second-order finite-difference Poisson solver with the method of manufactured solutions (MMS) and shows how the same test exposes a first-order boundary treatment.
 - [Supersonic Forward-Facing Step](../../../scripts/simulations/supersonic_forward_facing_step/): solves the 2D compressible Euler equations for a Mach 3 stream that meets a forward-facing step in a wind tunnel, the benchmark of Woodward and Colella (1984), and animates the shock pattern that forms.
@@ -167,84 +188,62 @@ For a steady calculation the initial field is only the starting guess of an iter
 
 ## Exercises
 
-**Exercise 1.** How many boundary conditions does the 3D Euler system need at (a) a subsonic inlet with $Ma = 0.5$, (b) a subsonic outlet with $Ma = 0.5$, (c) a supersonic inlet with $Ma = 2$ and (d) a supersonic outlet with $Ma = 2$? What would go wrong if all five variables were prescribed at the subsonic outlet?
+**Exercise 1.** An engine intake is computed with the inviscid equations in three dimensions. How many conditions are needed at the intake lip if the air enters at Mach 0.6, and how many if it enters at Mach 1.6? How many at the compressor face, where it leaves the domain at Mach 0.4?
 
 <details>
 <summary>Answer</summary>
 
-The normal characteristic speeds are $u_n - c$, $u_n$ (three times) and $u_n + c$; count those entering the domain.
+At Mach 0.6 the speeds are $-0.4c$, $0.6c$ (three times) and $1.6c$. Four are positive, so 4 conditions.
 
-(a) $u_n = 0.5c$ into the domain: $u_n > 0$ and $u_n + c > 0$ enter, $u_n - c = -0.5c$ leaves, so 4 conditions.
+At Mach 1.6 all are positive, so 5.
 
-(b) Leaving at $0.5c$: only the acoustic wave travelling upstream at speed $c - 0.5c$ enters, so 1 condition (usually static pressure).
-
-(c) All five speeds are positive: 5 conditions.
-
-(d) None enter: 0 conditions; everything is extrapolated.
-
-Prescribing five values at a subsonic outlet over-determines the problem: the four outgoing waves arriving from the interior are incompatible with the imposed values, and the scheme either reflects them back into the domain as spurious waves or fails to converge.
+At the compressor face the flow leaves, $u_n = -0.4c$, and the speeds are $-1.4c$, $-0.4c$ (three times) and $0.6c$. One is positive: 1 condition, the static pressure. This is how the engine controls the mass flow.
 
 </details>
 
-**Exercise 2.** Show by Taylor expansion that the one-sided difference $(\phi_N - \phi_{N-1})/h$ approximates $\phi'(x_N)$ with a leading error term of magnitude $\tfrac{h}{2}|\phi''(x_N)|$, and that the central difference across the boundary used to define the ghost value has error $O(h^2)$.
+**Exercise 2.** Solve the heated plate, $-\varphi'' = 2$ with $\varphi(0) = 0$ and $\varphi'(1) = 0$, with the one-sided condition on four intervals. How large is the error at $x = 1$ now, and what order does it show compared with two intervals?
 
 <details>
 <summary>Answer</summary>
 
-Expanding about $x_N$: $\phi_{N-1} = \phi_N - h\phi' + \tfrac{h^2}{2}\phi'' - \tfrac{h^3}{6}\phi''' + \dots$, so
+With $h = 1/4$ each equation reads $-\varphi_{i-1} + 2\varphi_i - \varphi_{i+1} = 0.125$, and $\varphi_4 = \varphi_3$. The increments $d_i = \varphi_i - \varphi_{i-1}$ then satisfy $d_4 = 0$ and $d_i = d_{i+1} + 0.125$, so $d_3 = 0.125$, $d_2 = 0.25$, $d_1 = 0.375$.
 
-```math
-\frac{\phi_N - \phi_{N-1}}{h} = \phi' - \frac{h}{2}\phi'' + \frac{h^2}{6}\phi''' - \dots
-```
-
-so the error (approximation minus exact value) is $-\tfrac{h}{2}\phi'' + O(h^2)$: first order.
-
-With $\phi_{N+1} = \phi_N + h\phi' + \tfrac{h^2}{2}\phi'' + \tfrac{h^3}{6}\phi''' + \dots$, the even terms cancel in the central difference:
-
-```math
-\frac{\phi_{N+1} - \phi_{N-1}}{2h} = \phi' + \frac{h^2}{6}\phi''' + O(h^4)
-```
-
-which is second order, provided $\phi$ is smooth enough to be extended past the boundary, which is what the ghost value assumes.
+$\varphi_4 = 0.75$, an error of 0.25. It was 0.5 on two intervals. Halving $h$ halves the error: first order, although every interior equation is exact for this solution.
 
 </details>
 
-**Exercise 3.** Solve $-\phi'' = 2$ on $(0, 1)$ with $\phi(0) = 0$ and $\phi'(1) = 0$ by finite differences with $h = 1/2$ (nodes at 0, 0.5 and 1), once with the first-order one-sided Neumann condition and once with a ghost point. The exact solution is $\phi = 2x - x^2$.
+**Exercise 3.** The pressure in a closed lid-driven cavity satisfies a Poisson equation with zero normal gradient on every wall. A program solves it with a direct method and stops with "matrix is singular". Explain, and give two remedies.
 
 <details>
 <summary>Answer</summary>
 
-The interior equation at $x = 0.5$ is $(-\phi_0 + 2\phi_1 - \phi_2)/h^2 = 2$, that is $2\phi_1 - \phi_2 = 0.5$.
+Adding a constant to the pressure changes neither the equation nor the conditions, so the solution is not unique and the matrix has no inverse.
 
-One-sided: $\phi_2 - \phi_1 = 0$, so $\phi_1 = \phi_2 = 0.5$. The exact values are $\phi(0.5) = 0.75$ and $\phi(1) = 1$; the error at $x = 1$ is 50%.
-
-Ghost point: $\phi_3 = \phi_1$, and the interior equation at node 2 becomes $(-2\phi_1 + 2\phi_2)/h^2 = 2$, that is $\phi_2 - \phi_1 = 0.25$. With the interior equation, $\phi_1 = 0.75$ and $\phi_2 = 1$, exact, because the solution is quadratic and every difference used is exact for quadratics.
+Remedy one: replace the equation of a single cell by $p = 0$. Remedy two: use an iterative solver, which does not need the inverse, and subtract the mean pressure at the end. Both work only if the sources of all cells add up to zero, which here means that no net mass enters the cavity.
 
 </details>
 
-**Exercise 4.** The pressure-correction equation in a closed lid-driven cavity is a Poisson equation with zero normal gradient on all walls. Explain why the discrete matrix is singular, what condition the right-hand side must satisfy, and two ways to obtain a unique solution.
+**Exercise 4.** A wall at 80 °C bounds a cell of width $h = 2\ \text{mm}$ whose centre is at 70 °C. Find the ghost-cell temperature. Show that the interior formula $k(T_G - T_P)/h$ then gives the same flux as the difference over the half cell.
 
 <details>
 <summary>Answer</summary>
 
-With $\partial p/\partial n = 0$ everywhere, adding a constant to $p$ changes neither the equation nor the boundary conditions. The discrete matrix has the constant vector in its null space, so it is singular.
+$T_G = 2\times80 - 70 = 90$ °C.
 
-A solution exists only if the right-hand side is orthogonal to the null space of the transposed matrix, which for the usual symmetric discretization means its sum over all cells must vanish: the discrete form of $`\int_\Omega f\,dV + \oint g\,dA = 0`$. In the pressure-correction equation the right-hand side is the mass imbalance of each cell, whose sum is the net mass flux through the boundary, zero for a closed cavity up to round-off.
-
-Uniqueness is obtained by fixing the value in one cell (replacing its equation by $p_{\mathrm{ref}} = 0$) or by imposing a zero mean, for example by subtracting the mean after each solve. Krylov solvers such as CG also converge on the singular system if the right-hand side is compatible, and the mean can be removed afterwards.
+The interior formula gives $`k\,(90 - 70)/0.002 = 10{,}000\,k`$. Over the half cell, $`k\,(80 - 70)/0.001 = 10{,}000\,k`$. The two views are the same equation.
 
 </details>
 
-**Exercise 5.** A wall cell of a conduction solver has width $\Delta x = 0.01$ m, conductivity $k = 1$ W/(m K) and centre temperature $T_P = 60$ °C. The wall loses heat by convection with $h_c = 100$ W/(m² K) to air at $T_\infty = 20$ °C. Compute the wall heat flux and wall temperature with the series-resistance (ghost-cell) treatment and with the shortcut $T_b = T_P$. What dimensionless number decides whether the difference matters?
+**Exercise 5.** A gas turbine combustor of length $L = 0.5\ \text{m}$ with $c = 800\ \text{m/s}$ and a low Mach number is simulated with the relaxed outlet and $\sigma = 0.25$. What is $K$? What fraction of a 500 Hz sound wave is reflected? A colleague fixes the outlet pressure "to be safe". What will he find in his spectrum?
 
 <details>
 <summary>Answer</summary>
 
-Series resistances: $q = (T_P - T_\infty)/(1/h_c + \Delta x/(2k)) = 40/(0.01 + 0.005) = 2667$ W/m². The wall temperature is $`T_b = T_P - q\,\Delta x/(2k) = 60 - 13.3 = 46.7`$ °C.
+$K = 0.25\times800/0.5 = 400\ \text{s}^{-1}$, and $K/2 = 200\ \text{s}^{-1}$.
 
-Shortcut: $q = h_c(T_P - T_\infty) = 4000$ W/m², 50% too high, with $T_b = 60$ °C.
+At 500 Hz, $\omega = 3142\ \text{s}^{-1}$ and the reflected fraction is $200/\sqrt{3142^2 + 200^2} = 0.064$.
 
-The ratio of the two resistances is the cell Biot number $h_c\Delta x/k = 1$. When it is much smaller than 1 the half-cell resistance is negligible and the shortcut is harmless; when it is of order 1 or larger the shortcut is badly wrong, and it is always first order as $\Delta x \to 0$.
+The fixed pressure reflects everything. The combustor becomes an organ pipe, and the spectrum shows sharp peaks at its acoustic resonances. They depend on the position of the outlet and may have nothing to do with the real machine.
 
 </details>
 

@@ -1,10 +1,10 @@
-"""Plot laminar and turbulent radial velocity profiles in a circular pipe.
+"""Plot laminar and turbulent velocity profiles in a pipe at equal flow rate.
 
 The laminar profile is the Hagen-Poiseuille parabola u = u_max (1 - (r/R)^2)
 and the turbulent profile is the empirical 1/7 power law
-u = u_max (1 - r/R)^(1/7). Both use the same centreline velocity and are shown
-in side-by-side panels with radius on the vertical axis (centreline at the top,
-wall at the bottom).
+u = u_max (1 - r/R)^(1/7). The centreline velocities are chosen so that both
+profiles have the same mean velocity, and the second panel shows the share of the
+flow carried inside each radius.
 """
 
 import sys
@@ -16,84 +16,70 @@ import numpy as np
 # Allow execution with `python main.py` from any working directory.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from _common import create_parser, finish_figures  # noqa: E402
+from _plotting import C, use_note_style  # noqa: E402
 
 PIPE_RADIUS = 1.0  # R (length units)
-MAX_VELOCITY = 2.0  # centreline velocity u_max (velocity units)
+MEAN_TO_MAX = {"laminar": 1 / 2, "turbulent": 49 / 60}  # mean over centreline speed
 
 
 def laminar_profile(r, pipe_radius, max_velocity):
     """Hagen-Poiseuille profile u_max (1 - (r/R)^2)."""
-    return max_velocity * (1 - (r / pipe_radius) ** 2)
+    return max_velocity * (1 - (np.abs(r) / pipe_radius) ** 2)
 
 
 def turbulent_profile(r, pipe_radius, max_velocity):
     """One-seventh power law u_max (1 - r/R)^(1/7)."""
-    return max_velocity * (1 - r / pipe_radius) ** (1 / 7)
+    return max_velocity * (1 - np.abs(r) / pipe_radius) ** (1 / 7)
 
 
-def plot_laminar_vs_turbulent(pipe_radius=PIPE_RADIUS, max_velocity=MAX_VELOCITY):
-    """Return a two-panel figure of the laminar and turbulent profiles."""
-    r = np.linspace(0, pipe_radius, 200)
-    laminar_velocity = laminar_profile(r, pipe_radius, max_velocity)
-    turbulent_velocity = turbulent_profile(r, pipe_radius, max_velocity)
+def flow_share(s, regime):
+    """Fraction of the flow rate carried inside r = s R (exact integrals)."""
+    s = np.asarray(s, float)
+    if regime == "laminar":
+        return 2 * s**2 - s**4
+    w = 1 - s  # distance from the wall
+    return 1 - (120 / 49) * (7 / 8 * w ** (8 / 7) - 7 / 15 * w ** (15 / 7))
 
-    fig, ax = plt.subplots(1, 2, figsize=(12, 6), sharex=True, sharey=True)
 
-    # Laminar flow plot
-    ax[0].plot(laminar_velocity, r, label="Laminar Flow", color="blue")
-    ax[0].invert_yaxis()  # shared y-axis: inverts both panels
-    ax[0].set_title("Laminar Flow (Parabolic)")
-    ax[0].set_xlabel("Velocity")
-    ax[0].set_ylabel("Radius (r)")
-    ax[0].grid(True)
-    ax[0].annotate(
-        "v(r) max here",
-        xy=(max_velocity, 0),
-        xytext=(max_velocity - 0.8, 0.3 * pipe_radius),
-        arrowprops=dict(arrowstyle="->"),
-        fontsize=10,
+def plot_laminar_vs_turbulent(pipe_radius=PIPE_RADIUS, mean_velocity=1.0):
+    """Return a two-panel figure of the profiles and of the flow they carry."""
+    r = pipe_radius * np.sin(np.linspace(-np.pi / 2, np.pi / 2, 601))
+    fig, (left, right) = plt.subplots(1, 2, figsize=(10, 4.6))
+    cases = [
+        ("laminar", laminar_profile, C.blue),
+        ("turbulent", turbulent_profile, C.orange),
+    ]
+    s = np.linspace(0, 1, 300)
+    for regime, profile, color in cases:
+        u = profile(r, pipe_radius, mean_velocity / MEAN_TO_MAX[regime])
+        left.plot(u / mean_velocity, r / pipe_radius, color=color, label=regime)
+        right.plot(s, flow_share(s, regime), color=color, label=regime)
+    left.axvline(1, color=C.gray, lw=1, ls="--")
+    left.text(1.03, -0.1, "mean", color=C.gray)
+    left.set(
+        xlabel="velocity / mean velocity",
+        ylabel="radius r/R",
+        xlim=(0, 2.1),
+        ylim=(-1, 1),
+        title="Same flow rate, different profile",
     )
-    ax[0].annotate(
-        "Velocity = 0 at wall",
-        xy=(0, pipe_radius),
-        xytext=(0.1, 0.6 * pipe_radius),
-        arrowprops=dict(arrowstyle="->"),
-        fontsize=10,
+    right.set(
+        xlabel="radius r/R",
+        ylabel="share of the flow inside r",
+        xlim=(0, 1),
+        ylim=(0, 1.02),
+        title="Turbulence uses the outer ring more",
     )
-
-    # Turbulent flow plot
-    r_mix = 0.5 * pipe_radius
-    ax[1].plot(turbulent_velocity, r, label="Turbulent Flow", color="red")
-    ax[1].set_title("Turbulent Flow (Flatter)")
-    ax[1].set_xlabel("Velocity")
-    ax[1].set_ylabel("Radius (r)")
-    ax[1].grid(True)
-    ax[1].annotate(
-        "Flat core: strong\nturbulent mixing",
-        xy=(turbulent_profile(r_mix, pipe_radius, max_velocity), r_mix),
-        xytext=(max_velocity * 0.35, 0.35 * pipe_radius),
-        arrowprops=dict(arrowstyle="->"),
-        fontsize=10,
-    )
-    ax[1].annotate(
-        "Steep drop to\nvelocity = 0 at wall",
-        xy=(0, pipe_radius),
-        xytext=(0.5, pipe_radius - 0.2 * pipe_radius),
-        arrowprops=dict(arrowstyle="->"),
-        fontsize=10,
-    )
-
-    fig.suptitle("Laminar vs. Turbulent Flow Velocity Profiles", fontsize=14)
-    fig.tight_layout(rect=[0, 0.03, 1, 0.95])
+    left.legend(loc="upper right", fontsize=10)
+    right.legend(loc="upper left", fontsize=10)
+    fig.tight_layout()
     return fig
 
 
 def main(argv=None):
-    parser = create_parser(__doc__)
-    args = parser.parse_args(argv)
-
+    args = create_parser(__doc__).parse_args(argv)
+    use_note_style()
     fig = plot_laminar_vs_turbulent()
-
     finish_figures(
         {"laminar_vs_turbulent_pipe.png": fig},
         output=args.output,

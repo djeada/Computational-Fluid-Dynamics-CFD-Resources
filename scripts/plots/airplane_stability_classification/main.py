@@ -20,6 +20,7 @@ from scipy.linalg import expm
 # Allow execution with `python main.py` from any working directory.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from _common import create_parser, finish_figures  # noqa: E402
+from _plotting import C, use_note_style  # noqa: E402
 
 # Unit-mass oscillators x'' + c x' + k x = 0: (title, c in 1/s, k in 1/s^2).
 CASES = (
@@ -29,7 +30,7 @@ CASES = (
     ("Divergent oscillation", -0.3, 4.0),
     ("Monotonic divergence", 0.5, -1.0),
 )
-COLOURS = ("tab:blue", "tab:green", "tab:gray", "tab:orange", "tab:red")
+COLOURS = (C.blue, C.aqua, C.gray, C.orange, C.red)
 DURATION = 12.0  # s
 N_TIMES = 1201
 STATIC_STIFFNESS = (1.0, -1.0, 0.0)  # bowl, hill, flat (curvature of V)
@@ -64,13 +65,13 @@ def classify(c, k):
 
 
 def plot_static():
-    fig, axes = plt.subplots(1, 3, figsize=(12.5, 4.0))
+    fig, axes = plt.subplots(1, 3, figsize=(12, 3.8))
     x = np.linspace(-1.0, 1.0, 200)
-    titles = ("Statically stable: bowl", "Statically unstable: hill", "Neutral: flat")
+    titles = ("Stable: pushed back", "Unstable: pushed away", "Neutral: left alone")
     for ax, k, title in zip(axes, STATIC_STIFFNESS, titles, strict=True):
         v = 0.5 * k * x**2
-        ax.fill_between(x, -0.65, v, color="0.85")
-        ax.plot(x, v, color="0.2", lw=2)
+        ax.fill_between(x, -0.65, v, color="#e6e6e6")
+        ax.plot(x, v, color=C.ink)
 
         def surface_point(xp, k=k):
             # Centre of a ball resting on the curve, offset along its normal.
@@ -78,9 +79,9 @@ def plot_static():
             n = np.array([-slope, 1.0]) / np.hypot(slope, 1.0)
             return np.array([xp, 0.5 * k * xp**2]) + BALL_RADIUS * n
 
-        ax.add_patch(Circle(surface_point(0.0), BALL_RADIUS, color="tab:blue"))
+        ax.add_patch(Circle(surface_point(0.0), BALL_RADIUS, color=C.blue))
         ghost = surface_point(DISPLACEMENT)
-        ax.add_patch(Circle(ghost, BALL_RADIUS, fc="none", ec="tab:blue", ls="--"))
+        ax.add_patch(Circle(ghost, BALL_RADIUS, fc="none", ec=C.blue, ls="--"))
         force = -k * DISPLACEMENT
         if force != 0:
             ax.add_patch(
@@ -89,71 +90,67 @@ def plot_static():
                     ghost + [0.5 * force, 0.22],
                     arrowstyle="-|>",
                     mutation_scale=15,
-                    color="tab:red",
+                    color=C.red,
                 )
             )
-            ax.text(ghost[0], ghost[1] + 0.3, r"$-dV/dx$", color="tab:red", ha="center")
+            ax.text(ghost[0], ghost[1] + 0.3, "force", color=C.red, ha="center")
         else:
-            ax.text(ghost[0], ghost[1] + 0.25, "no force", color="tab:red", ha="center")
+            ax.text(ghost[0], ghost[1] + 0.25, "no force", color=C.red, ha="center")
         sign = ">" if k > 0 else ("<" if k < 0 else "=")
-        ax.text(0, -0.5, rf"$d^2V/dx^2 {sign} 0$", ha="center", fontsize=11)
+        ax.text(0, -0.5, rf"curvature $k {sign} 0$", ha="center")
         ax.set_xlim(-1.0, 1.0)
         ax.set_ylim(-0.65, 0.75)
         ax.set_aspect("equal")
-        ax.set_xlabel("Displacement $x$")
-        ax.set_ylabel("Potential energy $V$")
+        ax.grid(False)
+        ax.set_xlabel("displacement $x$")
         ax.set_xticks([])
         ax.set_yticks([])
         ax.set_title(title)
+    axes[0].set_ylabel("potential energy $V$")
     fig.tight_layout()
     return fig
 
 
 def plot_dynamic():
+    """The five free responses and the eigenvalues that decide them."""
     t = np.linspace(0, DURATION, N_TIMES)
     fig, axes = plt.subplots(2, 3, figsize=(13, 7.2))
     flat = axes.ravel()
-    for i, ((title, c, k), colour) in enumerate(zip(CASES, COLOURS, strict=True)):
-        ax = flat[i]
+    for ax, (title, c, k), colour in zip(flat, CASES, COLOURS):
         x = free_response(c, k, t)
-        ax.plot(t, x, color=colour, lw=2)
+        ax.plot(t, x, color=colour)
         lam = eigenvalues(c, k)
         if np.any(np.abs(lam.imag) > 1e-12):
-            envelope = np.exp(lam.real.max() * t)
-            ax.plot(t, envelope, ":", color="0.4", lw=1)
-            ax.plot(t, -envelope, ":", color="0.4", lw=1)
-        static, dynamic, _ = classify(c, k)
-        ax.axhline(0, color="0.6", lw=0.8)
-        ax.set_ylim(-3, 3)
-        ax.set_xlabel("Time (s)")
-        ax.set_ylabel("$x(t)$")
-        ax.set_title(
-            f"{title}\nc = {c:g}, k = {k:g}: static {static}, dynamic {dynamic}",
-            fontsize=10,
-        )
-        ax.grid(alpha=0.3)
+            # The peaks touch this envelope: x0 / cos(phase) times exp(sigma t).
+            envelope = np.exp(lam.real.max() * t) * np.sqrt(k) / abs(lam[0].imag)
+            ax.plot(t, envelope, ":", color=C.gray, lw=1)
+            ax.plot(t, -envelope, ":", color=C.gray, lw=1)
+        ax.axhline(0, color=C.gray, lw=0.8)
+        ax.set(ylim=(-3, 3), xlabel="time [s]")
+        ax.set_title(title)
+        ax.text(12, -2.8, f"$c$ = {c:g}, $k$ = {k:g}", ha="right", color=C.gray)
+    flat[0].set_ylabel("$x$")
+    flat[3].set_ylabel("$x$")
 
     ax = flat[5]
-    for (title, c, k), colour in zip(CASES, COLOURS, strict=True):
+    for (_, c, k), colour in zip(CASES, COLOURS, strict=True):
         lam = eigenvalues(c, k)
-        ax.plot(lam.real, lam.imag, "x", color=colour, ms=10, mew=2.5, label=title)
-    ax.axvspan(-3, 0, color="tab:green", alpha=0.07)
-    ax.axhline(0, color="0.6", lw=0.8)
-    ax.axvline(0, color="0.3", lw=1)
-    ax.text(-2.9, 2.55, "stable half-plane", fontsize=9, color="tab:green")
-    ax.set_xlim(-3, 1.5)
-    ax.set_ylim(-3, 3)
-    ax.set_xlabel(r"Re $\lambda$ (1/s)")
-    ax.set_ylabel(r"Im $\lambda$ (rad/s)")
-    ax.set_title("Eigenvalues of the five systems", fontsize=10)
-    ax.legend(fontsize=8, loc="lower left")
-    ax.grid(alpha=0.3)
+        ax.plot(lam.real, lam.imag, "x", color=colour, ms=10, mew=2.5)
+    ax.axvspan(0, 1.5, color=C.red, alpha=0.08, lw=0)
+    ax.axhline(0, color=C.gray, lw=0.8)
+    ax.axvline(0, color=C.ink, lw=1)
+    ax.text(-2.9, 2.55, "decays", color=C.gray)
+    ax.text(1.4, 2.55, "grows", color=C.red, ha="right")
+    ax.set(xlim=(-3, 1.5), ylim=(-3, 3))
+    ax.set(xlabel="real part [1/s]", ylabel="imaginary part [rad/s]")
+    ax.set_title("Their eigenvalues")
     fig.tight_layout()
     return fig
 
 
 def main(argv=None):
     args = create_parser(__doc__).parse_args(argv)
+    use_note_style()
     for title, c, k in CASES:
         lam = eigenvalues(c, k)
         roots = ", ".join(f"{z.real:+.3f}{z.imag:+.3f}j" for z in lam)

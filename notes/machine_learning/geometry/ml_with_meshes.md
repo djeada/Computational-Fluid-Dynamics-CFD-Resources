@@ -1,218 +1,174 @@
-# Machine Learning for Mesh Generation and Adaptation
+# Machine Learning for Mesh Generation
 
-The mesh decides both the cost and the accuracy of a CFD result, and producing a good one for a new geometry still takes expert time or several cycles of solve, estimate and refine. Goal-oriented adaptation methods produce excellent meshes for a chosen output such as drag, but each new case needs repeated primal and adjoint solves. Machine learning is used here to predict the result of that process, a mesh-size or metric field, directly from the geometry and the flow conditions, so that a near-optimal mesh is available before the first solve. This note reviews the error-estimation background that defines what an optimal mesh is, the main ML formulations, how the training data is generated, and how the results should be evaluated.
+An experienced engineer looks at a new geometry and knows where the cells must go: small ones at the nose, thin ones along the wall, a fine region in the wake. Nobody has computed this. It comes from having seen many flows. Could a network acquire the same eye?
 
-## Problem Statement
+To answer this we first need to know what a good mesh is. Then we can compare three ways of getting one: equal cells, a solver that improves its own mesh, and a model that has learned from earlier cases.
 
-Let $G$ be a geometry in a computational domain $\Omega$ and $\boldsymbol\mu$ the flow conditions (Reynolds number, Mach number, angle of attack). A mesh generator produces a mesh $\mathcal{T}$ from a size field $h(\mathbf{x})$ or, for anisotropic meshes, from a metric tensor field $\mathcal{M}(\mathbf{x})$. Let $J$ be an output functional (drag, lift, a heat flux), $u$ the exact solution and $u_{\mathcal{T}}$ the discrete solution on $\mathcal{T}$. The optimal mesh for a given cost solves
+## What Is a Good Mesh?
 
-```math
-\min_{\mathcal{M}} \; \big|J(u) - J(u_{\mathcal{T}(\mathcal{M})})\big| \quad
-\text{subject to} \quad \mathcal{C}(\mathcal{M}) = \int_\Omega
-\sqrt{\det\mathcal{M}(\mathbf{x})}\, d\mathbf{x} = N
-```
+The same number of cells can give a good or a useless result.
 
-where the complexity $\mathcal{C}$ is proportional to the number of mesh vertices. Adjoint-based adaptation approximates the solution of this problem iteratively for one case at a time.
+![Twenty equal elements and twenty elements placed by curvature for a thin layer](../../../scripts/algorithms/adaptive_mesh_sizing/mesh_uniform_and_adapted.png)
 
-The learning problem is to approximate the map from case to optimal field. Given a dataset $`\mathcal{D} = \{(G_i, \boldsymbol\mu_i, h_i)\}_{i=1}^{N_c}`$ of $N_c$ cases with adapted size fields $h_i$, find $f_{\boldsymbol\theta}$ minimising
+The problem is the one-dimensional layer $`u'' = \mathrm{Pe}\,u'`$ with $u(0) = 0$ and $u(1) = 1$. The number $\mathrm{Pe}$ compares advection with diffusion, and here it is 300, so the layer is $1/300$ thick. On the left, twenty equal elements cannot see the layer, and the solution oscillates far away from it. On the right, the same twenty elements are placed so that nearly half lie in the layer. The solution is on the curve everywhere. The errors differ by a factor of 350.
 
-$$
-\mathcal{L}(\boldsymbol\theta) = \frac{1}{N_c}\sum_{i=1}^{N_c}
-\frac{1}{|\Omega_i|}\int_{\Omega_i}
-\Big(\log f_{\boldsymbol\theta}(G_i, \boldsymbol\mu_i, \mathbf{x}) - \log
-h_i(\mathbf{x})\Big)^2 d\mathbf{x}
-$$
-
-or the analogous loss on the components of $\log\mathcal{M}$. The logarithm makes the loss measure relative errors, which is what matters for sizes that span several orders of magnitude. An alternative is to learn a refinement policy that decides, element by element, whether to refine.
-
-The difficulty is that the quantity that matters, the error in $J$ on the resulting mesh, is not the training loss. The target is expensive (each training case needs a full adaptation loop), not unique (different meshes give almost the same error), defined on domains that change from case to case, and the trained model has to generalise to geometries and flow regimes outside its training data, where a poor mesh may be worse than a conservative uniform one.
-
-## Error Estimation Background
-
-### A Posteriori Error Indicators
-
-An a posteriori error estimator computes a local indicator $\eta_K$ for every element $K$ from the discrete solution. Residual-based indicators measure how badly $u_{\mathcal{T}}$ satisfies the PDE inside elements and across faces. Recovery-based indicators compare the discrete gradient with a smoothed reconstruction of it. Feature-based indicators, such as normalised gradients of velocity or Mach number, are simpler and widely used but carry no guarantee about any particular output. All of these target a global norm of the error. A cell with a large residual far from the body may not affect the drag at all.
-
-### Goal-Oriented Adaptation and the Dual-Weighted Residual
-
-Goal-oriented methods weight the local residuals by their influence on $J$. For a discrete residual $\mathbf{R}(\mathbf{u}) = 0$ the discrete adjoint $\boldsymbol\psi$ solves
-
-$$
-\left(\frac{\partial \mathbf{R}}{\partial \mathbf{u}}\right)^T
-\boldsymbol\psi = \left(\frac{\partial J}{\partial \mathbf{u}}\right)^T
-$$
-
-If $\mathbf{u}_H$ is the coarse solution prolonged to a finer space $h$, linearisation gives the adjoint-weighted residual estimate (Venditti and Darmofal, 2000)
-
-$$
-J_h(\mathbf{u}_h) - J_h(\mathbf{u}_H^h) \approx - \left(\boldsymbol\psi_h\right)^T
-\mathbf{R}_h(\mathbf{u}_H^h)
-$$
-
-so the error in the output is the residual of the coarse solution on the fine space, weighted by the adjoint. In the finite-element setting the dual-weighted residual (DWR) method of Becker and Rannacher (2001) writes the same idea as
+Where should the elements be? On an element of length $h$, a straight line differs from a curve by an amount proportional to $h^2|u''|$. More precisely, the squared error collected on one element is
 
 ```math
-J(u) - J(u_h) \approx \sum_{K} \eta_K,
-\qquad \eta_K = \rho_K(u_h)\, \omega_K(z)
+e^2 = \frac{h^5\,u''^2}{120}
 ```
 
-where $\rho_K$ is the local residual and $\omega_K$ a local weight built from the adjoint (dual) solution $z$, approximated by a higher-order reconstruction. The adjoint is large where perturbations of the flow change $J$ strongly, typically upstream of the body, in the boundary layer and along the stagnation streamline, and small in the wake far downstream for a drag functional. Elements are then marked for refinement, for instance with Dörfler marking: choose the smallest set of elements whose indicators sum to at least a fraction $\theta$ of the total (Dörfler, 1996).
+if the line passes through both end points. Now let $\rho = 1/h$ be the number of elements per length. There are $\rho$ elements per length and each contributes $h^5u''^2$, so we want to minimize $`\int\rho^{-4}u''^2\,\mathrm{d}x`$ while $`\int\rho\,\mathrm{d}x`$, the total number, stays fixed. The best trade is reached when moving an element from one place to another changes nothing, that is, when $\rho^{-5}u''^2$ is the same everywhere:
 
-### Metric-Based Anisotropic Adaptation
+$$
+\rho \propto |u''|^{2/5}
+$$
 
-Boundary layers, shocks and wakes need cells that are small in one direction and long in the others. A Riemannian metric field $\mathcal{M}(\mathbf{x})$, a symmetric positive-definite matrix at every point, prescribes this. Its eigendecomposition gives the requested sizes along the principal directions,
+Elements go where the solution bends. The small exponent says that they should not all go there.
+
+**Example.** On $[0, \frac{3}{4}]$ let $|u''| = 1$ and on $[\frac{3}{4}, 1]$ let $|u''| = 32$. The density in the second part must be $32^{2/5} = 4$ times larger. The first part is three times longer, so the elements are shared as $3 : 4$. With four elements we take two and two, with the lengths $0.375$ and $0.125$. The squared error is
+
+$$
+\frac{2 \times 0.375^5 + 2 \times 0.125^5 \times 32^2}{120} = 6.4 \times 10^{-4}
+$$
+
+Four equal elements have $0.25^5(3 + 32^2)/120 = 8.4 \times 10^{-3}$. The errors themselves are $0.025$ and $0.091$, better by a factor of $3.6$ for nothing but moving two points.
+
+Placing nodes so that each element holds the same share of $\rho$ is called *equidistribution*. It gives the mesh as soon as $\rho$ is known.
+
+### In More Dimensions
+
+In a boundary layer the solution bends strongly across the wall and hardly along it. The cells should be thin in one direction and long in the other. This is described by a matrix $\mathcal{M}$ at each point, the *metric*. An edge $\mathbf{e}$ has the right length if $\mathbf{e}^T\mathcal{M}\mathbf{e} = 1$. With the wanted sizes $h_1$ and $h_2$ in two perpendicular directions,
 
 ```math
-\mathcal{M} = R\,\mathrm{diag}\left(h_1^{-2}, \dots, h_n^{-2}\right) R^T
+\mathcal{M} = R\begin{pmatrix}1/h_1^2 & 0\\ 0 & 1/h_2^2\end{pmatrix}R^T
 ```
 
-and the length of an edge $\mathbf{e}$ measured in the metric is $`\ell_{\mathcal{M}}(\mathbf{e}) = \sqrt{\mathbf{e}^T\mathcal{M}\,\mathbf{e}}`$. The mesh generator builds a unit mesh, one whose edges all have metric length close to one. In the continuous-mesh framework of Loseille and Alauzet (2011) the metric that minimises the $L^p$ norm of the linear interpolation error of a field $u$ with Hessian $H_u$, for a given complexity $N$ in $n$ dimensions, is
+where the rotation $R$ contains these directions. The second derivatives of the solution form a matrix as well, and the best metric follows from it just as $\rho$ follows from $u''$ (Loseille and Alauzet, 2011).
 
-$$
-\mathcal{M}_{L^p} = N^{2/n}
-\left(\int_\Omega \big(\det|H_u|\big)^{\frac{p}{2p+n}} d\mathbf{x} \right)^{-2/n}
-\big(\det|H_u|\big)^{-\frac{1}{2p+n}} |H_u|
-$$
+Curvature is also not the whole story. If only the drag is wanted, an error far downstream does no harm even if it is large. The *adjoint* solution tells how strongly an error at each place affects the drag. Multiplied with the local residual, it shows where refinement pays (Becker and Rannacher, 2001; Venditti and Darmofal, 2000). So there is no mesh that is best for everything. There is a best mesh for a purpose.
 
-where $|H_u|$ is the Hessian with its eigenvalues replaced by their absolute values. In one dimension this reduces to a node density $\rho = 1/h \propto |u''|^{p/(2p+1)}$, which for $p = 2$ is $|u''|^{2/5}$. Goal-oriented versions replace $|H_u|$ by a sum of Hessians weighted with adjoint gradients. Metric fields are the natural target for learning anisotropic meshes because they are smooth, independent of any particular mesh, and accepted directly by anisotropic mesh generators.
+## The Solver Finds It by Itself
 
-## Machine-Learning Formulations
+The formula has a catch. We need $u''$ to make the mesh, and the mesh to compute $u$. The classical way out is a loop: solve on some mesh, estimate the curvature from the result, make a new mesh, and repeat.
 
-| Approach | What is learned | Input | Training target | Examples |
-| --- | --- | --- | --- | --- |
-| Size-field regression on images | $\log h$ on a Cartesian grid | Rasterised geometry, flow conditions | Size fields of adjoint-adapted meshes | Huang et al. (2021) |
-| Size-field regression on a mesh | $h$ or $\mathcal{M}$ per element or vertex | Coarse mesh with geometry and flow features | Adapted or a posteriori sizes | MeshingNet (Zhang et al., 2020) |
-| Learned error estimation | Output-error indicator $\eta_K$ | Coarse primal solution, local features | Adjoint-weighted residuals | Chen and Fidkowski (2020) |
-| Refinement policy | Refine or coarsen decision per element | Local error estimate, depth, neighbourhood | Reward: error reduction minus cost | Yang et al. (2023), MeshDQN |
-| Graph networks with remeshing | Sizing tensor on the simulation mesh | Current mesh and state | Sizes from a reference remesher | Pfaff et al. (2021) |
+![Error against the number of flow solutions for adaptation from a uniform and from a learned mesh, at two Peclet numbers](../../../scripts/algorithms/adaptive_mesh_sizing/mesh_adaptation_loop.png)
 
-### Learning Size Fields
+On the left, with $\mathrm{Pe} = 300$ and 40 elements, the loop (red) needs three solutions to come from an error of $0.08$ to $1.2 \times 10^{-4}$. After that little changes.
 
-The most direct formulation treats the size field as an image. Huang et al. (2021) generate random two-dimensional bodies in a wind-tunnel domain, adapt a mesh for each with an adjoint-based method, rasterise the resulting cell sizes on a regular grid, smooth and downsample them to $128 \times 128$ pixels, and train a U-Net to map an image of the geometry to the size image. Pixels inside the solid and in the prism-layer region are masked out, so the loss is a masked mean squared error,
+On the right, with $\mathrm{Pe} = 3000$, the same loop fails. After nine solutions the error is still $0.23$. The first solution oscillates over the whole domain. The loop sees curvature everywhere, refines everywhere, and learns nothing about the layer.
 
-$$
-\mathcal{L} = \frac{1}{\sum_i m_i} \sum_i m_i \big(\hat{d}_i - d_i\big)^2
-$$
+One small change repairs it (violet). The curvature is taken from an upwind solution, which is inaccurate but does not oscillate. After four solutions the error is $4 \times 10^{-5}$. This is a typical experience with adaptation: it works, once somebody has understood why it did not.
 
-where $\hat{d}_i$ is the predicted and $d_i$ the reference value (preferably of $\log h$) at pixel $i$, and $`m_i \in \{0, 1\}`$ is one in the fluid. The denominator counts the fluid pixels, so the loss is an average over the region where the mesh matters. The prism layers are left to the mesher's boundary-layer settings, which is sensible because near-wall spacing is set by the target $y^+$ rather than by the outer flow (see [Boundary Layers](../../../practice/mesh_generation/boundary_layers.md)).
+You may notice that this is even better than the mesh made from the *exact* curvature (dashed). Our formula minimizes the error of a line drawn through exact values. The solver does not produce exact values. The formula is a good guide and not a theorem about the solver.
 
-MeshingNet (Zhang et al., 2020) works on unstructured meshes: an MLP predicts the desired local element area from the coordinates of a point, the geometry parameters and the PDE parameters, and the prediction drives a standard triangle mesh generator. The training targets come from a posteriori error estimates on a fine reference solution.
+## Learning the Mesh
 
-Chen and Fidkowski (2020) learn the error estimate rather than the size: a CNN predicts the adjoint-weighted output error indicator from the primal solution on a coarse mesh, which then drives the usual output-based anisotropic adaptation step. This keeps the physics-based adaptation loop but removes the adjoint solve, which for complex flows is the most expensive and least robust part of the loop.
+The loop costs several solutions for each new case. If many similar cases have been adapted before, a model can learn the result: from the geometry and the flow conditions to the element size.
 
-### Refinement as a Learned Policy
+In our example a polynomial is fitted to the logarithm of $\rho$ from seven Péclet numbers between 10 and 1000. No neural network is needed for two inputs. Two decisions matter much more than the kind of model.
 
-Adaptive refinement is a sequence of decisions, so it can be posed as a Markov decision process. Yang et al. (2023) define the state from local features of each element (its error estimate, refinement depth and neighbourhood), the action as the refinement of selected elements, and the reward as the reduction of the global error minus a penalty on the number of degrees of freedom. Because the policy acts element by element on local features, a policy trained on small problems can be applied to larger meshes than those seen in training. MeshDQN (Lorsung and Barati Farimani, 2023) applies deep Q-learning to coarsen an existing mesh while keeping lift and drag within a tolerance. Policies avoid the need for "optimal" target meshes, but they still need a solver in the training loop and a reward that reflects the output error.
+*Learn the logarithm.* The element sizes range over several powers of ten. With the plain size, an error of a factor of ten in the smallest elements would hardly show in the loss, and these are the ones that count.
 
-### Graph Networks
+*Give it the right variable.* The layer has a thickness of $1/\mathrm{Pe}$. If the model is given the wall distance in units of this thickness, all cases look nearly alike. If it is given the plain position $x$, it must discover this by itself. The training error is then four times larger, and at $\mathrm{Pe} = 3000$ the mesh gives an error of $2 \times 10^{-3}$ instead of $1.2 \times 10^{-4}$. In a real boundary layer the corresponding choice is $y^+$ or the distance divided by the layer thickness ([Boundary Layers in Meshes](../../../practice/mesh_generation/boundary_layers.md)).
 
-When the mesh itself is the data structure, graph neural networks are the natural model ([Graph Neural Networks](../neural_networks/graph_neural_networks.md)). MeshGraphNets (Pfaff et al., 2021) predicts, alongside the next state of the simulation, a sizing tensor at each vertex that a remesher uses to refine and coarsen the mesh as the solution evolves. Graph networks are also used to predict mesh quality metrics or to flag elements that will cause solver problems, using element shape measures (skewness, aspect ratio, non-orthogonality) as features; see [Mesh Quality](../../../practice/mesh_generation/mesh_quality.md).
+![Learned and optimal element sizes, and errors against the number of elements inside and outside the training range](../../../scripts/algorithms/adaptive_mesh_sizing/adaptive_mesh_sizing.png)
 
-## Generating Training Data
+On the left, the learned sizes (dashed) follow the optimal ones closely for the first two cases. For $\mathrm{Pe} = 3000$, which lies outside the training range, they wander off in the middle.
 
-The training set is produced offline by running the expensive adaptation loop on many cases.
+In the centre, for $\mathrm{Pe} = 300$, the learned mesh is as good as the optimal one: from 14 elements on, its error is at most $`30\%`$ larger. Equal elements are worse by a factor of a hundred to a thousand and more.
 
-1. Generate geometries that cover the intended use, for example random polygons and spline bodies in two dimensions or morphed variants of a baseline in three ([Deformation Parameters](../automotive_aerodynamics/deformation_parameters.md)). Vary the flow conditions as well, since the optimal mesh depends on them.
-2. Solve the primal problem on an initial mesh to a tight convergence tolerance; an unconverged primal residual contaminates the error estimate.
-3. Solve the adjoint problem for the chosen output.
-4. Compute the local indicators or the goal-oriented metric and generate a new mesh at the prescribed complexity.
-5. Repeat steps 2 to 4 until the output and the mesh stop changing (typically 5 to 10 cycles), optionally at several complexities.
-6. Store the final size or metric field as the target, interpolated to the learning representation (pixels, a background mesh or the vertices of a coarse mesh), together with masks for solid regions.
+On the right, for $\mathrm{Pe} = 3000$, the learned mesh is up to $8.6$ times worse than the optimal one. That is a large loss, and still far better than equal elements. A learned mesh fails gently. If the size is wrong by a factor of two somewhere, the solution there is less accurate, but it is still a solution of the right equation. This is a great difference from a network that predicts the flow itself. Of all places where a learned model can enter CFD, this is one of the safest.
 
-The cost of one training case is several primal and adjoint solves, so datasets are usually limited to hundreds or a few thousand two-dimensional cases. The output functional must be fixed in advance: a mesh optimal for drag is not optimal for, say, the pressure on a sensor.
+## Guess, Then Check
 
-## A One-Dimensional Example
+Look again at the figure of the loop. The orange curve starts from the learned mesh. At $\mathrm{Pe} = 300$ it is at the goal with the first solution. The classical loop needs three. At $\mathrm{Pe} = 3000$, where the simple loop fails, the learned mesh is right at once, because it never sees an oscillation.
 
-The script [Adaptive Mesh Sizing](../../../scripts/algorithms/adaptive_mesh_sizing/) shows the whole chain on a problem small enough to run in a second. The steady convection-diffusion equation $-\varepsilon u'' + u' = 0$ on $[0, 1]$ with $\varepsilon = 1/\mathrm{Pe}$ has a boundary layer of width $\varepsilon$ at the outflow. For seven training Peclet numbers between 10 and 1000 the optimal $L^2$ node density $\hat\rho \propto (1 + |u''|/\alpha)^{2/5}$ is computed from the exact solution, and a ridge regression on the features $\log_{10}\mathrm{Pe}$ and $\log_{10}(1 + (1 - x)\mathrm{Pe})$, the wall distance in layer units, learns $\log_{10}\hat\rho$. For unseen Peclet numbers the predicted density is turned into nodes by equidistribution, $`\int_{x_{j-1}}^{x_j}\hat\rho\,dx = 1/N`$, and the Galerkin finite-element problem is solved.
+This suggests a combination. The model proposes the first mesh, and the loop improves it. If the guess is good, two or three solutions are saved. If it is bad, the loop repairs it.
 
-![Learned size fields and error vs number of elements for uniform, adapted and learned meshes](../../../scripts/algorithms/adaptive_mesh_sizing/adaptive_mesh_sizing.png)
+The word "repairs" must be used with care, however. The orange curve on the right does not improve in the following cycles. It gets slightly worse, up to $2.4 \times 10^{-4}$, since the loop still estimates the curvature in the unreliable way. A good start does not cure a bad estimator.
 
-Three observations carry over to real applications. First, uniform meshes are not merely inaccurate here but wrong: with 20 elements at $\mathrm{Pe} = 300$ the mesh Peclet number in the layer exceeds one and the solution oscillates over the whole domain. Second, inside the training range the learned meshes are within 30% of the optimal error for $N \geq 14$, more than two orders of magnitude below uniform meshes of the same size. Third, at $\mathrm{Pe} = 3000$, outside the training range, the learned meshes are still far better than uniform ones but up to 8.6 times worse than optimal at small $N$. The choice of input feature matters: expressing the wall distance in layer units collapses the cases onto one curve, and without it the same regression cannot represent layers of different widths.
+What is the gain? Two solutions per case, in our example. The seven training cases also had to be solved, by the loop if there is no exact solution. The model pays off after about ten further cases. In three dimensions, where each solution takes hours and an adjoint has to be solved as well, the gain per case is larger, and so is the price of the training data.
 
-## Evaluating Learned Meshes
+## What Has Been Tried
 
-Regression error on the size field is a poor measure of success, because large relative errors in regions that do not affect $J$ are harmless while small ones near the body may not be. The evaluation that matters is end-to-end:
+Huang et al. (2021) treat the size of the cells as a picture. For random two-dimensional shapes in a wind tunnel, a convolutional network receives an image of the shape and returns an image of the mesh density. They used $`20\,000`$ simulations for training. This number should be compared with what the meshes will be used for.
 
-1. Generate a mesh from the predicted field for each test case at several complexities.
-2. Solve the flow and evaluate $J$; obtain a reference $J$ from a highly refined adapted solution or from extrapolation.
-3. Plot the output error against the number of degrees of freedom for uniform or expert meshes, adjoint-adapted meshes and ML meshes. The adapted curve is the target, and the gap between the ML curve and the adapted curve at equal cost is the quantity to report.
-4. Report the mesh-generation and solve times, including the time saved by skipping adaptation cycles.
+Zhang et al. (2020) let a network predict the cell size at a point from the geometry and the parameters of the equation, and pass it to a standard mesh generator. The targets come from a posteriori error estimates.
 
-Mesh quality (minimum angles, aspect ratios, growth rates) must also be checked, because a predicted field can be rough enough to produce poor elements. For error estimators the standard check is the effectivity index $\eta/(J(u) - J(u_h))$, which should be close to one. A practical safeguard is to use the ML mesh as the initial mesh of a conventional adaptation loop: if the prediction is good the loop converges in one or two cycles, and if it is poor the loop still reaches the correct answer.
+Chen and Fidkowski (2020) learn a part of the loop. A network estimates the error of the output, which would otherwise require the adjoint solution, and the ordinary adaptation does the rest.
 
-## Key Takeaways
+Yang et al. (2023) see refinement as a game of many moves. Each refinement is an action, and the reward is the reduction of the error. The attraction is that no optimal meshes are needed as examples. A solver is, in every step of the training.
 
-- An optimal mesh is defined only relative to an output functional and a cost; goal-oriented adaptation with adjoint-weighted residuals or metric-based methods computes it for one case at a time.
-- ML replaces the expensive adaptation loop by predicting a size or metric field from geometry and flow conditions, learned from adapted meshes generated offline.
-- Predict $\log h$ or $\log\mathcal{M}$, mask solid and prism-layer regions, and use features that make cases comparable, such as wall distance in boundary-layer units.
-- Alternatives are learning the error estimate (keeping the adaptation machinery) and learning a refinement policy with reinforcement learning.
-- Evaluate with output-error versus degrees-of-freedom curves on unseen cases, not by the regression loss alone, and expect degraded performance outside the training range.
+In MeshGraphNets (Pfaff et al., 2021), a [graph network](../neural_networks/graph_neural_networks.md) that predicts the flow also adapts its mesh as the solution moves.
+
+## How to Judge a Learned Mesh
+
+Not by its difference from the target mesh. Two quite different meshes can give the same drag, and two similar ones can differ exactly where it matters. The only test is to solve on it.
+
+Plot the error of the wanted quantity against the number of cells for three families of meshes: the present practice, the classical adaptation, and the learned ones. Compare at the same number of cells. Include cases outside the training range. And look at the cells: a size field that jumps from one place to the next gives distorted cells, whatever its mean error is ([Mesh Quality](../../../practice/mesh_generation/mesh_quality.md)).
+
+Compare also with a good rule. In our example, take "half of the elements, equally spaced, within eight thicknesses of the wall". With 40 elements this gives errors of $4.6 \times 10^{-4}$ and $2.7 \times 10^{-4}$ for the two Péclet numbers. The learned meshes have $0.8 \times 10^{-4}$ and $1.2 \times 10^{-4}$, equal elements $0.08$ and $0.34$. The model beats the rule, but most of the gain comes from the rule. For attached flow over a wing such rules are well known. A learned model has its best chance where the flow itself decides, as with shocks, free shear layers and separation, and where many similar cases follow each other.
 
 ## Related Scripts
 
-- [Adaptive Mesh Sizing](../../../scripts/algorithms/adaptive_mesh_sizing/): learns a mesh-size field for a one-dimensional convection-diffusion boundary layer from optimally adapted training cases and uses it to mesh Peclet numbers it has not seen.
-- [GNN Message Passing on a Cylinder Mesh](../../../scripts/plots/gnn_message_passing/): shows how far information travels through a graph neural network on an unstructured CFD mesh, and that a linear message-passing layer with the right weights is a finite-volume diffusion scheme.
+- [Adaptive Mesh Sizing](../../../scripts/algorithms/adaptive_mesh_sizing/): equal, optimal and learned meshes for the thin layer, the classical loop, and the choice of the input.
+- [GNN Message Passing on a Cylinder Mesh](../../../scripts/plots/gnn_message_passing/): networks that work on a mesh.
 
 ## Exercises
 
-**Exercise 1.** A DWR estimate gives five elements local residuals $\rho_K = (0.8, 0.1, 0.5, 0.05, 0.3)$ and adjoint weights $\omega_K = (0.1, 2.0, 0.4, 1.0, 0.05)$. Compute the indicators $\eta_K = \rho_K\omega_K$ and their sum. With Dörfler marking and $\theta = 0.6$, which elements are refined? Comment on element 1.
+**Exercise 1.** Repeat the four-element example with one element in the first part and three in the second. Is this better?
 
 <details>
 <summary>Answer</summary>
 
-$\eta = (0.08, 0.2, 0.2, 0.05, 0.015)$, which sums to 0.545. The target is $0.6 \times 0.545 = 0.327$.
+The lengths are $0.75$ and $0.0833$. The squared error is $(0.75^5 + 3 \times 0.0833^5 \times 1024)/120 = (0.2373 + 0.0123)/120 = 2.1 \times 10^{-3}$, or an error of $0.046$.
 
-Sorted from the largest, elements 2 and 3 (0.2 each) already give $0.4 \ge 0.327$, so elements 2 and 3 are refined.
-
-Element 1 has the largest residual but a small adjoint weight: its error hardly affects the output, so goal-oriented refinement leaves it alone, while a residual-based indicator would refine it first. This importance weighting is what a model trained on adjoint-adapted meshes has to reproduce without solving the adjoint.
+It is worse than two and two ($0.025$). Too much refinement in one place starves the other.
 
 </details>
 
-**Exercise 2.** On a $3 \times 3$ image the predicted values are $`\hat{d} = \begin{bmatrix} 0.2 & 0.4 & 0.5 \\ 0.3 & 0.9 & 0.6 \\ 0.1 & 0.2 & 0.3 \end{bmatrix}`$ and the references are $`d = \begin{bmatrix} 0.25 & 0.4 & 0.45 \\ 0.3 & 0.1 & 0.7 \\ 0.1 & 0.3 & 0.3 \end{bmatrix}`$. The centre pixel lies inside the solid body ($m = 0$); all others have $m = 1$. Compute the masked and the unmasked MSE.
+**Exercise 2.** Five cells have the residuals $0.8, 0.1, 0.5, 0.05, 0.3$, and the adjoint gives them the weights $0.1, 2, 0.4, 1, 0.05$. The contribution to the error in drag is the product. Refine the smallest number of cells that hold $`60\%`$ of the total (Dörfler, 1996). Which are they? What would the residual alone have suggested?
 
 <details>
 <summary>Answer</summary>
 
-The squared errors on the eight fluid pixels are $0.0025, 0, 0.0025, 0, 0.01, 0, 0.01, 0$, which sum to 0.025. The masked MSE is $0.025/8 = 3.125 \times 10^{-3}$.
+The products are $0.08, 0.2, 0.2, 0.05, 0.015$ with the sum $0.545$. Cells 2 and 3 together hold $0.4$, which is $`73\%`$, and one of them alone is not enough.
 
-The centre pixel adds $(0.9 - 0.1)^2 = 0.64$, so the unmasked MSE is $0.665/9 \approx 7.39 \times 10^{-2}$, about 24 times larger. Without the mask, training would spend most of its effort fitting a value that is never used.
+By its residual, cell 1 would have come first. But its error hardly affects the drag.
 
 </details>
 
-**Exercise 3.** Cell sizes in a dataset range from $10^{-4}$ m to $10^{-1}$ m. Map $10^{-3}$ m and $10^{-2}$ m to $[0, 1]$ with (a) linear min-max scaling and (b) min-max scaling of $\log_{10} h$. Which choice suits an MSE loss?
+**Exercise 3.** Cell sizes between $10^{-4}$ m and $10^{-1}$ m are scaled to $[0, 1]$, once linearly and once by their logarithm. Where do $10^{-3}$ m and $10^{-2}$ m end up?
 
 <details>
 <summary>Answer</summary>
 
-(a) Linear: $10^{-3} \to (10^{-3} - 10^{-4})/(10^{-1} - 10^{-4}) \approx 0.009$ and $10^{-2} \to 0.099$.
+Linearly at $0.009$ and $0.099$, logarithmically at $0.333$ and $0.667$.
 
-(b) Logarithmic: $10^{-3} \to (-3 + 4)/3 \approx 0.333$ and $10^{-2} \to 0.667$.
-
-With linear scaling every size below 1 cm is squeezed into the bottom tenth of the range, so the MSE hardly notices a factor-of-ten error in the finest cells, which are the ones that matter. The number of cells scales as $h^{-n}$ in $n$ dimensions, so relative size errors are what count, and the log scale measures exactly those.
+In the linear scale everything below 1 cm is squeezed into the lowest tenth. A model that confuses $10^{-4}$ with $10^{-3}$ is off by $0.009$ and would be called accurate.
 
 </details>
 
-**Exercise 4.** In a two-dimensional region of size $1 \times 0.5$ m the metric is constant with $R = I$, $h_1 = 0.01$ m along $x$ and $h_2 = 0.1$ m along $y$. Compute the metric length of the edge $\mathbf{e} = (0.01, 0.05)$ m and the complexity $`\mathcal{C} = \int\sqrt{\det\mathcal{M}}\,d\mathbf{x}`$. Estimate the number of triangles in a unit mesh, using the fact that an equilateral triangle with unit sides has area $\sqrt{3}/4$.
+**Exercise 4.** In a region of $1 \times 0.5$ m the wanted sizes are $0.01$ m along $x$ and $0.1$ m along $y$. Is the edge $(0.01, 0.05)$ m too long or too short? About how many triangles fill the region, if a triangle with three edges of length 1 has the area $\sqrt3/4$?
 
 <details>
 <summary>Answer</summary>
 
-$\mathcal{M} = \mathrm{diag}(10^4, 10^2)\ \mathrm{m}^{-2}$, so $\ell_{\mathcal{M}} = \sqrt{10^4 \times 0.01^2 + 10^2 \times 0.05^2} = \sqrt{1 + 0.25} \approx 1.118$. The edge is slightly too long for a unit mesh.
+$\mathbf{e}^T\mathcal{M}\mathbf{e} = (0.01/0.01)^2 + (0.05/0.1)^2 = 1.25$, so its length is $1.12$ and it is slightly too long.
 
-$\sqrt{\det\mathcal{M}} = 1/(h_1 h_2) = 1000\ \mathrm{m}^{-2}$, so $\mathcal{C} = 1000 \times 0.5 = 500$.
-
-$\mathcal{C}$ is the area of the region measured in the metric. Dividing by the metric area of one unit triangle gives about $500/(\sqrt{3}/4) \approx 1155$ triangles, all of them stretched ten to one along $y$.
+Measured in the wanted sizes, the region is $100 \times 5$ units large, with the area 500. This makes $500/0.433 = 1155$ triangles.
 
 </details>
 
-**Exercise 5.** In the one-dimensional example at $\mathrm{Pe} = 300$, a uniform mesh with 320 elements gives an $L^2$ error of $2.44 \times 10^{-3}$, while an adapted mesh with 80 elements gives $1.73 \times 10^{-5}$. Assuming the uniform mesh converges at second order from 320 elements on, how many uniform elements reach $1.73 \times 10^{-5}$? How would the ratio change in three dimensions if the error still scales as $h^2$ and the adapted mesh concentrates cells in a thin layer?
+**Exercise 5.** For $\mathrm{Pe} = 300$, 320 equal elements give an error of $2.44 \times 10^{-3}$, and 80 adapted ones $1.73 \times 10^{-5}$. How many equal elements would match the 80, if the error falls with the square of the number? What if the same layer covers a wall in three dimensions?
 
 <details>
 <summary>Answer</summary>
 
-With error $\propto N^{-2}$, $N = 320\sqrt{2.44 \times 10^{-3}/1.73 \times 10^{-5}} \approx 320 \times 11.9 \approx 3800$ elements, about 48 times more than the adapted mesh.
+$320\sqrt{2.44 \times 10^{-3}/1.73 \times 10^{-5}} = 3800$, which is 48 times more.
 
-In three dimensions a uniform mesh needs $h$ to shrink in all three directions, so the cell count grows as $h^{-3}$, while an anisotropic adapted mesh refines mainly in the wall-normal direction of the layer. The same reduction of $h$ in the layer therefore costs a factor $h^{-1}$ for the adapted mesh but $h^{-3}$ for the uniform one, and the cost ratio grows by orders of magnitude. This is why near-wall anisotropy is standard practice and why the prediction of anisotropic metrics is the relevant target in three dimensions.
+In three dimensions, equal cells have to be small in all directions, so the factor enters three times: $48^3 \approx 10^5$. Cells that are thin only across the layer need the factor once. This is why boundary layers are meshed with flat prisms.
 
 </details>
 

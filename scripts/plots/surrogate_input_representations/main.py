@@ -7,7 +7,9 @@ on a coarse Cartesian grid, the input of a convolutional network, (c) an
 unordered point cloud sampled uniformly by arc length on the surface, with
 outward normals, the input of a PointNet-type network, and (d) a graded
 triangle mesh whose nodes and edges form the graph of a graph neural network,
-with nodes coloured by boundary type.
+with nodes coloured by boundary type. A second figure averages two airfoils in
+three of these representations, and a third gives one airfoil two errors of equal
+geometric size and computes the pressure of each with a panel method.
 """
 
 import sys
@@ -23,6 +25,7 @@ from skimage.measure import find_contours
 # Allow execution with `python main.py` from any working directory.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from _common import create_parser, finish_figures  # noqa: E402
+from _plotting import C, use_note_style  # noqa: E402
 
 SEED = 1
 NACA_CODE = "2412"  # 2 % camber at 40 % chord, 12 % thickness
@@ -43,6 +46,11 @@ N_CLOUD = 80  # points in the surface point cloud
 H_WALL = 0.012  # mesh spacing on the wall [chords]
 SPACING_GROWTH = 0.35  # increase of mesh spacing per chord of wall distance [-]
 MESH_DISTANCE = 0.3  # wall distance of the outermost mesh layer [chords]
+
+BLEND_CODES = ("0006", "6406")  # the two thin airfoils that are averaged
+ERROR_RMS = 1e-3  # RMS surface displacement of both geometry errors [chords]
+RIPPLE_WAVES = 12  # waves along the upper surface
+N_PANEL = 241  # chordwise stations per surface in the panel method
 
 
 def naca4(code=NACA_CODE, n=N_SURFACE):
@@ -176,126 +184,258 @@ def mesh_graph(outline):
     return nodes, edges, node_type
 
 
+def panel_pressure(outline, alpha_deg=ALPHA_DEG):
+    """Hess-Smith panel method: constant sources on each panel and one vortex strength.
+
+    Takes a closed counter-clockwise outline that starts and ends at the trailing
+    edge. Returns panel midpoints, pressure coefficient and lift coefficient.
+    """
+    a, d = outline[:-1], np.diff(outline, axis=0)
+    length = np.hypot(*d.T)
+    t = d / length[:, None]  # tangent; the outward normal is (t_y, -t_x)
+    n = np.column_stack([t[:, 1], -t[:, 0]])
+    mid = a + 0.5 * d
+    # Coordinates of every midpoint i in the frame of every panel j.
+    r = mid[:, None] - a[None]
+    xi = np.einsum("ijk,jk->ij", r, t)
+    eta = np.einsum("ijk,jk->ij", r, n)
+    np.fill_diagonal(eta, 0.0)
+    log = 0.5 * np.log((xi**2 + eta**2) / ((xi - length) ** 2 + eta**2))
+    angle = np.arctan2(eta, xi - length) - np.arctan2(eta, xi)
+    np.fill_diagonal(angle, np.pi)  # the outer side of the panel
+    along, across = log / (2 * np.pi), angle / (2 * np.pi)
+    source = along[..., None] * t + across[..., None] * n
+    vortex = -across[..., None] * t + along[..., None] * n
+    vortex = vortex.sum(axis=1)
+
+    alpha = np.radians(alpha_deg)
+    stream = np.array([np.cos(alpha), np.sin(alpha)])
+    size = len(mid)
+    matrix, rhs = np.zeros((size + 1, size + 1)), np.zeros(size + 1)
+    matrix[:size, :size] = np.einsum("ijk,ik->ij", source, n)
+    matrix[:size, size] = np.einsum("ik,ik->i", vortex, n)
+    rhs[:size] = -n @ stream
+    # Kutta condition: equal speeds on the two panels at the trailing edge.
+    for i in (0, -1):
+        matrix[size, :size] += source[i] @ t[i]
+        matrix[size, size] += vortex[i] @ t[i]
+        rhs[size] -= stream @ t[i]
+    solution = np.linalg.solve(matrix, rhs)
+    velocity = stream + np.einsum("ijk,j->ik", source, solution[:-1])
+    velocity += solution[-1] * vortex
+    cp = 1.0 - np.einsum("ik,ik->i", velocity, t) ** 2
+    force = -(cp * length) @ n
+    return mid, cp, float(force @ np.array([-np.sin(alpha), np.cos(alpha)]))
+
+
+def shape_with_error(kind, rms=ERROR_RMS):
+    """NACA outline with an error of given RMS normal displacement.
+
+    "bulge" is one broad hump on the upper surface, "ripple" is RIPPLE_WAVES short
+    waves. Both vanish at the leading and trailing edges.
+    """
+    outline = naca4(n=N_PANEL)
+    x = outline[:, 0]
+    upper = np.arange(len(x)) < N_PANEL
+    shape = np.where(upper, np.sin(np.pi * x) ** 2, 0.0)
+    if kind == "ripple":
+        shape = shape * np.sin(2 * np.pi * RIPPLE_WAVES * x)
+    tangent = np.gradient(outline, axis=0)
+    tangent /= np.hypot(*tangent.T)[:, None]
+    normal = np.column_stack([tangent[:, 1], -tangent[:, 0]])
+    ds = np.hypot(*np.gradient(outline, axis=0).T)
+    shape *= rms / np.sqrt(np.sum(ds * shape**2) / np.sum(ds))
+    return outline + shape[:, None] * normal
+
+
+def chamfer_rms(first, second):
+    """Root of half the Chamfer distance between two outlines, in chords.
+
+    For small displacements this is the RMS distance between the two curves.
+    """
+    a, b = resample(first, 5e-4), resample(second, 5e-4)
+    there, back = cKDTree(b).query(a)[0], cKDTree(a).query(b)[0]
+    return float(np.sqrt(0.5 * (np.mean(there**2) + np.mean(back**2))))
+
+
+def error_study():
+    """Distance, pressure error and lift of the two wrong shapes."""
+    exact = naca4(n=N_PANEL)
+    mid, cp, lift = panel_pressure(exact)
+    study = {"exact": {"outline": exact, "x": mid[:, 0], "cp": cp, "lift": lift}}
+    for kind in ("bulge", "ripple"):
+        outline = shape_with_error(kind)
+        mid, cp_wrong, lift = panel_pressure(outline)
+        study[kind] = {
+            "outline": outline,
+            "x": mid[:, 0],
+            "cp": cp_wrong,
+            "lift": lift,
+            "distance": chamfer_rms(exact, outline),
+            "cp_rms": float(np.sqrt(np.mean((cp_wrong - cp) ** 2))),
+        }
+    return study
+
+
+def blend_study(codes=BLEND_CODES, spacing=0.0025):
+    """Average two airfoils by parameters, by coordinates and by distance fields.
+
+    Returns the outlines, the average distance field on a fine grid, and the areas.
+    """
+    first, second = (naca4(code) for code in codes)
+    digits = [[int(c[0]), int(c[1]), int(c[2:])] for c in codes]
+    m, thickness = (0.5 * (digits[0][i] + digits[1][i]) for i in (0, 2))
+    position = max(digits[0][1], digits[1][1])  # meaningless without camber
+    by_parameters = naca4(f"{int(m)}{position}{int(thickness):02d}")
+    by_coordinates = 0.5 * (first + second)
+    xs = np.arange(-0.1, 1.1, spacing)
+    ys = np.arange(-0.1, 0.15, spacing)
+    grid = np.stack(np.meshgrid(xs, ys), axis=-1)
+    flat = grid.reshape(-1, 2)
+    phi = 0.5 * (signed_distance(flat, first) + signed_distance(flat, second))
+    phi = phi.reshape(grid.shape[:2])
+    return {
+        "inputs": (first, second),
+        "parameters": by_parameters,
+        "coordinates": by_coordinates,
+        "field": (xs, ys, phi),
+        "areas": {
+            "parameters": polygon_area(by_parameters),
+            "coordinates": polygon_area(by_coordinates),
+            "distance field": float(np.sum(phi < 0) * spacing**2),
+        },
+    }
+
+
+def polygon_area(outline):
+    """Signed area of a closed outline, positive when counter-clockwise."""
+    x, y = outline.T
+    return 0.5 * float(np.sum(x * np.roll(y, -1) - np.roll(x, -1) * y))
+
+
 def make_figure(outline):
     """Draw the four representations in a 2 x 2 layout."""
-    fig, axes = plt.subplots(
-        2, 2, figsize=(13, 6.6), layout="constrained", width_ratios=[1, 1.3]
-    )
+    fig, axes = plt.subplots(2, 2, figsize=(13, 6.8), layout="constrained")
+    closed = np.vstack([outline, outline[:1]])
 
     ax = axes[0, 0]
     raw, normed = normalised_parameters()
-    labels = list(PARAMETER_RANGES)
-    colors = ["tab:blue"] * 3 + ["tab:orange"] * 2
-    bars = ax.barh(labels[::-1], normed[::-1], color=colors[::-1])
-    for bar, value in zip(bars, raw[::-1], strict=True):
-        ax.text(
-            bar.get_width() + 0.02,
-            bar.get_y() + bar.get_height() / 2,
-            f"{value:.3g}",
-            va="center",
-            fontsize=10,
-        )
-    ax.set_xlim(0, 1.15)
-    ax.set_xlabel("value normalised to its design range [-]", fontsize=10)
-    ax.set_title(
-        f"(a) parameter vector: NACA {NACA_CODE} shape (blue) + operating point (orange)",
-        fontsize=10,
-    )
-    ax.tick_params(labelsize=10)
+    colors = [C.blue] * 3 + [C.orange] * 2
+    ax.barh(list(PARAMETER_RANGES)[::-1], normed[::-1], color=colors[::-1])
+    for i, (width, value) in enumerate(zip(normed[::-1], raw[::-1], strict=True)):
+        ax.text(width + 0.02, i, f"{value:.3g}", va="center", fontsize=11)
+    ax.set(xlim=(0, 1), xlabel="position within the design range")
+    ax.set_title("Parameters: 3 for shape, 2 for flow")
+    ax.grid(axis="y", visible=False)
 
     ax = axes[0, 1]
     xs, ys, phi = sdf_grid(outline)
     lim = np.abs(phi).max()
-    extent = (
-        xs[0] - GRID_SPACING / 2,
-        xs[-1] + GRID_SPACING / 2,
-        ys[0] - GRID_SPACING / 2,
-        ys[-1] + GRID_SPACING / 2,
-    )
-    im = ax.imshow(
+    half = GRID_SPACING / 2
+    image = ax.imshow(
         phi,
         origin="lower",
-        extent=extent,
+        extent=(xs[0] - half, xs[-1] + half, ys[0] - half, ys[-1] + half),
         cmap="RdBu_r",
         vmin=-lim,
         vmax=lim,
         interpolation="nearest",
     )
-    ax.contour(xs, ys, phi, levels=[0.0], colors="black", linewidths=1.2)
-    ax.plot(*np.vstack([outline, outline[:1]]).T, "--", color="tab:green", linewidth=1)
-    fig.colorbar(im, ax=ax, label=r"signed distance $\phi$ [chords]", shrink=0.8)
-    ax.set_title(
-        f"(b) signed distance field on a {phi.shape[1]} x {phi.shape[0]} grid (CNN input)",
-        fontsize=10,
-    )
+    ax.contour(xs, ys, phi, levels=[0.0], colors=C.orange, linewidths=2)
+    ax.plot(*closed.T, "--", color=C.ink, lw=1)
+    ax.grid(False)
+    fig.colorbar(image, ax=ax, label="signed distance [chords]", shrink=0.75)
+    ax.set_title(f"Distance field: {phi.shape[1]} x {phi.shape[0]} values")
 
     ax = axes[1, 0]
     pts, normal = point_cloud(outline)
-    ax.plot(*np.vstack([outline, outline[:1]]).T, color="0.75", linewidth=1)
-    ax.quiver(
-        *pts.T,
-        *normal.T,
-        color="tab:gray",
-        angles="xy",
-        scale_units="xy",
-        scale=15,
-        width=0.003,
-    )
-    ax.scatter(*pts.T, s=16, color="tab:blue", zorder=3)
-    ax.set_title(
-        f"(c) unordered point cloud: {N_CLOUD} surface points with normals", fontsize=10
-    )
+    ax.plot(*closed.T, color=C.light, lw=1)
+    arrows = {"angles": "xy", "scale_units": "xy", "scale": 15, "width": 0.003}
+    ax.quiver(*pts.T, *normal.T, color=C.gray, **arrows)
+    ax.plot(*pts.T, "o", color=C.blue, ms=4)
+    ax.set(xlim=(-0.15, 1.15), ylim=(-0.25, 0.25))
+    ax.set_title(f"Point cloud: {N_CLOUD} points with normals")
 
     ax = axes[1, 1]
     nodes, edges, node_type = mesh_graph(outline)
-    ax.add_collection(LineCollection(nodes[edges], colors="0.6", linewidths=0.4))
-    names = ("wall", "fluid", "far field")
-    for kind, (name, color) in enumerate(
-        zip(names, ("tab:red", "tab:blue", "tab:orange"), strict=True)
-    ):
-        sel = node_type == kind
-        ax.scatter(
-            *nodes[sel].T, s=5, color=color, label=f"{name} ({sel.sum()})", zorder=3
-        )
-    ax.legend(
-        fontsize=9,
-        loc="upper left",
-        bbox_to_anchor=(1.01, 1.0),
-        markerscale=2.5,
-        title="node type",
-        title_fontsize=9,
-    )
-    ax.set_title(
-        f"(d) mesh graph: {len(nodes)} nodes, {len(edges)} edges (GNN input)",
-        fontsize=10,
-    )
+    ax.add_collection(LineCollection(nodes[edges], colors="#b5b5b5", linewidths=0.4))
+    names = zip(("wall", "fluid", "outer edge"), (C.orange, C.blue, C.violet))
+    for kind, (name, color) in enumerate(names):
+        ax.plot(*nodes[node_type == kind].T, "o", ms=2.2, color=color, label=name)
+    ax.legend(fontsize=10, loc="lower center", ncol=3, markerscale=3)
+    ax.set(xlim=(-0.35, 1.35), ylim=(-0.52, 0.36))
+    ax.set_title(f"Mesh graph: {len(nodes)} nodes, {len(edges)} edges")
 
     for ax in (axes[0, 1], axes[1, 0], axes[1, 1]):
         ax.set_aspect("equal")
-        ax.set_xlabel("$x/c$", fontsize=10)
-        ax.set_ylabel("$y/c$", fontsize=10)
-    axes[1, 0].set_xlim(-0.1, 1.1)
-    axes[1, 0].set_ylim(-0.25, 0.25)
-    axes[1, 1].set_xlim(-0.35, 1.35)
-    axes[1, 1].set_ylim(-0.4, 0.4)
-    fig.suptitle(
-        f"One airfoil (NACA {NACA_CODE}), four surrogate input representations",
-        fontsize=13,
+        ax.set(xlabel="x/c", ylabel="y/c")
+    return fig
+
+
+def plot_blend(study):
+    """The mean of two thin airfoils, taken in three representations."""
+    fig, axes = plt.subplots(
+        3, 1, figsize=(8.4, 6.6), sharex=True, layout="constrained"
     )
+    areas = study["areas"]
+    for ax in axes:
+        for outline in study["inputs"]:
+            ax.plot(*outline.T, color="#9a9a9a", lw=1.2)
+        ax.set_aspect("equal")
+        ax.set(ylabel="y/c", ylim=(-0.05, 0.11), xlim=(-0.03, 1.03))
+    for ax, key in zip(axes, ("parameters", "coordinates")):
+        ax.fill(*study[key].T, color=C.blue, alpha=0.75, lw=0)
+        ax.set_title(f"Mean of the {key}: area {areas[key]:.3f}")
+    xs, ys, phi = study["field"]
+    axes[2].contourf(xs, ys, phi, levels=[-1, 0], colors=[C.red], alpha=0.75)
+    axes[2].set_title(
+        f"Mean of the distance fields: area {areas['distance field']:.3f}"
+    )
+    axes[2].set_xlabel("x/c")
+    return fig
+
+
+def plot_errors(study):
+    """Two wrong shapes at the same distance from the truth, and their pressure."""
+    fig, axes = plt.subplots(1, 2, figsize=(11.5, 4.6), sharey=True)
+    exact = study["exact"]
+    titles = {"bulge": "One broad bulge", "ripple": "Short ripples"}
+    for ax, (kind, title) in zip(axes, titles.items()):
+        case = study[kind]
+        ax.plot(exact["x"], -exact["cp"], color=C.blue, lw=2.5, label="exact shape")
+        ax.plot(case["x"], -case["cp"], color=C.red, lw=1.4, label="wrong shape")
+        ax.set(xlabel="x/c", ylim=(-1.1, 2.2))
+        ax.set_title(f"{title}, distance {1e3 * case['distance']:.2f}/1000 chord")
+    axes[0].set_ylabel("suction $-C_p$")
+    axes[0].legend(fontsize=11)
+    fig.tight_layout()
     return fig
 
 
 def main(argv=None):
     parser = create_parser(__doc__)
     args = parser.parse_args(argv)
+    use_note_style()
 
-    outline = naca4()
-    fig = make_figure(outline)
-    finish_figures(
-        {"surrogate_input_representations.png": fig},
-        output=args.output,
-        show=not args.no_show,
-    )
+    blend = blend_study()
+    print("mean of NACA " + " and ".join(BLEND_CODES))
+    for name, area in blend["areas"].items():
+        print(f"  by {name:15s} area {area:.4f}")
+    errors = error_study()
+    print(f"exact shape: lift coefficient {errors['exact']['lift']:.4f}")
+    for kind in ("bulge", "ripple"):
+        case = errors[kind]
+        print(
+            f"{kind:6s}: distance {case['distance']:.2e}, RMS error of Cp "
+            f"{case['cp_rms']:.3f}, lift coefficient {case['lift']:.4f}"
+        )
+
+    figures = {
+        "surrogate_input_representations.png": make_figure(naca4()),
+        "shape_averages.png": plot_blend(blend),
+        "shape_error_and_pressure.png": plot_errors(errors),
+    }
+    finish_figures(figures, output=args.output, show=not args.no_show)
 
 
 if __name__ == "__main__":

@@ -1,49 +1,25 @@
 # CFD Fundamentals
 
-These notes cover what is common to every CFD method, whatever the discretization: why numerical solution is needed and what it delivers, the workflow from geometry to result, the governing equations in the form the numerics needs, boundary and initial conditions, the solution of the large nonlinear algebraic systems that discretization produces, stability and time integration, turbulence modelling as part of a CFD calculation, and the verification and validation that establish how far a result can be trusted. The discretization families themselves are in the sibling folders [`fdm/`](../fdm/README.md), [`fvm/`](../fvm/README.md) and [`fem/`](../fem/README.md); the overview of all numerical-methods notes is in [Numerical Methods for CFD](../README.md).
+How does a flow become a set of numbers, and when can the numbers be trusted? These notes follow a calculation from the first decision to the final check. They apply to every method; the methods themselves are described in the folders [`fdm/`](../fdm/README.md), [`fvm/`](../fvm/README.md) and [`fem/`](../fem/README.md), and all numerical notes are listed in [Numerical Methods for CFD](../README.md).
 
-## Table of Contents
+A first reading in the given order works well. If a calculation refuses to run, go straight to 6 to 9. If it runs and you doubt the result, go to 10 and 11.
 
-### 1. [Why CFD](./intro.md)
+## The Problem
 
-Why the Navier–Stokes equations need numerical solution, what a discrete solution and its error are, the $Re^{9/4}$ cost of DNS, a comparison of FDM, FVM, FEM, spectral/DG and lattice Boltzmann methods, and the five sources of error.
+1. [Why CFD](./intro.md) computes the flow through a square duct on a grid you can work out by hand, shows what a numerical solution is, and estimates why the turbulence of a car cannot simply be computed.
+2. [The Strategy of CFD](./cfd_process.md) carries one problem through all steps, from the question to the grid study, and shows how a careless stopping criterion spoils it.
+3. [Governing Equations for CFD](./governing_equations.md) puts the equations into the form a solver works with, shows a shock that moves at the wrong speed when conservation is lost, and explains how the type of an equation dictates the method.
+4. [Boundary Conditions](./boundary_conditions.md) counts how many values may be prescribed where, and lets sound waves bounce off a badly chosen outlet.
 
-### 2. [The Strategy of CFD](./cfd_process.md)
+## The Solution
 
-Continuous and discrete domains, pre-processing, discretization, solution and post-processing, and a 1D problem carried through every step, ending with a grid-refinement study.
+5. [Time Integration](./time_integration.md) compares time-stepping schemes by the orbits and decays they get right or wrong, and explains stiffness.
+6. [Numerical Stability](./numerical_stability.md) finds out why round-off can grow into an explosion, and derives the limits on the time step.
+7. [Dealing with Nonlinearity](./dealing_with_nonlinearity.md) solves the same quadratic equation slowly and safely with Picard and fast and dangerously with Newton, then does it for a flow.
+8. [Direct and Iterative Solvers](./direct_and_iterative_solvers.md) explains why elimination runs out of memory, why simple relaxation runs out of time, and how multigrid avoids both.
 
-### 3. [Governing Equations for CFD](./governing_equations.md)
+## The Trust
 
-The integral and differential conservation form of the compressible Navier–Stokes equations, incompressible flow with pressure as a Lagrange multiplier, the generic transport equation, $Re$, $Ma$ and $Pe$, and the classification of PDEs into elliptic, parabolic and hyperbolic types.
-
-### 4. [Boundary Conditions](./boundary_conditions.md)
-
-Dirichlet, Neumann and Robin conditions, how many conditions hyperbolic systems need at inflow and outflow, ghost points and ghost cells, physical boundaries for incompressible flow, non-reflecting outflow conditions and initial conditions.
-
-### 5. [Dealing with Nonlinearity](./dealing_with_nonlinearity.md)
-
-Linearizing the discrete equations by Picard and Newton iteration, under-relaxation and their convergence.
-
-### 6. [Direct and Iterative Solvers](./direct_and_iterative_solvers.md)
-
-Direct factorization, stationary iterations, Krylov methods, preconditioning and multigrid for the sparse linear systems of CFD.
-
-### 7. [Iterative Convergence](./iterative_convergence.md)
-
-Residuals and their normalization, convergence criteria, and monitoring the quantities of interest.
-
-### 8. [Numerical Stability](./numerical_stability.md)
-
-Von Neumann stability analysis, the CFL condition and the stability of discretized evolution equations.
-
-### 9. [Time Integration](./time_integration.md)
-
-Explicit and implicit time-stepping schemes, their order and stability regions, and the treatment of stiff problems.
-
-### 10. [Verification and Validation](./verification_and_validation.md)
-
-Order-of-accuracy tests and the method of manufactured solutions, Richardson extrapolation and the grid convergence index, validation against experiments with ASME V\&V 20, and the credibility hierarchy.
-
-### 11. [Turbulence Modeling in CFD](./turbulence_modeling.md)
-
-RANS, LES and hybrid approaches as used inside a CFD workflow, near-wall treatment and how to choose a model.
+9. [Iterative Convergence](./iterative_convergence.md) relates the residual on the screen to the error in the answer, and reads the shapes of residual curves.
+10. [Verification and Validation](./verification_and_validation.md) separates mistakes in the code, errors of the grid and errors of the model, which can cancel each other and look perfect.
+11. [Turbulence Modeling in CFD](./turbulence_modeling.md) turns the choice of a model into numbers: first-cell height, number of layers, inlet values and the price of computing eddies.

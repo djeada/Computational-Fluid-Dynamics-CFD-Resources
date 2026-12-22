@@ -14,6 +14,7 @@ import numpy as np
 # Allow execution with `python main.py` from any working directory.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from _common import create_parser, finish_figures, positive_int  # noqa: E402
+from _plotting import C, use_note_style  # noqa: E402
 
 N = 100  # number of grid points
 U_LEFT, U_RIGHT = 0.0, 1.0  # Dirichlet boundary values
@@ -58,26 +59,39 @@ def solve(
     return u, residuals
 
 
+def error_estimate(residuals):
+    """Error implied by the last changes, rho / (1 - rho) times the last one.
+
+    rho is the ratio of successive changes, averaged over the last tenth of the run.
+    """
+    n = max(1, len(residuals) // 10)
+    rho = (residuals[-1] / residuals[-1 - n]) ** (1 / n)
+    return rho, rho / (1 - rho) * residuals[-1]
+
+
 def plot_residuals(residuals, tol=CONVERGENCE_CRITERION):
-    """Plot residual against iteration number on a log scale; return the figure."""
+    """The change per sweep on a linear and on a logarithmic iteration axis."""
     iterations = np.arange(1, len(residuals) + 1)
-    fig = plt.figure(figsize=(10, 6))
-    plt.plot(
-        iterations,
-        residuals,
-        marker="o",
-        markevery=max(1, len(residuals) // 25),
-        color="r",
+    fig, (left, right) = plt.subplots(1, 2, figsize=(11.5, 4.6), sharey=True)
+    for ax in (left, right):
+        ax.semilogy(iterations, residuals, color=C.blue)
+        ax.axhline(tol, color=C.gray, ls="--", lw=1.2)
+        ax.set_xlabel("iteration")
+    left.text(
+        0.03,
+        1.6 * tol,
+        f"criterion {tol:g}",
+        color=C.gray,
+        transform=left.get_yaxis_transform(),
     )
-    plt.axhline(
-        tol, color="gray", linestyle="--", label=f"convergence criterion ({tol:g})"
+    left.set(
+        ylabel="normalised change per sweep",
+        title="Then a straight line, forever",
+        ylim=(tol / 5, 2),
     )
-    plt.yscale("log")
-    plt.xlabel("Iteration number")
-    plt.ylabel("Residual")
-    plt.title("Variation of the residual with iterations")
-    plt.grid(True)
-    plt.legend()
+    right.set_xscale("log")
+    right.set_title("First a quick drop")
+    fig.tight_layout()
     return fig
 
 
@@ -91,6 +105,7 @@ def main(argv=None):
         help=f"maximum number of iterations (default {MAX_ITERATIONS})",
     )
     args = parser.parse_args(argv)
+    use_note_style()
 
     u, residuals = solve(max_iterations=args.steps)
     exact = np.linspace(U_LEFT, U_RIGHT, N)
@@ -98,6 +113,11 @@ def main(argv=None):
         f"{len(residuals)} iterations, final residual {residuals[-1]:.3e}, "
         f"max error vs exact solution {np.max(np.abs(u - exact)):.3e}"
     )
+
+    if len(residuals) > 1:
+        rho, estimate = error_estimate(residuals)
+        rms = np.sqrt(np.mean((u - exact) ** 2)) / np.mean(np.abs(u))
+        print(f"rate {rho:.6f}: estimated error {estimate:.2e}, true error {rms:.2e}")
 
     fig = plot_residuals(residuals)
 

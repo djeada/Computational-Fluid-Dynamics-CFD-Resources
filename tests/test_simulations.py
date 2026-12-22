@@ -132,6 +132,8 @@ class SimulationTests(unittest.TestCase):
 
 cavity = load_example("lid_driven_cavity")
 lbm = load_example("lattice_boltzmann_cylinder_flow")
+step_flow = load_example("backward_facing_step_simple")
+smoke = load_example("simplified_real_time_fluid_dynamics_simulator")
 
 
 class FlowSolverTests(unittest.TestCase):
@@ -189,3 +191,32 @@ class FlowSolverTests(unittest.TestCase):
         )
         self.assertTrue(np.isnan(simulation.speed[simulation.obstacle]).all())
         self.assertEqual(simulation.steps, 3)
+
+    def test_backward_step_default_grid_resolves_the_step_exactly(self):
+        prm = step_flow.Params()
+        fluid, _, _, dx, dy, _, _ = step_flow.build_geometry_masks(prm)
+        self.assertAlmostEqual((~fluid[0]).sum() * dy, prm.h, places=6)
+        self.assertAlmostEqual((~fluid[:, 0]).sum() * dx, prm.step_length, places=5)
+
+    def test_smoke_diffusion_is_isotropic_in_a_wide_box(self):
+        # cos(pi x / L) modes are eigenvectors of the zero-gradient Laplacian,
+        # so one backward Euler step divides them by 1 + dt D lambda. The box
+        # is one unit wide, which sets the cell size in both directions.
+        dt, diffusion, columns = 0.1, 0.01, 40
+        simulation = smoke.FluidSimulation(
+            width=columns + 2, height=12, diffusion=diffusion, dt=dt
+        )
+        for axis in (0, 1):
+            n = simulation.size[axis] - 2
+            mode = np.cos(np.pi * (np.arange(n + 2) - 0.5) / n)
+            before = np.ones(simulation.size)
+            before *= mode[:, None] if axis == 0 else mode[None, :]
+            after = np.zeros_like(before)
+            for _ in range(20):  # repeated sweeps converge the Jacobi solve
+                simulation.diffuse(0, after, before, diffusion)
+            eigenvalue = (2 * columns * np.sin(np.pi / (2 * n))) ** 2
+            np.testing.assert_allclose(
+                after[1:-1, 1:-1],
+                before[1:-1, 1:-1] / (1 + dt * diffusion * eigenvalue),
+                atol=1e-12,
+            )

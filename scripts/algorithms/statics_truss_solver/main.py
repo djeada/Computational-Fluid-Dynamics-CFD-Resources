@@ -8,7 +8,9 @@ solves for the joint displacements and recovers the member forces from them;
 it also handles indeterminate trusses. The script analyses a six-panel Pratt
 truss under five bottom-chord loads with both methods, checks the midspan
 deflection with the unit-load method, and solves a cross-braced version that
-is six times indeterminate.
+is six times indeterminate. Small examples show a triangle solved joint by
+joint, a truss cut in two for the method of sections, the motion of a frame
+without a diagonal, and a wall bracket taken apart into its members.
 """
 
 import sys
@@ -17,10 +19,12 @@ from pathlib import Path
 import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.colors import Normalize
+from matplotlib.patches import Polygon
 
 # Allow execution with `python main.py` from any working directory.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from _common import create_parser, finish_figures  # noqa: E402
+from _plotting import C, use_note_style  # noqa: E402
 
 N_PANELS = 6  # number of panels of the Pratt truss
 PANEL_WIDTH = 3.0  # m
@@ -159,8 +163,15 @@ def direct_stiffness(nodes, members, supports, loads, ea=YOUNG_MODULUS * MEMBER_
 
     ``ea`` is the axial rigidity E A in N, a scalar or one value per member.
     Returns joint displacements (j x 2, m), member forces (N, tension
-    positive) and reactions in the order of ``restrained_dofs``.
+    positive) and reactions in the order of ``restrained_dofs``. Raises
+    ``ValueError`` for a mechanism, whose stiffness matrix is singular.
     """
+    deficiency = classify_truss(nodes, members, supports)[1]
+    if deficiency > 0:
+        raise ValueError(
+            f"the truss is a mechanism (rank deficiency {deficiency}): "
+            "its stiffness matrix is singular"
+        )
     length, unit = member_geometry(nodes, members)
     ea = np.broadcast_to(np.asarray(ea, dtype=float), (len(members),))
     ndof = 2 * len(nodes)
@@ -199,47 +210,85 @@ def unit_load_deflection(nodes, members, supports, loads, joint, direction, ea):
     return np.sum(real * virtual * length / ea)
 
 
+def triangle_truss(load=12e3):
+    """Right triangle A(0, 0), B(0, 3), C(4, 0) m with a horizontal load at B."""
+    nodes = np.array([[0.0, 0.0], [0.0, 3.0], [4.0, 0.0]])
+    members = np.array([[0, 1], [0, 2], [1, 2]])
+    supports = {0: (True, True), 2: (False, True)}
+    return nodes, members, supports, np.array([[0, 0], [load, 0], [0, 0]], dtype=float)
+
+
+def bridge_truss(load=24e3):
+    """Four-panel Pratt truss, 4 m panels, 3 m deep, one load at the midspan joint."""
+    nodes, members, supports, loads = pratt_truss(4, 4.0, 3.0, 0.0)
+    loads[2, 1] = -load
+    return nodes, members, supports, loads
+
+
+def mechanism_motion(nodes, members, supports):
+    """Joint motion (unit norm, j x 2) that changes no bar length, or None.
+
+    It is the null vector of the transposed equilibrium matrix, which maps joint
+    displacements to bar elongations and support movements.
+    """
+    _, deficiency, _ = classify_truss(nodes, members, supports)
+    if deficiency == 0:
+        return None
+    _, _, vt = np.linalg.svd(equilibrium_matrix(nodes, members, supports).T)
+    return vt[-1].reshape(-1, 2)
+
+
+def arrow(ax, start, end, color, lw=2.6):
+    """Arrow from start to end in data coordinates."""
+    props = {"arrowstyle": "-|>", "color": color, "lw": lw, "mutation_scale": 16}
+    ax.annotate("", end, start, arrowprops=props | {"shrinkA": 0, "shrinkB": 0})
+
+
 def draw_supports(ax, nodes, supports, size):
     """Draw a triangle for a pin and a triangle on a circle for a roller."""
     for joint, fixed in supports.items():
         x, y = nodes[joint]
-        tri = np.array([[x, y], [x - size, y - 1.6 * size], [x + size, y - 1.6 * size]])
-        ax.fill(tri[:, 0], tri[:, 1], color="0.55", zorder=1)
+        tri = [[x, y], [x - size, y - 1.6 * size], [x + size, y - 1.6 * size]]
+        ax.add_patch(Polygon(tri, fc=C.gray, zorder=1))
         if not fixed[0]:
-            ax.add_patch(
-                plt.Circle((x, y - 1.6 * size - 0.25 * size), 0.25 * size, color="0.55")
-            )
+            for dx in (-0.5 * size, 0.5 * size):
+                center = (x + dx, y - 1.95 * size)
+                ax.add_patch(plt.Circle(center, 0.35 * size, color=C.gray))
 
 
-def draw_forces(ax, nodes, members, forces, norm, cmap, label_values=True):
+def draw_forces(ax, nodes, members, forces, norm, cmap, label_values=True, skip=()):
     """Draw members coloured and width-scaled by axial force; zero-force members dashed."""
     peak = np.max(np.abs(forces))
     for e, (i, j) in enumerate(members):
+        if e in skip:
+            continue
         xy = nodes[[i, j]]
-        if abs(forces[e]) < ZERO_TOL * peak + ZERO_TOL:
-            ax.plot(xy[:, 0], xy[:, 1], color="0.5", linestyle="--", linewidth=1.2)
-            value = "0"
-        else:
-            ax.plot(
-                xy[:, 0],
-                xy[:, 1],
-                color=cmap(norm(forces[e] / 1e3)),
-                linewidth=1.5 + 6.0 * abs(forces[e]) / peak,
-                solid_capstyle="round",
-            )
-            value = f"{forces[e] / 1e3:+.0f}"
+        zero = abs(forces[e]) < ZERO_TOL * peak + ZERO_TOL
+        style = {"color": C.gray, "ls": "--", "lw": 1.3}
+        if not zero:
+            style = {"color": cmap(norm(forces[e] / 1e3)), "solid_capstyle": "round"}
+            style["lw"] = 1.5 + 6.0 * abs(forces[e]) / peak
+        ax.plot(*xy.T, **style)
         if label_values:
-            mid = xy.mean(axis=0)
             ax.text(
-                *mid,
-                value,
-                fontsize=9,
+                *xy.mean(axis=0),
+                "0" if zero else f"{forces[e] / 1e3:+.0f}".replace("-", "−"),
+                fontsize=10,
                 ha="center",
                 va="center",
-                bbox={"boxstyle": "round,pad=0.15", "fc": "white", "ec": "none"},
+                bbox={"boxstyle": "round,pad=0.12", "fc": "white", "ec": "none"},
                 zorder=4,
             )
-    ax.plot(nodes[:, 0], nodes[:, 1], "o", color="black", markersize=4, zorder=5)
+    ax.plot(*nodes.T, "o", color=C.ink, ms=4, zorder=5)
+
+
+def draw_loads(ax, nodes, loads, length=1.1):
+    """Vertical joint loads as arrows with their size in kN."""
+    for joint in np.flatnonzero(loads[:, 1]):
+        x, y = nodes[joint]
+        arrow(ax, (x, y - 0.1), (x, y - length), C.blue, 1.8)
+        text = f"{-loads[joint, 1] / 1e3:.0f} kN"
+        ax.text(x + 0.12, y - 0.85 * length, text, color=C.blue, size=10)
 
 
 def make_figure(nodes, members, supports, loads, forces, reactions, disp, braced):
@@ -247,97 +296,221 @@ def make_figure(nodes, members, supports, loads, forces, reactions, disp, braced
     cmap = plt.get_cmap("RdBu_r")
     vmax = max(np.max(np.abs(forces)), np.max(np.abs(braced[2]))) / 1e3
     norm = Normalize(-vmax, vmax)
-    span = nodes[:, 0].max()
-    height = nodes[:, 1].max()
-    size = 0.25
-
-    fig = plt.figure(figsize=(12, 11.5))
-    grid = fig.add_gridspec(4, 1, height_ratios=[1, 1, 1, 0.06], hspace=0.45)
+    span, height = nodes.max(axis=0)
+    fig = plt.figure(figsize=(10.5, 9.4))
+    grid = fig.add_gridspec(4, 1, height_ratios=[1.15, 1, 1, 0.07], hspace=0.3)
     axes = [fig.add_subplot(grid[k]) for k in range(3)]
+
     ax = axes[0]
     draw_forces(ax, nodes, members, forces, norm, cmap)
-    draw_supports(ax, nodes, supports, size)
-    for joint in np.flatnonzero(loads[:, 1]):
-        x, y = nodes[joint]
-        ax.annotate(
-            "",
-            xy=(x, y - 0.1),
-            xytext=(x, y - 1.2),
-            arrowprops={"arrowstyle": "<|-", "color": "black", "lw": 1.5},
-        )
-        ax.text(x, y - 1.35, f"{-loads[joint, 1] / 1e3:.0f} kN", ha="center", va="top")
-    for (joint, d), value in zip(
-        [(dof // 2, dof % 2) for dof in restrained_dofs(supports)],
-        reactions,
-        strict=True,
-    ):
-        if d == 1:
-            x, y = nodes[joint]
-            ax.annotate(
-                "",
-                xy=(x - 0.9 if joint == 0 else x + 0.9, y - 0.05),
-                xytext=(x - 0.9 if joint == 0 else x + 0.9, y - 1.3),
-                arrowprops={"arrowstyle": "-|>", "color": "tab:green", "lw": 2},
-            )
-            ax.text(
-                x - 0.9 if joint == 0 else x + 0.9,
-                y - 1.45,
-                f"{value / 1e3:.0f} kN",
-                ha="center",
-                va="top",
-                color="tab:green",
-            )
-    ax.set_title(
-        "(a) Member forces (kN) by the method of joints; dashed members carry zero"
-    )
+    draw_supports(ax, nodes, supports, 0.25)
+    draw_loads(ax, nodes, loads)
+    for x, value in ((-0.8, reactions[1]), (span + 0.8, reactions[2])):
+        arrow(ax, (x, -1.6), (x, -0.1), C.orange)
+        ax.text(x, -2.1, f"{value / 1e3:.0f} kN", color=C.orange, ha="center", size=11)
+    ax.set_title("Member forces in kN: + pulls, − pushes, dashed carries nothing")
 
     ax = axes[1]
-    scale = 0.12 * height / np.max(np.abs(disp))
-    for i, j in members:
-        ax.plot(*nodes[[i, j]].T, color="0.7", linewidth=1, linestyle="--")
+    scale = 40.0
     deformed = nodes + scale * disp
     for e, (i, j) in enumerate(members):
-        ax.plot(*deformed[[i, j]].T, color=cmap(norm(forces[e] / 1e3)), linewidth=2)
-    vertical = disp[:, 1] * 1e3
-    ax.plot(deformed[:, 0], deformed[:, 1], "o", color="black", markersize=4, zorder=5)
-    draw_supports(ax, nodes, supports, size)
+        ax.plot(*nodes[[i, j]].T, color=C.light, lw=1.2)
+        ax.plot(
+            *deformed[[i, j]].T,
+            color=C.gray if abs(forces[e]) < 1 else cmap(norm(forces[e] / 1e3)),
+            lw=2.5,
+        )
+    ax.plot(*deformed.T, "o", color=C.ink, ms=4, zorder=5)
+    draw_supports(ax, nodes, supports, 0.25)
     mid = np.argmin(np.abs(nodes[: len(nodes) // 2, 0] - span / 2))
-    ax.annotate(
-        f"midspan {vertical[mid]:.1f} mm",
-        xy=deformed[mid],
-        xytext=(deformed[mid, 0] + 2.0, deformed[mid, 1] - 1.0),
-        arrowprops={"arrowstyle": "->"},
-    )
-    ax.set_title(
-        f"(b) Deflected shape by direct stiffness (grey: undeformed), "
-        f"displacements magnified {scale:.0f} times"
-    )
+    sag = -1e3 * disp[mid, 1]
+    ax.text(span / 2, -1.2, f"midspan sinks {sag:.1f} mm", ha="center")
+    ax.set_title(f"Deflected shape, movements magnified {scale:.0f} times")
 
     ax = axes[2]
     b_nodes, b_members, b_supports, _ = braced[0]
     draw_forces(ax, b_nodes, b_members, braced[2], norm, cmap, label_values=False)
-    draw_supports(ax, b_nodes, b_supports, size)
-    ax.set_title("(c) Cross-braced truss, 6 times indeterminate, by direct stiffness")
-
-    for ax in axes:
-        ax.set_aspect("equal")
-        ax.set_xlim(-1.5, span + 1.5)
-        ax.set_ylim(-2.3, height + 0.6)
-        ax.set_xlabel("x (m)")
-        ax.set_ylabel("y (m)")
+    draw_supports(ax, b_nodes, b_supports, 0.25)
+    sag = -1e3 * braced[1][mid, 1]
+    ax.text(span / 2, -1.2, f"midspan sinks {sag:.1f} mm", ha="center")
+    ax.set_title("Second diagonals added: pairs of diagonals share the shear")
+    for k, ax in enumerate(axes):
+        low = -2.4 if k == 0 else -1.4
+        ax.set(aspect="equal", xlim=(-1.8, span + 1.8), ylim=(low, height + 0.4))
+        ax.axis("off")
+    bar = fig.add_subplot(grid[3])
     sm = plt.cm.ScalarMappable(norm=norm, cmap=cmap)
-    fig.colorbar(
-        sm,
-        cax=fig.add_subplot(grid[3]),
-        orientation="horizontal",
-        label="member force (kN): red tension, blue compression",
+    fig.colorbar(sm, cax=bar, orientation="horizontal").set_label(
+        "member force [kN], red tension, blue compression"
     )
+    box = bar.get_position()
+    bar.set_position([0.3, box.y0, 0.4, box.height])
+    return fig
+
+
+def plot_triangle():
+    """A three-bar truss with its forces, and the closed force triangle of joint B."""
+    truss = triangle_truss()
+    nodes, members, supports, _ = truss
+    forces, _ = method_of_joints(*truss)
+    norm, cmap = Normalize(-18, 18), plt.get_cmap("RdBu_r")
+    fig, (ax, poly) = plt.subplots(1, 2, figsize=(10.5, 4.3), width_ratios=[1.4, 1])
+    draw_forces(ax, nodes, members, forces, norm, cmap)
+    draw_supports(ax, nodes, supports, 0.22)
+    arrow(ax, (-1.7, 3), (-0.08, 3), C.blue)
+    ax.text(-1.6, 3.15, "12 kN", color=C.blue)
+    arrow(ax, (-0.1, 0), (-1.7, 0), C.orange)
+    ax.text(-1.6, 0.15, "12 kN", color=C.orange)
+    arrow(ax, (0, -0.55), (0, -1.75), C.orange)
+    ax.text(0.15, -1.6, "9 kN", color=C.orange)
+    arrow(ax, (4, -1.8), (4, -0.6), C.orange)
+    ax.text(4.15, -1.6, "9 kN", color=C.orange)
+    for (x, y), dx, dy, name in zip(
+        nodes, (0.12, 0.12, 0.2), (0.2, 0.15, 0.1), "ABC", strict=True
+    ):
+        ax.text(x + dx, y + dy, name)
+    ax.set(xlim=(-1.9, 5.1), ylim=(-2.0, 3.6), aspect="equal")
+    ax.set_title("Member forces in kN")
+    ax.axis("off")
+
+    p = np.array([[0, 0], [12, 0], [0, 9], [0, 0]], dtype=float)
+    colors = (C.blue, cmap(norm(-15)), cmap(norm(12)))
+    for k, color in enumerate(colors):
+        arrow(poly, p[k], p[k + 1], color, 3)
+    poly.text(6, -1.0, "load 12", color=C.blue, ha="center")
+    poly.text(6.5, 5.1, "BC pushes, 15", color=colors[1])
+    poly.text(-0.5, 4.5, "AB pulls\ndown, 9", color=colors[2], ha="right", va="center")
+    poly.set(xlim=(-5, 13), ylim=(-1.8, 9.8), aspect="equal")
+    poly.set_title("The forces on joint B close")
+    poly.axis("off")
+    fig.tight_layout()
+    return fig
+
+
+def plot_section():
+    """A whole Pratt truss, and its left part cut free with the three cut forces."""
+    truss = bridge_truss()
+    nodes, members, supports, loads = truss
+    forces, _ = method_of_joints(*truss)
+    norm, cmap = Normalize(-38, 38), plt.get_cmap("RdBu_r")
+    fig, (ax, cut) = plt.subplots(2, 1, figsize=(9, 7), height_ratios=[1, 1.1])
+    draw_forces(ax, nodes, members, forces, norm, cmap)
+    draw_supports(ax, nodes, supports, 0.3)
+    draw_loads(ax, nodes, loads)
+    ax.plot([5.2, 5.2], [-0.9, 3.7], color=C.red, ls="--", lw=2)
+    ax.text(5.35, 3.45, "cut", color=C.red)
+    ax.set_title("Forces in kN under 24 kN at midspan")
+
+    left = [e for e, (i, j) in enumerate(members) if max(nodes[[i, j], 0]) <= 4]
+    skip = [e for e in range(len(members)) if e not in left]
+    draw_forces(cut, nodes, members, forces, norm, cmap, False, skip)
+    cut.plot(*nodes[[2, 3, 4, 7, 8, 9]].T, "o", color="white", ms=7, zorder=6)
+    k = 0.085  # m/kN
+    cuts = [((4, 3), (8, 3), 5), ((4, 3), (8, 0), None), ((4, 0), (8, 0), 1)]
+    labels = [(4.4, 3.2, "32 kN"), (5.7, 1.95, "20 kN"), (5.5, 0.15, "16 kN")]
+    for (start, end, _), (x, y, text) in zip(cuts, labels, strict=True):
+        ids = [np.flatnonzero((nodes == p).all(axis=1))[0] for p in (start, end)]
+        e = np.flatnonzero((np.sort(members, axis=1) == np.sort(ids)).all(axis=1))[0]
+        f = forces[e] / 1e3
+        d = np.subtract(end, start) / np.hypot(*np.subtract(end, start))
+        color = cmap(norm(np.sign(f) * 28))
+        p, q = np.array(start), start + d * abs(f) * k
+        arrow(cut, *((p, q) if f > 0 else (q, p)), color, 3)
+        cut.text(x, y, text, color=color)
+    arrow(cut, (0, -0.1 - 12 * k), (0, -0.1), C.orange, 3)
+    cut.text(0.2, -0.9, "12 kN", color=C.orange)
+    cut.plot(8, 0, "x", color=C.red, ms=10, mew=2.5, zorder=8)
+    cut.text(8.2, 0.1, "two lines meet here:\ntake moments about it", color=C.red)
+    cut.plot([4, 8], [0, 0], ":", color=C.gray, lw=1.2, zorder=0)
+    cut.plot([4, 8], [3, 0], ":", color=C.gray, lw=1.2, zorder=0)
+    cut.set_title("Left of the cut: four forces in balance")
+    for a in (ax, cut):
+        a.set(aspect="equal", xlim=(-0.8, 16.8), ylim=(-1.4, 3.9))
+        a.axis("off")
+    fig.tight_layout()
+    return fig
+
+
+def plot_mechanism():
+    """Four bars that fold, and the same frame held by one diagonal."""
+    nodes = np.array([[0, 0], [3, 0], [3, 3], [0, 3]], dtype=float)
+    members = np.array([[0, 1], [1, 2], [2, 3], [3, 0]])
+    supports = {0: (True, True), 1: (False, True)}
+    motion = mechanism_motion(nodes, members, supports)
+    motion *= np.sign(motion[2, 0]) / np.abs(motion).max()
+    fig, axes = plt.subplots(1, 2, figsize=(9, 3.9))
+    for ax, braced in zip(axes, (False, True), strict=True):
+        bars = np.vstack([members, [[0, 2]]]) if braced else members
+        for i, j in bars:
+            ax.plot(
+                *nodes[[i, j]].T,
+                color=C.blue if braced else C.light,
+                lw=5,
+                solid_capstyle="round",
+            )
+        if not braced:
+            moved = nodes.copy()
+            t = np.radians(17)  # the infinitesimal motion carried on as a rotation
+            for k in (2, 3):
+                moved[k] = nodes[k - 1 if k == 2 else 0] + 3 * np.array(
+                    [np.sin(t), np.cos(t)]
+                )
+                arrow(ax, nodes[k], nodes[k] + 0.85 * motion[k], C.red, 2)
+            for i, j in bars:
+                ax.plot(*moved[[i, j]].T, color=C.red, lw=2.5)
+        ax.plot(*nodes.T, "o", mfc="white", mec=C.ink, ms=8, zorder=5)
+        draw_supports(ax, nodes, supports, 0.2)
+        ax.set(xlim=(-0.7, 4.6), ylim=(-0.7, 3.5), aspect="equal")
+        ax.axis("off")
+    axes[0].set_title("Four pinned bars fold")
+    axes[1].set_title("One diagonal holds them")
+    fig.tight_layout()
+    return fig
+
+
+def plot_bracket():
+    """A beam with a strut as built, and its two members drawn apart."""
+    fig, (ax, parts) = plt.subplots(1, 2, figsize=(11, 4.4), width_ratios=[1, 1.35])
+    k = 0.07  # m/kN
+    ax.plot([0, 0], [-2.1, 0.7], color=C.gray, lw=5)
+    ax.plot([0, 3], [0, 0], color=C.gray, lw=8, solid_capstyle="round")
+    ax.plot([0, 2], [-1.5, 0], color=C.gray, lw=5)
+    ax.plot([0, 2, 0], [0, 0, -1.5], "o", mfc="white", mec=C.ink, ms=8, zorder=5)
+    arrow(ax, (3, -0.1), (3, -0.1 - 14 * k), C.blue)
+    ax.text(2.85, -0.75, "6 kN", color=C.blue, ha="right")
+    for x, y, name in ((-0.35, -0.1, "A"), (3, 0.17, "B"), (1.95, 0.2, "C")):
+        ax.text(x, y, name)
+    ax.text(-0.35, -1.6, "D")
+    ax.set(xlim=(-0.5, 3.5), ylim=(-2.2, 0.9), aspect="equal")
+    ax.set_title("A beam on a strut")
+
+    drop = np.array([0.0, -1.0])  # the strut is drawn below the beam
+    c, d, u = np.array([2.0, 0.0]), np.array([0.0, -1.5]) + drop, np.array([0.8, 0.6])
+    parts.plot([0, 3], [0, 0], color=C.light, lw=9, solid_capstyle="round")
+    parts.plot(*np.array([d, c + drop]).T, color=C.light, lw=7, solid_capstyle="round")
+    arrow(parts, (3, 0), (3, -6 * k), C.blue)
+    parts.text(3.1, -0.35, "6 kN", color=C.blue)
+    arrow(parts, c - 15 * k * u, c, C.red)
+    parts.text(1.08, -0.66, "15 kN", color=C.red, ha="right")
+    arrow(parts, c + drop + 15 * k * u, c + drop, C.red)
+    parts.text(2.95, -0.75, "15 kN, the same pin", color=C.red)
+    arrow(parts, d - 15 * k * u, d, C.orange)
+    parts.text(-0.3, -3.1, "15 kN", color=C.orange)
+    arrow(parts, (0, 0), (-12 * k, 0), C.orange)
+    parts.text(-0.85, 0.15, "12 kN", color=C.orange)
+    arrow(parts, (0, 0), (0, -3 * k), C.orange)
+    parts.text(-0.08, -0.33, "3 kN", color=C.orange, ha="right")
+    parts.set(xlim=(-1.1, 4.9), ylim=(-3.3, 0.6), aspect="equal")
+    parts.set_title("Taken apart, the pin force appears twice")
+    for a in (ax, parts):
+        a.axis("off")
+    fig.tight_layout()
     return fig
 
 
 def main(argv=None):
-    parser = create_parser(__doc__)
-    args = parser.parse_args(argv)
+    args = create_parser(__doc__).parse_args(argv)
+    use_note_style()
 
     truss = pratt_truss()
     nodes, members, supports, loads = truss
@@ -346,7 +519,7 @@ def main(argv=None):
     print(f"Pratt truss: j = {len(nodes)}, m = {len(members)}, r = 3, {word}")
 
     forces, reactions = method_of_joints(*truss)
-    disp, forces_k, reactions_k = direct_stiffness(*truss, ea=ea)
+    disp, forces_k, _ = direct_stiffness(*truss, ea=ea)
     print(
         f"reactions (kN): A_x = {reactions[0] / 1e3:.1f}, A_y = {reactions[1] / 1e3:.1f}, "
         f"B_y = {reactions[2] / 1e3:.1f}"
@@ -373,20 +546,21 @@ def main(argv=None):
         f"midspan deflection {disp_b[mid, 1] * 1e3:.3f} mm, "
         f"largest diagonal {np.abs(forces_b[3 * N_PANELS + 1 :]).max() / 1e3:.1f} kN"
     )
+    for name, example in (("triangle", triangle_truss()), ("bridge", bridge_truss())):
+        n, _ = method_of_joints(*example)
+        print(f"{name}: forces (kN) {np.round(n / 1e3 + 0.0, 2)}")
 
-    fig = make_figure(
-        nodes,
-        members,
-        supports,
-        loads,
-        forces,
-        reactions,
-        disp,
-        (braced_truss, disp_b, forces_b),
-    )
-    finish_figures(
-        {"statics_truss_solver.png": fig}, output=args.output, show=not args.no_show
-    )
+    braced = (braced_truss, disp_b, forces_b)
+    figures = {
+        "truss_triangle.png": plot_triangle(),
+        "truss_mechanism.png": plot_mechanism(),
+        "truss_section.png": plot_section(),
+        "beam_and_strut.png": plot_bracket(),
+        "statics_truss_solver.png": make_figure(
+            nodes, members, supports, loads, forces, reactions, disp, braced
+        ),
+    }
+    finish_figures(figures, output=args.output, show=not args.no_show)
 
 
 if __name__ == "__main__":

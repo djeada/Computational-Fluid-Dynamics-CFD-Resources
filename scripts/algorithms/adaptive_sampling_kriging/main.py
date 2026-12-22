@@ -9,7 +9,8 @@ the candidate (on a 31 x 31 grid) that maximizes either the kriging MSE
 indicator and the kriging standard deviation. One-shot maximin Latin hypercubes
 of the same sizes are the reference. The figure shows the three final 40-point
 designs and the normalized RMS error against the number of samples, averaged
-over several random initial designs.
+over several random initial designs. A second figure follows the first infill steps
+on a one-dimensional function.
 """
 
 import sys
@@ -23,10 +24,11 @@ from scipy.optimize import minimize
 # Allow execution with `python main.py` from any working directory.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from _common import create_parser, finish_figures  # noqa: E402
+from _plotting import BLUES, C, use_note_style  # noqa: E402
 
 N_INITIAL = 8  # initial maximin LHS size (4 d)
 N_FINAL = 40  # total budget of samples (20 d)
-N_SEEDS = 5  # random initial designs averaged in the error curves
+N_SEEDS = 20  # random initial designs averaged in the error curves
 N_CANDIDATES_1D = 31  # candidate grid for the infill search is 31 x 31
 N_TEST_1D = 50  # test grid for the error is 50 x 50
 LHS_TRIES = 20  # random LHS drawn per maximin LHS
@@ -218,7 +220,7 @@ LABELS = {
     "loo_cv": r"max LOO-CV error $\times$ $\hat{s}$",
     "lhs": "one-shot maximin LHS",
 }
-COLOURS = {"max_mse": "tab:orange", "loo_cv": "tab:blue", "lhs": "tab:gray"}
+COLOURS = {"max_mse": C.orange, "loo_cv": C.blue, "lhs": C.gray}
 
 
 def make_figure(sizes, errors, designs):
@@ -229,21 +231,34 @@ def make_figure(sizes, errors, designs):
     gx, gy = np.meshgrid(g, g)
     field = test_function(np.column_stack([gx.ravel(), gy.ravel()])).reshape(gx.shape)
     for ax, method in zip(design_axes, ("max_mse", "loo_cv", "lhs")):
-        cs = ax.contourf(gx, gy, field, levels=20, cmap="viridis")
+        cs = ax.contourf(gx, gy, field, levels=20, cmap=BLUES)
         x = designs[method]
         if method == "lhs":
-            ax.plot(*x.T, "wo", mec="k", ms=7)
+            ax.plot(*x.T, "o", color=C.gray, mec="white", ms=8)
         else:
-            ax.plot(*x[:N_INITIAL].T, "ws", mec="k", ms=8, label="initial LHS")
             ax.plot(
-                *x[N_INITIAL:].T, "o", color="tab:red", mec="k", ms=7, label="added"
+                *x[:N_INITIAL].T,
+                "s",
+                color=C.ink,
+                mec="white",
+                ms=8,
+                label="initial LHS",
+            )
+            ax.plot(
+                *x[N_INITIAL:].T,
+                "o",
+                color=COLOURS[method],
+                mec="white",
+                ms=8,
+                label="added",
             )
             ax.legend(loc="lower left", fontsize=10, framealpha=0.9)
         ax.set_aspect("equal")
-        ax.set_xlabel("$x_1$ [-]")
-        ax.set_ylabel("$x_2$ [-]")
+        ax.grid(False)
+        ax.set_xlabel("$x_1$")
+        ax.set_ylabel("$x_2$")
         ax.set_title(f"{LABELS[method]}, N = {len(x)}", fontsize=11)
-    fig.colorbar(cs, ax=design_axes, shrink=0.8, label="$y(x)$ [-]")
+    fig.colorbar(cs, ax=design_axes, shrink=0.8, label="$y(x)$")
 
     ax = fig.add_subplot(grid_spec[1, :])
     for method, err in errors.items():
@@ -256,11 +271,71 @@ def make_figure(sizes, errors, designs):
             lw=2,
             label=LABELS[method],
         )
-    ax.set_xlabel("number of samples N [-]")
-    ax.set_ylabel("mean RMS error / std(y) [-]")
-    ax.set_title(f"Surrogate error, mean over {err.shape[0]} initial designs")
-    ax.grid(True, which="both", alpha=0.3)
+        spread = err.std(axis=0, ddof=1) / np.sqrt(len(err))
+        ax.fill_between(
+            sizes,
+            err.mean(axis=0) - spread,
+            err.mean(axis=0) + spread,
+            color=COLOURS[method],
+            alpha=0.15,
+            lw=0,
+        )
+    ax.set_xlabel("number of samples N")
+    ax.set_ylabel("mean RMS error / std(y)")
+    ax.set_title(f"Error, mean and standard error over {err.shape[0]} initial designs")
     ax.legend(loc="lower left", fontsize=10)
+    return fig
+
+
+def forrester(x):
+    """One-dimensional test function (6x - 2)^2 sin(12x - 4)."""
+    return (6 * x - 2) ** 2 * np.sin(12 * x - 4)
+
+
+def infill_steps(n_steps=3):
+    """First steps of the LOO criterion in one dimension from five samples."""
+    x = np.linspace(0, 1, 5)
+    fine = np.linspace(0, 1, 401)[:, None]
+    steps = []
+    for _ in range(n_steps):
+        model = OrdinaryKriging(x[:, None], forrester(x))
+        y_hat, mse = model.predict(fine, return_mse=True)
+        score = infill_score(model, fine, "loo_cv")
+        x_next = fine[np.argmax(score), 0]
+        steps.append((x.copy(), y_hat, mse, score, x_next))
+        x = np.append(x, x_next)
+    return fine[:, 0], steps
+
+
+def plot_steps(x_fine, steps):
+    """Model and criterion at each step; the criterion chooses the next sample."""
+    fig, axes = plt.subplots(
+        2,
+        len(steps),
+        figsize=(13, 6),
+        sharex=True,
+        gridspec_kw={"height_ratios": [2, 1]},
+    )
+    for k, (x, y_hat, mse, score, x_next) in enumerate(steps):
+        top, bottom = axes[:, k]
+        band = 2 * np.sqrt(mse)
+        top.fill_between(
+            x_fine, y_hat - band, y_hat + band, color=C.blue, alpha=0.18, lw=0
+        )
+        top.plot(x_fine, forrester(x_fine), color=C.ink, label="true function")
+        top.plot(x_fine, y_hat, "--", color=C.blue, label="model")
+        top.plot(x, forrester(x), "o", color=C.ink, ms=7, zorder=5)
+        top.set(ylim=(-20, 28), title=f"{len(x)} samples")
+        bottom.fill_between(
+            x_fine, 0, score / score.max(), color=C.violet, alpha=0.3, lw=0
+        )
+        bottom.set(xlabel="$x$", ylim=(0, 1.1), yticks=(0, 1))
+        for ax in (top, bottom):
+            ax.axvline(x_next, color=C.red, ls=":", lw=2)
+    axes[0, 0].legend(loc="upper left", fontsize=10)
+    axes[0, 0].set_ylabel("$y$")
+    axes[1, 0].set_ylabel("criterion / maximum")
+    fig.tight_layout()
     return fig
 
 
@@ -271,6 +346,7 @@ def parse_args(argv=None):
 
 def main(argv=None):
     args = parse_args(argv)
+    use_note_style()
     sizes, errors, designs = run_study()
     print("N    max MSE   LOO-CV x s   maximin LHS   (mean normalized RMSE)")
     for n in (8, 16, 24, 32, 40):
@@ -279,9 +355,23 @@ def main(argv=None):
             f"{n:2d}   {errors['max_mse'][:, k].mean():7.3f}   "
             f"{errors['loo_cv'][:, k].mean():10.3f}   {errors['lhs'][:, k].mean():11.3f}"
         )
+    final = {m: e[:, -1] for m, e in errors.items()}
+    for method in ("max_mse", "loo_cv"):
+        wins = np.sum(final[method] < final["lhs"])
+        print(f"{method}: better than the one-shot design in {wins} of {N_SEEDS} runs")
+    for method, x in designs.items():
+        added = x[N_INITIAL:] if method != "lhs" else x
+        edge = np.sum(np.any((added < 0.01) | (added > 0.99), axis=1))
+        near = np.sum(np.linalg.norm(added - PEAK_CENTRE, axis=1) < 0.2)
+        print(f"{method}: {edge} of {len(added)} on the boundary, {near} near the peak")
+    x_fine, steps = infill_steps()
+    print("one-dimensional infill:", ", ".join(f"{s[-1]:.4f}" for s in steps))
     fig = make_figure(sizes, errors, designs)
     finish_figures(
-        {"adaptive_sampling_kriging.png": fig},
+        {
+            "adaptive_sampling_kriging.png": fig,
+            "infill_steps.png": plot_steps(x_fine, steps),
+        },
         output=args.output,
         show=not args.no_show,
     )

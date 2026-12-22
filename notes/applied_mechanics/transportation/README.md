@@ -1,43 +1,41 @@
 # Transportation
 
-These notes apply the mechanics of the earlier sections to vehicles. Airplanes and cars are the two vehicle classes covered: how they produce and spend their forces, how they are controlled and navigated, and how they are designed and built. The material is at the level needed to set up and interpret a vehicle simulation: the forces, coefficients, operating conditions and design constraints that decide what a CFD or structural model must deliver and how accurately.
+An airplane and a car have the same problem: to keep moving, they must pay for every newton that holds them back. These notes find out what the newtons are, how a vehicle supplies them, how it stays under control, and how people design and build it. They use ordinary numbers for one light aircraft, one airliner and one family car, so that the results can be compared from note to note.
 
-## Table of Contents
+## Airplanes
 
-### 1. [Airplanes](./airplanes/README.md)
+The [airplane notes](./airplanes/README.md) follow the airplane from the wing section to the factory.
 
-Flight mechanics, airfoils, stability, navigation and the aircraft design process.
+1. [How Airplanes Fly](./airplanes/how_airplanes_work.md) balances the four forces and finds the speeds for the longest flight, the greatest range and the best climb.
+2. [Airfoil Design](./airplanes/airfoil_design.md) explains what camber, thickness and flaps do to the pressure on a wing section.
+3. [Reading Airfoil Polars with Airfoil Tools](./airplanes/airfoil_tools_walkthrough.md) uses an online database to choose a section, and shows how much of its quality a real wing keeps.
+4. [The Reynolds Number in Flight](./airplanes/reynolds_number.md) compares flyers from the fruit fly to the airliner and explains why small wings are poor wings.
+5. [Airplane Stability and Control](./airplanes/airplane_stability.md) shows why the centre of gravity must lie ahead of the neutral point, and how an airplane oscillates.
+6. [Static and Dynamic Stability of Oscillating Systems](./airplanes/pecking.md) shows how a pilot or a slow elevator can turn a stable airplane into an unstable one.
+7. [Inertial Navigation Systems](./airplanes/inertial_navigation_systems.md) navigates by feeling alone and follows the errors that this collects.
+8. [Aircraft Design and Manufacturing](./airplanes/manufacturing_and_design_process.md) finds the weight, wing and thrust of a new airplane and describes how it is tested and built.
 
-- [How Airplanes Fly](./airplanes/how_airplanes_work.md): the four forces, where lift comes from, lift and drag coefficients and the drag polar, level-flight performance and control surfaces.
-- [Airfoil Design](./airplanes/airfoil_design.md): airfoil geometry, the NACA four-digit family, pressure distributions, stall, Reynolds-number effects and high-lift devices.
-- [Reading Airfoil Polars with Airfoil Tools](./airplanes/airfoil_tools_walkthrough.md): finding and comparing airfoils in an online database and reading their lift, drag and moment polars.
-- [The Reynolds Number in Flight](./airplanes/reynolds_number.md): the Reynolds number of flyers from insects to airliners, and its effect on transition, separation, skin friction and maximum lift.
-- [Airplane Stability and Control](./airplanes/airplane_stability.md): static longitudinal stability, the neutral point and static margin, trim, and the longitudinal and lateral–directional modes.
-- [Static and Dynamic Stability of Oscillating Systems](./airplanes/pecking.md): the damped oscillator and its kinds of free response, applied to aircraft pitching motion and pilot-induced oscillations.
-- [Inertial Navigation Systems](./airplanes/inertial_navigation_systems.md): accelerometers and gyroscopes and their error models, strapdown mechanization, attitude representation, error growth and the Schuler period, and INS/GNSS fusion with a Kalman filter.
-- [Aircraft Design and Manufacturing](./airplanes/manufacturing_and_design_process.md): design phases, weight-fraction sizing, the Breguet range equation, the constraint diagram, the role of CFD and wind tunnels, certification, and airframe materials and manufacturing.
+## Cars
 
-### 2. [Cars](./cars/README.md)
+The [car notes](./cars/README.md) treat one car on the road and its development.
 
-Vehicle mechanics and the development and production of a car.
-
-- [How Cars Work](./cars/how_cars_work.md): road load and energy demand, combustion engines and electric drives, gear ratios, braking and tyre friction, the quarter-car ride model and vehicle aerodynamics.
-- [Car Design and Manufacturing](./cars/manufacturing_and_design_process.md): the development process, packaging, the aerodynamic loop of CFD, wind tunnel and coastdown, crash structures, and body manufacturing.
+1. [How Cars Work](./cars/how_cars_work.md) starts from the forces that hold a car back and derives the energy, the gears, the brakes and the suspension.
+2. [Car Design and Manufacturing](./cars/manufacturing_and_design_process.md) follows the contest for space, drag and crash length, and the body through the factory.
 
 ## Connection to CFD
 
-Both vehicle classes are external-flow problems, and most CFD in industry is done for them. The quantities that the notes derive from simple models (lift, drag and moment coefficients, surface pressures, cooling flow, loads on the structure) are what a full simulation must predict, and the operating conditions set the physics the simulation must capture:
+Most industrial flow simulations are made for these two kinds of vehicle, but they ask for different things:
 
-| Aspect | Airliner wing in cruise | Passenger car at highway speed |
+| Aspect | Airliner wing in cruise | Passenger car at motorway speed |
 | --- | --- | --- |
-| Reynolds number | a few times $10^7$ based on mean chord | about $10^7$ based on length |
-| Mach number | 0.75–0.85, transonic, with shocks on the wing | below 0.2, incompressible |
-| flow character | attached boundary layers, thin wake, drag dominated by skin friction and induced drag | bluff body, massive separation at the rear, drag dominated by the wake |
-| main modelling issues | shock–boundary-layer interaction, transition, buffet onset and maximum lift | separation and wake, rotating wheels and moving ground, under-hood flow |
-| accuracy needed | a drag count ($\Delta C_D = 0.0001$) | a few drag counts ($\Delta C_d = 0.001$) |
+| Reynolds number | a few times $10^7$, on the mean chord | about $10^7$, on the length |
+| Mach number | 0.75–0.85, with shocks on the wing | about 0.1, incompressible |
+| Flow | attached boundary layers and a thin wake; friction and induced drag dominate | separation at the rear; the wake dominates |
+| Main difficulty | shocks meeting boundary layers, transition, buffet and maximum lift | the unsteady wake, turning wheels, moving ground, flow through the radiator |
+| Wanted accuracy | a drag count, 0.0001 in $C_D$ | a few counts of 0.001 in $C_d$ |
 
-The physics of drag is in [Drag](../../fluid_mechanics/viscous_flow/drag.md) and the turbulence modelling behind these simulations in [Turbulence Modeling in CFD](../../numerical/cfd/turbulence_modeling.md). The [automotive aerodynamics case study](../../machine_learning/automotive_aerodynamics/ml_process.md) follows a complete workflow from morphed car shapes through thousands of CFD runs to machine-learning models that predict the drag coefficient, and it is the best place to see how the vehicle-level quantities of these notes become simulation targets.
+[Drag](../../fluid_mechanics/viscous_flow/drag.md) explains the physics behind the table, and [Turbulence Modeling in CFD](../../numerical/cfd/turbulence_modeling.md) the models used. The [case study on automotive aerodynamics](../../machine_learning/automotive_aerodynamics/ml_process.md) follows a whole workflow, from thousands of car shapes and their simulations to a model that predicts the drag.
 
 ## Not Yet Covered
 
-Ships and marine vehicles, railways and spacecraft are planned but not written; they are tracked in the [roadmap](../../../ROADMAP.md).
+Ships, railways and spacecraft are planned but not written. They are tracked in the [roadmap](../../../ROADMAP.md).

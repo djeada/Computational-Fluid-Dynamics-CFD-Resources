@@ -5,7 +5,7 @@ Lax-Friedrichs and Lax-Wendroff for u_t + a u_x = 0 and of FTCS, BTCS and
 Crank-Nicolson for u_t = nu u_xx, where theta = k dx is the phase angle of a
 Fourier mode per cell. It then marches a square wave on a periodic grid with
 each scheme, so the damping, dispersion and growth that |G| and arg(G) predict
-can be seen in the solution.
+can be seen in the solution, and lets an unstable scheme amplify round-off error.
 """
 
 import sys
@@ -17,6 +17,7 @@ import numpy as np
 # Allow execution with `python main.py` from any working directory.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from _common import create_parser, finish_figures  # noqa: E402
+from _plotting import C, use_note_style  # noqa: E402
 
 COURANT = 0.8  # C = a dt / dx for the advection panels
 UNSTABLE_COURANT = 1.1  # upwind above the CFL limit
@@ -26,17 +27,11 @@ GROWTH_STEPS = 60  # steps in the growth panel
 DIFFUSION_NUMBERS = (0.25, 0.5, 0.6)  # r = nu dt / dx^2 for FTCS in the G panel
 IMPLICIT_R = 5.0  # r for BTCS and Crank-Nicolson
 DIFFUSION_TIME = 1.0e-3  # nu t for the diffusion march (m^2 with nu in m^2/s, t in s)
-DIFFUSION_MARCH = (
-    ("FTCS", 0.55),
-    ("FTCS", 0.45),
-    ("BTCS", IMPLICIT_R),
-    ("Crank-Nicolson", IMPLICIT_R),
-)
+ROUND_OFF_R = (0.45, 0.55)  # just below and just above the limit of FTCS diffusion
+ROUND_OFF_STEPS = 205  # long enough for round-off to reach the size of the solution
 
 ADVECTION_SCHEMES = ("FTCS", "Upwind", "Lax-Friedrichs", "Lax-Wendroff")
-COLORS = dict(
-    zip(ADVECTION_SCHEMES, ("tab:red", "tab:blue", "tab:green", "tab:purple"))
-)
+COLORS = dict(zip(ADVECTION_SCHEMES, (C.red, C.orange, C.aqua, C.blue)))
 
 
 def advection_amplification(scheme, theta, c):
@@ -126,157 +121,160 @@ def numerical_viscosity_upwind(a, dx, c):
     return 0.5 * a * dx * (1.0 - c)
 
 
-def make_figure():
-    theta = np.linspace(1e-3, np.pi, 400)
-    fig, axes = plt.subplots(2, 3, figsize=(16, 10))
+def cell_centres():
+    """Centres of the N_CELLS periodic cells on [0, 1)."""
+    return (np.arange(N_CELLS) + 0.5) / N_CELLS
 
-    ax = axes[0, 0]
+
+def round_off_growth(r, steps=ROUND_OFF_STEPS):
+    """FTCS diffusion of one smooth sine wave, whose exact discrete solution is known.
+
+    Returns the final values and, for every step, the largest deviation from
+    G^n sin(2 pi x). In exact arithmetic the deviation would be zero.
+    """
+    wave = np.sin(2 * np.pi * cell_centres())
+    g = diffusion_amplification("FTCS", 2 * np.pi / N_CELLS, r)
+    u, deviation = wave.copy(), []
+    for n in range(1, steps + 1):
+        u = u + r * (np.roll(u, -1) - 2 * u + np.roll(u, 1))
+        deviation.append(np.max(np.abs(u - g**n * wave)))
+    return u, np.array(deviation)
+
+
+def plot_round_off():
+    """A smooth solution destroyed by its own rounding errors."""
+    fig, (left, right) = plt.subplots(1, 2, figsize=(11, 4.6))
+    x = cell_centres()
+    for r, color in zip(ROUND_OFF_R, (C.blue, C.red)):
+        u, deviation = round_off_growth(r)
+        n = np.arange(1, len(deviation) + 1)
+        left.plot(x, u, color=color, lw=1.6, label=f"r = {r}")
+        right.semilogy(n, np.maximum(deviation, 1e-17), color=color, label=f"r = {r}")
+    growth = abs(diffusion_amplification("FTCS", np.pi, ROUND_OFF_R[1]))
+    n = np.array([60, 200])
+    right.semilogy(n, 1e-14 * growth ** (n - 60.0), ":", color=C.gray, lw=1.5)
+    right.text(135, 1e-11, f"slope {growth:.1f} per step", color=C.gray)
+    left.set(
+        xlabel="x [m]",
+        ylabel="u",
+        title=f"The same sine wave after {len(deviation)} steps",
+    )
+    right.set(
+        xlabel="time step n",
+        ylabel="deviation from the exact discrete wave",
+        title="Round-off is the seed",
+        ylim=(1e-17, 1e4),
+    )
+    left.legend(loc="lower left")
+    right.legend(loc="upper left")
+    fig.tight_layout()
+    return fig
+
+
+def plot_amplification():
+    """Amplitude and speed of every wave the grid can carry."""
+    theta = np.linspace(1e-3, np.pi, 400)
+    fig, (left, right) = plt.subplots(1, 2, figsize=(11, 4.8), sharex=True)
     for scheme in ADVECTION_SCHEMES:
         g = np.abs(advection_amplification(scheme, theta, COURANT))
-        ax.plot(theta, g, color=COLORS[scheme], linewidth=2, label=scheme)
-    g_unstable = np.abs(advection_amplification("Upwind", theta, UNSTABLE_COURANT))
-    ax.plot(
-        theta,
-        g_unstable,
-        "--",
-        color=COLORS["Upwind"],
-        label=f"Upwind, C = {UNSTABLE_COURANT}",
-    )
-    ax.axhline(1.0, color="k", linewidth=0.8)
-    ax.set_xlabel(r"Phase angle $\theta = k\Delta x$ [rad]", fontsize=11)
-    ax.set_ylabel(r"$|G(\theta)|$ [-]", fontsize=11)
-    ax.set_title(f"(a) Advection: amplitude per step, C = {COURANT}", fontsize=12)
-    ax.set_xlim(0, np.pi)
-    ax.set_ylim(0, 1.6)
-    ax.grid(True, linestyle="--", linewidth=0.5, alpha=0.6)
-    ax.legend(fontsize=10, loc="upper left")
-
-    ax = axes[0, 1]
-    for scheme in ADVECTION_SCHEMES:
-        ax.plot(
-            theta,
-            relative_phase_speed(scheme, theta, COURANT),
-            color=COLORS[scheme],
-            linewidth=2,
-            label=scheme,
+        left.plot(theta, g, color=COLORS[scheme], label=scheme)
+        speed = relative_phase_speed(scheme, theta, COURANT)
+        right.plot(theta, speed, color=COLORS[scheme])
+    for ax in (left, right):
+        ax.axhline(1, color=C.gray, lw=1)
+        ax.set_xticks(
+            (0, np.pi / 4, np.pi / 2, np.pi), ("0", r"$\pi/4$", r"$\pi/2$", r"$\pi$")
         )
-    ax.axhline(1.0, color="k", linewidth=0.8)
-    ax.set_xlabel(r"Phase angle $\theta = k\Delta x$ [rad]", fontsize=11)
-    ax.set_ylabel(r"Numerical / exact phase speed [-]", fontsize=11)
-    ax.set_title(f"(b) Advection: phase error, C = {COURANT}", fontsize=12)
-    ax.set_xlim(0, np.pi)
-    ax.set_ylim(0, 1.5)
-    ax.grid(True, linestyle="--", linewidth=0.5, alpha=0.6)
-    ax.legend(fontsize=10, loc="lower left")
+        ax.set_xlabel(r"phase angle per cell $\theta = k\Delta x$")
+    left.set(ylabel="|G|", title="Amplitude per step: above 1 is fatal", ylim=(0, 1.75))
+    right.set(
+        ylabel="numerical / exact speed",
+        title="Speed: only long waves keep pace",
+        ylim=(0, 1.35),
+    )
+    left.legend(fontsize=10, loc="upper left", ncol=2)
+    fig.tight_layout()
+    return fig
 
-    ax = axes[0, 2]
-    cmap = plt.get_cmap("Reds")
-    for r, shade in zip(DIFFUSION_NUMBERS, (0.45, 0.7, 0.95)):
-        ax.plot(
-            theta,
-            diffusion_amplification("FTCS", theta, r),
-            color=cmap(shade),
-            linewidth=2,
-            label=f"FTCS, r = {r}",
-        )
-    ax.plot(
-        theta,
-        diffusion_amplification("BTCS", theta, IMPLICIT_R),
-        color="tab:blue",
-        linewidth=2,
-        label=f"BTCS, r = {IMPLICIT_R:g}",
-    )
-    ax.plot(
-        theta,
-        diffusion_amplification("Crank-Nicolson", theta, IMPLICIT_R),
-        color="tab:green",
-        linewidth=2,
-        label=f"Crank-Nicolson, r = {IMPLICIT_R:g}",
-    )
-    ax.plot(
-        theta,
-        np.exp(-IMPLICIT_R * theta**2),
-        "k:",
-        linewidth=1.5,
-        label=rf"exact $e^{{-r\theta^2}}$, r = {IMPLICIT_R:g}",
-    )
-    ax.axhline(-1.0, color="k", linewidth=0.8)
-    ax.axhline(1.0, color="k", linewidth=0.8)
-    ax.set_xlabel(r"Phase angle $\theta = k\Delta x$ [rad]", fontsize=11)
-    ax.set_ylabel(r"$G(\theta)$ (real) [-]", fontsize=11)
-    ax.set_title("(c) Diffusion: amplification factor", fontsize=12)
-    ax.set_xlim(0, np.pi)
-    ax.set_ylim(-1.5, 1.1)
-    ax.grid(True, linestyle="--", linewidth=0.5, alpha=0.6)
-    ax.legend(fontsize=9, loc="lower left")
 
-    dx = 1.0 / N_CELLS
-    x = (np.arange(N_CELLS) + 0.5) * dx
+def march_advection(u0, scheme, c, steps):
+    """Return the solution after ``steps`` and the largest |u| at every step."""
+    u, largest = u0.copy(), [np.max(np.abs(u0))]
+    for _ in range(steps):
+        u = advection_step(u, scheme, c)
+        largest.append(np.max(np.abs(u)))
+    return u, np.array(largest)
+
+
+def plot_square_wave():
+    """Damping, dispersion and growth in an actual solution."""
+    fig, (left, right) = plt.subplots(1, 2, figsize=(11.5, 4.7), width_ratios=(1.35, 1))
+    x = cell_centres()
     u0 = square_wave(x)
-    steps_period = int(round(1.0 / (COURANT * dx)))
-    ax = axes[1, 0]
-    ax.plot(
-        x, u0, "k-", linewidth=1.5, drawstyle="steps-mid", label="exact (one period)"
-    )
+    period = int(round(N_CELLS / COURANT))
+    left.plot(x, u0, color=C.gray, lw=1.2, drawstyle="steps-mid", label="exact")
     for scheme in ADVECTION_SCHEMES[1:]:
-        u = u0.copy()
-        for _ in range(steps_period):
-            u = advection_step(u, scheme, COURANT)
-        ax.plot(x, u, color=COLORS[scheme], linewidth=2, label=scheme)
-    ax.set_xlabel("$x$ [m]", fontsize=11)
-    ax.set_ylabel("$u$ [-]", fontsize=11)
-    ax.set_title(f"(d) Square wave after one period, {steps_period} steps", fontsize=12)
-    ax.set_ylim(-0.35, 1.45)
-    ax.grid(True, linestyle="--", linewidth=0.5, alpha=0.6)
-    ax.legend(fontsize=10, loc="upper right")
-
-    ax = axes[1, 1]
+        u, _ = march_advection(u0, scheme, COURANT, period)
+        left.plot(x, u, color=COLORS[scheme], lw=1.8, label=scheme)
+    left.set(
+        xlabel="x [m]",
+        ylabel="u",
+        title=f"Once around the domain, {period} steps at C = {COURANT}",
+        xlim=(0, 0.75),
+        ylim=(-0.45, 1.45),
+    )
+    left.legend(fontsize=10, loc="upper right")
     runs = (
-        ("FTCS", COURANT, "-"),
-        ("Upwind", UNSTABLE_COURANT, "--"),
-        ("Upwind", COURANT, "-"),
-        ("Lax-Wendroff", COURANT, "-"),
+        ("FTCS", COURANT, C.red, "-"),
+        ("Upwind", UNSTABLE_COURANT, C.orange, "--"),
+        ("Upwind", COURANT, C.orange, "-"),
     )
-    for scheme, c, style in runs:
-        u = u0.copy()
-        amplitude = [np.max(np.abs(u))]
-        for _ in range(GROWTH_STEPS):
-            u = advection_step(u, scheme, c)
-            amplitude.append(np.max(np.abs(u)))
-        ax.semilogy(
-            amplitude,
-            style,
-            color=COLORS[scheme],
-            linewidth=2,
-            label=f"{scheme}, C = {c}",
-        )
-    ax.set_xlabel("Time step $n$ [-]", fontsize=11)
-    ax.set_ylabel(r"$\max_i |u_i^n|$ [-]", fontsize=11)
-    ax.set_title("(e) Growth of the square wave's maximum", fontsize=12)
-    ax.grid(True, which="both", linestyle="--", linewidth=0.5, alpha=0.6)
-    ax.legend(fontsize=10, loc="upper left")
+    for scheme, c, color, style in runs:
+        _, largest = march_advection(u0, scheme, c, GROWTH_STEPS)
+        right.semilogy(largest, style, color=color, label=f"{scheme}, C = {c}")
+    right.set(xlabel="time step n", ylabel="largest |u|", title="Two ways to blow up")
+    right.legend(fontsize=10, loc="upper left")
+    fig.tight_layout()
+    return fig
 
-    ax = axes[1, 2]
-    march_colors = ("0.6", "tab:orange", "tab:blue", "tab:green")
-    for (scheme, r), color in zip(DIFFUSION_MARCH, march_colors):
-        steps = int(round(DIFFUSION_TIME / (r * dx**2)))
+
+def plot_implicit():
+    """What implicit schemes do to waves that a large step cannot resolve."""
+    theta = np.linspace(1e-3, np.pi, 400)
+    fig, (left, right) = plt.subplots(1, 2, figsize=(11, 4.7))
+    curves = (
+        ("FTCS", IMPLICIT_R, C.red),
+        ("Crank-Nicolson", IMPLICIT_R, C.orange),
+        ("BTCS", IMPLICIT_R, C.blue),
+    )
+    for scheme, r, color in curves:
+        g = diffusion_amplification(scheme, theta, r)
+        left.plot(theta, g, color=color, label=f"{scheme}, r = {r:g}")
+    left.plot(theta, np.exp(-IMPLICIT_R * theta**2), ":", color=C.gray, label="exact")
+    left.axhspan(-1, 1, color=C.light, alpha=0.35, lw=0)
+    left.set(
+        xlabel=r"phase angle per cell $\theta$",
+        ylabel="G (real)",
+        title="Only the shaded band is stable",
+        ylim=(-2, 1.6),
+    )
+    left.set_xticks((0, np.pi / 2, np.pi), ("0", r"$\pi/2$", r"$\pi$"))
+    left.legend(fontsize=10, loc="lower right")
+    x = cell_centres()
+    u0 = square_wave(x)
+    steps = int(round(DIFFUSION_TIME * N_CELLS**2 / IMPLICIT_R))
+    for scheme, r, color in curves[1:]:
         u = diffusion_march(u0, scheme, r, steps)
-        label = f"{scheme}, r = {r:g} ({steps} steps)"
-        unstable = scheme == "FTCS" and r > 0.5
-        if unstable:
-            label += f", max |u| = {np.max(np.abs(u)):.2g}"
-        ax.plot(x, u, color=color, linewidth=0.8 if unstable else 2, label=label)
-    ax.plot(x, exact_diffusion(u0, DIFFUSION_TIME), "k--", linewidth=1.5, label="exact")
-    ax.set_xlabel("$x$ [m]", fontsize=11)
-    ax.set_ylabel("$u$ [-]", fontsize=11)
-    ax.set_title(
-        rf"(f) Diffusion of the square wave, $\nu t$ = {DIFFUSION_TIME:g} m$^2$",
-        fontsize=12,
+        right.plot(x, u, color=color, label=f"{scheme}, r = {r:g}")
+    right.plot(x, exact_diffusion(u0, DIFFUSION_TIME), ":", color=C.gray, label="exact")
+    right.set(
+        xlabel="x [m]",
+        ylabel="u",
+        title=f"A square pulse after {steps} large steps",
+        xlim=(0, 0.6),
+        ylim=(-0.1, 1.45),
     )
-    ax.set_ylim(-0.6, 1.6)
-    ax.grid(True, linestyle="--", linewidth=0.5, alpha=0.6)
-    ax.legend(fontsize=9, loc="lower right")
-
+    right.legend(fontsize=10, loc="upper right")
     fig.tight_layout()
     return fig
 
@@ -284,6 +282,7 @@ def make_figure():
 def main(argv=None):
     parser = create_parser(__doc__)
     args = parser.parse_args(argv)
+    use_note_style()
 
     theta = np.linspace(1e-6, np.pi, 2001)
     for scheme in ADVECTION_SCHEMES:
@@ -308,12 +307,19 @@ def main(argv=None):
         f"Upwind numerical viscosity at C = {COURANT}, a = 1, dx = {dx}: {numerical_viscosity_upwind(1.0, dx, COURANT):.2e} m^2/s"
     )
 
-    fig = make_figure()
-    finish_figures(
-        {"von_neumann_amplification.png": fig},
-        output=args.output,
-        show=not args.no_show,
-    )
+    for r in ROUND_OFF_R:
+        deviation = round_off_growth(r)[1]
+        print(
+            f"round-off after {ROUND_OFF_STEPS} steps at r = {r}: {deviation[-1]:.1e}"
+        )
+
+    figures = {
+        "von_neumann_round_off.png": plot_round_off(),
+        "von_neumann_amplification.png": plot_amplification(),
+        "von_neumann_square_wave.png": plot_square_wave(),
+        "von_neumann_implicit.png": plot_implicit(),
+    }
+    finish_figures(figures, output=args.output, show=not args.no_show)
 
 
 if __name__ == "__main__":

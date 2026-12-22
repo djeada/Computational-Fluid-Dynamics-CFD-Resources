@@ -1,239 +1,198 @@
-## Pipe Flow
+# Pipe Flow
 
-Pipes are ubiquitous in industrial and municipal infrastructure, serving to **transport fluids** (liquids or gases) efficiently. Whether delivering drinking water to homes, carrying chemical reagents in manufacturing plants, or pumping oil across continents, the physics of **flow in pipes** underpins cost-effectiveness, safety, and reliability.
+A pump keeps water moving through a level pipe at a steady speed. The water is not accelerating, and it is not being lifted. So where does the pump's energy go? Into friction at the wall. How much friction there is, and therefore how large a pump and how wide a pipe one needs, is the central question of pipe flow.
 
-- The flow regime is determined by calculating the Reynolds number, which indicates if the flow is **laminar** or exhibits turbulent behavior.
-- Pressure losses are computed using formulas like the Darcy-Weisbach equation, where energy loss is mainly attributed to **friction**.
-- Wall shear stress is estimated by measuring the force per unit area on the pipe wall, with the effects of **shear** forces informing material choices.
-- System requirements are defined by evaluating the desired flow rate, available pressure, and pumping energy, while the **flow** rate is used to size the system components.
+It has a simple answer for slow, smooth flow and a very different one for fast, turbulent flow. Osborne Reynolds showed in 1883 what decides between the two. A thread of dye in a glass tube stays a thread at low speed and breaks up into eddies at high speed, and the change depends on a single number,
 
-### Flow Rate and Velocity Profile
+$$
+Re = \frac{\rho VD}{\mu}
+$$
 
-#### Flow Rate $(Q)$
+where $V$ is the mean velocity, that is, the [flow rate](../governing_equations/continuity.md) divided by the area, $D$ the diameter, $\rho$ the density and $\mu$ the viscosity. Below $Re \approx 2300$ the flow is **laminar**: neighbouring layers slide past each other without mixing. Above about $4000$ it is normally **turbulent**. In between it can switch back and forth. Water in household pipes almost always runs turbulent. In a $20\ \text{mm}$ pipe the limit of $2300$ is reached at $12\ \text{cm/s}$.
 
-The volumetric flow rate $Q$ is given by:
+## Pressure Pays for Friction
+
+Consider the water in a length $L$ of level pipe. It enters and leaves with the same velocity profile, so its momentum does not change, and the forces on it cancel. The pressure pushes with $`\Delta p\,\pi R^2`$. The wall holds back with the shear stress $\tau_w$ on the area $2\pi RL$. Hence
 
 ```math
-Q = A \, V_{\text{avg}}
+\Delta p = \frac{2L}{R}\,\tau_w = \frac{4L}{D}\,\tau_w
 ```
 
-where:
+Nothing about the kind of flow was used, so this is true for laminar and turbulent flow alike. Apply the same balance to a thinner cylinder of radius $r$ inside the pipe, and it says that the shear stress grows in proportion to the radius, $`\tau = \tau_w\,r/R`$. It is zero on the axis and largest at the wall.
 
-- $A$ = cross-sectional area of the pipe ($\pi D^2/4$ for a circular pipe of diameter $D$).
-- $V_{\text{avg}}$ = average fluid velocity through the cross section.
+## Laminar Flow
 
-![flow_rate](../../../scripts/plots/flow_rate_pipe/flow_rate_pipe.png)
-
-In **practical design**, engineers pick a pipe diameter and desired flow velocity range to meet a target flow rate $Q$. For example, a chemical plant might specify $Q$ precisely to ensure reactants arrive at the correct ratio.
-
-#### Velocity Profile
-
-Because of **viscous effects** and the **no-slip condition** at the pipe wall, fluid velocity is **zero at the wall** and **maximum at the center**. This distribution depends heavily on the flow regime:
-
-**Laminar flow:** smooth, orderly layers. Velocity profile is **parabolic**:
-
-$$
-v(r) = v_{\text{max}} \left(1 - \left(\frac{r}{R}\right)^2\right)
-$$
-
-where $r$ is the radial distance from the center and $R$ is the pipe radius.
-
-**Turbulent flow:** chaotic eddies and mixing. The velocity profile is **flatter** in the core, with steep gradients near the wall.
-
-Here is the plot comparing Laminar vs. Turbulent Flow Velocity Profiles:
-
-![laminar_vs_turbulent_flow](../../../scripts/plots/laminar_vs_turbulent_pipe/laminar_vs_turbulent_pipe.png)
-
-- The velocity profile in laminar flow is parabolic, with maximum speed at the center and zero speed at the pipe wall due to the no-slip condition, resulting in a **parabolic** distribution.
-- The velocity profile in turbulent flow is flatter, showing a more uniform core with sharp drops near the walls because of mixing effects, leading to a **flatter** profile.
-
-### Flow Regimes and Reynolds Number
-
-The **Reynolds number** $(Re)$ helps classify flow as laminar or turbulent:
+In laminar flow the stress comes from viscosity alone, $`\tau = -\mu\,du/dr`$. Set this equal to $\tau_wr/R$ and integrate from the wall, where the fluid sticks and $u = 0$:
 
 ```math
-Re = \frac{\rho \, V_{\text{avg}} \, D}{\mu}
+u(r) = u_{max}\left(1 - \frac{r^2}{R^2}\right),
+\qquad u_{max} = \frac{\tau_wR}{2\mu} = \frac{\Delta p\,R^2}{4\mu L}
 ```
 
-- $\rho$: fluid density
-- $V_{\text{avg}}$: average velocity
-- $D$: pipe diameter
-- $\mu$: dynamic viscosity
-- Laminar: $Re \lesssim 2{,}300$. Flow is smooth and orderly.
-- Transitional: $2{,}300 \lesssim Re \lesssim 4{,}000$.
-- Turbulent: $Re \gtrsim 4{,}000$. Flow is chaotic with eddies.
+![Velocity arrows across a pipe, and the shear stress growing from the axis to the wall](../../../scripts/plots/wall_shear_pipe_cross_section/wall_shear_pipe_cross_section.png)
 
-**Turbulent flow** is common in large pipes or high-velocity scenarios, while **laminar flow** is typical in microfluidics or very viscous fluids moving slowly.
+The figure is a cut along a pipe of $20\ \text{mm}$ diameter with oil of $0.1\ \text{Pa s}$ moving at $1\ \text{m/s}$ on the axis. On the left is the parabola, on the right its slope times the viscosity. The stress at the wall is $2\mu u_{max}/R = 2 \times 0.1 \times 1/0.01 = 20\ \text{Pa}$, and every metre of pipe costs a pressure of $4\tau_w/D = 4000\ \text{Pa}$.
 
-### Wall Shear Stress ($\tau_w$)
+Average the parabola over the cross-section and you get exactly half the maximum, $V = u_{max}/2$. This leads to the **Hagen–Poiseuille law**
 
 $$
-\tau_w = -\mu \left. \frac{dv}{dr}\right|_{r=R} \quad (\text{laminar})
+\Delta p = \frac{32\mu LV}{D^2} = \frac{128\mu LQ}{\pi D^4}
 $$
 
-but is more often related to the **pressure drop** via engineering correlations.
+The pressure needed is proportional to the flow rate, and for a given flow rate it goes with the *fourth* power of the diameter. Halving the diameter costs sixteen times the pressure. Clogged arteries and hypodermic needles are governed by that exponent.
 
-- Frictional losses increase when wall shear stress is high, resulting in a greater pressure drop that is notable in fluid systems.
-- Material wear accelerates on surfaces experiencing high shear, particularly with abrasive or corrosive fluids, and the degradation is measurable over time.
-- The boundary-layer thickness is affected by wall shear stress, which in turn influences convective heat transfer rates in thermal management, and this relationship is evident.
+## Turbulent Flow
 
-Here is the plot illustrating Wall Shear in Pipe Cross-Section:
+Turbulent eddies carry fast fluid toward the wall and slow fluid to the middle. They even out the velocity over most of the pipe and leave a very steep drop close to the wall. The mean profile is roughly
 
-![wall_shear_pipe_cross_section](../../../scripts/plots/wall_shear_pipe_cross_section/wall_shear_pipe_cross_section.png)
+$$
+\frac{u}{u_{max}} = \left(1 - \frac{r}{R}\right)^{1/7}
+$$
 
-- The velocity vectors illustrate a parabolic velocity profile with maximum speed at the center ($r=0$) and a gradual decrease toward the pipe walls, resulting in a parabolic flow structure.
-- The no-slip condition is observed at the pipe wall where the fluid velocity drops to zero.
-- The high shear region is located near the wall where the velocity gradient is steep and the shear stress reaches its peak.
-- The wall shear is defined as the frictional force exerted by the fluid on the pipe walls, and it is measured to assess material wear and energy losses.
+for $Re$ around $10^5$. It is an empirical fit, and its infinite slope at $r = R$ shows that it cannot be used at the wall itself. A better description there is the **logarithmic law**, $u/u_\tau = \frac{1}{0.41}\ln\frac{yu_\tau}{\nu} + 5.0$, with $u_\tau = \sqrt{\tau_w/\rho}$ and $y$ the distance from the wall. The note on the [Reynolds-averaged equations](../turbulence/rans_equations.md) treats it in detail.
 
-#### Pressure Drop and Energy Considerations
+![Laminar and turbulent profiles with the same flow rate, and the share of the flow within each radius](../../../scripts/plots/laminar_vs_turbulent_pipe/laminar_vs_turbulent_pipe.png)
 
-As fluid moves through the pipe, friction converts mechanical energy into heat, causing a **pressure drop** $\Delta P$. Engineers often use the **Darcy-Weisbach equation**:
+Both pipes carry the same flow. On the axis the laminar flow runs at twice the mean speed, the turbulent one at only $60/49 = 1.22$ times. The slopes at the wall are what matter for the pump: the turbulent profile falls to zero over a much shorter distance, so its friction is far larger. The right panel shows that the inner half of the radius carries $`44\%`$ of a laminar flow but only $`29\%`$ of a turbulent one. There is a practical use for the left panel as well. The turbulent curve crosses the mean velocity at $r = 0.76R$, so a single probe placed there measures the mean.
+
+### The Friction Factor
+
+There is no formula from first principles for turbulent friction. But dimensional analysis tells us how to arrange the measurements. The stress $\tau_w$ depends on $\rho$, $V$, $D$, $\mu$ and the height $\epsilon$ of the wall's roughness. Six quantities in three units leave three dimensionless numbers, one of which must be a function of the other two:
+
+$$
+f = \frac{8\tau_w}{\rho V^2} = f\left(Re, \frac{\epsilon}{D}\right)
+$$
+
+With the force balance above this gives the **Darcy–Weisbach equation**, for the pressure loss or, divided by $\rho g$, for the head loss:
 
 ```math
-\Delta P = f \frac{L}{D} \, \frac{\rho \, V_{\text{avg}}^2}{2}
+\Delta p = f\, \frac{L}{D}\, \frac{\rho V^2}{2},
+\qquad h_f = f\, \frac{L}{D}\, \frac{V^2}{2g}
 ```
 
-where:
+In words, a length $D/f$ of pipe, typically some fifty diameters, uses up one dynamic pressure. (Some books use the *Fanning* factor, which is a quarter of $f$. Check before reading a chart.)
 
-- $L$: pipe length
-- $D$: pipe diameter
-- $\rho$: fluid density
-- $V_{\text{avg}}$: average velocity
-- $f$: friction factor (dimensionless), determined by flow regime and pipe roughness.
+For laminar flow, comparison with Hagen–Poiseuille gives $f = 64/Re$. For turbulent flow the measurements are summarized by the **Colebrook equation**
 
-#### Friction Factor ($f$)
+$$
+\frac{1}{\sqrt f} = -2\log_{10}\left(\frac{\epsilon/D}{3.7} +
+\frac{2.51}{Re\sqrt f}\right)
+$$
 
-- Laminar flow: $f = \frac{64}{Re}$.
-- Turbulent flow: empirical or semi-empirical correlations (e.g., Colebrook equation, Moody chart) account for **pipe roughness** ($\epsilon$).
+$f$ appears on both sides, but a few rounds of substitution settle it. Haaland's explicit form,
 
-Pipe Flow Schematic with Pressure Drop
+$$
+\frac{1}{\sqrt f} \approx -
+1.8\log_{10}\left[\left(\frac{\epsilon/D}{3.7}\right)^{1.11} + \frac{6.9}{Re}\right]
+$$
 
-```
-  Inlet (higher pressure p_in)
-    --->     ________
-    ---> --->|        |
-    --->     |  Flow  | --->   Outlet (lower pressure p_out)
-    --->     |        |
-             ‾‾‾‾‾‾‾‾
- 
- Pressure drop Δp = p_in - p_out
- Over length L of pipe.
-```
+agrees within about $`2\%`$. For smooth pipes below $Re = 10^5$ one can simply use Blasius's $f = 0.316/Re^{1/4}$.
 
-Minimizing $\Delta P$ reduces **pumping power** and operational costs. Strategies include selecting **larger diameters** (lower velocity, lower friction) or **smoother pipe materials**.
+![Friction factor against Reynolds number for laminar flow and four wall roughnesses](../../../scripts/algorithms/moody_chart/moody_chart.png)
 
-### Industrial Pipe Systems and Applications
+This is the **Moody chart**, computed from these equations. Follow the line for $\epsilon/D = 0.001$. At first it runs with the smooth pipe: the roughness is buried in the thin viscous layer at the wall. Then the layer becomes thinner than the bumps, the curve leaves the smooth one and turns horizontal. From there on the fluid pushes against the bumps themselves, viscosity plays no part, and the pressure loss is exactly proportional to $V^2$. In the grey band there is no reliable value.
 
-I. **Oil & Gas Transmission**
+Typical roughness heights are $0.0015\ \text{mm}$ for plastic and drawn tubes, $0.045\ \text{mm}$ for commercial steel, $0.26\ \text{mm}$ for cast iron, and up to several millimetres for concrete or old corroded pipes. They are good to perhaps fifty percent, and Colebrook's equation itself to about ten.
 
-- **High pressures**, long distances.
-- Must control frictional losses, ensure pipeline integrity, handle multiphase flows, or high-temperature conditions.
+## Worked Example: Sizing a Pump
 
-II. **Municipal Water Supply**
+Water at $20\ ^\circ\text{C}$ ($\rho = 998\ \text{kg/m}^3$, $\mu = 1.002\times10^{-3}\ \text{Pa s}$) is to flow at $V = 2\ \text{m/s}$ through $100\ \text{m}$ of new steel pipe with $D = 0.1\ \text{m}$.
 
-- Delivering water at acceptable pressure to residences.
-- Low friction losses for energy efficiency.
-- Typically handle moderate pressures, large diameters.
+$$
+Re = \frac{998 \times 2 \times 0.1}{1.002\times10^{-3}} = 1.99\times10^5,
+\qquad \frac{\epsilon}{D} = \frac{0.045}{100} = 4.5\times10^{-4}
+$$
 
-III. **Chemical & Process Industries**
+The flow is turbulent. Start Colebrook's iteration with $f = 0.02$; it gives $0.01848$, then $0.01858$, and stays at $0.0186$. Then
 
-- Often require precise flow control to maintain reaction stoichiometry.
-- Material compatibility with corrosive or reactive fluids (e.g., stainless steel, lined pipes).
-- CIP (clean-in-place) for sanitary conditions in food/pharma.
+$$
+\Delta p = 0.0186 \times \frac{100}{0.1} \times
+\frac{998 \times 2^2}{2} = 37\ \text{kPa}
+$$
 
-IV. **Cooling Water Systems in Power Plants**
+The flow rate is $Q = 0.0157\ \text{m}^3/\text{s}$ and the power $`Q\,\Delta p = 580\ \text{W}`$. With a pump of $`70\%`$ efficiency that is $830\ \text{W}$ at the shaft. A perfectly smooth pipe would have $f = 0.0157$ and save $`16\%`$. As a check, the wall stress is $`\Delta p\,D/(4L) = 9.3\ \text{Pa}`$, tiny compared with the atmosphere, but it acts on $31\ \text{m}^2$ of wall.
 
-- Large-diameter pipes for **massive** flow rates.
-- Minimal head loss is critical to avoid excessive pumping energy.
-- Sometimes use open channels vs. closed piping.
+![Pressure loss against speed in a 20 mm pipe, and pumping power against pipe diameter](../../../scripts/algorithms/moody_chart/moody_pipe_sizing.png)
 
-V. **Sanitary Piping (Food/Pharmaceutical)**
+On the left, the price of turbulence. In a $20\ \text{mm}$ pipe the loss is proportional to $V$ below the transition; above it jumps up and then grows almost like $V^2$. On the right, the same $15.7\ \text{L/s}$ is sent through pipes of different width. Since $V \propto D^{-2}$, the loss $V^2/D$ falls like $D^{-5}$. Going from $100$ to $125\ \text{mm}$ cuts the power to a third, from $580$ to $190\ \text{W}$. A wider pipe costs more to buy and less to run, and the designer looks for the minimum of the sum. For water it usually lies at speeds of $1$ to $3\ \text{m/s}$.
 
-- Smooth surfaces to prevent bacterial growth.
-- Must withstand cleaning/sterilization protocols without corroding or contaminating products.
+## Entrances, Bends and Valves
 
-### Pipe Material and Roughness
+The profiles above need some distance to form. At the entrance the velocity is nearly uniform, and boundary layers grow from the wall until they meet. In laminar flow this takes about $`0.06\,Re\,D`$, up to $140$ diameters just below transition. In turbulent flow it takes some $20$ to $40$ diameters. Friction is higher in this region.
 
-- Some pipe materials are strong and widely used, though they are prone to corrosion if not properly coated, which is expected in many installations.
-- Materials that are corrosion-resistant are common in food and pharmaceutical systems despite their higher cost, and they are selected for their hygienic properties.
-- Lightweight materials offer low cost and are effective under moderate pressure conditions, making them practical for certain applications.
-- Pipes used in domestic plumbing are easy to form and offer some resistance to corrosion, which is beneficial for residential use.
-- Roughness ($\epsilon$), indicated by epsilon, plays an important role in turbulent flow because it affects the friction factor, which is quantifiable in engineering analyses.
-- Smooth pipes made of materials like plastic or polished metal reduce friction in turbulent flow, and they are considered efficient.
-- Rough surfaces such as those found in cast iron pipes increase turbulence near the wall and raise friction levels, which is observable in flow measurements.
+Every bend, valve and change of section adds a loss, mostly because the flow separates and makes eddies. It is written as $`h_L = K\,V^2/(2g)`$ with a measured coefficient:
 
-### Related Scripts
+| Component | $K$ |
+| --- | --: |
+| sharp-edged entrance from a tank | $0.5$ |
+| well-rounded entrance | $0.04$ |
+| exit into a tank | $1.0$ |
+| $90^\circ$ elbow | $0.9$ |
+| $45^\circ$ elbow | $0.4$ |
+| gate valve, open | $0.15$ |
+| globe valve, open | $10$ |
+| check valve | $2.5$ |
 
-- [Flow Rate Through a Circular Pipe](../../../scripts/plots/flow_rate_pipe/): computes the volumetric flow rate $Q = \pi r^2 v$ of a circular pipe and draws a labelled side view of the pipe with flow arrows.
-- [Laminar vs Turbulent Pipe Flow](../../../scripts/plots/laminar_vs_turbulent_pipe/): plots laminar and turbulent radial velocity profiles of pipe flow in side-by-side panels to show how much flatter the turbulent profile is.
-- [Wall Shear in Pipe Cross-Section](../../../scripts/plots/wall_shear_pipe_cross_section/): sketches fully developed laminar (Hagen-Poiseuille) flow in a circular pipe, with velocity arrows whose lengths follow the parabolic profile $u(r) = u_{max}(1 - (r/R)^2)$.
+Values vary with make and size, so for a design use the manufacturer's. Two can be estimated: a sudden widening from $A_1$ to $A_2$ has $K = (1 - A_1/A_2)^2$, which follows from the momentum balance, and a sudden contraction about $0.5(1 - A_2/A_1)$, both with the speed in the narrower pipe. These losses are traditionally called "minor". In a long pipeline they are. In a house they are not: one open globe valve equals $K/f \approx 540$ diameters of the steel pipe above, or $54\ \text{m}$.
+
+In a system the losses of parts in series add up at the same $Q$. For branches in parallel the loss is the same and the flow rates add up. The point where the total matches what the pump can deliver is the operating point, treated with [pump curves](../../applied_mechanics/mechanical_systems/hydraulic_pneumatic.md) elsewhere.
+
+## Other Shapes and Other Fluids
+
+For a duct that is not round, use the **hydraulic diameter** $D_h = 4A/P$, with $P$ the wetted perimeter, in both $Re$ and Darcy–Weisbach. For turbulent flow this works to about ten percent, since most of the resistance sits in the thin layer at the wall. For laminar flow it does not. There $`f\,Re`$ depends on the shape: $64$ for a circle, $56.9$ for a square, $96$ for a wide slot.
+
+A pipe often has to transfer heat as well. In fully developed laminar flow with a constant wall temperature the Nusselt number, $Nu = h_cD/k$ with $h_c$ the heat-transfer coefficient, is $3.66$, after a thermal entrance length of about $`0.05\,Re\,Pr\,D`$. In turbulent flow the usual estimate is the Dittus–Boelter formula $`Nu = 0.023\,Re^{0.8}Pr^n`$, with $n = 0.4$ if the fluid is heated and $0.3$ if it is cooled. For the water pipe above ($Pr = 7$, heated) it gives $Nu = 870$: turbulence costs pumping power but moves heat hundreds of times better.
+
+The theory assumed constant density. Gas in a long pipeline expands as the pressure falls and speeds up; once the loss exceeds some ten percent of the absolute pressure, use the [Fanno equations](../compressible_flow/rayleigh_fanno.md). It also assumed steady flow. Closing a valve quickly sends a pressure wave through the pipe with $`\Delta p = \rho c\,\Delta V`$. With $c \approx 1300\ \text{m/s}$ in a steel pipe, stopping water at $2\ \text{m/s}$ gives $2.6\ \text{MPa}$, seventy times the friction loss. That is why large valves close slowly. Slurries, paints and polymer solutions, finally, have a viscosity that depends on the shear rate, and need their own version of $64/Re$.
+
+## Related Scripts
+
+- [Moody Chart and Pipe Sizing](../../../scripts/algorithms/moody_chart/): Computes the friction factor of pipes from the Colebrook equation, draws the Moody chart, and shows how pressure loss and pumping power depend on speed and pipe diameter.
+- [Flow Rate Through a Circular Pipe](../../../scripts/plots/flow_rate_pipe/): computes the volumetric flow rate $Q = \pi r^2 v$ of a circular pipe and draws the slug of fluid that passes a section in a quarter of a second.
 - [Pump and System Curves](../../../scripts/plots/hydraulics_pump_system_curve/): plots the head–flow curves of a centrifugal pump at four speeds from the affinity laws, the curve of the pipe system it feeds, and the operating points where they meet.
+- [Laminar vs Turbulent Pipe Flow](../../../scripts/plots/laminar_vs_turbulent_pipe/): plots laminar and turbulent velocity profiles of pipe flow at the same flow rate to show how much flatter the turbulent profile is, and the share of the flow that each carries inside a given radius.
+- [Wall Shear in Pipe Cross-Section](../../../scripts/plots/wall_shear_pipe_cross_section/): plots fully developed laminar (Hagen-Poiseuille) flow in a circular pipe, with velocity arrows that follow the parabolic profile $u(r) = u_{max}(1 - (r/R)^2)$ next to the shear stress, which grows linearly from the axis to the wall.
+- [Exact Solutions of the Navier–Stokes Equations](../../../scripts/algorithms/exact_navier_stokes_solutions/): Evaluates four exact solutions of the incompressible Navier–Stokes equations: Couette and Poiseuille flow between plates, the wall set suddenly in motion, and the start-up of channel flow.
 
-### Exercises
+## Exercises
 
-**Exercise 1.** Water at 20 °C ($\rho = 998$ kg/m³, $\mu = 1.002 \times 10^{-3}$ Pa s) flows at $Q = 1$ L/s through a pipe of diameter $D = 50$ mm. Find $V_{\text{avg}}$ and $Re$, and classify the flow.
-
-<details>
-<summary>Answer</summary>
-
-$V_{\text{avg}} = Q/A = 10^{-3}/(\pi \times 0.05^2/4) = 0.509$ m/s.
-
-$Re = \rho V_{\text{avg}} D/\mu = 998 \times 0.509 \times 0.05/1.002 \times 10^{-3} = 2.54 \times 10^4$, which is turbulent.
-
-</details>
-
-**Exercise 2.** Oil ($\rho = 900$ kg/m³, $\mu = 0.1$ Pa s) flows at $V_{\text{avg}} = 0.5$ m/s through a pipe with $D = 20$ mm and $L = 10$ m. Find $Re$, the friction factor and the pressure drop from Darcy–Weisbach. Check the pressure drop against the Hagen–Poiseuille result $\Delta P = 32\mu L V_{\text{avg}}/D^2$.
+**Exercise 1.** Oil ($\rho = 900$ kg/m³, $\mu = 0.1$ Pa s) flows at 0.5 m/s through 10 m of pipe with $D = 20$ mm. Find $Re$, $f$, the pressure loss and the wall shear stress. What happens to the loss if the oil is warmed until its viscosity halves?
 
 <details>
 <summary>Answer</summary>
 
-$Re = 900 \times 0.5 \times 0.02/0.1 = 90$, which is laminar, so $f = 64/90 = 0.711$.
-
-```math
-\Delta P = f \frac{L}{D} \frac{\rho V_{\text{avg}}^2}{2} = 0.711 \times 500 \times
-112.5 = 40000 \text{ Pa}
-```
-
-Hagen–Poiseuille gives $32 \times 0.1 \times 10 \times 0.5/0.02^2 = 40000$ Pa. The two agree exactly.
+$Re = 90$, laminar, so $f = 64/90 = 0.711$ and $\Delta p = 0.711 \times 500 \times 112.5 = 40$ kPa. Hagen–Poiseuille gives the same: $32 \times 0.1 \times 10 \times 0.5/0.02^2 = 40$ kPa. $`\tau_w = \Delta p\,D/(4L) = 20`$ Pa. At half the viscosity $Re = 180$, still laminar, and the loss halves to 20 kPa. Heating heavy oil often pays for itself.
 
 </details>
 
-**Exercise 3.** For laminar flow with $v(r) = v_{\text{max}}(1 - r^2/R^2)$: (a) show that $V_{\text{avg}} = v_{\text{max}}/2$; (b) find $\tau_w$ in terms of $V_{\text{avg}}$; (c) combine a force balance on the fluid in the pipe with the Darcy–Weisbach equation to derive $f = 64/Re$.
+**Exercise 2.** Water runs from an open tank through 20 m of smooth plastic pipe ($D = 25$ mm, sharp entrance, two $90^\circ$ elbows) that ends 5 m below the surface. Find the flow rate.
 
 <details>
 <summary>Answer</summary>
 
-(a) $`Q = \int_0^R v\, 2\pi r\,dr = \pi R^2 v_{\text{max}}/2`$, so $V_{\text{avg}} = v_{\text{max}}/2$.
-
-(b) $`\tau_w = -\mu\, dv/dr|_R = 2\mu v_{\text{max}}/R = 8\mu V_{\text{avg}}/D`$.
-
-(c) A force balance on a fluid cylinder of length $L$ gives $`\Delta P\, \pi R^2 = \tau_w\, 2\pi R L`$, so $\Delta P = 4L\tau_w/D$. Setting this equal to Darcy–Weisbach, $f\frac{L}{D}\frac{\rho V_{\text{avg}}^2}{2}$, gives
-
-```math
-f = \frac{8\tau_w}{\rho V_{\text{avg}}^2} = \frac{64\mu}{\rho V_{\text{avg}} D} = \frac{64}{Re}
-```
+Bernoulli with losses: $5 = \frac{V^2}{2g}\left(1 + 0.5 + 2 \times 0.9 + f\frac{20}{0.025}\right)$. Guess $f = 0.02$: $V = \sqrt{98.1/19.3} = 2.25$ m/s, $Re = 5.6\times10^4$, and Colebrook with $\epsilon = 0$ gives $f = 0.0203$. Repeating gives $V = 2.24$ m/s and $Q = 1.10$ L/s. Without friction it would have been 9.9 m/s.
 
 </details>
 
-**Exercise 4.** Water ($\rho = 998$ kg/m³, $\mu = 1.002 \times 10^{-3}$ Pa s) flows at $V_{\text{avg}} = 2$ m/s through $L = 100$ m of smooth pipe with $D = 0.1$ m. Solve the Colebrook equation $1/\sqrt{f} = -2\log_{10}\left(\frac{\epsilon/D}{3.7} + \frac{2.51}{Re\sqrt{f}}\right)$ with $\epsilon = 0$ by fixed-point iteration. Then find the pressure drop and the hydraulic pumping power $`Q\,\Delta P`$.
+**Exercise 3.** A fire hose of 38 mm diameter and 60 m length delivers 6 L/s. By how much would the friction loss change with a 52 mm hose at the same flow rate and the same $f$?
 
 <details>
 <summary>Answer</summary>
 
-$Re = 998 \times 2 \times 0.1/1.002 \times 10^{-3} = 1.99 \times 10^5$.
-
-Start from $f = 0.02$ and iterate $f \leftarrow \left[-2\log_{10}\left(2.51/(Re\sqrt{f})\right)\right]^{-2}$. It converges to $f = 0.0156$. The explicit Haaland formula gives 0.0155.
-
-- $\Delta P = 0.0156 \times (100/0.1) \times 998 \times 2^2/2 = 3.12 \times 10^4$ Pa.
-- $Q = \frac{\pi}{4}(0.1)^2 \times 2 = 0.0157$ m³/s.
-- Power: $`Q\,\Delta P = 491`$ W.
-
-The pump's shaft power must be larger than this, by dividing by the pump efficiency.
+The loss is proportional to $D^{-5}$: $(38/52)^5 = 0.208$, so it falls to a fifth. With $f = 0.02$ it goes from $V = 5.29$ m/s and $0.02 \times 1579 \times 13970 = 441$ kPa to 92 kPa.
 
 </details>
 
-### References
+**Exercise 4.** Air ($\rho = 1.2$ kg/m³, $\nu = 1.5\times10^{-5}$ m²/s) flows at 5 m/s through a smooth ventilation duct of 0.6 m by 0.3 m. Find the pressure loss over 30 m and the fan power for an efficiency of 60%.
+
+<details>
+<summary>Answer</summary>
+
+$D_h = 4 \times 0.18/1.8 = 0.4$ m, $Re = 1.33\times10^5$, and Colebrook gives $f = 0.0170$. $\Delta p = 0.0170 \times 75 \times 15 = 19.1$ Pa. With $Q = 0.9$ m³/s the air receives 17 W and the fan needs 29 W. The bends of such a duct, with $K \approx 1$ each, cost 15 Pa apiece and matter as much as its length.
+
+</details>
+
+## References
 
 - F. M. White, *Fluid Mechanics*, 8th ed., McGraw-Hill Education, 2016.
 - L. F. Moody, "Friction factors for pipe flow", *Transactions of the ASME* 66, 671–684, 1944.

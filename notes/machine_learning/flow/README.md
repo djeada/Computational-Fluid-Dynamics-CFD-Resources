@@ -1,29 +1,14 @@
 # Machine Learning for Flow Analysis and Modelling
 
-Methods that work on flow data itself: finding structure in it, modelling its time evolution, closing the averaged equations, reconstructing it from measurements or coarse simulations, and using learned models to optimise and control flows.
+What can be learned from flow data, and how can one tell whether it was learned? These notes take one task each. All of them compare the learned method with a classical one, and show a case in which it fails. The figures come from small computations with known answers.
 
-## Table of Contents
+The order is free. If in doubt, begin with the first two. They build on [proper orthogonal decomposition](../../numerical/pod/pod_intro.md) and [reduced-order models](../../numerical/rom/README.md).
 
-### 1. [Flow Feature Extraction](./feature_extraction.md)
+1. [Flow Feature Extraction](./feature_extraction.md) turns a film of a flow into a few numbers, sorts its images into kinds, and finds the best places for a few sensors.
+2. [Modeling Flow Dynamics](./flow_dynamics.md) looks for the rule that leads from one state to the next, with Koopman observables, sparse regression and networks, and shows why a small one-step error promises little.
+3. [Machine-Learned Turbulence Closures](./ml_turbulence_closures.md) explains how a Reynolds stress that is right to 1% can give a velocity that is wrong by 100%, and which rules a learned model must obey.
+4. [Machine Learning in Particle Image Velocimetry](./particle_image_velocimetry.md) measures velocities by comparing patches of two photographs, finds the hidden errors of the method, and asks what a network adds.
+5. [Super-Resolution and Flow Cleansing](./superresolution_and_flow_cleansing.md) separates what can be recovered from a coarse or noisy field from what is only invented.
+6. [Optimization with CFD and Machine Learning](./optimization.md) derives the adjoint gradient and expected improvement, and finds Rayleigh's stepped bearing with 154 linear solves.
 
-Dimensionality reduction, clustering, classification and sparse methods for identifying coherent structures and flow regimes.
-
-### 2. [Flow Dynamics](./flow_dynamics.md)
-
-Data-driven models of flow evolution: dynamic mode decomposition, Koopman analysis, SINDy, recurrent networks and neural ODEs.
-
-### 3. [ML Turbulence Closures](./ml_turbulence_closures.md)
-
-Learning corrections to RANS eddy-viscosity and Reynolds-stress models and to LES subgrid models, and keeping them stable inside a solver.
-
-### 4. [Particle Image Velocimetry](./particle_image_velocimetry.md)
-
-ML for PIV: velocity estimation from particle images, denoising, outlier detection and uncertainty.
-
-### 5. [Super-Resolution and Flow Cleansing](./superresolution_and_flow_cleansing.md)
-
-Reconstructing high-resolution, noise-free fields from coarse, sparse or noisy data.
-
-### 6. [Optimization](./optimization.md)
-
-Surrogate-based and ML-assisted optimisation of shapes and flow control strategies.
+The general machinery of training and testing is in the [fundamentals](../fundamentals/README.md). An application to vehicles follows in the [case study on automotive aerodynamics](../automotive_aerodynamics/README.md).

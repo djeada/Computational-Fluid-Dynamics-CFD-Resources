@@ -54,7 +54,7 @@ The buoyancy term $\partial T/\partial x$ spins up vorticity wherever hot and co
 
 - Advection uses first-order upwind differences and diffusion uses the 5-point Laplacian, both advanced with forward Euler.
 - The time step is $`\Delta t = \min\left(2\times10^{-3},\; 0.4 / (\max|u|/\Delta x + \max|w|/\Delta z)\right)`$.
-- The explicit diffusion limit $`\sqrt{Pr/Ra}\,\Delta t\,(2/\Delta x^2 + 2/\Delta z^2) \le 1/2`$ allows $\Delta t \le 2.4\times10^{-3}$.
+- The explicit diffusion limit $`\sqrt{Pr/Ra}\,\Delta t\,(1/\Delta x^2 + 1/\Delta z^2) \le 1/2`$ allows $\Delta t \le 4.9\times10^{-3}$.
 
 ### Nusselt Number
 

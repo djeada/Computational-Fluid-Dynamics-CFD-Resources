@@ -20,6 +20,7 @@ from scipy.linalg import eigh
 # Allow execution with `python main.py` from any working directory.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from _common import create_parser, finish_figures  # noqa: E402
+from _plotting import C, use_note_style  # noqa: E402
 
 PRIMARY_MASS = 1000.0  # m1 (kg)
 PRIMARY_FREQUENCY_HZ = 2.0  # sqrt(k1/m1) / (2 pi) (Hz)
@@ -85,9 +86,7 @@ def absorber_cases():
     return [
         ("tuned, undamped", k_tuned, 0.0),
         (
-            rf"Den Hartog optimum"
-            "\n"
-            rf"$f_a/f_1$ = {f_opt:.3f}, $\zeta_a$ = {zeta_opt:.3f}",
+            rf"Den Hartog optimum, $f_a/f_1$ = {f_opt:.3f}, $\zeta_a$ = {zeta_opt:.3f}",
             k_opt,
             c_opt,
         ),
@@ -106,122 +105,98 @@ def spring_xy(x_start, x_end, y, coils=6, height=0.08):
 
 def draw_modes(ax, frequencies, modes):
     """Draw the chain at rest (dashed) and displaced in each mode (filled)."""
-    colors = plt.get_cmap("tab10").colors
-    sizes = (0.34, 0.24)  # drawn box sizes of m1 and m2
-    x_rest = np.array([1.0, 2.0])
-    for j in range(2):
-        y = -1.5 * j
-        x_mode = x_rest + modes[:, j] / np.max(np.abs(modes[:, j])) * 0.4
-        ax.plot([0.0, 0.0], [y - 0.3, y + 0.3], color="0.2", linewidth=3)
-        for xr, xm, size in zip(x_rest, x_mode, sizes):
+    sizes = (0.4, 0.26)  # drawn box sizes of m1 and m2
+    x_rest = np.array([0.9, 2.0])
+    for j, word in enumerate(("together", "against each other")):
+        y = -1.45 * j
+        shape = modes[:, j] / modes[1, j] * (0.42 if j == 0 else -0.42)
+        x_mode = x_rest + shape
+        ax.plot([0.0, 0.0], [y - 0.3, y + 0.3], color=C.gray, linewidth=4)
+        for xr, xm, size, color in zip(x_rest, x_mode, sizes, (C.blue, C.orange)):
+            corner = (-size / 2, y - size / 2)
             ax.add_patch(
                 Rectangle(
-                    (xr - size / 2, y - size / 2),
+                    (xr + corner[0], corner[1]),
                     size,
                     size,
                     fill=False,
-                    edgecolor="0.6",
-                    linestyle="--",
+                    ec="0.6",
+                    ls="--",
                 )
             )
             ax.add_patch(
                 Rectangle(
-                    (xm - size / 2, y - size / 2),
-                    size,
-                    size,
-                    color=colors[j],
-                    alpha=0.9,
+                    (xm + corner[0], corner[1]), size, size, color=color, alpha=0.9
                 )
             )
-            if abs(xm - xr) > 0.02:
-                ax.annotate(
-                    "",
-                    xy=(xm, y + 0.3),
-                    xytext=(xr, y + 0.3),
-                    arrowprops={"arrowstyle": "->", "color": "k", "lw": 1.4},
-                )
-        for x_a, x_b in ((0.0, x_mode[0] - sizes[0] / 2),):
-            ax.plot(*spring_xy(x_a, x_b, y), color="0.3", linewidth=1.1)
-        ax.plot(
-            *spring_xy(x_mode[0] + sizes[0] / 2, x_mode[1] - sizes[1] / 2, y),
-            color="0.3",
-            linewidth=1.1,
-        )
-        ratio = modes[1, j] / modes[0, j]
+            ax.annotate(
+                "",
+                xy=(xm, y + 0.32),
+                xytext=(xr, y + 0.32),
+                arrowprops={
+                    "arrowstyle": "->",
+                    "color": C.ink,
+                    "lw": 1.5,
+                    "shrinkA": 0,
+                    "shrinkB": 0,
+                },
+            )
+        for a, b in (
+            (0.0, x_mode[0] - sizes[0] / 2),
+            (x_mode[0] + sizes[0] / 2, x_mode[1] - sizes[1] / 2),
+        ):
+            ax.plot(*spring_xy(a, b, y), color=C.gray, linewidth=1.2)
         ax.text(
-            1.25,
+            0.0,
             y - 0.6,
-            f"mode {j + 1}: {frequencies[j] / (2 * np.pi):.3f} Hz, "
-            rf"$\phi_2/\phi_1$ = {ratio:+.2f}",
-            ha="center",
-            fontsize=10,
+            f"{frequencies[j] / (2 * np.pi):.2f} Hz, {word}, "
+            f"ratio {modes[1, j] / modes[0, j]:+.0f}".replace("-", "\u2212"),
+            fontsize=11,
         )
-    for xr, name in zip(x_rest, ("$m_1$", "$m_2$")):
-        ax.text(xr, 0.5, name, ha="center", fontsize=11)
-    ax.set(xlim=(-0.2, 2.6), ylim=(-2.4, 0.8), aspect="equal")
-    ax.set_title("(a) Mode shapes, tuned absorber")
+    ax.text(x_rest[0], 0.42, "$m_1$", ha="center", color=C.blue)
+    ax.text(x_rest[1], 0.42, "$m_2$", ha="center", color=C.orange)
+    ax.set(xlim=(-0.1, 2.7), ylim=(-2.3, 0.75), aspect="equal")
+    ax.set_title("Two ways to swing")
     ax.axis("off")
 
 
 def make_figure():
-    """Draw mode shapes and the receptance of the primary and absorber masses."""
+    """Draw mode shapes, the response of the primary mass and the absorber stroke."""
     k_tuned = absorber_cases()[0][1]
     mass, stiffness, _ = matrices(M1, M2, K1, k_tuned)
     frequencies, modes = normal_modes(mass, stiffness)
 
-    fig = plt.figure(figsize=(13.0, 5.4))
+    fig = plt.figure(figsize=(14.0, 4.9))
     grid = fig.add_gridspec(1, 3, width_ratios=[1.0, 1.15, 1.0])
-    ax_modes = fig.add_subplot(grid[0])
-    ax_frf = fig.add_subplot(grid[1])
-    ax_abs = fig.add_subplot(grid[2])
+    ax_modes, ax_frf, ax_abs = (fig.add_subplot(cell) for cell in grid)
     draw_modes(ax_modes, frequencies, modes)
 
     f_hz = np.linspace(1.0, 3.0, 2001)
     omega = 2.0 * np.pi * f_hz
     static = FORCE_AMPLITUDE / K1
-    colors = plt.get_cmap("tab10").colors
     alone = FORCE_AMPLITUDE / np.abs(K1 - omega**2 * M1 + 1j * omega * C1)
-    ax_frf.plot(f_hz, alone / static, color="0.4", label="no absorber")
-    for i, (label, k2, c2) in enumerate(absorber_cases()):
+    ax_frf.plot(f_hz, alone / static, color=C.gray, label="no absorber")
+    styles = ((C.red, "undamped absorber"), (C.blue, "damped absorber"))
+    for (_, k2, c2), (color, label) in zip(absorber_cases(), styles):
         m, k, c = matrices(M1, M2, K1, k2, C1, c2)
         x = receptance(omega, m, k, c, np.array([FORCE_AMPLITUDE, 0.0]))
-        ax_frf.plot(f_hz, np.abs(x[:, 0]) / static, color=colors[i + 2], label=label)
-        ax_abs.plot(
-            f_hz,
-            np.abs(x[:, 1] - x[:, 0]) / static,
-            color=colors[i + 2],
-            label=label,
-        )
-    f_anti = np.sqrt(k_tuned / M2) / (2.0 * np.pi)
-    for f in frequencies / (2.0 * np.pi):
-        ax_frf.axvline(f, color=colors[0], linestyle=":", linewidth=1.0)
-    ax_frf.annotate(
-        f"antiresonance\n{f_anti:.2f} Hz",
-        xy=(f_anti, 0.02),
-        xytext=(1.2, 0.03),
-        fontsize=10,
-        arrowprops={"arrowstyle": "->", "color": "k"},
-    )
+        ax_frf.plot(f_hz, np.abs(x[:, 0]) / static, color=color, label=label)
+        ax_abs.plot(f_hz, np.abs(x[:, 1] - x[:, 0]) / static, color=color)
+    ax_frf.text(2.06, 0.016, "stands still", color=C.red, fontsize=11)
     ax_frf.set(
-        yscale="log",
-        ylim=(0.01, 3000.0),
-        xlim=(f_hz[0], f_hz[-1]),
-        xlabel="forcing frequency (Hz)",
-        ylabel=r"$|X_1| k_1 / F_0$",
-        title="(b) Primary mass response, $\\mu$ = 0.05",
+        ylim=(0.01, 2000.0),
+        ylabel="amplitude of $m_1$ / static deflection",
+        title="One peak becomes two, or none",
     )
-    ax_frf.legend(fontsize=9, loc="upper left")
+    ax_frf.legend(fontsize=11, loc="upper left")
     ax_abs.set(
-        yscale="log",
         ylim=(0.1, 1000.0),
-        xlim=(f_hz[0], f_hz[-1]),
-        xlabel="forcing frequency (Hz)",
-        ylabel=r"$|X_2 - X_1| k_1 / F_0$",
-        title="(c) Absorber stroke relative to primary",
+        ylabel="stroke of $m_2$ / static deflection",
+        title="The price: a long stroke",
     )
-    ax_abs.legend(fontsize=9, loc="lower right")
     for ax in (ax_frf, ax_abs):
-        ax.grid(True, which="both", linewidth=0.5, alpha=0.4)
+        ax.set(yscale="log", xlim=(1.0, 3.0), xlabel="frequency of the force (Hz)")
+        ax.minorticks_off()
     fig.tight_layout()
     return fig
 
@@ -229,6 +204,7 @@ def make_figure():
 def main(argv=None):
     parser = create_parser(__doc__)
     args = parser.parse_args(argv)
+    use_note_style()
 
     for label, k2, c2 in absorber_cases():
         mass, stiffness, _ = matrices(M1, M2, K1, k2)

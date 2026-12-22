@@ -4,7 +4,7 @@ This script compresses a grayscale image by keeping only its $r$ largest singula
 
 ## Overview
 
-- Loads a grayscale image: by default the $512 \times 512$ `camera` sample bundled with scikit-image, or any file passed with `--image`. Colour images are converted to grayscale.
+- Loads a grayscale image: by default the $512 \times 512$ `camera` sample bundled with scikit-image, or any file passed with `--image`. Color images are converted to grayscale.
 - Computes the thin SVD with `numpy.linalg.svd(..., full_matrices=False)`.
 - Shows the original image next to reconstructions of rank $`r \in \{5, 25, 100\}`$, each titled with its compression ratio.
 - Plots the singular values $\sigma_i$ on a logarithmic axis.
@@ -71,7 +71,7 @@ python main.py --no-show --output .              # save the three figures as PNG
 
 ![Original camera image and rank 5, 25 and 100 reconstructions](reconstructed_images.png)
 
-At rank 5 (compression ratio 51.2) only the rough light and dark regions remain. At rank 25 (10.2) the figure and tripod are recognisable. At rank 100 (2.6) the image is close to the original, apart from faint texture in the sky.
+At rank 5 (compression ratio 51.2) only the rough light and dark regions remain. At rank 25 (10.2) the figure and tripod are recognizable. At rank 100 (2.6) the image is close to the original, apart from faint texture in the sky.
 
 ![Singular values of the camera image](singular_values.png)
 

@@ -11,6 +11,9 @@ integral of phi is conserved to round-off, and measures the order of accuracy
 on a smooth sine wave. It draws the transported profiles, the total variation
 history, the Sweby diagram with the TVD region shaded and the error against
 the number of cells.
+
+A steady 2D test carries a step at 45 degrees across a square grid, to show the
+false diffusion of upwinding and how a limiter removes most of it.
 """
 
 import sys
@@ -18,10 +21,13 @@ from pathlib import Path
 
 import matplotlib.pyplot as plt
 import numpy as np
+import scipy.sparse as sp
+from scipy.sparse.linalg import splu
 
 # Allow execution with `python main.py` from any working directory.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from _common import create_parser, finish_figures  # noqa: E402
+from _plotting import BLUES, C, use_note_style  # noqa: E402
 
 VELOCITY = 1.0  # advection speed u (m/s)
 LENGTH = 1.0  # periodic domain length (m)
@@ -30,6 +36,7 @@ COURANT = 0.5  # C = u dt / dx [-]
 PERIODS = 1  # number of times the profile crosses the domain
 N_CONVERGENCE = (25, 50, 100, 200, 400, 800)  # cells for the sine-wave study
 SUBSAMPLES = 32  # quadrature points per cell for the initial cell averages
+RATIO_LIMIT = 1e6  # every limiter is constant to six digits beyond this r
 
 
 def psi_upwind(r):
@@ -74,13 +81,13 @@ LIMITERS = {
 TVD_LIMITERS = ("minmod", "van Leer", "superbee", "MC", "van Albada")
 PLOTTED = ("upwind", "Lax-Wendroff", "minmod", "van Leer", "superbee")
 COLORS = {
-    "upwind": "tab:blue",
-    "Lax-Wendroff": "tab:red",
-    "minmod": "tab:green",
-    "van Leer": "tab:purple",
-    "superbee": "tab:orange",
-    "MC": "tab:brown",
-    "van Albada": "tab:cyan",
+    "upwind": C.orange,
+    "Lax-Wendroff": C.red,
+    "minmod": C.gray,
+    "van Leer": C.blue,
+    "superbee": C.violet,
+    "MC": C.aqua,
+    "van Albada": C.yellow,
 }
 
 
@@ -108,12 +115,16 @@ def smoothness_ratio(phi):
     """r_i = (phi_i - phi_(i-1)) / (phi_(i+1) - phi_i) on a periodic grid.
 
     Where the denominator vanishes r is set to 0. The limited correction is
-    psi(r) times that denominator, so the choice does not matter.
+    psi(r) times that denominator, so the choice does not matter. Very large
+    ratios are clipped so that limiters with r^2 cannot overflow.
     """
     num = phi - np.roll(phi, 1)
     den = np.roll(phi, -1) - phi
     safe = np.abs(den) > 1e-300
-    return np.where(safe, num / np.where(safe, den, 1.0), 0.0), den
+    ratio = np.zeros_like(den)
+    with np.errstate(over="ignore"):
+        np.divide(num, den, out=ratio, where=safe)
+    return np.clip(ratio, -RATIO_LIMIT, RATIO_LIMIT), den
 
 
 def step(phi, psi, courant, velocity=VELOCITY):
@@ -186,115 +197,148 @@ def observed_order(n_values, errors):
     return np.log(errors[-2] / errors[-1]) / np.log(n_values[-1] / n_values[-2])
 
 
+def diagonal_flow(n, psi=psi_upwind, tol=1e-5, max_iter=1000):
+    """Steady convection of a step at 45 degrees to an n x n grid, no diffusion.
+
+    phi = 1 enters through the left side and phi = 0 through the bottom, with
+    u = v, so the exact solution is 1 above the diagonal and 0 below. The upwind
+    part is implicit and gives phi_P = (phi_W + phi_S) / 2; the limited
+    correction psi(r)(phi_D - phi_U)/2 is added by deferred correction.
+    Returns phi[i, j] (i along x) and the number of corrections.
+    """
+    index = np.arange(n * n).reshape(n, n)
+    ones = np.ones(n * n - n)
+    west = sp.csr_matrix((ones, (index[1:].ravel(), index[:-1].ravel())), (n * n,) * 2)
+    south = sp.csr_matrix(
+        (ones, (index[:, 1:].ravel(), index[:, :-1].ravel())), (n * n,) * 2
+    )
+    lu = splu(sp.csc_matrix(2.0 * sp.identity(n * n) - west - south))
+    inflow = np.zeros((n, n))
+    inflow[0] = 1.0
+
+    def face_corrections(phi, value):
+        """Corrections on the n + 1 faces along axis 0, with inflow `value`."""
+        ghost = np.full((2, n), value)
+        ext = np.concatenate((ghost, phi, phi[-1:]))
+        den = ext[2:] - ext[1:-1]
+        num = ext[1:-1] - ext[:-2]
+        safe = np.abs(den) > 1e-12
+        ratio = np.divide(num, den, out=np.zeros_like(den), where=safe)
+        return 0.5 * psi(np.clip(ratio, -RATIO_LIMIT, RATIO_LIMIT)) * den
+
+    phi = lu.solve(inflow.ravel()).reshape(n, n)
+    if psi is psi_upwind:
+        return phi, 0
+    for iteration in range(1, max_iter + 1):
+        x_faces = face_corrections(phi, 1.0)
+        y_faces = face_corrections(phi.T, 0.0).T
+        rhs = inflow - np.diff(x_faces, axis=0) - np.diff(y_faces, axis=1)
+        new = lu.solve(rhs.ravel()).reshape(n, n)
+        change = np.abs(new - phi).max()
+        phi = new
+        if change < tol:
+            return phi, iteration
+    raise RuntimeError("deferred correction did not converge")
+
+
 def make_profile_figure(phi0, n_steps, results, n=N_CELLS):
     x = (np.arange(n) + 0.5) * LENGTH / n
-    fig, axes = plt.subplots(2, 3, figsize=(13, 8), sharex=False)
-    letters = "abcde"
-    for ax, name, letter in zip(axes.flat, PLOTTED, letters):
-        ax.plot(x, phi0, "k-", linewidth=1.5, label="exact")
-        ax.plot(
-            x,
-            results[name]["phi"],
-            "o",
-            color=COLORS[name],
-            markersize=3,
-            label=name,
-        )
-        ax.set_title(
-            f"({letter}) {name}, L1 error {results[name]['l1']:.4f}", fontsize=12
-        )
-        ax.set_xlabel("x [m]", fontsize=11)
-        ax.set_ylabel(r"$\phi$ [-]", fontsize=11)
-        ax.set_ylim(-0.3, 1.6)
-        ax.grid(True, linestyle="--", linewidth=0.5, alpha=0.6)
-        ax.legend(fontsize=9, loc="upper center", ncol=2, framealpha=0.9)
+    fig, axes = plt.subplots(2, 3, figsize=(13, 7.6))
+    for ax, name in zip(axes.flat, PLOTTED):
+        ax.plot(x, phi0, color=C.ink, lw=1.2, label="exact")
+        ax.plot(x, results[name]["phi"], "o", color=COLORS[name], ms=3, label=name)
+        ax.set(title=f"{name}: error {results[name]['l1']:.3f}", ylim=(-0.3, 1.6))
+        ax.set(xlabel="x [m]", ylabel=r"$\phi$ [-]")
+        ax.legend(loc="upper center", ncol=2, fontsize=10)
 
     ax = axes[1, 2]
     t = np.arange(n_steps + 1) * COURANT * (LENGTH / n) / VELOCITY
     for name in PLOTTED:
-        tv = results[name]["tv"]
-        ax.plot(t, tv / tv[0], color=COLORS[name], linewidth=1.8, label=name)
-    ax.axhline(1.0, color="k", linestyle=":", linewidth=1)
-    ax.set_xlabel("t [s] (one period = 1 s)", fontsize=11)
-    ax.set_ylabel(r"$TV(\phi^n) / TV(\phi^0)$ [-]", fontsize=11)
-    ax.set_title("(f) Total variation history", fontsize=12)
-    ax.grid(True, linestyle="--", linewidth=0.5, alpha=0.6)
-    ax.legend(fontsize=9, loc="lower left")
-    fig.suptitle(
-        f"Linear advection after {PERIODS} period, N = {n}, C = {COURANT}",
-        fontsize=13,
+        if name != "minmod":
+            tv = results[name]["tv"]
+            ax.plot(t, tv / tv[0], color=COLORS[name], label=name)
+    ax.set(
+        xlabel="time [s]",
+        ylabel=r"$TV/TV_0$ [-]",
+        title="Total variation",
+        ylim=(0.6, 1.65),
     )
+    ax.legend(loc="upper center", ncol=2, fontsize=10)
     fig.tight_layout()
     return fig
 
 
 def make_sweby_figure(conv):
     n_values, errors = conv
-    fig, axes = plt.subplots(1, 2, figsize=(13, 5.5))
+    fig, axes = plt.subplots(1, 2, figsize=(12.5, 5.2))
     ax = axes[0]
     r = np.linspace(0.0, 3.0, 601)
-    ax.fill_between(r, 0.0, np.minimum(2 * r, 2.0), color="0.85", label="TVD region")
+    ax.fill_between(r, 0.0, np.minimum(2 * r, 2.0), color="#ececec")
     lower = np.minimum(r, 1.0)
     upper = np.maximum(np.minimum(2 * r, 1.0), np.minimum(r, 2.0))
-    ax.fill_between(r, lower, upper, color="0.65", label="second-order TVD region")
-    for name in TVD_LIMITERS:
-        width = 4.0 if name == "minmod" else 2.0  # minmod lies on psi = r, psi = 1
-        ax.plot(r, LIMITERS[name](r), color=COLORS[name], linewidth=width, label=name)
-    ax.plot(
-        r,
-        np.ones_like(r),
-        "--",
-        color=COLORS["Lax-Wendroff"],
-        linewidth=1.2,
-        label=r"Lax-Wendroff ($\psi = 1$)",
+    ax.fill_between(r, lower, upper, color="#cfe4fb")
+    for name in ("minmod", "van Leer", "superbee"):
+        ax.plot(r, LIMITERS[name](r), color=COLORS[name], lw=2.5, label=name)
+    ax.plot(r, 1 + 0 * r, "--", color=C.red, lw=1.5, label="Lax-Wendroff")
+    ax.plot([1.0], [1.0], "o", color=C.ink, ms=7, zorder=5)
+    ax.text(2.2, 0.35, "bounded", color=C.gray)
+    ax.text(2.1, 1.68, "bounded and\nsecond order", color=C.gray)
+    ax.set(
+        xlim=(0, 3),
+        ylim=(0, 2.9),
+        xlabel="ratio of gradients r [-]",
+        ylabel=r"limiter $\psi(r)$ [-]",
+        title="Where a limiter may run",
     )
-    ax.plot(r, r, ":", color="k", linewidth=1.2, label=r"Beam-Warming ($\psi = r$)")
-    ax.plot([1.0], [1.0], "ko", markersize=6)
-    ax.set_xlim(0, 3)
-    ax.set_ylim(0, 2.6)
-    ax.set_xlabel(r"Smoothness ratio $r$ [-]", fontsize=11)
-    ax.set_ylabel(r"Limiter $\psi(r)$ [-]", fontsize=11)
-    ax.set_title("(a) Sweby diagram", fontsize=12)
-    ax.legend(fontsize=9, loc="lower right", framealpha=0.95)
-    ax.grid(True, linestyle="--", linewidth=0.5, alpha=0.6)
+    ax.legend(loc="upper left", ncol=2, fontsize=11)
 
     ax = axes[1]
-    for name in LIMITERS:
+    for name in ("upwind", "minmod", "Lax-Wendroff", "van Leer"):
         p = observed_order(n_values, errors[name])
-        ax.loglog(
-            n_values,
-            errors[name],
-            "o-",
-            color=COLORS[name],
-            markersize=5,
-            label=f"{name} (p = {p:.2f})",
-        )
-    e_ref = errors["Lax-Wendroff"][-1]
-    ax.loglog(
-        n_values,
-        e_ref * (n_values[-1] / n_values) ** 2,
-        "k--",
-        linewidth=1,
-        label="slope 2",
-    )
-    e_ref = errors["upwind"][-1]
-    ax.loglog(
-        n_values, e_ref * (n_values[-1] / n_values), "k:", linewidth=1, label="slope 1"
-    )
+        label = f"{name} (order {p:.2f})"
+        ax.loglog(n_values, errors[name], "o-", color=COLORS[name], label=label)
     ax.set_xticks(n_values, [str(n) for n in n_values])
     ax.minorticks_off()
-    ax.set_xlabel("Number of cells N [-]", fontsize=11)
-    ax.set_ylabel("L1 error after one period [-]", fontsize=11)
-    ax.set_title(f"(b) Smooth sine wave, C = {COURANT}", fontsize=12)
-    ax.grid(True, which="both", linestyle="--", linewidth=0.5, alpha=0.6)
-    ax.legend(fontsize=9, loc="lower left", ncol=2)
+    ax.set(
+        xlabel="number of cells [-]",
+        ylabel="mean error [-]",
+        title="A smooth wave: second order kept",
+    )
+    ax.legend(loc="lower left", fontsize=11)
+    fig.tight_layout()
+    return fig
+
+
+def make_diagonal_figure(n=40):
+    """A step carried at 45 degrees: upwind, limited, and a cut across the flow."""
+    fig, axes = plt.subplots(1, 3, figsize=(14, 4.6))
+    x = (np.arange(n) + 0.5) / n
+    cut = (x - (1 - x)) / np.sqrt(2)  # distance from the diagonal
+    for ax, name in zip(axes, ("upwind", "van Leer")):
+        phi, _ = diagonal_flow(n, LIMITERS[name])
+        ax.imshow(
+            phi.T, origin="lower", extent=(0, 1, 0, 1), cmap=BLUES, vmin=0, vmax=1
+        )
+        ax.plot([0, 1], [0, 1], "--", color=C.orange, lw=1.5)
+        ax.plot([0, 1], [1, 0], ":", color=C.ink, lw=1.5)
+        ax.set(title=name, xlabel="x [m]", ylabel="y [m]")
+        ax.grid(False)
+        across = phi[np.arange(n), n - 1 - np.arange(n)]
+        axes[2].plot(cut, across, "o-", ms=4, color=COLORS[name], label=name)
+    axes[2].plot([-0.7, 0, 0, 0.7], [1, 1, 0, 0], color=C.ink, lw=1.2, label="exact")
+    axes[2].set(
+        xlabel="distance from the diagonal [m]",
+        ylabel=r"$\phi$ [-]",
+        title="Cut along the dotted line",
+    )
+    axes[2].legend(loc="upper right")
     fig.tight_layout()
     return fig
 
 
 def main(argv=None):
-    parser = create_parser(__doc__)
-    args = parser.parse_args(argv)
+    args = create_parser(__doc__).parse_args(argv)
+    use_note_style()
 
     phi0, n_steps, results = profile_test()
     print(
@@ -325,6 +369,7 @@ def main(argv=None):
         {
             "tvd_advection_profiles.png": make_profile_figure(phi0, n_steps, results),
             "sweby_diagram.png": make_sweby_figure(conv),
+            "tvd_diagonal_flow.png": make_diagonal_figure(),
         },
         output=args.output,
         show=not args.no_show,

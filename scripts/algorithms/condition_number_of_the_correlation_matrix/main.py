@@ -15,6 +15,7 @@ import numpy as np
 # Allow execution with `python main.py` from any working directory.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from _common import create_parser, finish_figures  # noqa: E402
+from _plotting import C, use_note_style  # noqa: E402
 
 N_POINTS = 10  # number of sample locations in [0, 1]
 THETA_MIN = 1e-2  # smallest correlation parameter in the sweep
@@ -70,15 +71,40 @@ def condition_numbers(lags, thetas):
 
 
 def plot_condition_numbers(thetas, cond_numbers):
-    """Plot cond(R) against theta on log-log axes, one panel per function."""
-    fig, axs = plt.subplots(2, 2, figsize=(10, 8))
-    for ax, (name, values) in zip(axs.ravel(), cond_numbers.items()):
-        ax.plot(thetas, values, "b-")
-        ax.set_title(name)
-        ax.set_xlabel(r"$\theta$")
-        ax.set_ylabel("cond(R)")
-        ax.set_xscale("log")
-        ax.set_yscale("log")
+    """Plot cond(R) against theta on log-log axes, all functions together."""
+    fig, ax = plt.subplots(figsize=(8.5, 4.8))
+    colors = {
+        "Gaussian": C.red,
+        "cubic spline": C.blue,
+        "linear": C.aqua,
+        "exponential": C.orange,
+    }
+    lines = {"linear": "--"}
+    for name in ("Gaussian", "cubic spline", "exponential", "linear"):
+        ax.loglog(
+            thetas,
+            cond_numbers[name],
+            ls=lines.get(name, "-"),
+            color=colors[name],
+            label=name,
+        )
+    limit = 1 / np.finfo(float).eps
+    ax.axhline(limit, color=C.gray, ls=":", lw=1.2)
+    ax.text(
+        thetas[-1],
+        limit * 1.6,
+        "no correct digits left",
+        ha="right",
+        color=C.gray,
+        fontsize=11,
+    )
+    ax.set(
+        xlabel=r"correlation parameter $\theta$",
+        ylabel="condition number of $R$",
+        title="Smooth correlations make nearly singular matrices",
+        ylim=(1, 1e21),
+    )
+    ax.legend(loc="upper right", bbox_to_anchor=(1, 0.75), fontsize=11)
     fig.tight_layout()
     return fig
 
@@ -90,6 +116,7 @@ def parse_args(argv=None):
 
 def main(argv=None):
     args = parse_args(argv)
+    use_note_style()
 
     thetas = np.logspace(np.log10(THETA_MIN), np.log10(THETA_MAX), N_THETA)
     cond_numbers = condition_numbers(lag_matrix(N_POINTS), thetas)

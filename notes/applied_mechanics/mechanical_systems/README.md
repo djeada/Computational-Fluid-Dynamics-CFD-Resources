@@ -1,25 +1,9 @@
 # Mechanical Systems
 
-These notes apply kinematics, dynamics, strength of materials and fluid mechanics to the components that make up machines: the linkages and cams that shape motion, the gears that change speed and torque, the bearings that carry rotating shafts, the rotors and turbomachines that exchange energy with a flow, and the fluid power circuits that transmit force through pressurized oil and air. Each note poses the analysis problem, derives the working equations, and checks them with a script where a computed figure helps: four-bar kinematics by loop closure, involute gear geometry, a Reynolds-equation solver for journal bearings, the Jeffcott rotor and Campbell diagram, and pump and system curves.
+Take the cover off a washing machine, a lathe or a car, and the same few parts look back at you: links that swing, wheels with teeth, shafts in bearings, pumps, cylinders. These notes ask how each of them does its work, what sets its limits, and how to size it. They use the forces of [Statics](../statics/README.md), the motion of [Dynamics](../dynamics/README.md) and a good deal of fluid mechanics, because a film of oil carries the shaft and moving water loads the blade.
 
-## Table of Contents
-
-### 1. [Mechanisms and Linkages](./mechanisms.md)
-
-Kinematic pairs and mobility (Grübler–Kutzbach), the Grashof condition and four-bar inversions, position analysis with the Freudenstein equation, velocity and acceleration by loop closure, the transmission angle and toggle positions, slider-crank kinematics with primary and secondary inertia terms, cam follower motions and pressure angle, and three-point function synthesis.
-
-### 2. [Gears and Transmissions](./gears.md)
-
-The fundamental law of gearing, the involute profile, module and tooth proportions, contact ratio, interference and the minimum number of teeth, helical, bevel and worm gears, simple, compound and planetary trains with the Willis equation, tooth forces, the Lewis bending stress and efficiency.
-
-### 3. [Bearings and Lubrication](./bearings.md)
-
-Rolling-bearing types, equivalent load and $L_{10}$ rating life with reliability adjustment; the Reynolds equation derived from Navier–Stokes for thin films, Petroff's law, long- and short-bearing solutions, cavitation, the Sommerfeld number and Raimondi–Boyd design data; the Stribeck curve and elastohydrodynamic films.
-
-### 4. [Rotating Machinery](./rotating_machinery.md)
-
-The Jeffcott rotor, critical speeds and the phase change through resonance, gyroscopic effects and the Campbell diagram, single- and two-plane balancing with influence coefficients, flywheels, the Euler turbomachine equation and velocity triangles, specific speed, pump and system curves, affinity laws and NPSH.
-
-### 5. [Hydraulic and Pneumatic Systems](./hydraulic_pneumatic.md)
-
-Pascal's law and force multiplication, cylinders and motors, positive-displacement pumps, valves and the orifice equation, line losses, accumulators, hydraulic power and heat, compression of air, the stiffness of oil and air columns and why pneumatic positioning is hard, and circuit symbols.
+1. [Mechanisms and Linkages](./mechanisms.md) shows how four bars turn the rotation of a motor into the swing of a wiper, when such a linkage jams, why engines shake, and how a cam should lift.
+2. [Gears and Transmissions](./gears.md) explains the shape of a tooth, sizes the first stage of a winch, and finds the speeds in a planetary gear.
+3. [Bearings and Lubrication](./bearings.md) treats balls that wear out by chance and shafts that float on oil, and derives the equation of the film that carries them.
+4. [Rotating Machinery](./rotating_machinery.md) follows a rotor through its critical speed, balances it, and then looks at the blades: what head a pump gives, where it runs, and when the water in it boils.
+5. [Hydraulic and Pneumatic Systems](./hydraulic_pneumatic.md) lifts tons with a hand pump, and explains why an oil cylinder stops where it is told and an air cylinder does not.

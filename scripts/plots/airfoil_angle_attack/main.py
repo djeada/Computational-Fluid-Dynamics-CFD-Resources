@@ -16,6 +16,7 @@ import numpy as np
 # Allow execution with `python main.py` from any working directory.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from _common import create_parser, finish_figures  # noqa: E402
+from _plotting import C, use_note_style  # noqa: E402
 
 MAX_CAMBER = 0.02  # m: maximum camber as a fraction of chord
 CAMBER_POSITION = 0.4  # p: chordwise position of maximum camber
@@ -85,8 +86,8 @@ def plot_multiple_airfoils(angles_of_attack):
     name += f"{round(THICKNESS * 100):02d}"
 
     n = len(angles_of_attack)
-    fig, axes = plt.subplots(1, n, figsize=(4.3 * n, 3.4), squeeze=False)
-    colours = plt.cm.tab10(np.arange(n))
+    fig, axes = plt.subplots(1, n, figsize=(4.2 * n, 3.4), squeeze=False)
+    colours = [(C.blue, C.orange, C.aqua, C.violet, C.red)[i % 5] for i in range(n)]
     for ax, angle, colour in zip(axes[0], angles_of_attack, colours, strict=True):
         xu_rot, yu_rot = pitch_airfoil(xu, yu, angle)
         xl_rot, yl_rot = pitch_airfoil(xl, yl, angle)
@@ -102,27 +103,27 @@ def plot_multiple_airfoils(angles_of_attack):
         # Chord line, extended ahead of the nose, and the free-stream direction.
         alpha = np.radians(angle)
         ext = np.array([-0.6 * CHORD, CHORD])
-        ax.plot(ext * np.cos(alpha), -ext * np.sin(alpha), "--", color="0.2", lw=1)
-        ax.plot([-0.6 * CHORD, 0], [0, 0], color="0.2", lw=1)
+        ax.plot(ext * np.cos(alpha), -ext * np.sin(alpha), "--", color=C.ink, lw=1)
+        ax.plot([-0.6 * CHORD, 0], [0, 0], color=C.ink, lw=1)
         for y0 in (0.38, 0.52):
             ax.annotate(
                 "",
                 xy=(-0.3 * CHORD, y0 * CHORD),
                 xytext=(-0.75 * CHORD, y0 * CHORD),
-                arrowprops=dict(arrowstyle="-|>", color="0.3"),
+                arrowprops=dict(arrowstyle="-|>", color=C.gray),
             )
-        ax.text(-0.75 * CHORD, 0.58 * CHORD, r"$V_\infty$ (free stream)", fontsize=10)
+        ax.text(-0.75 * CHORD, 0.58 * CHORD, "air", color=C.gray)
 
         # Angle arc between the free stream and the chord line, ahead of the nose.
         if angle != 0:
             arc = np.linspace(np.pi, np.pi - alpha, 30)
             radius = 0.45 * CHORD
-            ax.plot(radius * np.cos(arc), radius * np.sin(arc), color="tab:red", lw=1.5)
+            ax.plot(radius * np.cos(arc), radius * np.sin(arc), color=C.red, lw=1.5)
             ax.text(
                 -0.8 * CHORD,
                 -0.13 * CHORD,
                 rf"$\alpha = {angle:g}^\circ$",
-                color="tab:red",
+                color=C.red,
                 fontsize=11,
             )
         else:
@@ -130,19 +131,16 @@ def plot_multiple_airfoils(angles_of_attack):
                 -0.8 * CHORD,
                 -0.13 * CHORD,
                 r"$\alpha = 0^\circ$",
-                color="tab:red",
+                color=C.red,
                 fontsize=11,
             )
         cl = 2 * np.pi * (alpha - np.radians(ALPHA_ZERO_LIFT))
-        ax.set_title(
-            f"{name}, $\\alpha = {angle:g}^\\circ$\nthin-airfoil $c_l$ = {cl:.2f}"
-        )
+        ax.set_title(f"$\\alpha$ = {angle:g}°: thin-airfoil $c_l$ = {cl:.2f}")
         ax.set_aspect("equal", adjustable="box")
         ax.set_xlim(-0.85 * CHORD, 1.1 * CHORD)
         ax.set_ylim(-0.45 * CHORD, 0.7 * CHORD)
-        ax.set_xlabel("x (chord units)")
-        ax.grid(alpha=0.3)
-    axes[0][0].set_ylabel("y (chord units)")
+        ax.set_xlabel("$x/c$")
+    axes[0][0].set_ylabel(f"$y/c$, {name}")
     fig.tight_layout()
     return fig
 
@@ -163,6 +161,7 @@ def parse_args(argv=None):
 def main(argv=None):
     args = parse_args(argv)
 
+    use_note_style()
     fig = plot_multiple_airfoils(args.angles)
 
     finish_figures(

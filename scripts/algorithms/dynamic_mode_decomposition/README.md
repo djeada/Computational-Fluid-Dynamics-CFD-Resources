@@ -1,6 +1,6 @@
 # Dynamic Mode Decomposition (DMD)
 
-This script applies exact dynamic mode decomposition to a noisy synthetic 1D wave field built from three wave packets whose frequencies and growth rates are known, and checks how well DMD recovers them. It fits DMD to the first half of the record, forecasts the second half, and plots the singular value spectrum, the DMD eigenvalues against the unit circle and the true values, the recovered spatial modes, and the reconstruction and forecast error over time.
+This script applies exact dynamic mode decomposition to a noisy synthetic 1D wave field built from three wave packets whose frequencies and growth rates are known, checks how well DMD recovers them, and shows how noise and slow sampling mislead it. It fits DMD to the first half of the record, forecasts the second half, and plots the singular value spectrum, the DMD eigenvalues against the unit circle and the true values, the recovered spatial modes, and the reconstruction and forecast error over time.
 
 ## Overview
 
@@ -8,7 +8,8 @@ This script applies exact dynamic mode decomposition to a noisy synthetic 1D wav
 - Samples 400 snapshots at $\Delta t = 0.05$ s and adds Gaussian noise of standard deviation 0.02 to every value.
 - Fits exact DMD with rank $r = 6$ (three conjugate pairs) to the first 200 noisy snapshots ($t < 10$ s) and forecasts all 400.
 - Prints the continuous-time eigenvalues $\ln(\lambda_j)/\Delta t$ and the relative $L_2$ error in the training window and at the last snapshot.
-- Draws a six-panel figure: the space-time field (data, then forecast), the normalized singular values, the eigenvalues in the complex plane, growth rate against frequency, the mode magnitudes against the true ones, and the relative error over time.
+- Repeats the fit for seven noise levels (20 noise realizations each) with exact, forward–backward and total-least-squares DMD, and for snapshot spacings up to 1.5 s.
+- Draws a figure with the two pitfalls and a six-panel figure of the decomposition: the space-time field (data, then forecast), the normalized singular values, the eigenvalues in the complex plane, growth rate against frequency, the mode magnitudes against the true ones, and the relative error over time.
 
 ## Mathematical Background
 
@@ -53,6 +54,8 @@ The complex shapes make each packet a travelling wave of rank two, so the clean 
 ## Implementation
 
 - `dmd(X, r)` implements the five steps above and returns the eigenvalues, the exact modes and the amplitudes.
+- `dmd_forward_backward(X, r)` returns the eigenvalues of $(FB^{-1})^{1/2}$, with $F$ fitted forward and $B$ backward in time (Dawson et al. 2016); `dmd_total_least_squares(X, r)` first projects both snapshot matrices on the leading right singular vectors of the stacked data (Hemati et al. 2017).
+- `growth_rate_bias(levels, draws, target)` and `apparent_frequencies(spacings)` run the two studies, and `plot_pitfalls()` draws them.
 - `dmd_predict(eigenvalues, modes, amplitudes, n_steps)` evaluates $\boldsymbol{\Phi}\boldsymbol{\Lambda}^k\mathbf{b}$ for $k = 0, \dots, n_{\mathrm{steps}} - 1$.
 - `make_field(x, t, noise_std, seed)` returns the clean field and a noisy copy; `true_spatial_modes(x)` and `true_continuous_eigenvalues()` return the ground truth.
 - `match_eigenvalues` pairs each true eigenvalue with the nearest DMD eigenvalue, and `relative_error` returns the per-snapshot relative $L_2$ error.
@@ -61,15 +64,29 @@ The complex shapes make each packet a travelling wave of rank two, so the clean 
 ## Usage
 
 ```bash
-python main.py                          # show the figure
-python main.py --no-show --output .     # save the figure as a PNG in the current directory
+python main.py                          # show the figures
+python main.py --no-show --output .     # save the figures as PNGs in the current directory
 ```
 
 ## Output
 
 ![Exact DMD of a noisy three-packet wave field](dynamic_mode_decomposition.png)
 
-Panel (b) shows six singular values well above a noise floor at about $0.017\sigma_1$, which identifies $r = 6$. The DMD eigenvalues in (c) lie on top of the true ones near $\lambda = 1$. The frequencies are recovered to within 0.005 rad/s, but panel (d) shows that the noise biases the growth rates downwards: $-0.205$ instead of $-0.15$ s $`^{-1}`$ for the decaying packet and $+0.040$ instead of $+0.05$ s $`^{-1}`$ for the growing one. This damping bias of standard DMD on noisy data is a known effect. The mode shapes in (e) match the true envelopes. In (f) the error against the clean field averages 5.6% over the training window, below the 7.6% noise in the data, and grows to 12% at $t = 20$ s as the biased growth rates accumulate.
+Panel (b) shows six singular values well above a noise floor at about $0.017\sigma_1$, which identifies $r = 6$. The DMD eigenvalues in (c) lie on top of the true ones near $\lambda = 1$. The frequencies are recovered to within 0.005 rad/s, but panel (d) shows that the noise biases the growth rates downwards: $-0.205$ instead of $-0.15$ s $`^{-1}`$ for the decaying packet and $+0.040$ instead of $+0.05$ s $`^{-1}`$ for the growing one. This damping bias of standard DMD on noisy data is a known effect. The mode shapes in (e) match the true envelopes. In (f) the error against the clean field averages 5.6% over the training window, below the 7.6% noise in the data, and grows to 12% at $t = 20$ s as the biased growth rate of the largest packet, the growing one, accumulates.
+
+![Growth rate against noise, and reported frequency against snapshot spacing](dmd_pitfalls.png)
+
+The growing packet has the true rate $+0.05$ s $`^{-1}`$. The mean estimates are
+
+| Noise level | exact DMD | forward–backward | total least squares |
+| --- | --- | --- | --- |
+| 0 | 0.050 | 0.050 | 0.050 |
+| 0.05 | 0.000 | 0.050 | 0.050 |
+| 0.1 | $-0.151$ | 0.048 | 0.048 |
+| 0.2 | $-0.763$ | 0.043 | 0.037 |
+| 0.3 | $-1.823$ | 0.025 | $-0.008$ |
+
+The frequency of the 8 rad/s packet is found correctly up to $\Delta t = \pi/8 = 0.39$ s. Beyond that it is folded back to a lower value without any warning.
 
 ## Related Notes
 

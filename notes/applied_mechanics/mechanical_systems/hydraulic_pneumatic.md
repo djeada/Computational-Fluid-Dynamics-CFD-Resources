@@ -1,272 +1,168 @@
 # Hydraulic and Pneumatic Systems
 
-Fluid power systems transmit energy through a pressurized fluid: a pump or compressor converts shaft power into flow at pressure, valves direct and meter the flow, and cylinders or motors convert it back into force and motion. Hydraulic systems use oil at 10 to 40 MPa and give large forces, high stiffness and precise control in excavators, presses, aircraft flight controls and injection-moulding machines. Pneumatic systems use air at 0.5 to 1 MPa and give cheap, clean and fast motion between end stops in factory automation. This note covers Pascal's law and force multiplication, actuators, positive-displacement pumps and motors, valves and the orifice equation, line losses, accumulators, power and efficiency, and the effect of compressibility that separates pneumatics from hydraulics.
+In a garage a mechanic pumps a small lever, up and down, and beside him a car rises. In a factory next door, a row of cylinders hisses, and each pushes a box off a belt in a fifth of a second. Both machines move things with a fluid under pressure. The first uses oil and could hold the car at any height to a hair. The second uses air, and its pistons know only two places where they stop reliably: one end and the other.
 
-## Problem Statement
+This note explains both. It follows the pressure through a press and a cylinder, finds out who decides on the pressure and who on the speed, and shows where the power goes. At the end it presses on a column of oil and on one of air, and the difference explains the rest.
 
-Given the loads and speeds an actuator must deliver, and the components of the circuit (pump displacement and speed, valve areas and discharge coefficients, line lengths and diameters, cylinder bore and rod diameters, fluid density, viscosity and bulk modulus), find the pressures and flows in the circuit, the forces and speeds of the actuators, the power drawn and lost, and the stiffness and natural frequency of the actuator with its load.
+## One Pressure, Two Areas
 
-The fluid is a liquid of constant density (hydraulics) or an ideal gas (pneumatics); flows are quasi-steady except where the compressibility of the fluid is the point. The governing relations are hydrostatic pressure transmission ($p$ uniform in a static fluid, so $F = pA$), conservation of volume flow $Q = vA$ in each actuator chamber, the orifice equation $Q = C_dA\sqrt{2\Delta p/\rho}$ for valves, the Darcy–Weisbach equation for lines, and for transients the compressibility relation $dp/dt = (\beta/V)(Q_{\mathrm{in}} - Q_{\mathrm{out}} - dV/dt)$ for each fluid volume $V$ with bulk modulus $\beta$.
+Press on a fluid at rest and the pressure rises everywhere by the same amount. (The weight of the fluid adds $\rho g h$, a hundredth of a megapascal per metre, which is nothing here; see [Hydrostatics](../../fluid_mechanics/fluid_statics/hydrostatics.md).) So a large piston gets a large force from the same pressure that a small one makes with a small force.
 
-## Pascal's Law and Force Multiplication
+![A hydraulic press with its two pistons and forces](../../../scripts/plots/hydraulics_pump_system_curve/hydraulic_press.png)
 
-In a fluid at rest, pressure is transmitted undiminished to every part of the fluid and acts normal to every surface; gravity adds only $\rho gh$, which is negligible at hydraulic pressures (see [Hydrostatics](../../fluid_mechanics/fluid_statics/hydrostatics.md)). Two pistons of areas $A_1$ and $A_2$ connected by a closed volume of liquid therefore carry forces in the ratio
+The small piston has 20 mm diameter and is pushed with 500 N. That makes $500/(\pi \times 0.010^2) = 1.59$ MPa. On the ram of 200 mm this pressure pushes with 50 kN, a hundred times more, because the area is a hundred times larger.
 
-$$
-\frac{F_2}{F_1} = \frac{A_2}{A_1}
-$$
+Nothing is gained for free. A stroke of 50 mm of the small piston moves a certain volume of oil, and spread under the ram it lifts by half a millimetre. The work is the same, 25 J on either side. Forty strokes raise the ram by 20 mm.
 
-Volume is conserved, $A_1x_1 = A_2x_2$, so the work done on the small piston equals the work done by the large one, $F_1x_1 = F_2x_2$: the force gain is paid for in displacement.
+## The Cylinder
 
-A hand press has a pump piston of 20 mm and a ram of 200 mm diameter, and the operator pushes the pump piston with 500 N. The pressure is $p = 500/(\pi \times 0.020^2/4) = 1.59$ MPa and the ram force $F_2 = pA_2 = 1.59 \times 10^6 \times 0.0314 = 50$ kN, a hundredfold gain equal to the area ratio $(200/20)^2$.
-
-## Actuators
-
-A double-acting cylinder with bore $D$ and rod diameter $d$ has the cap-side area $A_c = \pi D^2/4$ and the annulus area $A_a = \pi(D^2 - d^2)/4$. With supply pressure $p_s$ on one side and return pressure $p_r$ on the other, and ignoring seal friction,
+A cylinder that works in both directions has a rod on one side of the piston. There the oil has less area to push on, and less volume to fill. For the bore $D$ and the rod $d$,
 
 $$
-F_{\mathrm{ext}} = p_sA_c - p_rA_a,
-\qquad F_{\mathrm{ret}} = p_sA_a - p_rA_c
+A_1 = \frac{\pi D^2}{4},
+\qquad A_2 = \frac{\pi (D^2 - d^2)}{4}
 $$
 
-and for a supply flow $Q$ the piston speeds are $v_{\mathrm{ext}} = Q/A_c$ and $v_{\mathrm{ret}} = Q/A_a$. Retraction is faster and weaker than extension. The return flow differs from the supply flow by the area ratio, which matters when sizing return lines and filters. In a regenerative circuit the rod-side outflow is fed back to the cap side, so the extension speed rises to $Q/(A_c - A_a) = Q/(\pi d^2/4)$ while the force falls to $p_s\pi d^2/4$.
+A bore of 100 mm and a rod of 50 mm, fed with 15 MPa and 30 L/min, pushes out with $15 \times 10^6 \times 0.00785 = 118$ kN at $0.0005/0.00785 = 64$ mm/s. It pulls back with 88 kN at 85 mm/s, weaker and faster. (Pressure in the return line and friction of the seals take off some of this.)
 
-A cylinder of 100 mm bore and 50 mm rod at 15 MPa and 30 L/min ($5.0 \times 10^{-4}$ m³/s) has $A_c = 7.854 \times 10^{-3}$ m² and $A_a = 5.890 \times 10^{-3}$ m². It extends with 117.8 kN at 0.064 m/s and retracts with 88.4 kN at 0.085 m/s.
-
-A rotary hydraulic motor of displacement $D_m$ per revolution, working across a pressure difference $\Delta p$, gives torque and speed
+Force is pressure times area, speed is flow times one over area, and their product is the power:
 
 ```math
-T = \frac{\Delta p\,D_m}{2\pi}\eta_m,
-\qquad n = \frac{Q}{D_m}\eta_v
+F v = p\, Q
 ```
 
-with mechanical efficiency $\eta_m$ (friction) and volumetric efficiency $\eta_v$ (internal leakage); the overall efficiency is $\eta_m\eta_v$.
+Here it is $15 \times 10^6 \times 0.0005 = 7.5$ kW either way. A rotating oil motor obeys the same rule. If it swallows the volume $V_m$ per turn, its torque is $`\Delta p\, V_m/(2\pi)`$ and its speed $Q/V_m$, less some percent for friction and leakage.
 
-## Pumps
+## Who Decides What
 
-Hydraulic pumps are positive-displacement machines: each revolution moves a fixed volume $D$ from inlet to outlet, whatever the outlet pressure, so the flow is set by the speed and the pressure by the load. The delivered flow is
+A hydraulic pump has gears or pistons that carry a fixed volume from the inlet to the outlet with each turn. It delivers this volume whatever stands in its way. So **the pump sets the flow, and the load sets the pressure**. An unloaded cylinder moves at nearly no pressure. As the load grows, the pressure rises just as far as needed.
+
+And if the cylinder reaches its end? The pump goes on. The pressure rises until something gives way. Every hydraulic circuit therefore has a **relief valve**, which opens to the tank at a set pressure. (A centrifugal pump is different: its head has an upper limit, as [Rotating Machinery](./rotating_machinery.md) shows.)
+
+| Pump | usual limit of the pressure |  |
+| --- | --- | --- |
+| external gears | about 25 MPa | cheap, bears dirt |
+| vanes | about 20 MPa | quiet |
+| axial pistons on a tilted plate | 35 to 45 MPa | the tilt changes the flow while running |
+| radial pistons | up to 70 MPa | for presses |
+
+(Typical values.)
+
+## Valves, and Where the Power Goes
+
+A valve that meters flow is a narrow opening. The oil speeds up in it and the speed is lost in swirls behind it. With Bernoulli's equation and a factor $C_d$ of about 0.6 to 0.7 for the contraction of the jet,
 
 ```math
-Q = D\, n\,\eta_v
+Q = C_d A \sqrt{\frac{2\,\Delta p}{\rho}}
 ```
 
-where $\eta_v$ accounts for leakage back across the clearances, which grows with pressure and falls with viscosity. A positive-displacement pump must never be dead-headed: with the outlet blocked the pressure rises until something breaks, so every circuit has a relief valve. This is the opposite of a centrifugal pump, whose head is limited and whose flow depends on the system (see [Rotating Machinery](rotating_machinery.md)).
+A cylinder of 63 mm bore is fed from 15 MPa through a hole of 2 mm. How fast does it move? The pressure at the piston is $F/A_1$, set by the load, and the rest drops at the hole.
 
-| Pump type | Displacement | Typical maximum pressure | Notes |
-| --- | --- | --- | --- |
-| external gear | fixed | about 25 MPa | cheap, tolerant of contamination, noisy |
-| vane | fixed or variable (eccentric ring) | about 20 MPa | quiet, moderate pressure |
-| axial piston, swashplate | variable: $D = zA_pD_{pc}\tan\alpha$ | 35 to 45 MPa | $z$ pistons of area $A_p$ on pitch-circle diameter $D_{pc}$, swashplate angle $\alpha$; high efficiency |
-| radial piston | fixed or variable | up to 70 MPa | very high pressure, low speed |
+![Stiffness of trapped oil and air, and the speed of a cylinder behind a throttle and behind a compensated valve](../../../scripts/plots/hydraulics_pump_system_curve/oil_and_air.png)
 
-Variable-displacement pumps with pressure compensation reduce the displacement when the system pressure reaches a set value, so they deliver only the flow the actuators take instead of dumping the excess over a relief valve.
+The red curve on the right shows it: 116 mm/s without a load, 88 with 20 kN, 44 with 40 kN. A crane driven like this would race when empty and crawl when full. The remedy is a second valve in series that keeps the pressure drop at the hole constant, whatever the load. This pressure-compensated valve gives the blue line. It works as long as the supply has a few bars to spare, and that is why the line ends before the red curve does.
 
-## Valves and the Orifice Equation
+Every pressure drop at a flow $Q$ turns $`\Delta p\, Q`$ into heat. With 20 kN on the piston, 6.4 of the 15 MPa do work and 8.6 are burnt at the hole. A fixed pump whose surplus runs over the relief valve wastes that part completely. This is why hydraulic machines have oil coolers, and why modern ones let the pump deliver only the flow and the pressure that are asked for.
 
-Valves control the direction, pressure and flow rate. Almost all of them meter flow through a short restriction, where the flow accelerates through a vena contracta and the pressure drop is set by inertia rather than viscosity. Bernoulli's equation between the upstream chamber and the vena contracta, with a discharge coefficient $C_d$ (about 0.6 to 0.7 for sharp-edged orifices and spool valves) for the contraction and losses, gives the orifice equation
+Lines cost less, if they are wide enough. Oil of 32 mm²/s flowing with 30 L/min through 12 mm has 4.4 m/s and a Reynolds number of 1660, so it is [laminar](../../fluid_mechanics/internal_flow/pipes.md). Then $f = 64/1660 = 0.039$, and 5 m of hose lose 0.14 MPa, about 1% of the 15 MPa. On a cold morning the oil is ten times thicker, and so is the loss. In suction lines one stays near 1 m/s, or the oil gives off gas and foams.
 
-$$
-Q = C_dA \sqrt{\frac{2\Delta p}{\rho}}
-$$
+The other valves switch or protect. A directional valve connects pump and tank to the two sides of the cylinder and swaps them. A check valve lets oil pass one way. A counterbalance valve holds a boom that would otherwise fall with its load.
 
-Flow varies with the square root of the pressure drop, so a plain throttle passes a load-dependent flow: an actuator controlled by a fixed orifice slows down as its load rises. A pressure-compensated flow control valve keeps the drop across its metering orifice constant with a spring-loaded compensator spool, so the flow stays constant.
+## Storing Oil
 
-| Valve | Function |
-| --- | --- |
-| directional control (for example 4/3: four ports, three positions) | connects pump, tank and the two actuator ports; the centre position (closed, open or tandem) decides what the actuator and pump do at rest |
-| check valve | free flow in one direction, none in the other |
-| relief valve | opens to tank when the pressure reaches its setting $p = F_{\mathrm{spring}}/A$; protects the circuit |
-| pressure-reducing valve | holds a lower pressure in a branch circuit |
-| sequence valve | opens a second branch only when the first has reached a set pressure |
-| counterbalance valve | holds back an overrunning load, such as a lowering boom |
-| flow control (throttle, pressure-compensated) | sets actuator speed |
-| proportional and servo valves | spool position proportional to an electrical signal, for closed-loop position, speed or force control |
+A press needs much oil for one second and none for the next ten. Instead of a big pump, one takes a small one and an **accumulator**, a bottle with nitrogen behind a rubber bladder. Oil is pumped in against the gas, and the gas pushes it out when it is wanted.
 
-Speed control by a throttle in the supply line is called meter-in and suits loads that resist motion; a throttle in the return line (meter-out) holds back loads that try to run away, because it keeps a back-pressure on the actuator.
+![Pressure against the oil delivered by an accumulator, for a slow and a fast discharge](../../../scripts/plots/hydraulics_pump_system_curve/accumulator.png)
 
-## Line Losses
+A bottle of 10 L is filled with gas at 9 MPa, then slowly charged with oil to 20 MPa (absolute pressures). The gas shrinks to $10 \times 9/20 = 4.5$ L. How much oil comes back until the pressure has fallen to 10 MPa? Slowly, with the gas at constant temperature, its volume doubles and 4.5 L come out. Quickly, it has no time to take up heat. It cools as it expands, its pressure falls faster, and with $pV^{1.4}$ constant the volume grows only by $2^{1/1.4} = 1.64$. Now it is 2.9 L. Someone who sized the bottle with the first number is short of a third just when the press needs it.
 
-Flow through lines, hoses and fittings loses pressure according to the [Darcy–Weisbach equation](../../fluid_mechanics/internal_flow/pipes.md),
+Accumulators keep their pressure when the pump is switched off. They have to be emptied before anyone opens a line.
 
-$$
-\Delta p = \left(f \frac{L}{D} + \sum K\right) \frac{\rho v^2}{2}
-$$
+## Oil Is a Wall, Air Is a Cushion
 
-with $f = 64/Re$ for laminar flow ($Re < 2000$, common in hydraulic lines because of the high oil viscosity) and from the Colebrook equation or the Moody chart for turbulent flow. Oil of $\nu = 32$ cSt and $\rho = 870$ kg/m³ at 30 L/min in a hose of 12 mm bore flows at 4.42 m/s with $Re = 1660$, so $f = 0.0386$ and a 5 m hose loses 0.14 MPa. Recommended line velocities are about 1 m/s in suction lines (to avoid cavitation at the pump inlet), 3 to 5 m/s in pressure lines and 2 to 3 m/s in return lines. The viscosity of oil falls steeply with temperature, so the losses of a cold circuit at start-up can be several times the running values.
-
-## Accumulators
-
-An accumulator stores liquid under pressure against a gas charge (usually nitrogen behind a bladder, diaphragm or piston). It supplies peak flows larger than the pump can deliver, maintains pressure during pump failure, and absorbs pressure pulsations and shocks. With precharge pressure $p_0$ and gas volume $V_0$, and minimum and maximum working pressures $p_1$ and $p_2$ (absolute), the gas volumes follow $pV^n = $ constant, with $n = 1$ for slow (isothermal) and $n \approx 1.4$ for fast (adiabatic) processes. The usable liquid volume between $p_2$ and $p_1$ is
-
-$$
-\Delta V = V_2\left[\left(\frac{p_2}{p_1}\right)^{1/n} - 1\right],
-\qquad V_2 = V_0\left(\frac{p_0}{p_2}\right)^{1/n_c}
-$$
-
-where $n_c$ is the exponent of the charging process. A 10 L accumulator precharged to 9 MPa and charged slowly to 20 MPa has $V_2 = 10 \times 9/20 = 4.5$ L of gas. Discharged slowly to 10 MPa it delivers $4.5(20/10 - 1) = 4.5$ L; discharged quickly it delivers $4.5(2^{1/1.4} - 1) = 2.9$ L, because the gas cools as it expands. The precharge is usually set at about 90% of $p_1$, so the bladder does not slam against the poppet at the lowest working pressure.
-
-## Hydraulic Power and Efficiency
-
-The power carried by a flow $Q$ at pressure $p$ is
-
-$$
-P = pQ
-$$
-
-so a pump delivering 30 L/min at 15 MPa supplies 7.5 kW. Every pressure drop $\Delta p$ across a valve or line at flow $Q$ turns $`\Delta p\,Q`$ into heat. A fixed-displacement pump whose excess flow goes over the relief valve at full pressure converts all of that excess power into heat, which is why such circuits need oil coolers and why load-sensing and variable-displacement pumps, which set the pump pressure just above the highest load pressure and deliver only the flow needed, are used on mobile machines. The input shaft power of a pump is $P_{\mathrm{in}} = pQ/(\eta_v\eta_m)$.
-
-## Pneumatics
-
-### Compression
-
-Air is compressed from atmospheric pressure, and the work depends on the process. For $V_1$ of free air at $p_1$ compressed to $p_2$,
-
-$$
-W_{\mathrm{iso}} = p_1V_1\ln \frac{p_2}{p_1},
-\qquad
-W_{\mathrm{ad}} = \frac{\gamma}{\gamma - 1}p_1V_1\left[\left(\frac{p_2}{p_1}\right)^{(\gamma - 1)/\gamma} - 1\right]
-$$
-
-with $\gamma = 1.4$ for air (see [Thermodynamics](../../fluid_mechanics/compressible_flow/thermodynamics.md)). Real compressors are close to adiabatic, and the delivery temperature $T_2 = T_1(p_2/p_1)^{(\gamma - 1)/\gamma}$ is high, so multistage compressors cool the air between stages, which brings the process nearer the isothermal one. The compressed air is dried, filtered and regulated before use; the water condensing from it is the main source of corrosion and malfunction in pneumatic systems. Compressed air is an expensive form of energy: only 10 to 20% of the electrical input to the compressor ends up as useful work at the actuators.
-
-### Compressibility and Positioning
-
-The fundamental difference between hydraulics and pneumatics is the stiffness of the working fluid. A column of fluid of volume $V$ under a piston of area $A$ acts as a spring of stiffness
+Close the valves on both sides of a cylinder and push on the rod. The trapped fluid is a spring. Its stiffness follows from the bulk modulus $\beta$, the pressure needed per relative change of volume. For a piston of area $A$ on a column of volume $V$,
 
 $$
 k = \frac{\beta A^2}{V}
 $$
 
-where $\beta$ is the bulk modulus: about 1.5 GPa for mineral oil (lower with entrained air), and $\gamma p$ for air in fast, adiabatic compression, 0.84 MPa at 0.6 MPa absolute. For a 50 mm bore with 200 mm of trapped fluid ($V = 3.9 \times 10^{-4}$ m³), the oil spring is $k = 1.47 \times 10^7$ N/m and the air spring $k = 8.2 \times 10^3$ N/m, 1800 times softer. With a moving mass of 20 kg the hydraulic actuator has a natural frequency of 137 Hz and the pneumatic one 3.2 Hz.
+Mineral oil has $\beta$ of about 1.5 GPa (less if there are bubbles in it). For a gas compressed quickly, $\beta = \gamma p$, that is $1.4 \times 0.6 = 0.84$ MPa at an absolute pressure of 0.6 MPa.
 
-This is why pneumatic positioning between end stops is easy and in between is hard:
+Take a bore of 50 mm and a column of 200 mm. Oil gives $k = 1.5 \times 10^7$ N/m, air 8200 N/m, softer by a factor of 1800. The left panel of the figure before last shows what 500 N do. The oil gives way by 0.03 mm. The air yields by 45 mm.
 
-1. The low natural frequency limits the bandwidth of any position loop to a few hertz, and external force changes produce large position errors.
-2. The stiffness depends on the pressure and on the piston position (through $V$), so the plant is strongly nonlinear.
-3. Seal friction is large compared with the driving force differences near rest, which gives stick-slip and limit cycles.
-4. Valve flow is nonlinear and chokes at pressure ratios below about 0.53 (see [Isentropic Flow](../../fluid_mechanics/compressible_flow/isentropic_flow.md)), and the air temperature changes during each stroke.
+This is why one does not simply stop an air cylinder half-way. With a mass of 20 kg it swings at 3.2 Hz and needs seconds to come to rest, while the same mass on oil swings at 137 Hz. A controller cannot be much faster than the plant it holds (see [Frequency Response](../control_systems/frequency_response.md)). Then there is friction: the seal sticks, pressure builds up slowly, the piston breaks loose and jumps too far. So air cylinders run from stop to stop, where they are cheap, fast and clean, and where softness is even welcome, since nothing breaks when a hand gets in the way.
 
-Servo-pneumatic systems overcome part of this with proportional valves, chamber pressure feedback and model-based control, reaching accuracies of a fraction of a millimetre; most pneumatic actuators still run between mechanical stops with cushioning at the ends. Hydraulic servo systems are analysed with the same compressibility relation, in which the oil spring and the load mass give the hydraulic resonance that limits their bandwidth; see [Feedback Control](../control_systems/feedback_control.md).
+Even oil has its limit here. For a long cylinder with a heavy load the oil spring gives a frequency of a few hertz, and this resonance sets the speed of the best servo valve.
 
-## Circuit Symbols
+### The Price of Compressed Air
 
-Fluid power circuits are drawn with the graphic symbols of ISO 1219-1. The main ones are:
+Compress one cubic metre of air from 101 to 700 kPa. If it stayed cold, this would take $p_1 V_1\ln(p_2/p_1) = 196$ kJ. A real compressor is too quick for that, and the air gets hot. Without any cooling the work is
 
-| Component | Symbol |
-| --- | --- |
-| hydraulic pump, fixed displacement | circle with one solid triangle pointing outward on the outlet side |
-| hydraulic motor | circle with a solid triangle pointing inward |
-| compressor or air motor | the same circles with hollow triangles |
-| variable displacement | a diagonal arrow drawn through the pump or motor circle |
-| double-acting cylinder | rectangle with a piston line and a rod leaving one end, a port at each end |
-| directional control valve | one square per position, side by side; arrows inside show flow paths, a T shows a blocked port; the actuating method (lever, spring, solenoid, pilot) is drawn at the ends |
-| check valve | ball sitting in a V-shaped seat |
-| relief valve | square with an arrow offset from the flow line, a spring on one side and a dashed pilot line from the inlet on the other |
-| flow control valve | two arcs forming a restriction, with a diagonal arrow if adjustable |
-| accumulator | vertical oval (capsule) on a line |
-| filter | diamond with a dashed line across it |
-| reservoir (tank) | open-topped rectangle |
-| working, pilot and drain lines | solid, long-dashed and short-dashed lines |
+```math
+W = \frac{\gamma}{\gamma - 1}\, p_1 V_1
+\left[\left(\frac{p_2}{p_1}\right)^{(\gamma - 1)/\gamma} - 1\right] = 261\ \text{kJ}
+```
 
-## Key Takeaways
+a third more, and the air comes out at $`236^\circ`$C. In the pipe it cools to room temperature again, and the extra work is gone. Large compressors work in stages and cool in between. After leaks, throttles and exhaust that still has pressure, 10 to 20% of the electricity is usually left at the piston (a typical figure). Compressed air is convenient, not cheap.
 
-- Pressure is uniform in a static fluid, so force scales with area; volume conservation makes the displacement scale inversely, and work is conserved.
-- Cylinders extend with $p_sA_c$ at $Q/A_c$ and retract faster and weaker with the annulus area.
-- Positive-displacement pumps deliver $Q = Dn\eta_v$ regardless of pressure; the load sets the pressure and a relief valve limits it.
-- Valves follow $Q = C_dA\sqrt{2\Delta p/\rho}$, so plain throttles give load-dependent speed; every pressure drop $`\Delta p\,Q`$ becomes heat.
-- Accumulators deliver less volume in fast (adiabatic) discharge than in slow (isothermal) discharge.
-- The air spring $\gamma pA^2/V$ is three orders of magnitude softer than the oil spring $\beta A^2/V$, which is why pneumatic positioning is hard.
+## Reading a Circuit Diagram
+
+The symbols are standardized in ISO 1219-1 and quickly learned. A circle is a pump, with a triangle pointing outwards, or a motor, with one pointing inwards; the triangle is filled for oil and open for air. An arrow across a symbol means that it can be adjusted. A directional valve is a row of squares, one for each position, with arrows for the paths that are open. One reads it by sliding the squares in the mind until the wanted one meets the lines.
 
 ## Related Scripts
 
-- [Pump and System Curves](../../../scripts/plots/hydraulics_pump_system_curve/): plots the head–flow curves of a centrifugal pump at four speeds from the affinity laws, the curve of the pipe system it feeds, and the operating points where they meet.
+- [Pump and System Curves](../../../scripts/plots/hydraulics_pump_system_curve/): computes the press, the throttled cylinder, the fluid springs and the accumulator of this note, besides the centrifugal pump.
 
 ## Exercises
 
-**Exercise 1.** In the hand press of the text (pump piston 20 mm, ram 200 mm, pump force 500 N), each pump stroke moves the pump piston 50 mm. How far does the ram rise per stroke, how many strokes raise it by 20 mm, and does the work balance?
+**Exercise 1.** A cylinder must push 40 kN with a supply of 12 MPa. Which bore does it need at least? With a bore of 70 mm, which flow moves it at 0.1 m/s, and what pressure does the load itself require?
 
 <details>
 <summary>Answer</summary>
 
-Volume conservation $A_1x_1 = A_2x_2$ with $A_2/A_1 = 100$ gives $x_2 = 50/100 = 0.5$ mm per stroke, so a 20 mm rise takes $20/0.5 = 40$ strokes.
-
-Work per stroke: input $500 \times 0.050 = 25$ J, output $`50\,000 \times 0.0005 = 25`$ J. The hundredfold force gain is paid for with a hundredfold loss of displacement.
+$`D = \sqrt{4 \times 40\,000/(\pi \times 12 \times 10^6)} = 65`$ mm. With 70 mm the area is 3848 mm², so the flow is $3.85 \times 10^{-4}$ m³/s or 23.1 L/min, and the load requires 10.4 MPa. The rest is reserve for seals and valves.
 
 </details>
 
-**Exercise 2.** A double-acting cylinder must push 40 kN on extension from a 12 MPa supply. (a) Find the minimum bore, ignoring friction and back-pressure. (b) A 70 mm bore is chosen. What extension force does it give, and what flow rate gives an extension speed of 0.1 m/s?
+**Exercise 2.** The cylinder of 100 mm bore and 50 mm rod gets a valve that leads the oil from the rod side back to the other side of the piston. What happens to its speed and its force on the way out?
 
 <details>
 <summary>Answer</summary>
 
-(a)
-
-```math
-D_{\min} = \sqrt{\frac{4F}{\pi p}} = \sqrt{\frac{4 \times 40\,000}{\pi \times 12 \times 10^6}} = 0.0651 \text{ m} = 65.1 \text{ mm}
-```
-
-(b) $A = \pi(0.070)^2/4 = 3.848 \times 10^{-3}$ m², so $F = pA = 46.2$ kN, a margin of about 15% for seal friction and back-pressure.
-
-```math
-Q = vA = 0.1 \times 3.848 \times 10^{-3} = 3.85 \times 10^{-4} \text{ m}^3\text{/s} = 23.1 \text{ L/min}
-```
+Both sides have the same pressure, so it pushes only on the area of the rod, 1963 mm²: 29.5 kN at 15 MPa. The pump has to fill only the volume of the rod, so the speed is $0.0005/0.001963 = 255$ mm/s. Four times as fast and four times as weak, useful for the way to the workpiece.
 
 </details>
 
-**Exercise 3.** A hydraulic motor has displacement $D_m = 40$ cm³/rev and works across $\Delta p = 18$ MPa with a supply of 50 L/min. Its volumetric efficiency is 0.94 and its mechanical efficiency 0.90. Find the output torque, speed, output power and overall efficiency.
+**Exercise 3.** An oil motor takes 40 cm³ per turn, at 18 MPa and 50 L/min. Leakage costs 6% of the flow and friction 10% of the torque. Find torque, speed and power.
 
 <details>
 <summary>Answer</summary>
 
-```math
-T = \frac{\Delta p\, D_m}{2\pi}\eta_m = \frac{18 \times 10^6 \times 40 \times 10^{-6}}{2\pi} \times 0.90 = 103.1 \text{ N m}
-```
-
-```math
-n = \frac{Q}{D_m}\eta_v = \frac{50\,000 \text{ cm}^3\text{/min}}{40 \text{ cm}^3} \times 0.94 = 1175 \text{ rpm}
-```
-
-Output power: $T\omega = 103.1 \times (1175 \times 2\pi/60) = 12.69$ kW. Hydraulic input: $`\Delta p\,Q = 18 \times 10^6 \times 8.333 \times 10^{-4} = 15.0`$ kW. Overall efficiency: $12.69/15.0 = 0.846$, which equals $\eta_v\eta_m$.
+$T = 0.90 \times 18 \times 10^6 \times 40 \times 10^{-6}/(2\pi) = 103$ N·m, $`n = 0.94 \times 50\,000/40 = 1175`$ rpm, and $P = 103.1 \times 123.0 = 12.7$ kW. The oil brought 15 kW, so the efficiency is $`0.94 \times 0.90 = 85\%`$.
 
 </details>
 
-**Exercise 4.** A flow control orifice has $C_d = 0.62$ and diameter 2.5 mm, and the oil density is 870 kg/m³. (a) Find the flow at $\Delta p = 4$ MPa. (b) What pressure drop halves the flow? (c) Why does this matter for actuator speed control, and how much power does the orifice dissipate in (a)?
+**Exercise 4.** An orifice of 2.5 mm with $C_d = 0.62$ passes oil of 870 kg/m³ at a pressure drop of 4 MPa. Find the flow and the heat. At which pressure drop does half as much flow?
 
 <details>
 <summary>Answer</summary>
 
-(a) $A = \pi(0.0025)^2/4 = 4.909 \times 10^{-6}$ m²:
-
-```math
-Q = C_d A \sqrt{\frac{2\Delta p}{\rho}} = 0.62 \times 4.909 \times 10^{-6} \times \sqrt{\frac{2 \times 4 \times 10^6}{870}} = 2.92 \times 10^{-4} \text{ m}^3\text{/s} = 17.5 \text{ L/min}
-```
-
-(b) $Q \propto \sqrt{\Delta p}$, so halving the flow needs a quarter of the pressure drop: 1 MPa.
-
-(c) A change in load changes the pressure drop across a plain orifice, so the actuator speed drifts with load; a pressure-compensated valve holds the drop constant. The orifice dissipates $`\Delta p\,Q = 4 \times 10^6 \times 2.92 \times 10^{-4} = 1.17`$ kW as heat.
+$Q = 0.62 \times 4.909 \times 10^{-6} \times \sqrt{8 \times 10^6/870} = 2.92 \times 10^{-4}$ m³/s, or 17.5 L/min, and $4 \times 10^6 \times 2.92 \times 10^{-4} = 1.17$ kW of heat. Half the flow needs a quarter of the drop, 1 MPa.
 
 </details>
 
-**Exercise 5.** A compressor takes 1 m³ of free air at 101.3 kPa and 20 °C and delivers it at 700 kPa absolute. Compare the isothermal and adiabatic compression work, and find the adiabatic delivery temperature. Why do industrial compressors use intercooling?
+**Exercise 5.** The 200 mm column of oil contains 1% of air by volume, at 0.6 MPa. How stiff is it now?
 
 <details>
 <summary>Answer</summary>
 
-Pressure ratio: $700/101.3 = 6.910$.
+The two parts are springs in series, so the relative volume changes add:
 
 ```math
-W_{\mathrm{iso}} = p_1 V_1 \ln \frac{p_2}{p_1} = 101\,300 \times 1 \times \ln 6.910 = 195.8 \text{ kJ}
+\frac{1}{\beta} = \frac{0.99}{1500} + \frac{0.01}{0.84} = 0.0126\ \text{MPa}^{-1}
 ```
 
-```math
-W_{\mathrm{ad}} = \frac{1.4}{0.4} \times 101\,300 \times \left(6.910^{0.2857} - 1\right) = 261.4 \text{ kJ}
-```
-
-```math
-T_2 = T_1\left(\frac{p_2}{p_1}\right)^{(\gamma - 1)/\gamma} = 293.15 \times 6.910^{0.2857} = 509 \text{ K} \approx 236^\circ\text{C}
-```
-
-Adiabatic compression needs about 33% more work. Staged compression with intercooling brings the process closer to isothermal, which saves work and keeps the delivery temperature within what oil and seals can tolerate.
+or $\beta = 80$ MPa, a twentieth of the value for clean oil. At a working pressure of 20 MPa the bubbles shrink and stiffen and do much less harm. This is why a brake with air in its lines feels like a sponge.
 
 </details>
 
